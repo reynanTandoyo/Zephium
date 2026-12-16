@@ -8,12 +8,15 @@
 - via: reynan-claude
 - approved: 2026-12-16T21:38:08+01:00 by reynan
 - valid-from: 2026-12-16T21:38:08+01:00
-- state: open
+- state: wrong
 - task: T-1104
 - topic: modes
 - settle-by: reynan's reaction in the T-1113 live check
+- refuted: 2026-12-16T21:52:28+01:00 by reynan
+- valid-until: 2026-12-16T21:52:28+01:00
 - history: 2026-12-16T21:38:08+01:00 reynan via reynan-claude: created
 - history: 2026-12-16T21:38:08+01:00 reynan via reynan-claude: approved
+- history: 2026-12-16T21:52:28+01:00 reynan via reynan-claude: refuted
 
 ## Assumption
 
@@ -26,3 +29,7 @@ The native page window covers everything the frame draws over it, so a card over
 ## Affects
 
 T-1104,T-1105
+
+## Confirmation
+
+reynan, 2026-12-16: chose a floating card window over the page instead of the sidebar (DEC-119)

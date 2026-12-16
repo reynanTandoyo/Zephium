@@ -20828,44 +20828,43 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-16, reynan-claude): added
 
-### T-1104 · QR card opened from the page right-click menu blanks the page and hides the address field and tab list (Site information keeps them)
+### T-1104 · Show QR Code (page right-click menu and Site information) opens the QR card in the floating window over the visible page
 - status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: bug · area: frame
-- milestone: T-1106
-- why: reynan 2026-12-16: 'right click -> show QR code, just make the website vanishes and why is the QR code at top left?'. Shell.svelte page.qr calls qrRequest.open(), which shows PageQrDialog: a showModal dialog that calls holdChromeModal() (the native page leaves the screen) and sits in the top-left corner (no margin:auto).
-- summary: Show QR Code from the page right-click menu opens the QR inside the Site information card in the sidebar, so the page stays visible; only when there is no sidebar does a centred card appear.
-- depends: T-1105,T-1112
-- files: frame/src/app/browser/Shell.svelte,frame/src/features/sidebar/components/UtilityTray.svelte,frame/src/features/address/lib/qr-request.svelte.ts,frame/src/features/address/components/SiteDetailsBody.svelte,frame/src/features/address/components/PageQrDialog.svelte,frame/src/app/browser/tests/SitePanel.component.test.ts,frame/src/features/address/tests/PageQrDialog.component.test.ts
-- read: frame/src/features/address/components/PageQrDialog.svelte,frame/src/domain/surface/chrome-modal.ts,docs/fork-ui-rules.md
+- milestone: T-1114
+- why: reynan 2026-12-16: 'right click -> show QR code, just make the website vanishes and why is the QR code at top left?' (DEC-117); he chose the floating card window (T-1114) over the sidebar.
+- summary: Both Show QR Code buttons show the QR code in a small card floating in the middle of the visible page; the page never disappears.
+- depends: T-1105,T-1120,T-1124
+- files: frame/src/features/address/lib/qr-request.svelte.ts,frame/src/features/address/components/SiteDetailsBody.svelte,frame/src/features/address/index.ts,frame/src/features/address/components/PageQrDialog.svelte,frame/src/features/address/tests/PageQrDialog.component.test.ts,frame/src/features/address/tests/SiteDetails.component.test.ts
+- read: frame/src/domain/surface/float-card.ts,frame/src/app/browser/Shell.svelte
 - steps:
-  1. qr-request: add a view request, e.g. qrRequest.openInline(url) that SiteDetailsBody watches to start in the inline QR view (from T-1105).
-  2. UtilityTray: expose a way to open it from outside (prop or small store) without moving anything else (DEC-022).
-  3. Shell.svelte page.qr: when the address field with its UtilityTray is shown (not a mode page, sidebar not hidden), open the tray and show the inline QR view; otherwise fall back to PageQrDialog.
-  4. PageQrDialog fallback: centred (margin: auto; inset: 0) instead of top-left.
-  5. Tests: page.qr with the sidebar shown opens the tray with the QR svg inside and calls no chromeModal(true); with no address field it opens the dialog centred.
-- accept: Right-click > Show QR Code keeps the page and sidebar visible and shows the QR in the Site information card; the fallback card is centred; tests pass.
-- verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/SitePanel.component.test.ts src/features/address/tests/PageQrDialog.component.test.ts src/features/address/tests/SiteDetails.component.test.ts src/features/sidebar; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+  1. qrRequest.open(url) checks http/https, then openFloatCard({ kind: "qr", url }, { type: "page" }); no holdChromeModal anywhere in the QR path.
+  2. SiteDetailsBody Show QR Code calls qrRequest.open(page.url) (closing the Site information card is fine).
+  3. Delete PageQrDialog.svelte and its test; remove its exports.
+  4. Tests: clicking Show QR Code in SiteDetails calls floatCardOpen with kind qr and the page URL and never chromeModal(true); a non-http URL opens nothing.
+- accept: Right-click > Show QR Code and Site information > Show QR Code both open the floating QR card centred over the visible page; tests pass; checked live in T-1113.
+- verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/SiteDetails.component.test.ts src/features/address/tests/PageQrCard.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Uses PageQrCard.svelte, which T-1105 creates.
 
-### T-1105 · Site information card: 'Show QR Code' closes the card but no QR card opens
+### T-1105 · QR card: extract the card body into PageQrCard.svelte (for the floating window) and find why Site information > Show QR Code opened nothing
 - status: open
 - owner: —
-- priority: P1 · difficulty: 2 · type: bug · area: frame
-- milestone: T-1106
-- why: Live 2026-12-16 (ef0bc3d9): Site information > Show QR Code closes the card (data-dismiss) and no QR card appears. reynan wants the QR card to keep the page visible; the Site information card already sits in the sidebar beside the page, so the QR is shown there instead of in a full-window dialog that hides the page.
-- summary: Site information > Show QR Code shows the QR code right inside the Site information card, with a Back button, and the web page stays visible.
-- files: frame/src/features/address/components/SiteDetailsBody.svelte,frame/src/features/address/components/PageQrCard.svelte,frame/src/features/address/components/PageQrDialog.svelte,frame/src/features/address/tests/SiteDetails.component.test.ts,frame/src/features/address/tests/PageQrDialog.component.test.ts
-- read: frame/src/features/address/lib/qr-request.svelte.ts,frame/src/shared/lib/qr/index.ts,frame/src/features/sidebar/components/UtilityTray.svelte,frame/src/app/browser/Shell.svelte,docs/fork-ui-rules.md
+- priority: P1 · difficulty: 1 · type: feature · area: frame
+- milestone: T-1114
+- why: The floating window (T-1114) renders the QR card on its own; Live 2026-12-16 (ef0bc3d9): Site information > Show QR Code closed the card and no QR appeared.
+- summary: Make the QR code card a piece that the floating window can show, and note why the Site information button did nothing.
+- files: frame/src/features/address/components/PageQrCard.svelte,frame/src/features/address/components/PageQrDialog.svelte,frame/src/features/address/index.ts,frame/src/features/address/tests/PageQrCard.component.test.ts
+- read: frame/src/features/address/components/SiteDetailsBody.svelte,frame/src/features/address/lib/qr-request.svelte.ts,frame/src/shared/lib/qr/index.ts,docs/fork-ui-rules.md
 - steps:
-  1. First reproduce in SiteDetails.component.test.ts (click Show QR Code with PageQrDialog mounted) and note in the task why nothing opened today.
-  2. Extract the card body of PageQrDialog (title, QR svg, link text, Copy link) into PageQrCard.svelte (props: url, onclose); PageQrDialog renders PageQrCard inside its dialog.
-  3. SiteDetailsBody: Show QR Code no longer has data-dismiss; it switches the card body to an inline QR view (PageQrCard for page.url with a Back button that returns to the normal Site information body). The card keeps its width; the height change is the only change (DEC-022: container stays, only the inside changes).
-  4. No holdChromeModal for the inline view: the page stays on screen.
-  5. Tests: clicking Show QR Code shows the QR svg and Copy link inside the Site information card, the card stays open, Back returns to the normal body; PageQrDialog tests still pass with the extracted card.
-- accept: Site information > Show QR Code shows the QR inside the card beside the visible page; Back returns; Copy link works; tests pass.
-- verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/SiteDetails.component.test.ts src/features/address/tests/PageQrDialog.component.test.ts src/app/browser/tests/SitePanel.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+  1. Move the card body of PageQrDialog (title, QR svg, link text, Copy link, close button) into PageQrCard.svelte with props url and onclose; fixed size; the Copy button changes its label without moving anything (DEC-022).
+  2. PageQrDialog wraps PageQrCard for now.
+  3. Export loadPageQrCard() (lazy import) from features/address/index.ts.
+  4. Find why Site information > Show QR Code opened nothing (data-dismiss closing the tray, the dialog effect, or the lazy load) and write the cause as a todo note; T-1104 replaces that path.
+  5. PageQrCard.component.test.ts: renders the QR svg and link for a URL, Copy link writes the URL, the card size is unchanged after Copy, close calls onclose.
+- accept: PageQrCard renders on its own; PageQrDialog still works; cause noted; tests pass.
+- verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/PageQrCard.component.test.ts src/features/address/tests/PageQrDialog.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - note (2026-12-16, reynan-claude): added
 
 ### T-1106 · Screenshot editor tools, one-step screenshot, page-menu labels and QR card (reynan's review of batch 25)
@@ -21000,7 +20999,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1106
 - why: Batch 26 acceptance on Windows 11 (macOS cannot be checked here).
 - summary: Try every fix of this batch by hand in the installed app and show reynan.
-- depends: T-1103,T-1104,T-1105,T-1107,T-1108,T-1109,T-1110,T-1111,T-1112
+- depends: T-1103,T-1104,T-1105,T-1107,T-1108,T-1109,T-1110,T-1111,T-1112,T-1115,T-1116,T-1117,T-1118,T-1119,T-1120,T-1121,T-1122,T-1123,T-1124,T-1125
 - files: TODO.md
 - steps:
   1. Right-click a page: Zephium items have no tab glyph or shortcut glued to their names.
@@ -21010,6 +21009,208 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Log has no new errors.
 - accept: All five checks pass on Windows; reynan has seen the tools.
 - verify: pwsh -NoProfile -File scripts/fork/phase-live-check.ps1
+- note (2026-12-16, reynan-claude): added
+
+### T-1114 · Floating card window: small cards float over the visible web page (first user: the QR card)
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- goal: Zephium can show a small card (first: the QR code) in its own native window floating centred over the visible page, on Windows and macOS, closing on Escape, outside click, tab switch or window move, without the page ever leaving the screen.
+- why: reynan 2026-12-16: asked to develop a floating window/card first, after learning that the frame cannot draw over a native page view and that today's dialogs hide the page (holdChromeModal).
+- summary: Build a reusable floating card window so cards like the QR code can appear over the web page without hiding it.
+- note (2026-12-16, reynan-claude): added
+- note (2026-12-16, reynan-claude): Design 2026-12-16 (Plan agent, read-only): template desktop/src/mail_window.rs (privileged bootstrap, joins the launcher's WebView2 environment); borrow overlay.rs focus settle (35 ms) and Windows move-then-size placement; Windows owned popup via .parent(&main); macOS attach child window on show only. Not confirmed from code: addChildWindow showing a hidden window, macOS fullscreen/launcher stacking, Moved during live drag on macOS, WebView2 ProcessFailed recovery for the joined float webview, page_region vs native page rect with split view, owned-popup focus events with WebView2 children, memory of a resident hidden float renderer. Probe evidence: the launcher panel already floats over pages on Windows.
+
+### T-1115 · Shell: ask the actor for the page area of the focused window (Command::PageRegion)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: app
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: Let the desktop ask where the web page sits inside the window, so a floating card can be centred over it.
+- files: crates/zephium-app/src/api.rs,crates/zephium-app/src/actor/mod.rs,crates/zephium-app/src/actor/mailbox.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/window_layout.rs
+- steps:
+  1. Add Command::PageRegion { reply } mirroring SitePermissions: Handle::page_region() async method, finish_unprocessed_command arm (reply None), mailbox classification.
+  2. The shell replies with the focused window's layout::compute(...).content rectangle (logical, window coordinates), or None when no page is shown (Mail, Work, mode pages without a page).
+  3. Tests: sidebar window -> region right of the sidebar; no content -> None; closed queue -> None.
+- accept: Handle::page_region() returns the page rectangle of the focused window or None; tests and clippy pass.
+- verify: cargo test -p zephium-app --locked page_region; cargo clippy -p zephium-app --all-targets --locked -- -D warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1116 · Desktop float card: types, URL check, placement maths and caller policies
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: desktop
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: The rules of the floating card: what card can be shown, who may open it, and where exactly it goes on screen.
+- files: desktop/src/float_card.rs,desktop/src/float_card/geometry.rs,desktop/src/lib.rs
+- steps:
+  1. New float_card.rs: FLOAT_LABEL = "float", event name zephium:float-card, limits; specta types FloatCardV1 { kind: "qr", url } (http/https only, at most MAX_NAVIGATION_INPUT_BYTES, re-parsed in Rust; admitted() check), FloatAnchorV1 = { type: "page" } | { type: "rect", x, y, width, height }, FloatCardStateV1 { generation: u64, card: Option<FloatCardV1> }; a pure state model (generation, card, shown) that ignores stale generations.
+  2. New float_card/geometry.rs: pure placement from main client origin (physical), main scale, region (logical), card size (logical), target monitor scale and work area; centre over the region (or the whole window when None), clamp into the work area, the main window and below the caption-button reserve (DEC-023 rule).
+  3. lib.rs: mod float_card; CallerPolicy::Float and MainOrFloat in caller_allowed with its tests.
+  4. Tests: bad URL, oversized, non-http refused; stale generation ignored; centring, clamping, mixed DPI; caller matrix.
+- accept: Types, validation, placement and caller rules exist with unit tests; tests and clippy pass.
+- verify: cargo test -p zephium-desktop --locked float_card; cargo test -p zephium-desktop --locked caller; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1117 · Desktop float card: macOS window adapter (child window, rounded corners, placement in points)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: desktop
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: The Mac part of the floating card window: keep it attached above the browser window with rounded corners.
+- depends: T-1116
+- files: desktop/src/float_card/macos.rs,desktop/src/float_card.rs
+- steps:
+  1. configure(): clear background, corner-radius clip on the content layer, hasShadow, no open animation.
+  2. attach() on show via addChildWindow:ordered: (NOT at build time, which would show a hidden window), detach() on hide via removeChildWindow + orderOut.
+  3. place() in points, flipping top-left coordinates to AppKit's bottom-left.
+  4. One cfg(target_os = "macos") mod line in float_card.rs.
+- accept: Compiles and passes clippy on macOS (cannot be checked on this Windows machine; record that in the done note).
+- verify: cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1118 · Desktop float card: build, show, hide and close the float window; the four IPC commands
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: desktop
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: Create the floating card window when first needed, show it centred over the page, and close it on Escape, outside click, window move or minimise.
+- depends: T-1115,T-1116,T-1117
+- files: desktop/src/float_card.rs,desktop/src/lib.rs,desktop/capabilities/float.json
+- steps:
+  1. Build like mail_window.rs: async command, created on a later event-loop turn via crate::overlay::request; PRIVILEGED_BOOTSTRAP_URL, incognito(true), harden_privileged_headers; Windows: data_directory(privileged_runtime.panel) + PrivilegedEnvironment::Joined(PANEL_LABEL); decorations(false), shadow(true), resizable(false), skip_taskbar(true), focused(false), visible(false), background_throttling Suspend; Windows .parent(&main) (owned popup above the page views) + platform::imp::round_corners; macOS uses the adapter. One window, hidden and reused.
+  2. Commands: float_card_open(card, anchor) -> bool (Main only, async, refused during shutdown, new generation, push zephium:float-card); float_card_close() (MainOrFloat, idempotent, focus back to main only on explicit close); float_card_state() (Float); float_card_layout(generation, width, height) (Float; stale ignored; clamp; place via geometry with Handle::page_region(); show+focus on first report; no report in 2 s -> close).
+  3. Closing: float loses focus after the 35 ms settle loop copied from overlay.rs focus_changed -> close; main window Moved/Resized/ScaleFactorChanged -> close (handler registered like lib.rs ~9121); chrome_modal(true) -> close.
+  4. Float label joins AnyChrome (setting_get/ui_info) and the theme/language fan-out in emit_ui_command. capabilities/float.json with empty permissions like panel.json.
+  5. Diagnostics, never the URL: 'float card: opened qr' / 'refused <reason>' / 'build failed' / 'no layout' / 'closed <escape|blur|owner-moved|owner-minimised|tab|modal|replaced>'.
+  6. Source-contract tests in the style of menu_float.rs: open is Main-only, checks shutdown_started, no URL reaches write_diagnostic.
+- accept: float_card_open shows a focused card window centred over the page on Windows that closes on Escape, outside click, owner move/minimise; tests and clippy pass.
+- verify: cargo test -p zephium-desktop --locked float_card; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1119 · Regenerate the IPC bindings for the float card commands
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: desktop
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: Regenerate the generated frame bindings so the frame can call the new floating-card commands.
+- depends: T-1118
+- files: frame/src/shared/ipc/bindings.ts
+- steps:
+  1. Run cargo test -p zephium-desktop --locked export_typescript_bindings (never hand-edit bindings.ts).
+  2. Review the diff: only the float card commands and types are new.
+- accept: bindings.ts has floatCardOpen/Close/State/Layout and the types; svelte-check passes.
+- verify: cargo test -p zephium-desktop --locked export_typescript_bindings; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1120 · Frame: openFloatCard / closeFloatCard intent helpers
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: frame
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: Small frame helpers that ask the desktop to open or close the floating card.
+- depends: T-1119
+- files: frame/src/domain/surface/float-card.ts,frame/src/domain/surface/index.ts,frame/src/domain/surface/tests/float-card.test.ts
+- steps:
+  1. openFloatCard(card, anchor) calls commands.floatCardOpen and remembers an open flag; closeFloatCard() sends float_card_close only when open; failures settle explicitly (return false, no throw).
+  2. Export from domain/surface/index.ts.
+  3. Unit tests with mocked commands: open then close sends one close; close when closed sends nothing; a refused open leaves the flag off.
+- accept: Helpers exist and are tested; unit tests and svelte-check pass.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/surface/tests/float-card.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1121 · Frame: the float window's root (FloatApp) that renders the requested card and reports its size
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: frame
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: The inside of the floating window: it shows the asked-for card (the QR code first) in the app's theme and language.
+- depends: T-1119,T-1105
+- files: frame/src/app/float/FloatApp.svelte,frame/src/app/float/tests/FloatApp.component.test.ts,frame/src/shared/ipc/native-events.ts
+- read: frame/src/app/mail-window/MailWindowApp.svelte,frame/src/features/address/index.ts,docs/fork-ui-rules.md
+- steps:
+  1. Startup copied from MailWindowApp: theme init, settingGet for language and look, then floatCardState().
+  2. Listen to a new floatCard native event (native-events.ts); render one lazy loader per kind: qr -> loadPageQrCard from $features/address.
+  3. The container stays constant while the card inside changes (DEC-022); ResizeObserver reports the card size with floatCardLayout(generation, w, h) once per generation and on real size changes.
+  4. Escape calls floatCardClose().
+  5. Component test with mocked commands: renders the QR card for a qr state, reports its size with the right generation, Escape closes.
+- accept: FloatApp renders the QR card, reports its size and closes on Escape; tests and svelte-check pass.
+- verify: pnpm --dir frame exec vitest run --project component src/app/float/tests/FloatApp.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1122 · Frame build: float.html entry, float.ts, vite config, styles and bundle budget
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: frame
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: Build the floating window's page as its own small bundle, like the mail window, so the browser's own startup stays as it is.
+- depends: T-1121
+- files: frame/float.html,frame/src/entries/float.ts,frame/vite.float.config.ts,frame/src/styles/float.css,frame/package.json,frame/scripts/bootstrap-report.ts,frame/bundle-budgets.json
+- read: frame/mail-window.html,frame/vite.mail-window.config.ts,frame/src/entries,docs/frontend.md
+- steps:
+  1. Copy the mail window's entry pattern (find its html/vite config/entry names first): float.html, src/entries/float.ts (mounts FloatApp only when the window label is exactly 'float'), vite.float.config.ts, src/styles/float.css (starts with the bootstrap @import).
+  2. package.json: add the float build to build and budgets scripts.
+  3. bootstrap-report.ts: add the page type and the side-window reach check.
+  4. bundle-budgets.json: a float group, recorded with pnpm --dir frame run budgets (new group only; never raise existing budgets).
+- accept: pnpm --dir frame run build emits the float page within its new budget; svelte-check passes.
+- verify: pnpm --dir frame run build; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1123 · Desktop: frame source anchors and CSP nonce test for the float page
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: desktop
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: Teach the desktop's source checks about the new floating window page.
+- depends: T-1118,T-1122
+- files: desktop/src/frame_sources.rs,desktop/src/lib.rs
+- steps:
+  1. frame_sources.rs: FLOAT_HTML anchor like the mail window's.
+  2. lib.rs style-nonce / privileged html test: include FLOAT_HTML and float.css.
+- accept: Source anchor and privileged html tests pass.
+- verify: cargo test -p zephium-desktop --locked privileged_html; cargo test -p zephium-desktop --locked frame_sources; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1124 · Shell: close the floating card on tab switch, navigation or mode change; drop the old QR dialog mount
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: frame
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: The floating card goes away when you switch tabs, the page changes or you open another view.
+- depends: T-1120,T-1112
+- files: frame/src/app/browser/Shell.svelte
+- steps:
+  1. Remove the PageQrDialog loader and its mount.
+  2. An effect calls closeFloatCard() when the active tab id, its URL or the surface mode changes.
+  3. Keep desktop/src/frame_sources.rs anchor assertions passing (update anchors only if a referenced line moved).
+- accept: Shell closes the float card on tab/URL/mode change; svelte-check and the source anchor tests pass.
+- verify: cargo test -p zephium-desktop --locked svelte_sidebar; cargo test -p zephium-desktop --locked frame_sources; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- note (2026-12-16, reynan-claude): added
+
+### T-1125 · Docs: the float window in architecture and frontend guides
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: docs · area: docs
+- milestone: T-1114
+- why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
+- summary: Describe the floating card window for future work.
+- depends: T-1118
+- files: docs/architecture.md,docs/frontend.md
+- steps:
+  1. docs/architecture.md section 3: a 'Float window' paragraph (one reused privileged window, Main-only open, closes on blur/escape/owner move, why: pages are native views above the frame).
+  2. docs/frontend.md: add the float entry to the entries list.
+- accept: Both docs describe the float window.
+- verify: git diff --stat -- docs/architecture.md docs/frontend.md
 - note (2026-12-16, reynan-claude): added
 
 ## Done

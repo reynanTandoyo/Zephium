@@ -10,8 +10,10 @@
 - valid-from: 2026-12-16T20:55:15+01:00
 - task: T-1104
 - topic: modes
+- rests-on: ASM-021
 - history: 2026-12-16T20:55:15+01:00 reynan via reynan-claude: created
 - history: 2026-12-16T20:55:15+01:00 reynan via reynan-claude: approved
+- history: 2026-12-16T21:52:28+01:00 reynan via reynan-claude: changed — rests on ASM-021
 
 ## Observation
 
