@@ -18,7 +18,6 @@
     SiteDetails,
     SiteHead,
     findInPage,
-    loadPageQrDialog,
     qrRequest,
   } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
@@ -52,7 +51,7 @@
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
   import * as m from "$shared/i18n/messages";
-  import { chromeModalSettled, surface as browserPage } from "$domain/surface";
+  import { chromeModalSettled, closeFloatCard, surface as browserPage } from "$domain/surface";
   import { loadToolSlot } from "$features/tools";
   // Fork (T-948): the Glance toolbar.
   import { loadGlanceBar } from "$features/glance";
@@ -373,14 +372,26 @@
   // Loaded when a command first asks to clear a site's data, then kept: the
   // dialog closes itself, and a native modal must never be removed while open.
   let ClearSiteData = $state.raw<Component | null>(null);
-  let PageQrDialog = $state.raw<Component | null>(null);
   $effect(() => {
     if (clearRequest.pending() && !untrack(() => ClearSiteData))
       void loadClearSiteData().then((module) => (ClearSiteData = module.default));
   });
+
+  // A floating card belongs to the page it was opened over: a tab switch, a
+  // navigation or a change of surface page (Work, Mail, Calendar, settings...)
+  // closes it. Each change is seen once; closing with no card open does nothing.
+  let shownPage: string | null = null;
   $effect(() => {
-    if (qrRequest.current() && !untrack(() => PageQrDialog))
-      void loadPageQrDialog().then((module) => (PageQrDialog = module.default));
+    const key = JSON.stringify([
+      tabs.activeId(),
+      tabs.activeTab()?.url ?? null,
+      browserPage.currentPage(),
+    ]);
+    untrack(() => {
+      if (key === shownPage) return;
+      shownPage = key;
+      void closeFloatCard();
+    });
   });
 
   // Open Location (⌘L, Alt+D) in a full-window mode has no address field to
@@ -995,7 +1006,6 @@
 </div>
 {#if layout.glance()}{#await loadGlanceBar() then { default: GlanceBar }}<GlanceBar />{/await}{/if}
 {#if ClearSiteData}<ClearSiteData />{/if}
-{#if PageQrDialog}<PageQrDialog />{/if}
 {#if screenshot.phase() !== "idle"}
   {#await loadScreenshotOverlay() then { default: ScreenshotOverlay }}
     <ScreenshotOverlay
