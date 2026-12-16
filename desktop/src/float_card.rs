@@ -17,6 +17,8 @@ use tauri::Url;
 use crate::{MAX_NAVIGATION_INPUT_BYTES, MAX_WINDOW_COORDINATE};
 
 pub(crate) mod geometry;
+#[cfg(target_os = "macos")]
+pub(crate) mod macos;
 
 /// The label of the one float window. Caller policies admit this label alone.
 pub(crate) const FLOAT_LABEL: &str = "float";
