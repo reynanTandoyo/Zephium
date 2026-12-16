@@ -18,7 +18,7 @@
   import { tick } from "svelte";
   import type { IconSvgElement } from "@hugeicons/svelte";
   import * as m from "$shared/i18n/messages";
-  import type { ScreenshotModeView, ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
+  import type { ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
   import { acceleratorKeys } from "$shared/lib/accelerator";
   import { IS_MAC } from "$shared/platform";
   import Icon from "$shared/ui/Icon";
@@ -110,12 +110,11 @@
 
   type Props = {
     store: ScreenshotStore;
-    onCapture: (mode: ScreenshotModeView) => void;
     onSave: (pngDataUrl: string) => Promise<ScreenshotSaveOutcomeView>;
     onNotice?: (message: string) => void;
   };
 
-  let { store, onCapture, onSave, onNotice }: Props = $props();
+  let { store, onSave, onNotice }: Props = $props();
 
   let overlayEl = $state<HTMLDivElement | null>(null);
   let regionImgEl = $state<HTMLImageElement | null>(null);
@@ -486,6 +485,11 @@
     }
   }
 
+  /** The picture the picker already shows is the whole visible page: go on with it uncropped. */
+  function useWholeVisiblePage() {
+    if (dataUrl) store.applyRegionCrop(dataUrl);
+  }
+
   async function copyToClipboard() {
     if (!editorImgEl || copying) return;
     copying = true;
@@ -533,25 +537,7 @@
     aria-modal="true"
     aria-label={m.screenshot_title()}
   >
-    {#if phase === "chooser"}
-      <div class="chooser-card" data-testid="screenshot-chooser">
-        <span class="chooser-title">{m.screenshot_title()}</span>
-        <div class="chooser-actions">
-          <button type="button" class="tool-btn" onclick={() => onCapture("visible")}>
-            {m.screenshot_visible()}
-          </button>
-          <button type="button" class="tool-btn" onclick={() => onCapture("region")}>
-            {m.screenshot_region()}
-          </button>
-          <button type="button" class="tool-btn" onclick={() => onCapture("full")}>
-            {m.screenshot_full()}
-          </button>
-          <button type="button" class="tool-btn ghost" onclick={() => store.close()}>
-            {m.screenshot_close()}
-          </button>
-        </div>
-      </div>
-    {:else if phase === "capturing"}
+    {#if phase === "capturing"}
       <div class="status-pill" data-testid="screenshot-capturing">
         {m.screenshot_capturing()}
       </div>
@@ -559,7 +545,13 @@
       <div class="editor-shell">
         <div class="toolbar">
           <div class="toolbar-strip" role="toolbar" aria-label={m.screenshot_title()}>
-            <span class="toolbar-hint">{m.screenshot_region_hint()}</span>
+            <span class="toolbar-hint">{m.screenshot_region_hint_drag()}</span>
+            <button type="button" class="strip-btn" onclick={useWholeVisiblePage}>
+              {m.screenshot_use_visible()}
+            </button>
+            <button type="button" class="strip-btn" onclick={() => store.requestMode("full")}>
+              {m.screenshot_use_full()}
+            </button>
             <span class="toolbar-divider" aria-hidden="true"></span>
             <IconButton
               icon={Cancel01Icon}
@@ -760,7 +752,6 @@
     backdrop-filter: blur(6px);
   }
 
-  .chooser-card,
   .status-pill {
     display: flex;
     flex-direction: column;
@@ -771,17 +762,6 @@
     color: var(--color-ink, canvastext);
     border: 1px solid var(--color-border, currentcolor);
     box-shadow: var(--shadow-tile);
-  }
-
-  .chooser-title {
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .chooser-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
   }
 
   .editor-shell {
@@ -854,18 +834,26 @@
     white-space: nowrap;
   }
 
-  .tool-btn {
-    padding: 6px 10px;
-    border-radius: var(--radius-row);
-    border: 1px solid var(--color-border, currentcolor);
-    background: var(--color-surface, canvas);
-    color: var(--color-text, canvastext);
-    font-size: 12px;
+  .strip-btn {
+    flex: none;
+    block-size: 32px;
+    padding-inline: 10px;
+    border: 0;
+    border-radius: var(--radius-control-compact);
+    background: transparent;
+    color: var(--color-text);
+    font-size: 13px;
+    white-space: nowrap;
     cursor: pointer;
   }
 
-  .tool-btn.ghost {
-    background: transparent;
+  .strip-btn:hover {
+    background: var(--color-fill-hover);
+  }
+
+  .strip-btn:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
   }
 
   .color-swatch {

@@ -1,7 +1,7 @@
 import { holdChromeModal } from "$domain/surface";
 import type { ScreenshotCapturedView, ScreenshotModeView } from "$shared/ipc/bindings";
 
-export type ScreenshotPhase = "idle" | "chooser" | "capturing" | "region" | "editor";
+export type ScreenshotPhase = "idle" | "capturing" | "region" | "editor";
 
 export type ScreenshotStore = ReturnType<typeof createScreenshotStore>;
 
@@ -11,15 +11,16 @@ export function createScreenshotStore() {
   let error = $state<string | null>(null);
   let mode = $state<ScreenshotModeView>("visible");
   let release: (() => void) | null = null;
+  let modeHandler: ((mode: ScreenshotModeView) => void) | null = null;
 
   /**
-   * Pages are native views above the chrome, so the chooser, the region
-   * picker and the editor hold them off the screen. A capture needs the page
-   * back, so it lets go.
+   * Pages are native views above the chrome, so the region picker and the
+   * editor hold them off the screen. A capture needs the page back, so it
+   * lets go.
    */
   function enter(next: ScreenshotPhase) {
     phase = next;
-    const covers = next === "chooser" || next === "region" || next === "editor";
+    const covers = next === "region" || next === "editor";
     if (covers && !release) release = holdChromeModal();
     if (!covers && release) {
       release();
@@ -27,10 +28,16 @@ export function createScreenshotStore() {
     }
   }
 
-  function openChooser() {
-    error = null;
-    dataUrl = null;
-    enter("chooser");
+  /**
+   * The app registers what starts a capture, so the overlay can ask for another
+   * mode (Full page from the selection bar) without importing app code.
+   */
+  function onModeRequest(handler: ((mode: ScreenshotModeView) => void) | null) {
+    modeHandler = handler;
+  }
+
+  function requestMode(next: ScreenshotModeView) {
+    modeHandler?.(next);
   }
 
   function beginCapture(nextMode: ScreenshotModeView) {
@@ -68,7 +75,8 @@ export function createScreenshotStore() {
     dataUrl: () => dataUrl,
     error: () => error,
     mode: () => mode,
-    openChooser,
+    onModeRequest,
+    requestMode,
     beginCapture,
     onCaptured,
     applyRegionCrop,

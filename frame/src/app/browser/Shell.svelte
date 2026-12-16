@@ -425,9 +425,10 @@
         : mode === "region"
           ? "page.screenshot.region"
           : "page.screenshot.visible";
-    // The chooser held the page off the screen; capture once it is back.
+    // The region picker holds the page off the screen; capture once it is back.
     void chromeModalSettled().then(() => commands.runCommand(id));
   }
+  screenshot.onModeRequest(requestScreenshot);
   $effect(() => {
     const command = ui.uiCommand();
     if (command.seq === 0 || command.seq === handledCommand) return;
@@ -441,7 +442,7 @@
       if (command.id === "page.reader") void openReader(tabs.activeId());
       if (command.id === "page.translate")
         void translateActiveTab(tabs.activeId(), tabs.activeTab()?.url ?? null);
-      if (command.id === "page.screenshot") screenshot.openChooser();
+      if (command.id === "page.screenshot") requestScreenshot("region");
       if (command.id === "tab.clearSiteData") clearRequest.ask(tabs.takeMenuTargetUrl());
       if (command.id === "page.clearSiteData") clearRequest.ask(tabs.activeTab()?.url);
       // The PDF reader finds in its own text (T-814).
@@ -999,7 +1000,6 @@
   {#await loadScreenshotOverlay() then { default: ScreenshotOverlay }}
     <ScreenshotOverlay
       store={screenshot}
-      onCapture={requestScreenshot}
       onSave={(pngDataUrl) => commands.saveScreenshot(pngDataUrl)}
       onNotice={(msg) => notices.show(msg)}
     />

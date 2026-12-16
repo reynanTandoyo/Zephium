@@ -53,7 +53,7 @@ async function renderEditor() {
   const store = createScreenshotStore();
   store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
   const screen = await render(ScreenshotOverlay, {
-    props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+    props: { store, onSave: vi.fn().mockResolvedValue("saved") },
   });
   const canvas = screen.container.querySelector("canvas") as HTMLCanvasElement;
   await vi.waitFor(() => {
@@ -66,25 +66,67 @@ async function renderEditor() {
 }
 
 describe("ScreenshotOverlay", () => {
-  it("renders chooser and dispatches selected capture mode", async () => {
+  it("the selection bar offers the whole visible page, the full page and Close", async () => {
     const store = createScreenshotStore();
-    store.openChooser();
-    const onCapture = vi.fn();
-    const onSave = vi.fn().mockResolvedValue("saved");
+    store.onCaptured({ mode: "region", png_base64: makeSamplePngBase64(), error: null });
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
+    });
 
-    const screen = await render(ScreenshotOverlay, { props: { store, onCapture, onSave } });
+    expect(screen.container.querySelector('[data-testid="screenshot-chooser"]')).toBeNull();
+    const strip = screen.getByRole("toolbar");
+    await expect.element(strip.getByText("Drag to select an area, or pick one:")).toBeVisible();
+    for (const name of ["Whole visible page", "Full page", "Close"]) {
+      await expect.element(strip.getByRole("button", { name, exact: true })).toBeVisible();
+    }
+  });
 
-    await screen.getByRole("button", { name: /visible/i }).click();
-    expect(onCapture).toHaveBeenCalledWith("visible");
+  it("Whole visible page goes to the editor with the uncropped image", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "region", png_base64: makeSamplePngBase64(), error: null });
+    const uncropped = store.dataUrl();
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
+    });
+
+    await screen.getByRole("button", { name: "Whole visible page", exact: true }).click();
+    expect(store.phase()).toBe("editor");
+    expect(store.dataUrl()).toBe(uncropped);
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector('[data-testid="screenshot-editor"]')).toBeTruthy();
+    });
+  });
+
+  it("Full page asks the registered handler for the full mode", async () => {
+    const store = createScreenshotStore();
+    const handler = vi.fn();
+    store.onModeRequest(handler);
+    store.onCaptured({ mode: "region", png_base64: makeSamplePngBase64(), error: null });
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
+    });
+
+    await screen.getByRole("button", { name: "Full page", exact: true }).click();
+    expect(handler).toHaveBeenCalledExactlyOnceWith("full");
+  });
+
+  it("Escape closes the selection bar", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "region", png_base64: makeSamplePngBase64(), error: null });
+    await render(ScreenshotOverlay, {
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
+    });
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(store.phase()).toBe("idle");
   });
 
   it("renders markup editor, keeps toolbar clear of Windows caption buttons, and supports escape", async () => {
     const store = createScreenshotStore();
     store.onCaptured({ mode: "visible", png_base64: TINY_PNG_BASE64, error: null });
-    const onCapture = vi.fn();
     const onSave = vi.fn().mockResolvedValue("saved");
 
-    const screen = await render(ScreenshotOverlay, { props: { store, onCapture, onSave } });
+    const screen = await render(ScreenshotOverlay, { props: { store, onSave } });
 
     const editor = screen.getByTestId("screenshot-editor").element();
     expect(editor).toBeTruthy();
@@ -116,7 +158,7 @@ describe("ScreenshotOverlay", () => {
     const store = createScreenshotStore();
     store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
     const screen = await render(ScreenshotOverlay, {
-      props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
     });
 
     const toolbar = screen.getByRole("toolbar").element();
@@ -159,7 +201,7 @@ describe("ScreenshotOverlay", () => {
     const store = createScreenshotStore();
     store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
     const screen = await render(ScreenshotOverlay, {
-      props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
     });
 
     const strip = screen.getByRole("toolbar").element();
@@ -187,7 +229,7 @@ describe("ScreenshotOverlay", () => {
     const store = createScreenshotStore();
     store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
     const screen = await render(ScreenshotOverlay, {
-      props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
     });
 
     const canvas = screen.container.querySelector("canvas") as HTMLCanvasElement;
@@ -307,7 +349,7 @@ describe("ScreenshotOverlay", () => {
     const png = makeSamplePngBase64();
     store.onCaptured({ mode: "region", png_base64: png, error: null });
     const screen = await render(ScreenshotOverlay, {
-      props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
     });
 
     const regionBand = screen.container.querySelector(".toolbar") as HTMLElement;
