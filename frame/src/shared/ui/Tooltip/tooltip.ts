@@ -22,11 +22,20 @@ function ensurePopup(): HTMLDivElement {
   const el = document.createElement("div");
   el.id = POPUP_ID;
   el.setAttribute("role", "tooltip");
+  // A manual popover is shown in the browser top layer, so the tooltip paints
+  // above z-index overlays and modal dialogs (T-1107). Manual: no light dismiss
+  // and no focus change, so hover and keyboard behaviour stay as before.
+  el.setAttribute("popover", "manual");
   el.hidden = true;
   Object.assign(el.style, {
+    // Reset the UA [popover] rules (inset 0, margin auto, overflow auto).
+    // inset comes first so the top/left below are not cleared by it.
     position: "fixed",
+    inset: "auto",
     top: "0px",
     left: "0px",
+    margin: "0",
+    overflow: "visible",
     zIndex: "100",
     pointerEvents: "none",
     boxSizing: "border-box",
@@ -147,6 +156,18 @@ function positionPopup(anchor: HTMLElement) {
   el.style.top = `${Math.round(top)}px`;
 }
 
+function openTopLayer(el: HTMLElement) {
+  if (typeof el.showPopover !== "function") return;
+  if (el.matches(":popover-open")) return;
+  el.showPopover();
+}
+
+function closeTopLayer(el: HTMLElement) {
+  if (typeof el.hidePopover !== "function") return;
+  if (!el.matches(":popover-open")) return;
+  el.hidePopover();
+}
+
 function showNow(node: HTMLElement, opts: TooltipOptions) {
   if (!node.isConnected || !opts.label.trim()) {
     hideTooltip();
@@ -157,6 +178,8 @@ function showNow(node: HTMLElement, opts: TooltipOptions) {
   renderContent(opts);
   el.hidden = false;
   el.style.display = "inline-flex";
+  // Show before positioning: the position maths measures the tooltip's box.
+  openTopLayer(el);
   showing = true;
   activeNode = node;
   positionPopup(node);
@@ -167,6 +190,7 @@ export function hideTooltip() {
   showing = false;
   activeNode = null;
   if (popup) {
+    closeTopLayer(popup);
     popup.hidden = true;
     popup.style.display = "none";
   }

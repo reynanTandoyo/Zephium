@@ -139,6 +139,58 @@ test("clamps inside a 300px wide viewport near the right edge", async () => {
   }
 });
 
+test("paints above a full-window z-index 900 layer (top layer), and hides from it", () => {
+  vi.useFakeTimers();
+  const overlay = document.createElement("div");
+  Object.assign(overlay.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "900",
+    background: "rgba(0, 0, 0, 0.5)",
+  });
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Pen";
+  Object.assign(button.style, {
+    position: "fixed",
+    left: "200px",
+    top: "200px",
+    width: "80px",
+    height: "28px",
+  });
+  overlay.append(button);
+  document.body.append(overlay);
+  const action = tooltip(button, { label: "Pen tool", keys: "P" });
+  try {
+    button.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    vi.advanceTimersByTime(450);
+    const tip = document.querySelector('[role="tooltip"]') as HTMLElement;
+    expect(tip.hidden).toBe(false);
+    expect(tip.matches(":popover-open")).toBe(true);
+
+    // The tooltip has pointer-events: none so it never takes hover from the
+    // anchor, and hit testing skips such elements. Lift that only for this
+    // stacking check: the topmost hit at the tooltip's centre must be the
+    // tooltip itself, not the overlay under it.
+    const box = tip.getBoundingClientRect();
+    const previousPointerEvents = tip.style.pointerEvents;
+    tip.style.pointerEvents = "auto";
+    try {
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      expect(tip.contains(hit)).toBe(true);
+    } finally {
+      tip.style.pointerEvents = previousPointerEvents;
+    }
+
+    hideTooltip();
+    expect(tip.hidden).toBe(true);
+    expect(tip.matches(":popover-open")).toBe(false);
+  } finally {
+    action.destroy();
+    overlay.remove();
+  }
+});
+
 for (const theme of ["dark", "light"] as const) {
   for (const [locale, longLabel] of [
     [
