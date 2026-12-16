@@ -1,0 +1,12 @@
+@import "./axes/bootstrap.css";
+@import "./global.css";
+
+/* The float window (T-1114): the page fills its window; the card inside is a
+   constant box that native sizes the window to. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}

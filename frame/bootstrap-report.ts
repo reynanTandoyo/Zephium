@@ -10,7 +10,7 @@ import type { Plugin } from "vite";
 const BUDGETS = new URL("./bundle-budgets.json", import.meta.url);
 
 /** A page native loads into a privileged WebView. */
-export type Page = "browser" | "panel" | "mini" | "mail-window" | "onboarding";
+export type Page = "browser" | "panel" | "mini" | "mail-window" | "float" | "onboarding";
 
 /** Inspect emitted graphs: source folders alone cannot guarantee startup isolation. */
 export function bootstrapReport(pages: readonly Page[]): Plugin {
@@ -97,7 +97,9 @@ export function bootstrapReport(pages: readonly Page[]): Plugin {
             this.error(`A side window can load ${id}, which the browser already hosts`);
         for (const child of [...item.imports, ...item.dynamicImports]) reach(child);
       };
-      for (const root of roots) if (root.name === "panel" || root.name === "mini") reach(root.file);
+      for (const root of roots)
+        if (root.name === "panel" || root.name === "mini" || root.name === "float")
+          reach(root.file);
       // A first run has its own page and build; nothing of it may be loadable
       // from the browser, eagerly or lazily, so no later launch carries it.
       const browser = roots.find((root) => root.name === "browser");
