@@ -114,8 +114,10 @@ if ($frameChanged) { Add-Step "frame-check" "pnpm --dir frame run check" }
 if ($unitDirs.Count -gt 0) {
   Add-Step "frame-unit" ("pnpm --dir frame exec vitest run --project unit " + ($unitDirs -join " "))
 }
-if ($componentDirs.Count -gt 0) {
-  Add-Step "frame-component" ("pnpm --dir frame exec vitest run --project component " + ($componentDirs -join " "))
+# One browser run per folder: one run of every folder together took an hour and
+# timed out unrelated tests under the load (batch 25).
+foreach ($dir in $componentDirs) {
+  Add-Step "frame-component:$dir" "pnpm --dir frame exec vitest run --project component $dir"
 }
 if ($Only.Count -gt 0) {
   $wanted = $Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }

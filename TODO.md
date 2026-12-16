@@ -20718,6 +20718,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame exec vitest run --project component src/features/ai-access
 - note (2026-12-15, reynan-claude): added
 
+### T-1101 · Messages: translate the remaining English screenshot texts in the 12 other languages
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1
+- note (2026-12-16, reynan-claude): added
+- note (2026-12-16, reynan-claude): Found in batch 25 TEST: de/ja/fr etc. still carry English for screenshot_title, screenshot_visible, screenshot_region, screenshot_full, screenshot_capturing, screenshot_text_placeholder, screenshot_copied, screenshot_copy_failed, screenshot_saved, screenshot_save_failed, screenshot_capture_failed (and a few tool names per language). Files: frame/messages/*.json (12 non-English). Keep keys; translate values only; run pnpm --dir frame run i18n.
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
