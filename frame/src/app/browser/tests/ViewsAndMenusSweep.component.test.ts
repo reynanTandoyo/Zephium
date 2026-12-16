@@ -239,14 +239,13 @@ test("browser chrome buttons, AI panel menus, and context popover open and settl
   try {
     const screen = await mountShell();
 
-    // Open Zephium AI panel via command and exercise its menus/popover
+    // Open the Ask Zephium panel via command and exercise its menus/popover
     emitNativeEvent("uiCommand", "tool.ai");
+    // The panel's view loads on demand; a cold first load can take over a second.
     await expect
-      .poll(() =>
-        screen.container.querySelector(
-          '[aria-label="Zephium AI"], .assist-panel, [data-tool="ai"]',
-        ),
-      )
+      .poll(() => screen.container.querySelector('.assist-host, [data-tool="ai"]'), {
+        timeout: 10_000,
+      })
       .not.toBeNull();
 
     // Permission toggle menu ("Ask" in the bar, named "Permissions: Always ask")

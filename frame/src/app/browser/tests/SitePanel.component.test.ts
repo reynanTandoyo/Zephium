@@ -51,6 +51,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     pagePermissionCardHost: async () => {},
     runCommand: async () => ({ accepted: true, operation_id: null }),
     blockerStats: native.stats,
+    siteBoostGet: async () => ({ site: null, force_dark: false, font: "default" as const }),
   });
 });
 

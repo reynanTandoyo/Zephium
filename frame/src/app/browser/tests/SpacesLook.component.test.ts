@@ -34,6 +34,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     spacesSwitch: ok,
     spacesStep: ok,
     spacesUpdate: ok,
+    siteBoostGet: async () => ({ site: null, force_dark: false, font: "default" as const }),
     blockerStatus: async () => ({
       status: "ok" as const,
       data: {
