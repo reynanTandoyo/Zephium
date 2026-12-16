@@ -1321,6 +1321,35 @@ export const commands = {
 	/**  The window's page is drawn: it is shown and brought forward. */
 	mailWindowReady: () => __TAURI_INVOKE<boolean>("mail_window_ready"),
 	/**
+	 *  Opens a card in the float window: the main window names the card and where
+	 *  it floats. Answers whether the card was taken; the window itself appears
+	 *  once the float page has reported its size. Refused while the app shuts
+	 *  down and for a card or anchor Rust does not admit.
+	 *
+	 *  The command is async so the window is built on a later turn of the main
+	 *  event loop, never inside this IPC callback (see `mail_window::mail_pop_out`).
+	 */
+	floatCardOpen: (card: FloatCardV1, anchor: FloatAnchorV1) => __TAURI_INVOKE<boolean>("float_card_open", { card, anchor }),
+	/**
+	 *  Closes the card. The float page asks on Escape; the main window asks when
+	 *  the tab changes. Idempotent. Focus goes back to the main window only when
+	 *  the float window held it.
+	 */
+	floatCardClose: () => __TAURI_INVOKE<void>("float_card_close"),
+	/**
+	 *  The card the float window should show now, asked once when its page loads;
+	 *  later changes arrive as the `zephium:float-card` event.
+	 */
+	floatCardState: () => __TAURI_INVOKE<FloatCardStateV1>("float_card_state"),
+	/**
+	 *  The float page's answer: the size of the card it drew for `generation`.
+	 *  A report about a card that has been replaced or closed changes nothing.
+	 *  The size is pulled into bounds, the window is placed over the visible page
+	 *  (or the anchor's region) and shown with focus the first time. Answers
+	 *  whether the window is up.
+	 */
+	floatCardLayout: (generation: number | null, width: number | null, height: number | null) => __TAURI_INVOKE<boolean>("float_card_layout", { generation, width, height }),
+	/**
 	 *  Opens the system print dialog for the calling window's own page. The page
 	 *  has already put what should be printed in place behind its print styles.
 	 */
@@ -2494,6 +2523,31 @@ export type FindResultView = {
 	/**  One-based position of the current match, when the engine knows it. */
 	active: number | null,
 };
+
+/**
+ *  Where the card floats. `Page` centres it over the visible page; `Rect`
+ *  centres it over a rectangle of the main window's page area, in logical
+ *  pixels from the window's top-left corner.
+ */
+export type FloatAnchorV1 = { type: "page" } | { type: "rect"; x: number | null; y: number | null; width: number | null; height: number | null };
+
+/**
+ *  What the float window is told: the card to show now, or none, and the
+ *  generation of that answer. The window echoes the generation back when it
+ *  reports a size, so a report about a replaced card is recognised.
+ */
+export type FloatCardStateV1 = {
+	generation: number | null,
+	card: FloatCardV1 | null,
+};
+
+/**
+ *  What the float window shows. Only the kinds listed here exist, so the
+ *  frame cannot ask the window to render arbitrary content.
+ */
+export type FloatCardV1 =
+/**  A QR code for an address. */
+{ kind: "qr"; url: string };
 
 export type FocusChanged = FocusStatus;
 
