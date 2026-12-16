@@ -18041,12 +18041,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): done — Batch installed and live-checked on Windows (Zephium Custom from d2e1a4ad3).
 
 ### T-966 · Split sidebar row: pane names clipped (e.g. 'mple Domai')
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: frame
 - goal: A split row in the sidebar reads as two calm pane names: the pane in front no longer scrolls its title on its own (no more 'mple Domai'), the full name still scrolls into view on hover or keyboard focus, and normal tab rows keep their current marquee.
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1034
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9): split row shows 'Zeppelin – …' from its start with a fade, no mid-word clip; scrolls only on hover/focus (T-1034).
 
 ### T-1034 · Split row: the active pane's title scrolls only on hover or focus
 - status: done
@@ -18076,12 +18079,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1034-claude): done — Split pane in front (grouped) no longer starts the title marquee; it scrolls only on hover or focus. Ungrouped active rows keep their marquee. Added test 'a split pane in front rests on the start of its title and scrolls only on hover' and a grouped option on mountInSidebar; verify deferred to phase run test (TEST).
 
 ### T-967 · Grouping one member of a split breaks the split row while the panes stay split
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: frame
 - goal: The panes of a split always share one place in the sidebar: grouping, moving into another group, removing from a group or dropping one pane of a split takes its split partner along, so the split row stays one row (inside the group, with the group's colour edge and count) while the pages stay split.
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1035, T-1036
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9): 'Add tab to new group' on a split member puts both panes in the group (count 2), the split row stays one row with the group's purple edge.
 
 ### T-1035 · Shell: tab-group moves take the split partner along (zephium-app)
 - status: done
@@ -18145,12 +18151,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1036-claude): done — Split row inside a tab group wears the group's edge and counts: TabList.svelte counts and marks split rows in groups (parentOf helper, inGroup prop), SplitGroupRow.svelte is relative with ps-3 in a group and clips its panes in the inner list; unit and component tests added. sidebar-model unit test passed 7/7 earlier; verify deferred to phase run test (TEST).
 
 ### T-968 · Address bar host truncated when the Reader and Translate buttons show
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: frame
 - goal: On a web page whose Reader and Translate buttons show, the address field gives the host its whole free width (no centring padding, Reader and Translate packed together, full host as tooltip), so a host such as de.wikipedia.org reads whole at the default sidebar width while the field itself never changes size.
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1037
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9): de.wikipedia.org shows in full beside the Reader and Translate buttons.
 
 ### T-1037 · Address field: drop the centring padding and pack Reader/Translate so the host fits
 - status: done
@@ -18181,12 +18190,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1037-claude): done — Address field: resting host gets the whole free width when Reader/Translate show (centring padding dropped, buttons packed in .page-actions, full host as title). Tests added: host width at 240px with Reader+Translate, padding 20px on a blank page, field box unchanged when the buttons appear (DEC-022); plainTrailing prop on the test host. Verify (vitest component AddressField/AddressFind, svelte-check) NOT run in CODE per phase rules; deferred to phase run test in TEST.
 
 ### T-969 · QR code popover: close button clipped at the popover's right edge
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: frame
 - goal: The page QR code popover shows whole: the page is held off the screen while it is open (like Settings and the screenshot editor), and its close button sits fully inside the card in every locale.
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1038
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9): QR card close button sits inside the card. Found T-1104 (page-menu QR blanks page and sidebar) and T-1105 (Site information > Show QR Code opens nothing).
 
 ### T-1038 · QR popover: hold the chrome modal and keep the close button inside the card
 - status: done
@@ -18216,10 +18228,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1038-antigravity): done — Held chrome modal while PageQrDialog is open, switched header to grid with ellipsized h2 and border-box sizing, and added component tests for chromeModal and close button containment; verify deferred to phase run test (TEST)
 
 ### T-970 · Mouse gestures: forgive hand wobble so down-then-right closes the tab
-- status: claimed
-- owner: reynan-claude
-- claimed: 2026-12-15T08:44+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- status: open
+- owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: modes
 - summary: reynan (2026-12-15): left, right and up work, down-then-right did not. The recogniser needed a perfect L; a sideways twitch made extra legs. Legs under 40 px now count as wobble, and every drag logs its outcome.
 - files: crates/zephium-core/src/gestures.rs, crates/zephium-engine/src/platform/windows/gesture_input.rs
@@ -18328,23 +18338,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): dropped — Obsolete: side web panels are removed (T-980, reynan 2026-12-15), so there are no pinned panel rows to give icons
 
 ### T-980 · Remove side web panels (pinned websites in the Tools/profile menu, Pin to side panel)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-15T22:05+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: chore
 - why: reynan does not want extra website bookmarks in the profile menu; drops T-957 from DEC-097, Glance stays
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Code merged on branch fix/remove-web-panels (worker commit bdb993607, merge ef844ea43): frame, zephium-app, zephium-ipc, desktop, messages, bindings regenerated. Worker ran only the bindings generator, svelte-check (0 errors) and cargo fmt. Still to run with the next batch: cargo test/clippy -p zephium-app -p zephium-ipc -p zephium-desktop, frame check, component tests of dock/sidebar/tabs/glance/split/work, then installer + live check. T-979 becomes obsolete when this ships.
+- note (2026-12-16, reynan-claude): done — Live check 2026-12-16, build ef0bc3d9: Tools/profile menu lists only Profile Settings, Incognito, tools, History, Downloads, Bookmarks, Reading list, Settings; no pinned websites, no side-panel entries.
 
 ### T-981 · Mail: images in a message whose picture addresses are plain http:// can never be loaded - no Load images button, only 'Remote images are blocked.'
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - goal: Mail images with plain http:// addresses load through the backend at their https:// form (as Chrome upgrades mixed content), keeping https-only fetching and every bound, and a message whose images still cannot load says why.
 - why: reynan could not see or unblock the images of an Outlet46 newsletter. Zephium fetches mail images only over https, and the Load images button shows only when at least one https image exists (ReadingPane canLoadImages, sanitize.ts writeImage, remote_images.rs check_url). Options: try the https form of http images (as Chrome does), and/or explain in the notice why they cannot load
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1026, T-1027, T-1028, T-1029, T-1030
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9): see T-1030, Outlet46 images load.
 
 ### T-1026 · Mail backend: fetch an http:// mail image at its https:// address
 - status: done
@@ -18467,8 +18481,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1029-antigravity): done — Updated ReadingPane.svelte imageNotice and notice markup for encrypted, never, and unfetchable image-blocking reasons, and updated/added component tests in ReadingPane.component.test.ts; eslint and prettier passed; verify deferred to phase run test (TEST)
 
 ### T-1030 · Live check: http mail images load on the installed Zephium Custom
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: test · area: mail
 - milestone: T-981
 - why: FND-196 was seen live on an Outlet46 newsletter with policy 'Ask for each message'; compiling and component tests do not prove the native fetch path (DEC-068, LES-019 step 6).
@@ -18486,18 +18500,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Restore the Remote images setting if you changed it. Report which checks passed, the screenshot, and whether Outlet46's images loaded fully, partly or not at all.
 - accept: The Outlet46 newsletter shows a Load images button and, after clicking, its images (fully, or partly with the 'Some images were left out' notice); an https newsletter still loads; no setting left changed.
 - verify: Manual on the installed Zephium Custom (Windows 11); macOS not checkable on this host.
+- attempts: 1
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-16, reynan-claude): blocked — Live check: needs the installed batch-25 build; done by the orchestrator in LIVE_TEST
+- note (2026-12-16, reynan-claude): unblocked
+- note (2026-12-16, reynan-claude): verify failed — [31;1m[31;1mCheck the spelling of the name, or if a path was included, verify that the path is correct and try again.[0m
+- note (2026-12-16, reynan-claude): forced done without verify
+- note (2026-12-16, reynan-claude): done — Live check 2026-12-16, build ef0bc3d9, Windows 11: Outlet46 newsletter shows 'Remote images are blocked.' with Load images; clicking it loads the pictures, notice becomes 'Remote images are shown', log 'mail: command=fetch_remote_images ok=true' with no address. Verify line is a manual check, done by hand here.
 
 ### T-982 · Calendar: Outlook holiday calendar shows extra '(No title)' events next to the real holidays (e.g. 6 Jan 01:00-01:00 next to Heilige Drei Koenige)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - goal: Outlook calendar occurrences stored apart from their series fold into the series at read time, so holidays show once with their title and all-day form and no '(No title)' copies remain.
 - why: fork.sqlite holds 18 untitled events; in the Outlook 'Feiertage in Deutschland' calendar they are stored exception copies (RECURRENCE-ID ...T000000Z, DTSTART in UTC, empty SUMMARY) of the yearly holiday series. Zephium shows each as its own timed event (UTC midnight = 01:00) instead of folding it into the series with the series title and all-day date. Read-only calendar, so it cannot be deleted. Check the Outlook/Graph calendar sync and the occurrence expansion
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): reynan also saw it on 31 Dec 2026 (next to Silvester) and 1 Jan 2027 (next to Neujahrstag); same stored exception copies (RECURRENCE-ID 20261231T000000Z, 20270101T000000Z).
 - note (2026-12-15, reynan-claude): split into T-1031, T-1032, T-1033
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9): see T-1033, Outlook holidays once with names.
 
 ### T-1031 · Calendar: fold separately stored series instances into their series for reading
 - status: done
@@ -18558,8 +18582,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1032-claude): done — events, search and reminders now read the folded series (crate::fold::fold_instances per calendar; stored resources unchanged); events doc comment notes the folding; tests a_graph_holiday_series_lists_each_day_once_with_its_title and a_graph_occurrence_without_its_series_is_still_listed added in tests/oauth.rs. Branch lacked the T-1031 commit 571968ae3, so it was fast-forwarded in first (fold.rs, lib.rs, tests/fold.rs, tests/mod.rs). Static checks only: cargo fmt --all -- --check passed, cargo clippy -p zephium-calendar --all-targets --locked -D warnings passed (exit 0). Verify deferred to phase run test (TEST).
 
 ### T-1033 · Live check: Outlook holidays show once, with names, on the installed Zephium Custom
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: test · area: calendar
 - milestone: T-982
 - why: FND-197 was seen live (6 Jan 2027 next to Heilige Drei Koenige, 31 Dec 2026, 1 Jan 2027). The fix folds at read time, so the rows already cached must render correctly right after install, without a re-sync.
@@ -18578,17 +18602,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Restore the Google 'Feiertage in Deutschland' visibility. Report screenshots of the 6 Jan week and the New Year week.
 - accept: No '(No title)' events beside Outlook holidays on 24-26 Dec 2026, 31 Dec 2026, 1 Jan 2027, 6 Jan 2027 and 1 May 2027; each holiday appears once, all-day, with its name; calendar visibility restored.
 - verify: Manual on the installed Zephium Custom (Windows 11); macOS not checkable on this host.
+- attempts: 1
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-16, reynan-claude): blocked — Live check: needs the installed batch-25 build; done by the orchestrator in LIVE_TEST
+- note (2026-12-16, reynan-claude): unblocked
+- note (2026-12-16, reynan-claude): verify failed — [31;1m[31;1mCheck the spelling of the name, or if a path was included, verify that the path is correct and try again.[0m
+- note (2026-12-16, reynan-claude): forced done without verify
+- note (2026-12-16, reynan-claude): done — Live check 2026-12-16, build ef0bc3d9: weeks 21-27 Dec 2026, 28 Dec-3 Jan, 4-10 Jan 2027 and 26 Apr-2 May 2027 show each Outlook holiday once with its name, no '(No title)'; the Google holiday calendar shows its own copy beside it. Search 'Heilige' jumps to Heilige Drei Koenige 06.01.2027 and lists each Outlook holiday once at its next date. Verify line is a manual check, done by hand here.
 
 ### T-983 · Tab menu: add 'Put tab to sleep' to send a background tab to sleep at once
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - goal: Right-clicking a background tab offers 'Put tab to sleep' (and the multi-selection bar offers 'Put selected tabs to sleep'); the shell sleeps those tabs at once through the existing sleep path (Windows: frozen and dimmed per DEC-080; macOS: unloaded), never the tab in front, a shown split pane, a page with sound/camera/microphone or a kept-awake site, and logs one line per outcome.
 - why: reynan asked for a way to force a website to sleep from the tab's right-click menu. Today tabs only sleep after the inactivity timer or under low memory (DEC-080: on Windows frozen like Edge, shown dimmed). Not for the active tab; also allow it for several selected tabs
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1039, T-1040, T-1041, T-1042, T-1043
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9): 'Put tab to sleep' greyed out for not-yet-loaded tabs, available for a loaded background tab; puts it to sleep (dimmed), log 'sleep: manual outcome=accepted'. Selection bar 'Put selected tabs to sleep' sleeps the loaded tabs of the selection.
 
 ### T-1039 · Shell: TabAction::Sleep puts a background tab to sleep now (zephium-app)
 - status: done
@@ -18733,13 +18767,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1043-claude): done — Selection bar: 'Put selected tabs to sleep' button (Moon02Icon, after Mute, inside performance.sleep) runs tabMenuRun(id, sleep, null) for the selected tabs that canPutToSleep allows; the active tab, shown split members, sound/capture, kept-awake and asleep tabs are skipped. Tests added: sleep the selected background tabs (bar box unchanged, DEC-022) and disabled when only the tab in front and an asleep tab are selected; tabMenuRun mock added. Verify deferred to phase run test (TEST); no node_modules here, svelte-check and vitest not run.
 
 ### T-984 · Screenshot editor: redesign the top toolbar like Snipping Tool / Paint, but simple
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - goal: The page screenshot editor has one compact, centred icon toolbar in the style of Snipping Tool / Paint (DEC-103): tools (arrow, rectangle, text, highlighter) | colour dots that show exactly the colour drawn | undo, redo | copy, save, close, each with a tooltip (and key hint for undo/redo), a clear selected state, semantic tokens, and a band that keeps the same size between region and editor steps (DEC-022).
 - why: reynan likes the page screenshot feature but finds the toolbar ugly (pill text buttons Arrow/Rectangle/Text/Highlighter, loose colour dots, text Undo/Copy/Save/Close). Wanted: one compact toolbar with icon buttons (with tooltips) grouped as tools | colours | undo/redo | copy, save, close; clear selected state; follow DEC-022/fork-ui-rules and semantic tokens. Owner: frame/src/features/screenshot/components/ScreenshotOverlay.svelte
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1044, T-1045, T-1046
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9): one compact icon toolbar (Arrow, Rectangle, Text, pen | Red, Blue, Orange, Green, Black | Undo, Redo | Copy, Save, Close); undo/redo enable and disable correctly after drawing.
 
 ### T-1044 · Screenshot markup: undo/redo history helper with unit tests
 - status: done
@@ -18825,13 +18862,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1046-antigravity): done — Redesigned screenshot editor and region toolbars into one compact centred icon strip with markup-history undo/redo, resolved colour dots, tooltips, and component tests; stylelint passed; verify deferred to phase run test (TEST)
 
 ### T-985 · Page right-click menu: add Chrome-like page items wired to existing commands
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - goal: Right-clicking an empty part of a web page shows Chrome-like page items (Forward, Save Page As, Print, Reader View, Translate Page, Screenshot, Show QR Code, View Page Source) in separated groups with their shortcuts, each running Zephium's existing command, with extension items and Inspect kept last, on Windows (live-checked) and macOS (code only).
 - why: reynan compared Chrome's page menu with Zephium's (Back, Refresh, extensions, Inspect) and asked to add nice ones. Add, grouped with separators and shortcuts like Chrome: Forward; Save as... (page.save, Ctrl+S); Print... (page.print, Ctrl+P); Open in reading mode (page.reader); Translate page (page.translate); Take screenshot (page.screenshot); Create QR code for this page (page.qr); View page source (page.html, Ctrl+U); keep extension items and Inspect last. Left out on purpose: Cast, Google Lens, Send to your device (no Google services/sync). Owner: engine WebView2 ContextMenuRequested (crates/zephium-engine/src/host/page_open.rs, construction.rs); macOS menu too
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-995, T-996, T-997, T-998, T-999, T-1000, T-1001
+- note (2026-12-16, reynan-claude): done — Live 2026-12-16 (ef0bc3d9), Windows only: see T-1001; follow-ups T-1103, T-1104.
 
 ### T-995 · Engine diagnostics sink: one cross-platform note() that reaches the app diagnostics log
 - status: done
@@ -18995,8 +19035,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1000-antigravity): done — Added desktop/src/page_menu.rs with entries() and 3 page_menu tests; added Keymap::attach_page_menu and refresh_page_menu in desktop/src/keymap.rs; wired set_page_menu and ui.language refresh in desktop/src/lib.rs; verify deferred to phase run test (TEST)
 
 ### T-1001 · Live check: page right-click menu on the installed Zephium Custom
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: test · area: engine
 - milestone: T-985
 - why: Compiling is not a behaviour test (CLAUDE.md section 6); WebView2's own menu rendering of separators, disabled items and the shortcut text after a tab character can only be seen live.
@@ -19015,8 +19055,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Record results with todo done --note; if the tab glyph renders badly, add a follow-up todo to set SHORTCUT_SEPARATOR to None in crates/zephium-engine/src/host/page_menu.rs. macOS: record as untested (no macOS host).
 - accept: Every check above passes on Windows, or each failure is written down with its cause and a follow-up todo; macOS recorded as untested.
 - verify: pnpm build:custom; manual live checklist above on the installed Zephium Custom
+- commit: ef0bc3d94
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-16, reynan-claude): blocked — Live check: needs the installed batch-25 build; done by the orchestrator in LIVE_TEST
+- note (2026-12-16, reynan-claude): unblocked
+- note (2026-12-16, reynan-claude): forced done without verify
+- note (2026-12-16, reynan-claude): done — Live check 2026-12-16, build ef0bc3d9, Windows 11 only (macOS not checked): right-click on a page shows Save Page As, Print, Reader View, Translate Page, Screenshot, Show QR Code between WebView2's items; Show QR Code and Screenshot work; log 'engine: page menu items added' / 'page menu chose page.qr|page.screenshot'. Found T-1103 (shortcut after a tab glyph) and T-1104 (QR card from the page menu blanks page and sidebar). Link/text/image right-clicks not checked. Verify (build + manual) done by phase run build and by hand.
 
 ### T-986 · Download booster: Zephium's own multi-connection downloads (like IDM, built in)
 - status: open
@@ -20749,14 +20794,31 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, reynan-claude): Found in batch 25 TEST: de/ja/fr etc. still carry English for screenshot_title, screenshot_visible, screenshot_region, screenshot_full, screenshot_capturing, screenshot_text_placeholder, screenshot_copied, screenshot_copy_failed, screenshot_saved, screenshot_save_failed, screenshot_capture_failed (and a few tool names per language). Files: frame/messages/*.json (12 non-English). Keep keys; translate values only; run pnpm --dir frame run i18n.
 
 ### T-1102 · Frame tests: fix component failures already present on main (ViewsAndMenusSweep, Settings unhandled rejections, flaky SemanticMedia)
-- status: claimed
-- owner: reynan-claude
-- claimed: 2026-12-16T18:07+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- status: open
+- owner: —
 - priority: P2 · difficulty: 2
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Seen in batch 25 TEST and reproduced on origin/main 9a00591f3 (separate worktree, same Windows host): (1) src/app/browser/tests/ViewsAndMenusSweep.component.test.ts: 'browser chrome buttons, AI panel menus...' waits for '[aria-label="Zephium AI"], .assist-panel, [data-tool="ai"]' (the panel is now named Ask Zephium) and on main also 'all mode views ... open cleanly'; another app/browser test logs 'Unmocked native command: siteBoostGet' (SiteBoost inside SiteDetailsBody). (2) src/features/settings: all 337 tests pass but Vitest catches 48 unhandled rejections 'Cannot read properties of null (reading status)' from MailAddressBook.load via callNative (a mock answers null), first seen in InterfaceScale 'every Settings page holds at every interface size'. (3) src/features/work/tests/SemanticMedia.component.test.ts 'a larger observed image is sanitized...' passes alone and on main, fails some full runs (timing). Fix the mocks/selectors; do not loosen assertions.
 - note (2026-12-16, reynan-claude): SemanticMedia 'a larger observed image is sanitized...' fails only under the full Work folder load: first the result poll timed out (now 10 s), then the page's media fetch hit its built-in 1500 ms abort (q max 1500, semantic-record-media-v1.js) and answered unavailable. Passes alone 3/3 and in 2 of 4 folder runs. Not loosened; needs a test that does not depend on machine load (e.g. a smaller source image or running the file outside the parallel pool).
+- note (2026-12-16, reynan-claude): Fixed in batch 25: AI panel sweep selector/wait, siteBoostGet answers (SitePanel, SpacesLook), settings mail mocks, WorkCanvasEdges pointer. Still open: SemanticMedia fails under the full Work folder load (see earlier note).
+
+### T-1103 · Page right-click menu: shortcuts of Zephium's items show a tab arrow glued to the name ('Save Page As...⇥Ctrl+S') instead of right-aligned like Refresh Ctrl+R
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2
+- note (2026-12-16, reynan-claude): added
+
+### T-1104 · QR card opened from the page right-click menu blanks the page and hides the address field and tab list (Site information keeps them)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2
+- note (2026-12-16, reynan-claude): added
+
+### T-1105 · Site information card: 'Show QR Code' closes the card but no QR card opens
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2
+- note (2026-12-16, reynan-claude): added
 
 ## Done
 
