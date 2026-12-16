@@ -376,6 +376,19 @@ impl Shell {
             .then_some(Pane::Leaf(active))
     }
 
+    /// Fork (T-1115): the page area of the focused window, in logical window
+    /// coordinates, or None when no page is shown there: Mail, Work, or a
+    /// mode page without a page. It is the rectangle `relayout` gives the
+    /// pages, so a card centred in it stands over the visible page.
+    pub(super) fn page_region(&self) -> Option<Rect> {
+        if self.active_browser_page().is_some() {
+            return None;
+        }
+        let win = self.windows.focused()?;
+        let tree = self.pane_tree()?;
+        layout::compute(win.size, win.mode, win.metrics, self.present(&tree)).content
+    }
+
     pub(super) fn content_region(&self) -> Rect {
         let Some(win) = self.windows.focused() else {
             return Rect::default();

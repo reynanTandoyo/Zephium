@@ -987,6 +987,17 @@ impl Handle {
         }
         receiver
     }
+    /// Fork (T-1115): the page area of the focused window in logical window
+    /// coordinates. `None` when that window shows no page (Mail, Work, a mode
+    /// page without a page) or when the actor is gone.
+    pub async fn page_region(&self) -> Option<zephium_core::geometry::Rect> {
+        let (replier, reply) = crate::reply::channel();
+        // A refused command drops its completion, which resolves the reply.
+        let _ = self.queue.try_push(Command::PageRegion {
+            reply: crate::api::PageRegionCompletion::new(move |region| replier.send(region)),
+        });
+        reply.await.flatten()
+    }
     pub fn focused_content_policy_status(&self) -> FocusedContentPolicyStatusRequest {
         let (reply, receiver) = sync_channel(1);
         let command = Command::FocusedContentPolicyStatus { reply };
@@ -1249,6 +1260,7 @@ fn finish_unprocessed_command(command: Command, outcome: ShutdownOutcome) {
         Command::SitePermissions { reply, .. } => {
             let _ = reply.try_send(None);
         }
+        Command::PageRegion { reply } => reply.finish(None),
         Command::SiteMediaDevices { reply, .. } => {
             let _ = reply.try_send(None);
         }

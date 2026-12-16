@@ -1401,6 +1401,7 @@ fn command_is_observational_query(command: &Command) -> bool {
             | Command::FocusedContentPolicyStatus { .. }
             | Command::BlockerStatistics { .. }
             | Command::SitePermissions { .. }
+            | Command::PageRegion { .. }
             | Command::SiteMediaDevices { .. }
     )
 }

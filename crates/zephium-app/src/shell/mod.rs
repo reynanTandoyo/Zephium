@@ -1441,6 +1441,7 @@ impl Shell {
             Command::SitePermissions { origin, reply } => {
                 self.query_site_permissions(origin, reply)
             }
+            Command::PageRegion { reply } => reply.finish(self.page_region()),
             Command::SiteMediaDevices { origin, reply } => {
                 self.query_site_media_devices(origin, reply)
             }

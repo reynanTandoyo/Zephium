@@ -718,3 +718,32 @@ fn visit_title_wakes_do_not_get_postponed_by_later_titles() {
     queue.schedule_visit_titles(now);
     assert!(matches!(queue.wait_for_timer(now), TimerWake::Stopped));
 }
+
+#[test]
+fn page_region_query_is_ordered_and_resolves_none_when_the_queue_is_closed() {
+    let queue = CommandQueue::new();
+    let handle = Handle::new(queue.clone());
+
+    // An admitted query is answered by whoever drains it.
+    let region = zephium_core::geometry::Rect::new(256.0, 8.0, 900.0, 780.0);
+    std::thread::scope(|scope| {
+        let asking = scope.spawn(|| crate::reply::block_on(handle.page_region()));
+        let command = loop {
+            if let Some(command) = queue.try_recv() {
+                break command;
+            }
+            std::thread::yield_now();
+        };
+        let Command::PageRegion { reply } = command else {
+            panic!("unexpected queued command");
+        };
+        reply.finish(Some(region));
+        assert_eq!(asking.join().unwrap(), Some(region));
+    });
+
+    // A sealed or closed queue refuses the command, which answers None.
+    let _shutdown = handle.shutdown();
+    assert_eq!(crate::reply::block_on(handle.page_region()), None);
+    drop(queue.close_and_drain());
+    assert_eq!(crate::reply::block_on(handle.page_region()), None);
+}

@@ -924,6 +924,11 @@ pub enum Command {
         origin: Option<zephium_core::permissions::PageOrigin>,
         reply: SyncSender<Option<zephium_ipc::SitePermissionsView>>,
     },
+    /// Fork (T-1115): the page area of the focused window, in logical window
+    /// coordinates; None when that window shows no page.
+    PageRegion {
+        reply: PageRegionCompletion,
+    },
     /// Changes or, with None, forgets one decision of the focused profile.
     /// Accepted only as an operation.
     SetSitePermission {
@@ -1260,6 +1265,30 @@ impl TabCompletion {
 impl fmt::Debug for TabCompletion {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("TabCompletion")
+    }
+}
+
+/// Fork (T-1115): the answer to [`Command::PageRegion`].
+#[derive(Clone)]
+pub struct PageRegionCompletion(Completion<Option<Rect>>);
+impl PageRegionCompletion {
+    pub fn new(done: impl FnOnce(Option<Rect>) + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Some(Box::new(done)))))
+    }
+    pub fn finish(self, region: Option<Rect>) {
+        let done = self
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(done) = done {
+            done(region);
+        }
+    }
+}
+impl fmt::Debug for PageRegionCompletion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("PageRegionCompletion")
     }
 }
 

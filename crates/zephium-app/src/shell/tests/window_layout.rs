@@ -626,3 +626,41 @@ fn a_tab_leaving_a_split_keeps_the_rest_paired() {
     assert!(last(&screen).split_group.is_none());
     assert_eq!(active_id(&screen), third);
 }
+
+fn ask_page_region(shell: &mut Shell) -> Option<Rect> {
+    let (replier, reply) = crate::reply::channel();
+    shell.handle(Command::PageRegion {
+        reply: crate::api::PageRegionCompletion::new(move |region| replier.send(region)),
+    });
+    block_on(reply).flatten()
+}
+
+#[test]
+fn page_region_of_a_sidebar_window_is_right_of_the_sidebar() {
+    let (mut shell, _engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let tab = active_id(&screen);
+    shell.handle(Command::Navigate {
+        id: tab,
+        input: "example.com".into(),
+    });
+
+    let region = ask_page_region(&mut shell).expect("a page is shown");
+    let win = shell.windows.focused().unwrap();
+    let expected = layout::compute(win.size, win.mode, win.metrics, true)
+        .content
+        .unwrap();
+    assert_eq!(region, expected);
+    assert!(region.x >= win.metrics.sidebar_width);
+    assert!(region.width > 0.0 && region.height > 0.0);
+    assert!(region.x + region.width <= win.size.width);
+    assert!(region.y + region.height <= win.size.height);
+}
+
+#[test]
+fn page_region_is_none_when_the_window_shows_no_page() {
+    let (mut shell, _engine, _screen) = setup();
+    shell.handle(Command::Bootstrap);
+    // The first tab has no page yet.
+    assert_eq!(ask_page_region(&mut shell), None);
+}
