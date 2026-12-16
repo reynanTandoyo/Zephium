@@ -21015,6 +21015,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P1 · type: milestone
+- milestone: T-1106
 - goal: Zephium can show a small card (first: the QR code) in its own native window floating centred over the visible page, on Windows and macOS, closing on Escape, outside click, tab switch or window move, without the page ever leaving the screen.
 - why: reynan 2026-12-16: asked to develop a floating window/card first, after learning that the frame cannot draw over a native page view and that today's dialogs hide the page (holdChromeModal).
 - summary: Build a reusable floating card window so cards like the QR code can appear over the web page without hiding it.
