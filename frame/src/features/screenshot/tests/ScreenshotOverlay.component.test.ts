@@ -16,6 +16,55 @@ function makeSamplePngBase64(): string {
   return c.toDataURL("image/png").split(",")[1]!;
 }
 
+
+/** Dispatches a pointer event on the canvas at a point given in image pixels. */
+function pointerAt(
+  canvas: HTMLCanvasElement,
+  type: "pointerdown" | "pointermove" | "pointerup",
+  x: number,
+  y: number,
+) {
+  const rect = canvas.getBoundingClientRect();
+  canvas.dispatchEvent(
+    new PointerEvent(type, {
+      button: 0,
+      pointerId: 1,
+      clientX: rect.left + (rect.width * x) / canvas.width,
+      clientY: rect.top + (rect.height * y) / canvas.height,
+      bubbles: true,
+    }),
+  );
+}
+
+function drag(canvas: HTMLCanvasElement, from: [number, number], to: [number, number]) {
+  pointerAt(canvas, "pointerdown", from[0], from[1]);
+  pointerAt(canvas, "pointermove", (from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
+  pointerAt(canvas, "pointermove", to[0], to[1]);
+  pointerAt(canvas, "pointerup", to[0], to[1]);
+}
+
+/** Red channel and green channel of one canvas pixel. */
+function redGreen(canvas: HTMLCanvasElement, x: number, y: number): [number, number] {
+  const data = canvas.getContext("2d")!.getImageData(x, y, 1, 1).data;
+  return [data[0]!, data[1]!];
+}
+
+async function renderEditor() {
+  const store = createScreenshotStore();
+  store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+  const screen = await render(ScreenshotOverlay, {
+    props: { store, onCapture: vi.fn(), onSave: vi.fn().mockResolvedValue("saved") },
+  });
+  const canvas = screen.container.querySelector("canvas") as HTMLCanvasElement;
+  await vi.waitFor(() => {
+    expect(canvas.width).toBe(200);
+    expect(canvas.height).toBe(100);
+  });
+  const strip = screen.getByRole("toolbar");
+  const tool = (name: string) => strip.getByRole("button", { name, exact: true });
+  return { store, screen, canvas, strip, tool };
+}
+
 describe("ScreenshotOverlay", () => {
   it("renders chooser and dispatches selected capture mode", async () => {
     const store = createScreenshotStore();
@@ -50,7 +99,7 @@ describe("ScreenshotOverlay", () => {
     }
 
     // Tool switching updates aria-pressed.
-    const rectBtn = screen.getByRole("button", { name: /rectangle/i });
+    const rectBtn = screen.getByRole("button", { name: /shape/i });
     await rectBtn.click();
     expect(rectBtn.element().getAttribute("aria-pressed")).toBe("true");
 
@@ -74,10 +123,11 @@ describe("ScreenshotOverlay", () => {
     expect(toolbar).toBeTruthy();
 
     const expectedNames = [
+      "Pen",
       "Arrow",
-      "Rectangle",
-      "Text",
+      "Shape",
       "Highlighter",
+      "Text",
       "Red",
       "Blue",
       "Orange",
@@ -116,7 +166,7 @@ describe("ScreenshotOverlay", () => {
     const before = strip.getBoundingClientRect();
 
     const arrowBtn = screen.getByRole("button", { name: "Arrow", exact: true });
-    const rectBtn = screen.getByRole("button", { name: "Rectangle", exact: true });
+    const rectBtn = screen.getByRole("button", { name: "Shape", exact: true });
     const blueBtn = screen.getByRole("button", { name: "Blue", exact: true });
 
     await rectBtn.click();
@@ -205,5 +255,141 @@ describe("ScreenshotOverlay", () => {
     const after = editorBand.getBoundingClientRect();
     expect(after.height).toBe(before.height);
     expect(after.top).toBe(before.top);
+  });
+
+  it("clicking the selected tool again opens its flyout, and Double arrow changes the icon and the drawing", async () => {
+    const { screen, canvas, tool } = await renderEditor();
+
+    // Arrow starts selected: select another tool first, then Arrow, then Arrow again.
+    await tool("Shape").click();
+    await tool("Arrow").click();
+    expect(screen.container.querySelector('[data-testid="screenshot-tool-options"]')).toBeNull();
+    const iconBefore = tool("Arrow").element().innerHTML;
+
+    await tool("Arrow").click();
+    const flyout = screen.getByRole("group", { name: "Options for Arrow" });
+    await vi.waitFor(() => {
+      expect(flyout.element().matches(":popover-open")).toBe(true);
+    });
+    await flyout.getByRole("button", { name: "Double arrow", exact: true }).click();
+
+    expect(
+      flyout
+        .getByRole("button", { name: "Double arrow", exact: true })
+        .element()
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(tool("Arrow").element().innerHTML).not.toBe(iconBefore);
+
+    // Starting to draw closes the flyout.
+    drag(canvas, [20, 50], [150, 50]);
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector('[data-testid="screenshot-tool-options"]')).toBeNull();
+      expect((tool("Undo").element() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    // The wing of a head at the start of the line is only there for a double arrow.
+    await vi.waitFor(() => {
+      expect(redGreen(canvas, 30, 46)[0]).toBeGreaterThan(120);
+    });
+  });
+
+  it("Ellipse in the Shape flyout draws an ellipse instead of a rectangle", async () => {
+    const { screen, canvas, tool } = await renderEditor();
+
+    await tool("Shape").click();
+    await tool("Shape").click();
+    const flyout = screen.getByRole("group", { name: "Options for Shape" });
+    await flyout.getByRole("button", { name: "Ellipse", exact: true }).click();
+
+    drag(canvas, [20, 10], [180, 90]);
+    await vi.waitFor(() => {
+      // Top of the ellipse is on the stroke; the corner of its box is not.
+      expect(redGreen(canvas, 100, 10)[0]).toBeGreaterThan(120);
+    });
+    expect(redGreen(canvas, 21, 11)[0]).toBeLessThan(40);
+  });
+
+  it("the Rectangle form of the Shape tool draws the box corner", async () => {
+    const { canvas, tool } = await renderEditor();
+
+    await tool("Shape").click();
+    drag(canvas, [20, 10], [180, 90]);
+    await vi.waitFor(() => {
+      expect(redGreen(canvas, 21, 11)[0]).toBeGreaterThan(120);
+    });
+  });
+
+  it("the Pen draws a freehand line and a click without a drag draws nothing", async () => {
+    const { canvas, tool } = await renderEditor();
+
+    await tool("Pen").click();
+    pointerAt(canvas, "pointerdown", 50, 50);
+    pointerAt(canvas, "pointerup", 50, 50);
+    expect((tool("Undo").element() as HTMLButtonElement).disabled).toBe(true);
+
+    pointerAt(canvas, "pointerdown", 20, 80);
+    pointerAt(canvas, "pointermove", 100, 80);
+    pointerAt(canvas, "pointermove", 180, 80);
+    pointerAt(canvas, "pointerup", 180, 80);
+    await vi.waitFor(() => {
+      expect((tool("Undo").element() as HTMLButtonElement).disabled).toBe(false);
+      expect(redGreen(canvas, 100, 80)[0]).toBeGreaterThan(120);
+    });
+  });
+
+  it("the Highlighter flyout offers thickness and strength", async () => {
+    const { screen, tool } = await renderEditor();
+
+    await tool("Highlighter").click();
+    await tool("Highlighter").click();
+    const flyout = screen.getByRole("group", { name: "Options for Highlighter" });
+    for (const name of ["Thin", "Thick", "Light", "Strong"]) {
+      await vi.waitFor(() => {
+        expect(flyout.getByRole("button", { name, exact: true }).element()).toBeTruthy();
+      });
+    }
+    const strong = flyout.getByRole("button", { name: "Strong", exact: true });
+    await strong.click();
+    expect(strong.element().getAttribute("aria-pressed")).toBe("true");
+    const medium = flyout.getByRole("button", { name: "Medium", exact: true }).first();
+    expect(medium.element().getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("opening the flyout leaves the toolbar strip where it is", async () => {
+    const { screen, strip, tool } = await renderEditor();
+
+    const before = strip.element().getBoundingClientRect();
+    await tool("Highlighter").click();
+    await tool("Highlighter").click();
+    await vi.waitFor(() => {
+      const flyout = screen.getByRole("group", { name: "Options for Highlighter" });
+      expect(flyout.element().matches(":popover-open")).toBe(true);
+    });
+    const after = strip.element().getBoundingClientRect();
+    expect(after.top).toBe(before.top);
+    expect(after.left).toBe(before.left);
+    expect(after.width).toBe(before.width);
+    expect(after.height).toBe(before.height);
+  });
+
+  it("Escape closes the flyout first and the editor on the next press", async () => {
+    const { store, screen, tool } = await renderEditor();
+
+    await tool("Shape").click();
+    await tool("Shape").click();
+    const selector = '[data-testid="screenshot-tool-options"]';
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector(selector)).toBeTruthy();
+    });
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector(selector)).toBeNull();
+    });
+    expect(store.phase()).toBe("editor");
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(store.phase()).toBe("idle");
   });
 });

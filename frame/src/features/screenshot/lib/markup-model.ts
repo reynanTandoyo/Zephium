@@ -1,8 +1,4 @@
-/**
- * "rect" is transitional: ScreenshotOverlay.svelte still uses it as a tool id until T-1110
- * replaces it with "shape". Remove it in T-1110.
- */
-export type MarkupTool = "pen" | "arrow" | "shape" | "highlighter" | "text" | "rect";
+export type MarkupTool = "pen" | "arrow" | "shape" | "highlighter" | "text";
 
 export type ArrowHead = "end" | "both" | "none";
 
@@ -78,6 +74,29 @@ export const HIGHLIGHTER_STRENGTHS = { light: 0.2, medium: 0.35, strong: 0.55 };
 
 /** Text sizes, in image pixels. */
 export const TEXT_SIZES = { small: 18, medium: 28, large: 40 };
+
+export type SizeStep = keyof typeof STROKE_WIDTHS;
+export type StrengthStep = keyof typeof HIGHLIGHTER_STRENGTHS;
+export type TextSizeStep = keyof typeof TEXT_SIZES;
+
+/** The choices a person makes per tool in the editor's settings flyout. */
+export type ToolSettings = {
+  pen: { width: SizeStep };
+  arrow: { head: ArrowHead; width: SizeStep };
+  shape: { form: ShapeForm; width: SizeStep };
+  highlighter: { width: SizeStep; strength: StrengthStep };
+  text: { size: TextSizeStep };
+};
+
+export function defaultToolSettings(): ToolSettings {
+  return {
+    pen: { width: "medium" },
+    arrow: { head: "end", width: "medium" },
+    shape: { form: "rect", width: "medium" },
+    highlighter: { width: "medium", strength: "medium" },
+    text: { size: "medium" },
+  };
+}
 
 const REFERENCE_IMAGE_WIDTH = 1280;
 

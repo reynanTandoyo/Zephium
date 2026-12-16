@@ -1,19 +1,26 @@
 <script lang="ts">
   import {
+    ArrowDown01Icon,
+    ArrowLeftRightIcon,
     ArrowUpRight01Icon,
     Cancel01Icon,
+    CircleIcon,
     Copy01Icon,
     Download04Icon,
     HighlighterIcon,
+    MinusSignIcon,
+    PenTool01Icon,
     Redo02Icon,
     SquareIcon,
     TextIcon,
     Undo02Icon,
   } from "@hugeicons/core-free-icons";
+  import type { IconSvgElement } from "@hugeicons/svelte";
   import * as m from "$shared/i18n/messages";
   import type { ScreenshotModeView, ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
   import { acceleratorKeys } from "$shared/lib/accelerator";
   import { IS_MAC } from "$shared/platform";
+  import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import { tooltip } from "$shared/ui/Tooltip";
   import {
@@ -26,26 +33,55 @@
     type MarkupHistory,
   } from "../lib/markup-history";
   import {
+    HIGHLIGHTER_STRENGTHS,
+    HIGHLIGHTER_WIDTHS,
     MARKUP_COLOR_TOKENS,
+    STROKE_WIDTHS,
+    TEXT_SIZES,
     cropImageToDataUrl,
+    defaultToolSettings,
     drawShape,
     normalizeCropBox,
     renderAnnotatedCanvas,
     resolveTokenColor,
+    scaleForImage,
     type CropBox,
     type MarkupColorToken,
     type MarkupShape,
     type MarkupTool,
     type Point,
+    type ToolSettings,
   } from "../lib/markup-model";
   import type { ScreenshotStore } from "../lib/screenshot-store.svelte";
+  import ToolOptions from "./ToolOptions.svelte";
 
-  const TOOLS = [
-    { id: "arrow", icon: ArrowUpRight01Icon, label: m.screenshot_tool_arrow },
-    { id: "rect", icon: SquareIcon, label: m.screenshot_tool_rect },
-    { id: "text", icon: TextIcon, label: m.screenshot_tool_text },
-    { id: "highlighter", icon: HighlighterIcon, label: m.screenshot_tool_highlighter },
-  ] as const;
+  const TOOLS: readonly { id: MarkupTool; label: () => string }[] = [
+    { id: "pen", label: m.screenshot_tool_pen },
+    { id: "arrow", label: m.screenshot_tool_arrow },
+    { id: "shape", label: m.screenshot_tool_shape },
+    { id: "highlighter", label: m.screenshot_tool_highlighter },
+    { id: "text", label: m.screenshot_tool_text },
+  ];
+
+  /** The arrow's icon follows its head, the shape's icon follows its form. */
+  function toolIcon(id: MarkupTool, chosen: ToolSettings): IconSvgElement {
+    switch (id) {
+      case "pen":
+        return PenTool01Icon;
+      case "arrow":
+        return chosen.arrow.head === "both"
+          ? ArrowLeftRightIcon
+          : chosen.arrow.head === "none"
+            ? MinusSignIcon
+            : ArrowUpRight01Icon;
+      case "shape":
+        return chosen.shape.form === "ellipse" ? CircleIcon : SquareIcon;
+      case "highlighter":
+        return HighlighterIcon;
+      case "text":
+        return TextIcon;
+    }
+  }
 
   const COLOR_LABELS: Record<MarkupColorToken, () => string> = {
     danger: m.screenshot_color_danger,
@@ -75,6 +111,11 @@
   let canvasEl = $state<HTMLCanvasElement | null>(null);
 
   let activeTool = $state<MarkupTool>("arrow");
+  // Settings per tool, kept while the screenshot editor stays open.
+  let toolSettings = $state<ToolSettings>(defaultToolSettings());
+  let flyoutOpen = $state(false);
+  let flyoutByKeyboard = $state(false);
+  let toolSlots = $state<Partial<Record<MarkupTool, HTMLElement | null>>>({});
   let activeColor = $state<MarkupColorToken>("danger");
   let history = $state<MarkupHistory>(emptyHistory());
   const shapes = $derived(history.shapes);
@@ -95,6 +136,7 @@
       history = emptyHistory();
       draftShape = null;
       textDraft = null;
+      flyoutOpen = false;
     }
     if (phase !== "region") {
       dragStart = null;
@@ -140,7 +182,9 @@
     if (phase === "idle") return;
     if (event.key === "Escape") {
       event.preventDefault();
-      if (textDraft) {
+      if (flyoutOpen) {
+        closeFlyout(true);
+      } else if (textDraft) {
         textDraft = null;
       } else {
         store.close();
@@ -158,6 +202,31 @@
         redo();
       }
     }
+  }
+
+  function closeFlyout(restoreFocus = false) {
+    if (!flyoutOpen) return;
+    flyoutOpen = false;
+    flyoutByKeyboard = false;
+    if (restoreFocus) toolSlots[activeTool]?.querySelector("button")?.focus();
+  }
+
+  function onToolClick(id: MarkupTool) {
+    flyoutByKeyboard = false;
+    if (activeTool === id) {
+      flyoutOpen = !flyoutOpen;
+    } else {
+      activeTool = id;
+      flyoutOpen = false;
+    }
+  }
+
+  function onToolKeydown(event: KeyboardEvent, id: MarkupTool) {
+    if (event.key !== "ArrowDown") return;
+    event.preventDefault();
+    activeTool = id;
+    flyoutByKeyboard = true;
+    flyoutOpen = true;
   }
 
   function undo() {
@@ -180,29 +249,73 @@
     };
   }
 
+  // Capture keeps the drag going outside the canvas. A pointer that is already gone has no
+  // capture to take or give back, and that must not stop the shape from being drawn.
+  function capturePointer(pointerId: number) {
+    try {
+      canvasEl?.setPointerCapture(pointerId);
+    } catch {
+      // Drawing works without capture.
+    }
+  }
+
+  function releasePointer(pointerId: number) {
+    try {
+      canvasEl?.releasePointerCapture(pointerId);
+    } catch {
+      // Nothing was captured.
+    }
+  }
+
+  function imageScale(): number {
+    return scaleForImage(canvasEl?.width ?? 0);
+  }
+
   function onCanvasPointerDown(event: PointerEvent) {
     if (event.button !== 0) return;
     const pt = canvasPoint(event);
     if (!pt) return;
+    closeFlyout();
+    const scale = imageScale();
     if (activeTool === "text") {
       textDraft = { x: pt.x, y: pt.y, value: "" };
       return;
     }
-    canvasEl?.setPointerCapture(event.pointerId);
-    if (activeTool === "arrow") {
-      draftShape = { kind: "arrow", from: pt, to: pt, color: activeColor, width: 4 };
-    } else if (activeTool === "rect") {
+    capturePointer(event.pointerId);
+    if (activeTool === "pen") {
       draftShape = {
-        kind: "rect",
+        kind: "pen",
+        points: [pt],
+        color: activeColor,
+        width: STROKE_WIDTHS[toolSettings.pen.width] * scale,
+      };
+    } else if (activeTool === "arrow") {
+      draftShape = {
+        kind: "arrow",
+        from: pt,
+        to: pt,
+        color: activeColor,
+        width: STROKE_WIDTHS[toolSettings.arrow.width] * scale,
+        head: toolSettings.arrow.head,
+      };
+    } else if (activeTool === "shape") {
+      draftShape = {
+        kind: toolSettings.shape.form,
         x: pt.x,
         y: pt.y,
         width: 0,
         height: 0,
         color: activeColor,
-        strokeWidth: 4,
+        strokeWidth: STROKE_WIDTHS[toolSettings.shape.width] * scale,
       };
     } else if (activeTool === "highlighter") {
-      draftShape = { kind: "highlighter", points: [pt], color: activeColor, width: 18 };
+      draftShape = {
+        kind: "highlighter",
+        points: [pt],
+        color: activeColor,
+        width: HIGHLIGHTER_WIDTHS[toolSettings.highlighter.width] * scale,
+        opacity: HIGHLIGHTER_STRENGTHS[toolSettings.highlighter.strength],
+      };
     }
   }
 
@@ -212,21 +325,37 @@
     if (!pt) return;
     if (draftShape.kind === "arrow") {
       draftShape = { ...draftShape, to: pt };
-    } else if (draftShape.kind === "rect") {
+    } else if (draftShape.kind === "rect" || draftShape.kind === "ellipse") {
       draftShape = {
         ...draftShape,
         width: pt.x - draftShape.x,
         height: pt.y - draftShape.y,
       };
-    } else if (draftShape.kind === "highlighter") {
+    } else if (draftShape.kind === "pen" || draftShape.kind === "highlighter") {
       draftShape = { ...draftShape, points: [...draftShape.points, pt] };
+    }
+  }
+
+  /** A click without a drag draws nothing, so it must not leave an invisible undo step. */
+  function isDrawn(shape: MarkupShape): boolean {
+    switch (shape.kind) {
+      case "pen":
+      case "highlighter":
+        return shape.points.length >= 2;
+      case "arrow":
+        return Math.hypot(shape.to.x - shape.from.x, shape.to.y - shape.from.y) >= 2;
+      case "rect":
+      case "ellipse":
+        return Math.abs(shape.width) >= 2 || Math.abs(shape.height) >= 2;
+      case "text":
+        return true;
     }
   }
 
   function onCanvasPointerUp(event: PointerEvent) {
     if (!draftShape) return;
-    canvasEl?.releasePointerCapture(event.pointerId);
-    history = pushShape(history, draftShape);
+    releasePointer(event.pointerId);
+    if (isDrawn(draftShape)) history = pushShape(history, draftShape);
     draftShape = null;
   }
 
@@ -240,7 +369,7 @@
         y: textDraft.y,
         text: trimmed,
         color: activeColor,
-        fontSize: 22,
+        fontSize: TEXT_SIZES[toolSettings.text.size] * imageScale(),
       });
     }
     textDraft = null;
@@ -403,14 +532,24 @@
           <div class="toolbar-strip" role="toolbar" aria-label={m.screenshot_title()}>
             <div class="toolbar-group" role="group" aria-label={m.screenshot_tools()}>
               {#each TOOLS as tool (tool.id)}
-                <IconButton
-                  icon={tool.icon}
-                  label={tool.label()}
-                  size={18}
-                  buttonSize={32}
-                  active={activeTool === tool.id}
-                  onclick={() => (activeTool = tool.id)}
-                />
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <span
+                  class="tool-slot"
+                  bind:this={toolSlots[tool.id]}
+                  onkeydown={(event) => onToolKeydown(event, tool.id)}
+                >
+                  <IconButton
+                    icon={toolIcon(tool.id, toolSettings)}
+                    label={tool.label()}
+                    size={18}
+                    buttonSize={32}
+                    active={activeTool === tool.id}
+                    onclick={() => onToolClick(tool.id)}
+                  />
+                  <span class="tool-chevron" aria-hidden="true">
+                    <Icon icon={ArrowDown01Icon} size={10} />
+                  </span>
+                </span>
               {/each}
             </div>
 
@@ -484,6 +623,16 @@
             </div>
           </div>
         </div>
+
+        {#if flyoutOpen}
+          <ToolOptions
+            tool={activeTool}
+            anchor={toolSlots[activeTool] ?? null}
+            bind:settings={toolSettings}
+            focusOnOpen={flyoutByKeyboard}
+            onclose={() => closeFlyout()}
+          />
+        {/if}
 
         <div class="canvas-stage">
           <img
@@ -594,6 +743,26 @@
     display: flex;
     align-items: center;
     gap: 2px;
+  }
+
+  .tool-slot {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+  }
+
+  /* A hint that the tool has settings. It sits inside the button's 32px box, so the
+     strip keeps its width, and it passes clicks through to the button. */
+  .tool-chevron {
+    position: absolute;
+    inset-inline-end: 1px;
+    inset-block-end: 1px;
+    display: grid;
+    place-items: center;
+    inline-size: 10px;
+    block-size: 10px;
+    color: var(--color-muted);
+    pointer-events: none;
   }
 
   .toolbar-divider {
