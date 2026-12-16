@@ -97,7 +97,7 @@
       type="button"
       class="ui-menu-item row"
       data-dismiss
-      onclick={() => qrRequest.open(page.url)}
+      onclick={() => void qrRequest.open(page.url)}
     >
       <span class="ui-menu-icon" aria-hidden="true"><Icon icon={QrCodeIcon} size={16} /></span>
       <span class="label">{m.native_show_qr_code()}</span>

@@ -18,6 +18,8 @@ const native = vi.hoisted(() => ({
   devices: vi.fn<(origin: string) => Promise<SiteMediaDevicesView | null>>(async () => null),
   setDevice: vi.fn(async (..._args: unknown[]) => true),
   commands: [] as string[],
+  floatOpen: vi.fn(async (..._args: unknown[]) => true),
+  chromeModal: vi.fn(async (..._args: unknown[]) => undefined),
 }));
 vi.mock("$domain/permissions", () => ({
   sitePermissions: { list: native.list, set: native.set },
@@ -30,6 +32,8 @@ vi.mock("$shared/ipc/bindings", async () => {
       native.commands.push(id);
       return { accepted: true, operation_id: null };
     },
+    floatCardOpen: native.floatOpen,
+    chromeModal: native.chromeModal,
   });
 });
 
@@ -279,6 +283,23 @@ test("Clear data asks the existing confirmation for this site", async () => {
   const screen = await details();
   await screen.getByRole("button", { name: "Clear data for this site…" }).click();
   expect(clearRequest.pending()).toEqual({ url: MEET, host: "meet.example" });
+});
+
+test("Show QR Code floats the QR card over the page, without holding the chrome modal", async () => {
+  const screen = await details();
+  await screen.getByRole("button", { name: "Show QR Code" }).click();
+  await expect.poll(() => native.floatOpen.mock.calls.length).toBe(1);
+  expect(native.floatOpen).toHaveBeenCalledWith({ kind: "qr", url: MEET }, { type: "page" });
+  expect(native.chromeModal).not.toHaveBeenCalled();
+});
+
+test("Show QR Code on a page that is not http or https opens nothing", async () => {
+  const screen = await details({ page: pageOf({ url: "zephium://settings" }) });
+  const button = screen.getByRole("button", { name: "Show QR Code" });
+  if (button.elements().length > 0) await button.click();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(native.floatOpen).not.toHaveBeenCalled();
+  expect(native.chromeModal).not.toHaveBeenCalled();
 });
 
 test("there is no link to Site settings and no explanatory text", async () => {
