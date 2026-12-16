@@ -18228,8 +18228,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, phase-T-1038-antigravity): done — Held chrome modal while PageQrDialog is open, switched header to grid with ellipsized h2 and border-box sizing, and added component tests for chromeModal and close button containment; verify deferred to phase run test (TEST)
 
 ### T-970 · Mouse gestures: forgive hand wobble so down-then-right closes the tab
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-16T21:16+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: bug · area: modes
 - summary: reynan (2026-12-15): left, right and up work, down-then-right did not. The recogniser needed a perfect L; a sideways twitch made extra legs. Legs under 40 px now count as wobble, and every drag logs its outcome.
 - files: crates/zephium-core/src/gestures.rs, crates/zephium-engine/src/platform/windows/gesture_input.rs
