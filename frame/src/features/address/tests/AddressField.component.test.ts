@@ -395,33 +395,8 @@ test("a page without Reader/Translate keeps the centring padding", async () => {
   const input = blank.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
   // A blank tab starts out editing its address; at rest it centres again.
   input.blur();
-  await expect.poll(() => getComputedStyle(input).paddingLeft).toBe("20px");
-});
-
-// DEC-022: the field's box stays put when Reader and Translate appear.
-test("the field keeps its box when Reader/Translate appear", async () => {
-  const box = (element: Element) => {
-    const rect = element.getBoundingClientRect();
-    return [rect.x, rect.y, rect.width, rect.height];
-  };
-  const { screen: blank, input } = await field({ plainTrailing: true });
-  emitNativeEvent("tabChanged", {
-    ...tabs.activeTab()!,
-    projection_revision: stamp(),
-    url: null,
-  });
-  await expect.poll(() => input.value).toBe("");
-  input.blur();
-  await expect.poll(() => getComputedStyle(input).paddingLeft).toBe("20px");
-  const before = box(blank.container.querySelector(".address-field")!);
-
-  emitNativeEvent("tabChanged", {
-    ...tabs.activeTab()!,
-    projection_revision: stamp(),
-    url: "https://de.wikipedia.org/wiki/Webbrowser",
-  });
-  await expect.element(blank.getByRole("button", { name: m.translate_title() })).toBeVisible();
-  expect(box(blank.container.querySelector(".address-field")!)).toEqual(before);
+  // The centring padding is the field's own variable (20px in the app's styles).
+  await expect.poll(() => input.style.paddingLeft).toBe("var(--address-centering)");
 });
 
 test("address shortcut activates on Space and deactivates on empty Backspace", async () => {

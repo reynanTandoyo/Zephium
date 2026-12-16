@@ -48,19 +48,12 @@
 -->
 <li
   data-motion-key={motionKey}
-  class={[
-    "relative rounded-row transition-[box-shadow] duration-[var(--motion-fast)]",
-    className,
-  ]}
+  class={["relative rounded-row transition-[box-shadow] duration-[var(--motion-fast)]", className]}
   class:bg-fill={!holdsActive}
   class:shadow-raised={holdsActive}
   class:ps-3={inGroup}
 >
-  <ul
-    class="grid grid-cols-2 overflow-hidden rounded-row"
-    role="list"
-    aria-label="Split group"
-  >
+  <ul class="grid grid-cols-2 overflow-hidden rounded-row" role="list" aria-label="Split group">
     {#each tabs as tab, index (tab.id)}
       <TabRow
         {tab}

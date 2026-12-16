@@ -162,28 +162,25 @@ describe("ScreenshotOverlay", () => {
     await input.fill("Hi");
     input.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 
-    const undoBtn = screen
-      .getByRole("button", { name: "Undo", exact: true })
-      .element() as HTMLButtonElement;
-    const redoBtn = screen
-      .getByRole("button", { name: "Redo", exact: true })
-      .element() as HTMLButtonElement;
+    // Read the buttons afresh each time: the toolbar re-renders when the text box closes.
+    const button = (name: string) =>
+      screen.getByRole("button", { name, exact: true }).element() as HTMLButtonElement;
 
     await vi.waitFor(() => {
-      expect(undoBtn.disabled).toBe(false);
-      expect(redoBtn.disabled).toBe(true);
+      expect(button("Undo").disabled).toBe(false);
+      expect(button("Redo").disabled).toBe(true);
     });
 
     await screen.getByRole("button", { name: "Undo", exact: true }).click();
     await vi.waitFor(() => {
-      expect(undoBtn.disabled).toBe(true);
-      expect(redoBtn.disabled).toBe(false);
+      expect(button("Undo").disabled).toBe(true);
+      expect(button("Redo").disabled).toBe(false);
     });
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "y", ctrlKey: true }));
     await vi.waitFor(() => {
-      expect(undoBtn.disabled).toBe(false);
-      expect(redoBtn.disabled).toBe(true);
+      expect(button("Undo").disabled).toBe(false);
+      expect(button("Redo").disabled).toBe(true);
     });
   });
 

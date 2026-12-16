@@ -8,9 +8,7 @@
 <AddressField {compact}>
   {#snippet trailing(page)}
     {#if plainTrailing}
-      <span
-        data-trailing
-        style="display:inline-block;flex:none;inline-size:26px;block-size:26px"
+      <span data-trailing style="display:inline-block;flex:none;inline-size:26px;block-size:26px"
       ></span>
     {:else}
       <output data-trailing>{JSON.stringify(page)}</output>

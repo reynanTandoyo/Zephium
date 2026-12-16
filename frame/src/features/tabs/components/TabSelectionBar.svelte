@@ -189,8 +189,9 @@
           aria-label={m.tab_selection_sleep()}
           disabled={sleepable.length === 0}
           onclick={() =>
-            void run(sleepable.map((tab) => tab.id), (id) =>
-              settle(commands.tabMenuRun(id, "sleep", null)),
+            void run(
+              sleepable.map((tab) => tab.id),
+              (id) => settle(commands.tabMenuRun(id, "sleep", null)),
             )}
         >
           <Icon icon={Moon02Icon} size={16} />
