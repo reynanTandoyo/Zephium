@@ -6,6 +6,9 @@
 # A step that already passed on the same inputs is skipped (DEC-068 rule 3):
 # Rust steps are keyed on the committed Rust sources and lockfile, frame steps
 # on the committed frame tree, so after a fix only what it touched runs again.
+# A component folder that passed at an earlier commit is also skipped when no
+# frame file changed since then in that folder's module or in a module it
+# imports (a fix in one folder does not rerun every other folder).
 #
 #   pwsh -NoProfile -File scripts/fork/phase-test.ps1 [-Base origin/main] [-Only step,step] [-List]
 #
@@ -56,29 +59,37 @@ function Get-ModuleKey([string]$path) {
   return "$top/$name"
 }
 $frameChanged = @($changed | Where-Object { $_ -match '^frame/' }).Count -gt 0
-$modules = New-Object System.Collections.Generic.SortedSet[string]
-foreach ($file in $changed) {
-  $key = Get-ModuleKey $file
-  if ($key) { [void]$modules.Add($key) }
-  # A test file inside a module's tests folder belongs to that module.
-  if ($file -match '^frame/src/([^/]+)/([^/]+)/.*tests/') { [void]$modules.Add("$($Matches[1])/$($Matches[2])") }
-}
-$importers = New-Object System.Collections.Generic.SortedSet[string]
-$sources = $null
-foreach ($module in @($modules)) {
-  if ($module -match '^shared/(ipc|i18n)$') { continue }
-  if ($null -eq $sources) {
-    $sources = Get-ChildItem frame/src -Recurse -File -Include *.ts, *.svelte |
-      Where-Object { $_.FullName -notmatch '\\shared\\i18n\\' }
+function Get-Modules([string[]]$files) {
+  $set = New-Object System.Collections.Generic.SortedSet[string]
+  foreach ($file in $files) {
+    $key = Get-ModuleKey $file
+    if ($key) { [void]$set.Add($key) }
+    # A test file inside a module's tests folder belongs to that module.
+    if ($file -match '^frame/src/([^/]+)/([^/]+)/.*tests/') { [void]$set.Add("$($Matches[1])/$($Matches[2])") }
   }
-  $pattern = [regex]::Escape("`$$module") + '(["''/.]|$)'
-  foreach ($hit in ($sources | Select-String -Pattern $pattern -List)) {
-    $rel = ($hit.Path.Substring($root.Length + 1)) -replace '\\', '/'
-    $key = Get-ModuleKey $rel
-    if ($key -and $key -ne $module) { [void]$importers.Add($key) }
-    if ($rel -match '^frame/src/([^/]+)/([^/]+)/.*tests/') { [void]$importers.Add("$($Matches[1])/$($Matches[2])") }
-  }
+  return , $set
 }
+$script:sources = $null
+function Get-Importers($moduleSet) {
+  $set = New-Object System.Collections.Generic.SortedSet[string]
+  foreach ($module in @($moduleSet)) {
+    if ($module -match '^shared/(ipc|i18n)$') { continue }
+    if ($null -eq $script:sources) {
+      $script:sources = Get-ChildItem frame/src -Recurse -File -Include *.ts, *.svelte |
+        Where-Object { $_.FullName -notmatch '\\shared\\i18n\\' }
+    }
+    $pattern = [regex]::Escape("`$$module") + '(["''/.]|$)'
+    foreach ($hit in ($script:sources | Select-String -Pattern $pattern -List)) {
+      $rel = ($hit.Path.Substring($root.Length + 1)) -replace '\\', '/'
+      $key = Get-ModuleKey $rel
+      if ($key -and $key -ne $module) { [void]$set.Add($key) }
+      if ($rel -match '^frame/src/([^/]+)/([^/]+)/.*tests/') { [void]$set.Add("$($Matches[1])/$($Matches[2])") }
+    }
+  }
+  return , $set
+}
+$modules = Get-Modules $changed
+$importers = Get-Importers $modules
 $componentDirs = New-Object System.Collections.Generic.SortedSet[string]
 $unitDirs = New-Object System.Collections.Generic.SortedSet[string]
 foreach ($module in (@($modules) + @($importers))) {
@@ -132,11 +143,6 @@ Write-Output "phase-test: crates: $(@($crates) -join ', ')"
 Write-Output "phase-test: frame modules: $(@($modules) -join ', ')"
 Write-Output "phase-test: component dirs: $(@($componentDirs) -join ', ')"
 
-if ($List) {
-  foreach ($step in $steps) { Write-Output "step $($step.Name): $($step.Command)" }
-  exit 0
-}
-
 # --- Inputs of each step, for skipping what already passed ------------------
 function Get-InputKey([string[]]$paths) {
   # Uncommitted edits in the inputs make the key unusable: run the step.
@@ -151,6 +157,40 @@ $cacheFile = Join-Path $cacheDir "passed.txt"
 New-Item -ItemType Directory -Force $cacheDir | Out-Null
 $passed = @{}
 if (Test-Path $cacheFile) { foreach ($line in Get-Content $cacheFile) { $passed[$line] = $true } }
+# The commits a component folder passed at: its keys hold the frame tree it
+# passed on, matched here to the commits of this branch with that frame tree.
+$treeCommit = @{}
+$branchCommits = @(git rev-list "$mergeBase..HEAD")
+if ($branchCommits.Count -gt 0) {
+  $trees = @(git rev-parse ($branchCommits | ForEach-Object { "${_}:frame" }))
+  for ($i = $branchCommits.Count - 1; $i -ge 0; $i--) { $treeCommit[$trees[$i]] = $branchCommits[$i] }
+}
+$passedAt = @{}
+foreach ($line in $passed.Keys) {
+  if ($line -match '^(frame-component:[^|]+)\|([0-9a-f]{40})\|' -and $treeCommit.ContainsKey($Matches[2])) {
+    $passedAt[$Matches[1]] = @($passedAt[$Matches[1]]) + $treeCommit[$Matches[2]]
+  }
+}
+# Whether a component folder passed at an earlier commit and nothing it covers
+# changed since: no frame file of its module or of a module it imports, and no
+# frame file outside the modules (config, generated contracts, styles root).
+function Test-UnchangedSincePass($step) {
+  if ($step.Name -notlike "frame-component:*" -or -not $frameKey) { return $null }
+  $dir = $step.Name.Substring("frame-component:src/".Length)
+  foreach ($sha in @($passedAt[$step.Name] | Where-Object { $_ })) {
+    git merge-base --is-ancestor $sha HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) { continue }
+    $since = @(git diff --name-only $sha HEAD -- frame | Where-Object { $_ })
+    if ($since.Count -eq 0) { return $sha }
+    $outside = @($since | Where-Object { -not (Get-ModuleKey $_) -and $_ -notmatch '^frame/src/[^/]+/[^/]+/.*tests/' })
+    if ($outside.Count -gt 0) { continue }
+    $touched = Get-Modules $since
+    if (@($touched | Where-Object { $_ -match '^shared/(ipc|i18n)$' }).Count -gt 0) { continue }
+    $affected = @($touched) + @(Get-Importers $touched)
+    if ($affected -notcontains $dir) { return $sha }
+  }
+  return $null
+}
 function Get-StepKey($step) {
   if ($step.Name -eq "bindings-drift") { return $null }
   if ($step.Name -like "frame-*") {
@@ -161,12 +201,29 @@ function Get-StepKey($step) {
   return "$($step.Name)|$rustKey"
 }
 
+if ($List) {
+  foreach ($step in $steps) {
+    $key = Get-StepKey $step
+    $note = if ($key -and $passed.ContainsKey($key)) { " (skip: passed on the same inputs)" }
+    elseif ($at = Test-UnchangedSincePass $step) { " (skip: passed at $($at.Substring(0, 9)))" }
+    else { "" }
+    Write-Output "step $($step.Name): $($step.Command)$note"
+  }
+  exit 0
+}
+
 $failed = @()
 $skipped = 0
 foreach ($step in $steps) {
   $key = Get-StepKey $step
   if ($key -and $passed.ContainsKey($key)) {
     Write-Output "=== $($step.Name): passed before on the same inputs; skipped"
+    $skipped += 1
+    continue
+  }
+  $at = Test-UnchangedSincePass $step
+  if ($at) {
+    Write-Output "=== $($step.Name): passed at $($at.Substring(0, 9)); nothing it covers changed since; skipped"
     $skipped += 1
     continue
   }

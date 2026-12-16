@@ -40,8 +40,12 @@ test("the thread rests as a curve with a dot; a relation shows only while an end
   const line = edge("stage:c")!.querySelector<SVGPathElement>(".work-edge-line")!;
   expect(line.getAttribute("d")).toMatch(/^M [\d.-]+,[\d.-]+ C /u);
   expect(getComputedStyle(line).strokeLinecap).toBe("round");
-  expect(edge("relation:1")).toBeNull();
-  await screen.getByText("Alpha", { exact: true }).hover();
+  // The pointer is shared by every test of the run and may rest where Alpha is
+  // drawn: move it off the end first, so the start state is really unhovered.
+  const alpha = screen.getByText("Alpha", { exact: true });
+  await alpha.unhover();
+  await expect.poll(() => edge("relation:1")).toBeNull();
+  await alpha.hover();
   await expect.poll(() => edge("relation:1")).not.toBeNull();
   await screen.unmount();
 });

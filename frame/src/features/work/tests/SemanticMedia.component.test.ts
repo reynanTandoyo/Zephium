@@ -126,7 +126,11 @@ test("a larger observed image is sanitized before crossing the bounded native re
   document.body.append(frame);
   try {
     await loaded;
-    await expect.poll(() => frame.contentDocument?.documentElement.dataset.result).toBeTruthy();
+    // The page encodes and decodes two images first; under a busy browser that
+    // takes longer than the default second.
+    await expect
+      .poll(() => frame.contentDocument?.documentElement.dataset.result, { timeout: 10_000 })
+      .toBeTruthy();
     const result = JSON.parse(frame.contentDocument!.documentElement.dataset.result!);
     expect(result.error).toBeUndefined();
     expect(result.source).toBeGreaterThan(65536);
