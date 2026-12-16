@@ -18270,10 +18270,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): done — Native AlreadyAdded guard + form message. cargo test -p zephium-mail/-p zephium-desktop pass, bindings regenerated, frame check + accounts component tests pass. Live: re-entering the Outlook address shows 'This address is already added.' and disables sign-in; other address not blocked.
 
 ### T-974 · reynan: remove the duplicate Outlook mail account in Settings > Accounts
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-16T21:14+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 1 · type: chore · area: mail
 - why: Two Outlook sign-ins 6 s apart (2026-12-15, before T-973 refused duplicates) added reynan.henry.tandoyo@outlook.com twice; Mail shows two sections for it. Agents never delete profile data, so reynan removes one
 - summary: Hand step for reynan: two Outlook mail sections show in Mail; remove one in Settings > Accounts. Agents do not delete profile data.
@@ -18284,8 +18282,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Open Mail and check that the Outlook inbox appears once and still lists mail
 - accept: Mail shows one Outlook section with its inbox; Settings > Accounts lists the Outlook address once
 - verify: manual: reynan checks Mail and Settings > Accounts
+- commit: b48c7c003
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): none (hand step)
+- note (2026-12-16, reynan-claude): forced done without verify
+- note (2026-12-16, reynan-claude): done — reynan removed the duplicate (2026-12-16); profile check read-only: fork.sqlite mail_accounts and calendar_accounts each hold the Outlook address once. Verify line is a manual check.
 
 ### T-975 · Translate: an English page can never be translated into another language
 - status: done
