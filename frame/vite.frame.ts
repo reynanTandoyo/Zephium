@@ -41,6 +41,7 @@ export function frameConfig(pages: readonly Page[]): UserConfig {
         "panel.html",
         "mini.html",
         "mail-window.html",
+        "float.html",
         "onboarding.html",
         "src/**/*.svelte",
         "src/**/*.ts",
