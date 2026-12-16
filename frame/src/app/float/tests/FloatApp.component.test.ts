@@ -6,7 +6,10 @@ import FloatApp from "../FloatApp.svelte";
 
 const native = vi.hoisted(() => ({
   state: vi.fn<() => Promise<FloatCardStateV1>>(),
-  layout: vi.fn<(generation: number, width: number, height: number) => Promise<boolean>>(),
+  layout:
+    vi.fn<
+      (generation: number | null, width: number | null, height: number | null) => Promise<boolean>
+    >(),
   close: vi.fn(async () => {}),
 }));
 

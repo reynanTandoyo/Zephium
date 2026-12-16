@@ -28,12 +28,16 @@
   /** A size within this many pixels of the last report is not a change. */
   const SIZE_TOLERANCE = 1;
 
-  let state = $state.raw<FloatCardStateV1>({ generation: 0, card: null });
+  let shown = $state.raw<FloatCardStateV1>({ generation: 0, card: null });
   let bodies = $state.raw<{ qr?: QrBody }>({});
   let box = $state<HTMLElement | null>(null);
-  let reported = { generation: -1, width: 0, height: 0 };
+  let reported: { generation: number | null; width: number; height: number } = {
+    generation: -1,
+    width: 0,
+    height: 0,
+  };
 
-  let kind = $derived(state.card?.kind ?? null);
+  let kind = $derived(shown.card?.kind ?? null);
   let qrBody = $derived(bodies.qr ?? null);
 
   function close() {
@@ -49,15 +53,15 @@
   /** Takes what native says now. An answer older than the one held is a late
    *  arrival about a card that has been replaced, so it is dropped. */
   function apply(next: FloatCardStateV1) {
-    if (next.generation < state.generation) return;
-    state = next;
+    if ((next.generation ?? 0) < (shown.generation ?? 0)) return;
+    shown = next;
   }
 
   /** Tells native the size of the card drawn for the current generation: once
    *  for each generation, then again only when the size really changed. */
   function report() {
     const element = box;
-    const current = state;
+    const current = shown;
     if (!element || !current.card || !drawn()) return;
     const rect = element.getBoundingClientRect();
     const width = Math.ceil(rect.width);
@@ -74,9 +78,9 @@
     void commands.floatCardLayout(current.generation, width, height).catch(() => false);
   }
 
-  /** Whether the card the state names has its body loaded and on screen. */
+  /** Whether the card native names has its body loaded and on screen. */
   function drawn(): boolean {
-    return state.card?.kind === "qr" && bodies.qr != null;
+    return shown.card?.kind === "qr" && bodies.qr != null;
   }
 
   // Load the body of the kind that is wanted. A body that cannot load closes
@@ -101,7 +105,7 @@
   // The first report of a card, and of the next card, even when the box keeps
   // its size: the observer below only sees size changes.
   $effect(() => {
-    void state;
+    void shown;
     void qrBody;
     report();
   });
@@ -159,9 +163,9 @@
 
 <div class="float-card" bind:this={box}>
   <RenderBoundary title={m.surface_render_failed()} retryLabel={m.surface_retry()}>
-    {#if state.card?.kind === "qr" && qrBody}
+    {#if shown.card?.kind === "qr" && qrBody}
       {@const Body = qrBody}
-      <Body url={state.card.url} onclose={close} />
+      <Body url={shown.card.url} onclose={close} />
     {/if}
   </RenderBoundary>
 </div>

@@ -20826,6 +20826,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Keep one diagnostics line per outcome unchanged (no URLs).
 - accept: Windows page menu items read 'Save Page As...', 'Print...', 'Screenshot' etc. with no tab glyph or shortcut text; engine tests, clippy and fmt pass; checked live in T-1113.
 - verify: cargo test -p zephium-engine --locked page_menu; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-16
 - commit: 485f05042058838f65997c737ad5d0e4eb9fced7
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
@@ -20833,8 +20834,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1103-claude): done — Windows page-menu labels carry no shortcut (WebView2 custom items cannot right-align it); & still escaped; macOS path unchanged; page_menu tests updated. Committed 485f05042.
 
 ### T-1104 · Show QR Code (page right-click menu and Site information) opens the QR card in the floating window over the visible page
-- status: done
-- owner: phase-T-1104-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1114
 - why: reynan 2026-12-16: 'right click -> show QR code, just make the website vanishes and why is the QR code at top left?' (DEC-117); he chose the floating card window (T-1114) over the sidebar.
@@ -20849,16 +20850,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: clicking Show QR Code in SiteDetails calls floatCardOpen with kind qr and the page URL and never chromeModal(true); a non-http URL opens nothing.
 - accept: Right-click > Show QR Code and Site information > Show QR Code both open the floating QR card centred over the visible page; tests pass; checked live in T-1113.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/SiteDetails.component.test.ts src/features/address/tests/PageQrCard.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- attempts: 1
 - commit: b7cf0affa2cba101028f86dce9279ac761c7a06f
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Uses PageQrCard.svelte, which T-1105 creates.
 - note (2026-12-16, phase-T-1104-claude): verify deferred
 - note (2026-12-16, phase-T-1104-claude): done — qrRequest.open checks http/https and calls openFloatCard({kind:qr,url},{type:page}); no holdChromeModal in the QR path; PageQrDialog and its test removed; SiteDetails tests added (floatCardOpen called, chromeModal never, non-http opens nothing). Static only in CODE; vitest and svelte-check run in TEST. frame/bundle-budgets.json still lists the removed PageQrDialog lazy entry (not in my files).
+- note (2026-12-16, phase): stuck — verify failed after done: 1797460734925 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797460734925 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1105 · QR card: extract the card body into PageQrCard.svelte (for the floating window) and find why Site information > Show QR Code opened nothing
-- status: done
-- owner: phase-T-1105-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: frame
 - milestone: T-1114
 - why: The floating window (T-1114) renders the QR card on its own; Live 2026-12-16 (ef0bc3d9): Site information > Show QR Code closed the card and no QR appeared.
@@ -20873,15 +20875,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. PageQrCard.component.test.ts: renders the QR svg and link for a URL, Copy link writes the URL, the card size is unchanged after Copy, close calls onclose.
 - accept: PageQrCard renders on its own; PageQrDialog still works; cause noted; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/PageQrCard.component.test.ts src/features/address/tests/PageQrDialog.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
-- attempts: 1
+- attempts: 2
 - commit: 56c990bb1827d20c72218cb4cfb2281550e98dea
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1105-claude): Cause of Site information > Show QR Code opening nothing (FND-203), found by reading the code, not reproduced live. Ruled out: the lazy load (page.qr uses the same loadPageQrDialog and the card does open there, FND-202); the dialog effect (the same effect shows the card and holds the chrome on page.qr); data-dismiss (the row's onclick sets qrRequest before the tray closes, and closing the tray touches neither qrRequest nor the Shell loader). The only difference from page.qr is that the tray closes on the same click that sets the request (Disclosure dismiss restores focus to the trigger); no code path found that clears the request there, so it is unconfirmed. Settle it with one live click that logs qrRequest.current() and dialog.open when PageQrDialog mounts. T-1104 replaces this path with the floating card, so no fix is made here. PageQrCard.svelte now holds the card body (url, onclose) for T-1114.
 - note (2026-12-16, phase-T-1105-claude): stuck — Code is committed as faba2d3b5 on reynanTandoyo/t-1105, but phase land T-1105 cannot run: land.lock (C:\Project\Zephium\.git\phase\land.lock) is held by other phase processes (phase land T-1108 started 22:16 and phase run test), so two timed-out attempts (600s each) returned lock_busy. Nothing of mine is in conflict; the land needs the lock freed and then phase land T-1105 re-run. Worker does not run phase leave, so the branch and worktree stay until it lands.
 - note (2026-12-16, phase-T-1105-claude): unblocked
 - note (2026-12-16, phase-T-1105-claude): verify deferred
 - note (2026-12-16, phase-T-1105-claude): done — Card body moved to PageQrCard.svelte (props url, onclose; fixed slot size; Copy label swap in one grid cell so nothing moves); PageQrDialog wraps it; loadPageQrCard exported; PageQrCard.component.test.ts added (4 tests). Cause of Show QR Code opening nothing recorded as a note: not confirmed by reading, needs one live click. Static checks only in CODE: prettier clean; svelte-check shows only the missing generated i18n module in this fresh worktree and one pre-existing DownloadsList error; vitest not run here (TEST phase).
+- note (2026-12-16, phase): stuck — verify failed after done: 1797460811552 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797460811552 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1106 · Screenshot editor tools, one-step screenshot, page-menu labels and QR card (reynan's review of batch 25)
 - status: open
@@ -20893,8 +20895,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, reynan-claude): added
 
 ### T-1107 · Tooltips show above the screenshot editor and other full-window layers (shared tooltip in the top layer)
-- status: done
-- owner: phase-T-1107-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: bug · area: frame
 - milestone: T-1106
 - why: reynan 2026-12-16: hovering the screenshot editor's tools shows no name ('when my mouse hover, there is no info like pen tool, shape, highlight'). Cause: the shared tooltip popup (frame/src/shared/ui/Tooltip/tooltip.ts ensurePopup) is a position:fixed div with zIndex 100 appended to body, while the screenshot overlay is z-index 900, and showModal() dialogs sit in the browser top layer, so the tooltip is drawn underneath both.
@@ -20908,15 +20910,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test: render a fixed full-window element with z-index 900 holding a button with use:tooltip; hover it; after the delay the tooltip is visible and document.elementFromPoint at the tooltip's centre returns the tooltip (or a child), not the overlay. Keep all existing Tooltip tests passing.
 - accept: Hovering any screenshot editor button shows its name above the editor; tooltips still work everywhere else; Tooltip component tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/shared/ui/Tooltip/tests/Tooltip.component.test.ts src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- attempts: 1
 - commit: e95fd559b239f503e785125d380b42d42ead8237
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1107-claude): verify deferred
 - note (2026-12-16, phase-T-1107-claude): done — Tooltip is a manual popover (top layer) so it paints above z-index 900 overlays and modal dialogs; position maths unchanged; new test checks elementFromPoint at the tooltip centre over a z-index 900 overlay. Tests and svelte-check not run in CODE; run by phase run test.
+- note (2026-12-16, phase): stuck — verify failed after done: 1797460953068 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797460953068 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1108 · Screenshot markup model: pen, ellipse, arrow head styles, thickness, highlighter strength and text sizes
-- status: done
-- owner: phase-T-1108-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: frame
 - milestone: T-1106
 - why: reynan 2026-12-16: 'the first tool is just an arrow and I cant change the style', 'the second tool is just a rectangle, I cant change the shape', 'highlight has no setting like the width or intensity'. markup-model.ts hardcodes one arrow style, one rectangle, highlighter alpha 0.35, and the overlay hardcodes widths 4/4/18.
@@ -20931,15 +20934,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Unit tests with a mock 2D context (record calls): double arrow draws two heads, 'none' draws none, ellipse calls ellipse with centre and radii for a dragged-backwards box, pen draws an opaque polyline, highlighter uses the given opacity, scaleForImage clamps.
 - accept: Model and drawing support every new option; unit tests pass; svelte-check passes.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests/markup-model.test.ts src/features/screenshot/tests/markup-history.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- attempts: 1
 - commit: 46298d56e81f8497a55f05ccfbc1ce19bd0f7ea1
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1108-claude): verify deferred
 - note (2026-12-16, phase-T-1108-claude): done — Markup model: pen, ellipse, arrow head styles, thickness, highlighter opacity and text sizes; MarkupTool 'rect' kept transitionally until T-1110; unit tests for drawShape and scaleForImage added (TEST not yet run)
+- note (2026-12-16, phase): stuck — verify failed after done: 1797461009597 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797461009597 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1109 · Messages: names for the new screenshot tools and options, and translate every screenshot text (13 languages)
-- status: done
-- owner: phase-T-1109-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: frame
 - milestone: T-1106
 - why: The tool options and the one-step screenshot bar need new labels; also folds in T-1101 (screenshot texts still English in the 12 other languages).
@@ -20952,12 +20956,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Translate the values that are still English in the 12 other languages (T-1101): screenshot_title, screenshot_visible, screenshot_region, screenshot_full, screenshot_capturing, screenshot_text_placeholder, screenshot_copied, screenshot_copy_failed, screenshot_saved, screenshot_save_failed, screenshot_capture_failed and any screenshot_tool_* / screenshot_color_* still English. Keep keys and placeholders.
   4. Run pnpm --dir frame run i18n (never edit the generated output by hand).
 - accept: All 13 catalogs have every screenshot key, none of the 12 non-English catalogs carries an English screenshot value, i18n builds.
-- verify: pnpm --dir frame run i18n; pnpm --dir frame exec vitest run --project unit src/shared/i18n
+- verify: pnpm --dir frame run i18n
+- attempts: 1
 - commit: b59bcc51b35013aa297a7cfd7dcda70daeb98419
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1109-claude): verify deferred
 - note (2026-12-16, phase-T-1109-claude): done — Added 23 screenshot tool/option keys to en and translated them into 12 languages; translated the 11 still-English screenshot texts (T-1101) in the 12 other languages; JSON validated in the static check, i18n compile and i18n vitest deferred to TEST
+- note (2026-12-16, phase): stuck — verify failed after done: |unit| | include: src/**/*.test.ts, *.test.ts | exclude:  **/*.component.test.ts
 
 ### T-1110 · Screenshot editor: Pen and Shape tools, and a settings flyout per tool (arrow style, shape, thickness, highlighter width and strength)
 - status: done
@@ -20978,6 +20983,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: tools named Pen, Arrow, Shape, Highlighter, Text exist; clicking Arrow twice opens a flyout with Double arrow; choosing it changes the Arrow button's icon and draws a shape with head 'both' (check via history/undo enabled and a spy on drawShape or the canvas pixels); choosing Ellipse in Shape draws an ellipse; the toolbar strip rect is unchanged when the flyout opens (DEC-022); Escape closes the flyout without closing the editor.
 - accept: Pen, Arrow (arrow/double/line), Shape (rectangle/ellipse), Highlighter (3 widths, 3 strengths) and Text each have hover names and a settings flyout that moves nothing; drawings follow the chosen settings; component tests and svelte-check pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; pnpm --dir frame exec stylelint "src/features/screenshot/**/*.svelte"
+- verified: 2026-12-16
 - commit: 7c8e4871a7d4fe5455b096686b1121980765b940
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
@@ -21003,6 +21009,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: choose Text, pointerdown on the canvas -> a focused textbox exists near the click point; type 'Hi', Enter -> Undo enabled; Escape on a new draft closes the draft but the editor stays.
 - accept: Text tool: click on the image, a focused box appears at that spot, typing shows the text in the chosen colour and size, Enter or clicking away places it, Escape cancels; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; pnpm --dir frame exec stylelint "src/features/screenshot/**/*.svelte"
+- verified: 2026-12-16
 - commit: 3c032650d389fb6808d23a04ee3e828ad110ec20
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
@@ -21010,8 +21017,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1111-claude): done — Text tool: a focused text box at the click point (Enter or click away places it, Escape cancels only the box); .text-input-bar removed; component tests added for focus and position, Escape, and blur placing text. TEST not run in CODE.
 
 ### T-1112 · Screenshot in one step: page menu Screenshot and Ctrl+Shift+X go straight to area selection, with Whole visible page and Full page in the selection bar
-- status: done
-- owner: phase-T-1112-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: frame
 - milestone: T-1106
 - why: reynan 2026-12-16: 'right click -> screen shot -> then I need to click a button again?'. Shell.svelte handles page.screenshot with screenshot.openChooser(), which shows a card with three buttons before anything is captured.
@@ -21027,11 +21034,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: store goes idle -> capturing -> region with no chooser; Whole visible page goes to the editor with the full image; Full page calls the registered handler with 'full'; band height unchanged between region and editor.
 - accept: Right-click > Screenshot or Ctrl+Shift+X immediately shows the page ready for area selection; Whole visible page and Full page are one click away in the top bar; no chooser card exists; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/screenshot/tests/ScreenshotOverlay.component.test.ts src/app/browser/tests/Shell.component.test.ts; pnpm --dir frame exec vitest run --project unit src/features/screenshot/tests; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- attempts: 1
 - commit: bff966ba63fed5f2abaee661b1f4d3f903f635e3
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1112-claude): verify deferred
 - note (2026-12-16, phase-T-1112-claude): done — Page menu Screenshot and Ctrl+Shift+X start region capture at once; selection bar has Whole visible page and Full page (store.requestMode via Shell-registered onModeRequest); chooser removed. Tests written, run in TEST.
+- note (2026-12-16, phase): stuck — verify failed after done: 1797461462283 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797461462283 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1113 · Live check: screenshot tools, one-step screenshot, page-menu labels and QR card on the installed Zephium Custom
 - status: blocked
@@ -21085,6 +21093,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: sidebar window -> region right of the sidebar; no content -> None; closed queue -> None.
 - accept: Handle::page_region() returns the page rectangle of the focused window or None; tests and clippy pass.
 - verify: cargo test -p zephium-app --locked page_region; cargo clippy -p zephium-app --all-targets --locked -- -D warnings
+- verified: 2026-12-16
 - commit: f032523e211ff62cff2e4bbc27757efbea4e18bb
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
@@ -21093,8 +21102,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1115-claude): done — Command::PageRegion, Handle::page_region and Shell::page_region added with tests; tests and clippy not run in CODE (deferred check)
 
 ### T-1116 · Desktop float card: types, URL check, placement maths and caller policies
-- status: done
-- owner: phase-T-1116-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: desktop
 - milestone: T-1114
 - why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
@@ -21107,11 +21116,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: bad URL, oversized, non-http refused; stale generation ignored; centring, clamping, mixed DPI; caller matrix.
 - accept: Types, validation, placement and caller rules exist with unit tests; tests and clippy pass.
 - verify: cargo test -p zephium-desktop --locked float_card; cargo test -p zephium-desktop --locked caller; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings
+- attempts: 1
 - commit: 72db1e096b68c966d90fe7ea4a5147ef64c455ba
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1116-claude): verify deferred
 - note (2026-12-16, phase-T-1116-claude): done — Added float_card.rs (FLOAT_LABEL, event, FloatCardV1 with Rust URL re-check, FloatAnchorV1, FloatCardStateV1, generation model), float_card/geometry.rs (placement maths) and CallerPolicy::Float / MainOrFloat with tests. Not run in CODE (rustfmt --check clean on the three files); tests run in TEST. dead_code allow in float_card.rs and on the two variants is temporary, T-1118 removes it.
+- note (2026-12-16, phase): stuck — verify failed after done: Checking rmcp v3.11.0 | Checking zephium-update-transport v0.1.0 (C:\Project\Zephium\crates\zephium-update-transport) | Checking zephium-page-assist v0.1.0 (C:\Project\Zephium\crates\zephium-page-assist)
 
 ### T-1117 · Desktop float card: macOS window adapter (child window, rounded corners, placement in points)
 - status: done
@@ -21129,6 +21139,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. One cfg(target_os = "macos") mod line in float_card.rs.
 - accept: Compiles and passes clippy on macOS (cannot be checked on this Windows machine; record that in the done note).
 - verify: cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings
+- verified: 2026-12-17
 - commit: 8aa27a85865b48b4de4dca840a5260fbe5ff9943
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
@@ -21153,6 +21164,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Source-contract tests in the style of menu_float.rs: open is Main-only, checks shutdown_started, no URL reaches write_diagnostic.
 - accept: float_card_open shows a focused card window centred over the page on Windows that closes on Escape, outside click, owner move/minimise; tests and clippy pass.
 - verify: cargo test -p zephium-desktop --locked float_card; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings
+- verified: 2026-12-17
 - commit: 171d3f716e9181122ff9edb79860cdda0a20d4b0
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
@@ -21162,8 +21174,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1118-claude): done — Float window built hidden and reused (Windows owned popup, macOS adapter), float_card_open/close/state/layout, closes on escape/blur/owner move/minimise/tab/modal/replaced, 2 s layout timeout, float label in AnyChrome and ui fan-out, capabilities/float.json, source-contract tests. Not compiled or run in CODE (rustfmt clean); tests and clippy run in TEST; macOS untested on this host.
 
 ### T-1119 · Regenerate the IPC bindings for the float card commands
-- status: done
-- owner: reynan-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: chore · area: desktop
 - milestone: T-1114
 - why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
@@ -21175,9 +21187,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Review the diff: only the float card commands and types are new.
 - accept: bindings.ts has floatCardOpen/Close/State/Layout and the types; svelte-check passes.
 - verify: cargo test -p zephium-desktop --locked export_typescript_bindings; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
-- attempts: 1
+- attempts: 2
 - commit: f16e84aaa
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1119-claude): stuck — Blocked in CODE: step 1 of the brief regenerates frame/src/shared/ipc/bindings.ts with cargo test -p zephium-desktop --locked export_typescript_bindings, which phase forbids in CODE (worker playbook: test runners are blocked by the phase guard), so I did not run it. bindings.ts has no float card commands yet (desktop/src/lib.rs and desktop/src/float_card.rs define float_card_open/close/state/layout) and must be regenerated, not hand-edited. Nothing was edited or committed. Needed: the owner or orchestrator runs the export in a phase that allows tests (TEST) or allows it in CODE; scripts/fork/phase-test.ps1 -List reports no change against origin/main, so the TEST plan would not regenerate bindings.ts by itself.
 - note (2026-12-16, reynan-claude): Guard blocks cargo test in CODE, so the regeneration happens in TEST: the test:zephium-desktop step rewrites bindings.ts, the bindings-drift step then shows the diff, and the orchestrator reviews and commits it under T-1119. T-1120/T-1121 no longer wait for it.
@@ -21186,10 +21197,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, reynan-claude): forced done outside files: frame/bundle-budgets.json
 - note (2026-12-16, reynan-claude): verify deferred
 - note (2026-12-16, reynan-claude): done — Regenerated in TEST by the orchestrator (export_typescript_bindings) together with the float budget group and the intended screenshot-overlay budget growth; commit f16e84aaa.
+- note (2026-12-17, phase): stuck — verify failed after done: 1797462210261 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797462210261 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1120 · Frame: openFloatCard / closeFloatCard intent helpers
-- status: done
-- owner: phase-T-1120-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: frame
 - milestone: T-1114
 - why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
@@ -21201,16 +21213,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Unit tests with mocked commands: open then close sends one close; close when closed sends nothing; a refused open leaves the flag off.
 - accept: Helpers exist and are tested; unit tests and svelte-check pass.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/surface/tests/float-card.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- attempts: 1
 - commit: ac2c370733019e5fb9872200bd0037660f332086
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Bindings are regenerated in TEST (cargo test -p zephium-desktop writes bindings.ts; the orchestrator commits it under T-1119), so write against these generated names now; svelte-check runs in TEST: commands.floatCardOpen(card: FloatCardV1, anchor: FloatAnchorV1) => Promise<boolean>; commands.floatCardClose() => Promise<null>; commands.floatCardState() => Promise<FloatCardStateV1>; commands.floatCardLayout(generation: number, width: number, height: number) => Promise<boolean>; types FloatCardV1 = { kind: "qr"; url: string }, FloatAnchorV1 = { type: "page" } | { type: "rect"; x: number; y: number; width: number; height: number }, FloatCardStateV1 = { generation: number; card: FloatCardV1 | null }; event name zephium:float-card (EVENT_FLOAT_CARD in desktop/src/float_card.rs; check its payload there). Exact shapes: desktop/src/float_card.rs.
 - note (2026-12-16, phase-T-1120-claude): verify deferred
 - note (2026-12-16, phase-T-1120-claude): done — Added openFloatCard/closeFloatCard in domain/surface/float-card.ts (serialized calls, open flag, refusals and failures settle to false), exported from surface/index.ts, with unit tests against mocked commands; verify (vitest float-card, svelte-check) deferred to TEST, where bindings must already include floatCardOpen/floatCardClose from T-1119.
+- note (2026-12-17, phase): stuck — verify failed after done: 1797462269844 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797462269844 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1121 · Frame: the float window's root (FloatApp) that renders the requested card and reports its size
-- status: done
-- owner: phase-T-1121-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: frame
 - milestone: T-1114
 - why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
@@ -21226,17 +21239,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Component test with mocked commands: renders the QR card for a qr state, reports its size with the right generation, Escape closes.
 - accept: FloatApp renders the QR card, reports its size and closes on Escape; tests and svelte-check pass.
 - verify: pnpm --dir frame exec vitest run --project component src/app/float/tests/FloatApp.component.test.ts; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- attempts: 1
 - commit: 3e83b6d6a5ac9abe0aced71102b1447c813b5ef6
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): From T-1118: call floatCardLayout(generation, w, h) for every state FloatApp renders (no report within 2 s closes the window), and make sure the float window takes focus when shown (the card's first focusable element), otherwise an outside click cannot close it.
 - note (2026-12-16, reynan-claude): Bindings are regenerated in TEST (cargo test -p zephium-desktop writes bindings.ts; the orchestrator commits it under T-1119), so write against these generated names now; svelte-check runs in TEST: commands.floatCardOpen(card: FloatCardV1, anchor: FloatAnchorV1) => Promise<boolean>; commands.floatCardClose() => Promise<null>; commands.floatCardState() => Promise<FloatCardStateV1>; commands.floatCardLayout(generation: number, width: number, height: number) => Promise<boolean>; types FloatCardV1 = { kind: "qr"; url: string }, FloatAnchorV1 = { type: "page" } | { type: "rect"; x: number; y: number; width: number; height: number }, FloatCardStateV1 = { generation: number; card: FloatCardV1 | null }; event name zephium:float-card (EVENT_FLOAT_CARD in desktop/src/float_card.rs; check its payload there). Exact shapes: desktop/src/float_card.rs.
 - note (2026-12-16, phase-T-1121-claude): verify deferred
 - note (2026-12-16, phase-T-1121-claude): done — FloatApp.svelte added: theme and language startup as MailWindowApp, floatCardState, floatCard native event (zephium:float-card) with stale-generation guard, lazy qr body (loadPageQrCard), constant 280px container, ResizeObserver reports floatCardLayout once per generation and on size change, Escape and the card close button call floatCardClose. Component test (6 cases) written; prettier clean; tests and svelte-check not run in CODE, they need the regenerated bindings (T-1119) and run in TEST.
+- note (2026-12-17, phase): stuck — verify failed after done: 1797462348806 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797462348806 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1122 · Frame build: float.html entry, float.ts, vite config, styles and bundle budget
-- status: done
-- owner: phase-T-1122-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: frame
 - milestone: T-1114
 - why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
@@ -21251,13 +21265,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. bundle-budgets.json: a float group, recorded with pnpm --dir frame run budgets (new group only; never raise existing budgets).
 - accept: pnpm --dir frame run build emits the float page within its new budget; svelte-check passes.
 - verify: pnpm --dir frame run build; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- attempts: 1
 - commit: c488cf8ffe8289690ae8ecf33e308a407fc33106
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Builds and tests are blocked in CODE. Write the entry, config, styles, scripts and the bootstrap-report changes without running the build; for bundle-budgets.json add the float group modelled on the mail-window group and say in your done note that the numbers must be recorded with pnpm --dir frame run budgets in TEST (the orchestrator does that). Never change existing groups.
 - note (2026-12-16, reynan-claude): forced set (owner was phase-T-1122-claude)
 - note (2026-12-16, phase-T-1122-claude): verify deferred
 - note (2026-12-16, phase-T-1122-claude): done — float entry, vite config, styles, build/budgets scripts, bootstrap-report page type and optimizeDeps entry; float budget group recorded in TEST
+- note (2026-12-17, phase): stuck — verify failed after done: 1797462497882 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797462497882 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1123 · Desktop: frame source anchors and CSP nonce test for the float page
 - status: done
@@ -21273,6 +21288,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. lib.rs style-nonce / privileged html test: include FLOAT_HTML and float.css.
 - accept: Source anchor and privileged html tests pass.
 - verify: cargo test -p zephium-desktop --locked privileged_html; cargo test -p zephium-desktop --locked frame_sources; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings
+- verified: 2026-12-17
 - commit: 3ced7c968577cd7283e65d47cc917f51154760fb
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
@@ -21280,8 +21296,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1123-claude): done — FLOAT_HTML anchor added to frame_sources.rs; FLOAT_HTML and float.css added to the privileged html and style-import test in lib.rs. Tests and clippy deferred to TEST per phase rules.
 
 ### T-1124 · Shell: close the floating card on tab switch, navigation or mode change; drop the old QR dialog mount
-- status: done
-- owner: phase-T-1124-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: frame
 - milestone: T-1114
 - why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
@@ -21294,11 +21310,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep desktop/src/frame_sources.rs anchor assertions passing (update anchors only if a referenced line moved).
 - accept: Shell closes the float card on tab/URL/mode change; svelte-check and the source anchor tests pass.
 - verify: cargo test -p zephium-desktop --locked svelte_sidebar; cargo test -p zephium-desktop --locked frame_sources; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
+- attempts: 1
 - commit: 08b15598f10f7868cd5e18c15dc94c24f2b6796f
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1124-claude): verify deferred
 - note (2026-12-16, phase-T-1124-claude): done — Shell.svelte: PageQrDialog loader and mount removed; an effect calls closeFloatCard() when the active tab id, its URL or the surface page changes. Tests run in TEST (svelte_sidebar, frame_sources, svelte-check) by phase run test.
+- note (2026-12-17, phase): stuck — verify failed after done: 1797462570012 ERROR "src\\app\\float\\FloatApp.svelte" 89:8 "Parameter 'module' implicitly has an 'any' type." | 1797462570012 ERROR "src\\app\\float\\tests\\FloatApp.component.test.ts" 27:5 "Type 'Mock<(generation: number, width: number, height: number) => Promise<boolean>>' is not assignable to ty...
 
 ### T-1125 · Docs: the float window in architecture and frontend guides
 - status: done
@@ -21314,6 +21331,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. docs/frontend.md: add the float entry to the entries list.
 - accept: Both docs describe the float window.
 - verify: git diff --stat -- docs/architecture.md docs/frontend.md
+- verified: 2026-12-17
 - commit: 37008a40311adbbd3402842b262ef0f5ee73689f
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
