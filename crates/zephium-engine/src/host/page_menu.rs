@@ -2,11 +2,6 @@
 
 use std::collections::HashSet;
 
-#[cfg_attr(
-    not(any(target_os = "macos", target_os = "windows")),
-    allow(unused_imports)
-)]
-use zephium_core::accelerator::{Accelerator, Platform};
 use zephium_core::commands::page_menu_group;
 use zephium_core::ports::engine::PageMenuEntry;
 
@@ -140,19 +135,18 @@ pub(crate) fn plan_page_menu(native: &[&str], entries: &[PageMenuEntry]) -> Vec<
     out
 }
 
+/// Label of a Windows custom context-menu item, with `&` escaped so it stays
+/// literal.
+///
+/// The accelerator is deliberately not shown. WebView2 custom items
+/// (`ICoreWebView2Environment9::CreateContextMenuItem`) have no shortcut
+/// column, and `ShortcutKeyDescription` is read-only, so a shortcut appended
+/// after a tab is drawn as a tab glyph glued to the name (for example
+/// `Save Page As...` followed by a tab and `Ctrl+S`). Only WebView2's own
+/// items (Back, Refresh, Inspect) show a right-aligned shortcut.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-pub(crate) const SHORTCUT_SEPARATOR: Option<&str> = Some("\t");
-
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-pub(crate) fn windows_label(label: &str, accelerator: Option<&str>) -> String {
-    let mut out = label.replace('&', "&&");
-    if let (Some(sep), Some(acc)) = (SHORTCUT_SEPARATOR, accelerator) {
-        if let Some(parsed) = Accelerator::parse(acc, Platform::Other) {
-            out.push_str(sep);
-            out.push_str(&parsed.format(Platform::Other));
-        }
-    }
-    out
+pub(crate) fn windows_label(label: &str, _accelerator: Option<&str>) -> String {
+    label.replace('&', "&&")
 }
 
 #[cfg(test)]
@@ -266,12 +260,20 @@ mod tests {
     }
 
     #[test]
-    fn page_menu_windows_label_escapes_ampersand_and_formats_shortcut() {
-        assert_eq!(
-            windows_label("Save & Go", Some("CmdOrCtrl+S")),
-            "Save && Go\tCtrl+S"
-        );
+    fn page_menu_windows_label_escapes_ampersand_and_omits_shortcut() {
+        assert_eq!(windows_label("Save & Go", Some("Ctrl+S")), "Save && Go");
         assert_eq!(windows_label("Print", Some("nonsense")), "Print");
+        assert_eq!(windows_label("Print", None), "Print");
+        for (label, accelerator) in [
+            ("Save Page As...", Some("CmdOrCtrl+S")),
+            ("Screenshot", Some("CmdOrCtrl+Shift+X")),
+            ("Save & Go", Some("Ctrl+S")),
+        ] {
+            assert!(
+                !windows_label(label, accelerator).contains('\t'),
+                "label must not carry a shortcut tab: {label}"
+            );
+        }
     }
 
     #[test]
