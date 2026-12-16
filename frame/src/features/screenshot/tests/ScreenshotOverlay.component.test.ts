@@ -234,6 +234,74 @@ describe("ScreenshotOverlay", () => {
     });
   });
 
+  it("the Text tool opens a focused box at the click point", async () => {
+    const { screen, canvas, tool } = await renderEditor();
+
+    await tool("Text").click();
+    const rect = canvas.getBoundingClientRect();
+    const clickX = rect.left + rect.width / 4;
+    const clickY = rect.top + rect.height / 2;
+    canvas.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        button: 0,
+        pointerId: 1,
+        clientX: clickX,
+        clientY: clickY,
+        bubbles: true,
+      }),
+    );
+
+    const input = screen.getByRole("textbox").element() as HTMLInputElement;
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(input);
+    });
+    const box = input.getBoundingClientRect();
+    expect(Math.abs(box.left - clickX)).toBeLessThan(2);
+    expect(Math.abs(box.top - clickY)).toBeLessThan(2);
+  });
+
+  it("Escape on a new text box cancels only that box and keeps the editor open", async () => {
+    const { store, screen, canvas, tool } = await renderEditor();
+
+    await tool("Text").click();
+    pointerAt(canvas, "pointerdown", 60, 40);
+    const input = screen.getByRole("textbox").element() as HTMLInputElement;
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(input);
+    });
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector("input")).toBeNull();
+    });
+    expect(store.phase()).toBe("editor");
+    expect(screen.getByTestId("screenshot-editor").element()).toBeTruthy();
+    expect((tool("Undo").element() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("clicking another tool places the typed text, and an empty box places nothing", async () => {
+    const { screen, canvas, tool } = await renderEditor();
+
+    await tool("Text").click();
+    pointerAt(canvas, "pointerdown", 60, 40);
+    await screen.getByRole("textbox").fill("Hi");
+    await tool("Pen").click();
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector("input")).toBeNull();
+      expect((tool("Undo").element() as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    await tool("Text").click();
+    pointerAt(canvas, "pointerdown", 100, 40);
+    await tool("Pen").click();
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector("input")).toBeNull();
+    });
+    // The empty box added no step: one undo removes "Hi" and leaves nothing to undo.
+    await tool("Undo").click();
+    expect((tool("Undo").element() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("the band keeps its size from region to editor", async () => {
     const store = createScreenshotStore();
     const png = makeSamplePngBase64();

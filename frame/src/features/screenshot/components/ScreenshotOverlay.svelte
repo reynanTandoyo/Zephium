@@ -15,6 +15,7 @@
     TextIcon,
     Undo02Icon,
   } from "@hugeicons/core-free-icons";
+  import { tick } from "svelte";
   import type { IconSvgElement } from "@hugeicons/svelte";
   import * as m from "$shared/i18n/messages";
   import type { ScreenshotModeView, ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
@@ -91,6 +92,17 @@
     ink: m.screenshot_color_ink,
   };
 
+  /** A text box on screen: its top-left corner, size and font size in CSS pixels. */
+  type TextBox = { left: number; top: number; width: number; fontSize: number };
+
+  /** Width of an empty text box, so its placeholder has room to show. */
+  const EMPTY_TEXT_BOX_WIDTH = 230;
+  /** Room after the last letter, so the caret is not clipped. */
+  const TEXT_CARET_ROOM = 4;
+  /** Measures typed text in the font it is drawn with (the same font string as drawShape). */
+  const measureContext =
+    typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+
   const undoKeys = acceleratorKeys("CmdOrCtrl+Z", IS_MAC).join(IS_MAC ? "" : "+");
   const redoKeys = acceleratorKeys(IS_MAC ? "CmdOrCtrl+Shift+Z" : "CmdOrCtrl+Y", IS_MAC).join(
     IS_MAC ? "" : "+",
@@ -109,6 +121,8 @@
   let regionImgEl = $state<HTMLImageElement | null>(null);
   let editorImgEl = $state<HTMLImageElement | null>(null);
   let canvasEl = $state<HTMLCanvasElement | null>(null);
+  let stageEl = $state<HTMLDivElement | null>(null);
+  let textInputEl = $state<HTMLInputElement | null>(null);
 
   let activeTool = $state<MarkupTool>("arrow");
   // Settings per tool, kept while the screenshot editor stays open.
@@ -130,6 +144,7 @@
 
   const phase = $derived(store.phase());
   const dataUrl = $derived(store.dataUrl());
+  const textBox = $derived(textDraft ? textBoxFor(textDraft) : null);
 
   $effect(() => {
     if (phase !== "editor") {
@@ -271,14 +286,21 @@
     return scaleForImage(canvasEl?.width ?? 0);
   }
 
+  /**
+   * A click on the canvas places an open text box first (typed text is kept, an empty box is
+   * dropped), then the click does what the active tool does.
+   */
   function onCanvasPointerDown(event: PointerEvent) {
     if (event.button !== 0) return;
     const pt = canvasPoint(event);
     if (!pt) return;
     closeFlyout();
+    commitTextDraft();
     const scale = imageScale();
     if (activeTool === "text") {
+      event.preventDefault();
       textDraft = { x: pt.x, y: pt.y, value: "" };
+      void focusTextInput();
       return;
     }
     capturePointer(event.pointerId);
@@ -373,6 +395,55 @@
       });
     }
     textDraft = null;
+  }
+
+  async function focusTextInput() {
+    await tick();
+    textInputEl?.focus();
+  }
+
+  /** Enter places the text, Escape drops only this box and leaves the editor open. */
+  function onTextKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitTextDraft();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      textDraft = null;
+    }
+  }
+
+  /** A click on the canvas must not blur the text box; the pointer handler places it. */
+  function keepFocusOnCanvas(event: MouseEvent) {
+    event.preventDefault();
+  }
+
+  /**
+   * Where the text box sits on screen: its top-left corner on the click point, sized like the
+   * text it will draw. Null until the canvas is laid out.
+   */
+  function textBoxFor(draft: { x: number; y: number; value: string }): TextBox | null {
+    if (!canvasEl || !stageEl || canvasEl.width <= 0 || canvasEl.height <= 0) return null;
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const stageRect = stageEl.getBoundingClientRect();
+    // Image pixels to CSS pixels on screen.
+    const perX = rect.width / canvasEl.width;
+    const perY = rect.height / canvasEl.height;
+    // Absolute children are placed in the stage's padding box, which scrolls with its content.
+    const left =
+      rect.left - stageRect.left - stageEl.clientLeft + stageEl.scrollLeft + draft.x * perX;
+    const top =
+      rect.top - stageRect.top - stageEl.clientTop + stageEl.scrollTop + draft.y * perY;
+    const fontSize = TEXT_SIZES[toolSettings.text.size] * imageScale() * perX;
+    let width = EMPTY_TEXT_BOX_WIDTH;
+    if (measureContext && draft.value) {
+      measureContext.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+      width = measureContext.measureText(draft.value).width + TEXT_CARET_ROOM;
+    }
+    return { left, top, width, fontSize };
   }
 
   function regionDisplayBox(): CropBox | null {
@@ -634,7 +705,7 @@
           />
         {/if}
 
-        <div class="canvas-stage">
+        <div class="canvas-stage" bind:this={stageEl}>
           <img
             bind:this={editorImgEl}
             src={dataUrl}
@@ -645,25 +716,29 @@
           <canvas
             bind:this={canvasEl}
             class="markup-canvas"
+            onmousedown={keepFocusOnCanvas}
             onpointerdown={onCanvasPointerDown}
             onpointermove={onCanvasPointerMove}
             onpointerup={onCanvasPointerUp}
           ></canvas>
-          {#if textDraft}
-            <div class="text-input-bar">
-              <input
-                type="text"
-                bind:value={textDraft.value}
-                placeholder={m.screenshot_text_placeholder()}
-                onkeydown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    commitTextDraft();
-                  }
-                }}
-                onblur={commitTextDraft}
-              />
-            </div>
+          {#if textDraft && textBox}
+            <input
+              bind:this={textInputEl}
+              type="text"
+              class="text-draft"
+              bind:value={textDraft.value}
+              placeholder={m.screenshot_text_placeholder()}
+              aria-label={m.screenshot_tool_text()}
+              autocomplete="off"
+              spellcheck="false"
+              style:left="{textBox.left}px"
+              style:top="{textBox.top}px"
+              style:width="{textBox.width}px"
+              style:font-size="{textBox.fontSize}px"
+              style:color={resolveColor(activeColor)}
+              onkeydown={onTextKeydown}
+              onblur={commitTextDraft}
+            />
           {/if}
         </div>
       </div>
@@ -889,23 +964,27 @@
     box-shadow: var(--shadow-tile);
   }
 
-  .text-input-bar {
+  /* The box sits on the click point and types like the text it places: no fill, a dashed
+     outline, and the size and colour are set inline from the chosen settings. */
+  .text-draft {
     position: absolute;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 8px 12px;
-    border-radius: var(--radius-row);
-    background: var(--color-surface, canvas);
-    border: 1px solid var(--color-border, currentcolor);
+    z-index: 1;
+    box-sizing: content-box;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-weight: 600;
+    line-height: 1;
+    outline: 1px dashed var(--color-muted);
+    outline-offset: 3px;
   }
 
-  .text-input-bar input {
-    min-width: 220px;
-    background: transparent;
-    border: none;
-    color: var(--color-ink, canvastext);
+  .text-draft::placeholder {
+    color: var(--color-muted);
     font-size: 13px;
-    outline: none;
+    font-weight: 400;
   }
 </style>
