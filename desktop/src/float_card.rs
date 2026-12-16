@@ -2,19 +2,33 @@
 //! native window of its own over the visible web page. Web pages are native
 //! views above the frame, so the frame cannot draw over one; this window can.
 //!
-//! This module holds what is pure and shared by every platform: the window's
-//! label and event, the typed request the frame sends and Rust re-checks, and
-//! the small state model that keeps one card current and ignores answers about
-//! a card that has been replaced. Where the card goes is `geometry`. The
-//! window itself, its IPC commands and the macOS adapter build on this.
-// T-1118 builds the window and the commands that use these items and then
-// removes this allow; until then only the tests reach them.
-#![cfg_attr(not(test), allow(dead_code))]
+//! This module holds the window's label and event, the typed request the
+//! frame sends and Rust re-checks, the small state model that keeps one card
+//! current and ignores answers about a card that has been replaced, and the
+//! window itself with its four commands. Where the card goes is `geometry`;
+//! the macOS window adapter is `macos`.
+//!
+//! One window exists, built on first use, hidden when no card is up and
+//! reused for every card. `float_card_open` (main window) names a card and
+//! where it floats; the float page measures its card and answers with
+//! `float_card_layout`, and only that answer places and shows the window, so
+//! the card never appears at a guessed size. A card that gets no answer in
+//! [`LAYOUT_TIMEOUT`] is dropped. Everything that can take the card away
+//! (Escape, losing focus, the main window moving or minimising, a tab switch,
+//! a browser dialog, another card) ends in [`close`], which hides the window
+//! and tells the page to drop its content.
+
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::Url;
+use tauri::{Manager, State, Url, WebviewWindow};
+use zephium_app::Handle;
 
-use crate::{MAX_NAVIGATION_INPUT_BYTES, MAX_WINDOW_COORDINATE};
+use crate::{
+    authorize, shutdown_started, CallerPolicy, MAIN_LABEL, MAX_NAVIGATION_INPUT_BYTES,
+    MAX_WINDOW_COORDINATE,
+};
 
 pub(crate) mod geometry;
 #[cfg(target_os = "macos")]
@@ -44,6 +58,13 @@ pub(crate) enum FloatCardV1 {
 }
 
 impl FloatCardV1 {
+    /// The kind's name for diagnostics, which never carry the card itself.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Self::Qr { .. } => "qr",
+        }
+    }
+
     /// Whether the request may be shown. Rust re-checks everything the frame
     /// sent: the address must be a plain `http` or `https` address with a
     /// host, no longer than a navigation input and free of control characters
@@ -222,6 +243,653 @@ impl Model {
             generation: self.generation,
             card: self.card.clone(),
         }
+    }
+}
+
+/// How long a card may wait for the float page to report its size. A page
+/// that never does, because it failed to load or to render, leaves no window
+/// on screen: the card is dropped.
+const LAYOUT_TIMEOUT: Duration = Duration::from_secs(2);
+/// Focus moves through the float and main windows in more than one step when
+/// the card is clicked away; the card closes only once nothing changed for
+/// this long and the float window is still without focus.
+const FOCUS_SETTLE: Duration = Duration::from_millis(35);
+/// The largest generation that crosses to the frame as a number unchanged.
+const MAX_SAFE_GENERATION: f64 = 9_007_199_254_740_991.0;
+
+/// Why a card went away, for the diagnostics line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CloseReason {
+    /// The float page asked to close (Escape or its own button).
+    Escape,
+    /// The float window lost focus: a click outside the card.
+    Blur,
+    /// The main window moved, resized or changed display.
+    OwnerMoved,
+    /// The main window was minimised.
+    OwnerMinimised,
+    /// The main window asked to close it: a tab switch or navigation.
+    Tab,
+    /// A browser dialog opened over the window.
+    Modal,
+    /// Another card was opened.
+    Replaced,
+}
+
+impl CloseReason {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Escape => "escape",
+            Self::Blur => "blur",
+            Self::OwnerMoved => "owner-moved",
+            Self::OwnerMinimised => "owner-minimised",
+            Self::Tab => "tab",
+            Self::Modal => "modal",
+            Self::Replaced => "replaced",
+        }
+    }
+}
+
+#[derive(Default)]
+struct Inner {
+    model: Model,
+    /// Where the current card floats, kept until it is placed or closed.
+    anchor: Option<FloatAnchorV1>,
+    /// Counts every focus change of the float window, so the settle loop can
+    /// tell that focus is still moving.
+    focus_revision: u64,
+    focus_timer: bool,
+}
+
+/// The float window's controller, managed by the app: the one card and where
+/// the window is built from.
+pub(crate) struct Controller {
+    url: Url,
+    #[cfg(target_os = "windows")]
+    runtime: std::path::PathBuf,
+    inner: Mutex<Inner>,
+}
+
+impl Controller {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+pub(crate) fn install(
+    app: &tauri::AppHandle,
+    url: Url,
+    #[cfg(target_os = "windows")] runtime: std::path::PathBuf,
+) {
+    app.manage(Controller {
+        url,
+        #[cfg(target_os = "windows")]
+        runtime,
+        inner: Mutex::new(Inner::default()),
+    });
+}
+
+/// Closes the card when the main window moves, resizes, changes display or is
+/// minimised: the card is placed against the window as it was.
+pub(crate) fn watch_owner(main: &WebviewWindow) {
+    let app = main.app_handle().clone();
+    let owner = main.clone();
+    main.on_window_event(move |event| {
+        let minimised = || owner.is_minimized().unwrap_or(false);
+        let reason = match event {
+            tauri::WindowEvent::Resized(_)
+            | tauri::WindowEvent::Moved(_)
+            | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                if minimised() {
+                    CloseReason::OwnerMinimised
+                } else {
+                    CloseReason::OwnerMoved
+                }
+            }
+            tauri::WindowEvent::Focused(false) if minimised() => CloseReason::OwnerMinimised,
+            _ => return,
+        };
+        close(&app, reason, false);
+    });
+}
+
+/// Takes the card away and puts the window away. Idempotent: nothing happens
+/// when no card is up. `explicit` is a close the person or the frame asked
+/// for; only then does focus go back to the main window, and only if the
+/// float window held it. Returns whether a card was up.
+pub(crate) fn close(app: &tauri::AppHandle, reason: CloseReason, explicit: bool) -> bool {
+    let closed = close_card(app, Scope::Any, explicit);
+    if closed {
+        crate::write_diagnostic(format_args!("float card: closed {}", reason.as_str()));
+    }
+    closed
+}
+
+/// Which card a close may take.
+#[derive(Clone, Copy)]
+enum Scope {
+    /// Whatever card is up.
+    Any,
+    /// The card of this generation, shown or not.
+    Generation(u64),
+    /// The card of this generation, only while it has not been shown.
+    Unshown(u64),
+}
+
+fn close_card(app: &tauri::AppHandle, scope: Scope, explicit: bool) -> bool {
+    let Some(controller) = app.try_state::<Controller>() else {
+        return false;
+    };
+    let state = {
+        let mut inner = controller.lock();
+        let closed = match scope {
+            Scope::Any => inner.model.close(),
+            Scope::Generation(generation) => inner.model.close_generation(generation),
+            Scope::Unshown(generation) => {
+                inner.model.is_current(generation) && !inner.model.shown() && inner.model.close()
+            }
+        };
+        if !closed {
+            return false;
+        }
+        inner.anchor = None;
+        inner.model.state()
+    };
+    hide_window(app, explicit);
+    emit_state(app, &state);
+    true
+}
+
+/// Puts the float window away, on the main thread.
+fn hide_window(app: &tauri::AppHandle, explicit: bool) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(float) = handle.get_webview_window(FLOAT_LABEL) else {
+            return;
+        };
+        let had_focus = float.is_focused().unwrap_or(false);
+        #[cfg(target_os = "macos")]
+        if macos::is_attached(&float) {
+            macos::detach(&float);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = float.hide();
+        if explicit && had_focus {
+            if let Some(main) = handle.get_webview_window(MAIN_LABEL) {
+                let _ = main.set_focus();
+            }
+        }
+    });
+}
+
+fn emit_state(app: &tauri::AppHandle, state: &FloatCardStateV1) {
+    crate::emit_to_privileged(app, FLOAT_LABEL, EVENT_FLOAT_CARD, state);
+}
+
+fn refused(reason: &str) {
+    crate::write_diagnostic(format_args!("float card: refused {reason}"));
+}
+
+/// Runs `work` on the main thread and waits for its answer. `None` when the
+/// main loop dropped it unrun.
+async fn on_main<T: Send + 'static>(
+    app: &tauri::AppHandle,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (done, answer) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = done.send(work());
+    })
+    .ok()?;
+    answer.await.ok()
+}
+
+/// Names the card and keeps where it floats. `None` when the request is not
+/// admitted or the controller is not installed.
+fn begin(app: &tauri::AppHandle, card: FloatCardV1, anchor: FloatAnchorV1) -> Option<u64> {
+    let controller = app.try_state::<Controller>()?;
+    let mut inner = controller.lock();
+    let generation = inner.model.open(card)?;
+    inner.anchor = Some(anchor);
+    Some(generation)
+}
+
+/// The state to give the page, if `generation` is still the card in hand.
+fn current_state(app: &tauri::AppHandle, generation: u64) -> Option<FloatCardStateV1> {
+    let controller = app.try_state::<Controller>()?;
+    let inner = controller.lock();
+    if inner.model.generation() != generation {
+        return None;
+    }
+    let state = inner.model.state();
+    state.card.is_some().then_some(state)
+}
+
+/// Where the card of `generation` floats, while it is the card in hand and
+/// has not been closed.
+fn waiting_anchor(app: &tauri::AppHandle, generation: u64) -> Option<FloatAnchorV1> {
+    let controller = app.try_state::<Controller>()?;
+    let inner = controller.lock();
+    if !inner.model.is_current(generation) || inner.model.state().card.is_none() {
+        return None;
+    }
+    Some(inner.anchor.unwrap_or(FloatAnchorV1::Page))
+}
+
+/// A generation the page named, if it is a whole number the model can hold.
+fn whole_generation(value: f64) -> Option<u64> {
+    (value.is_finite() && value >= 0.0 && value.fract() == 0.0 && value <= MAX_SAFE_GENERATION)
+        .then_some(value as u64)
+}
+
+/// Opens a card in the float window: the main window names the card and where
+/// it floats. Answers whether the card was taken; the window itself appears
+/// once the float page has reported its size. Refused while the app shuts
+/// down and for a card or anchor Rust does not admit.
+///
+/// The command is async so the window is built on a later turn of the main
+/// event loop, never inside this IPC callback (see `mail_window::mail_pop_out`).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn float_card_open(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    card: FloatCardV1,
+    anchor: FloatAnchorV1,
+) -> bool {
+    if !authorize(&caller, CallerPolicy::Main, "float_card_open") {
+        return false;
+    }
+    if shutdown_started(&app) {
+        refused("shutdown");
+        return false;
+    }
+    if !card.admitted() {
+        refused("card");
+        return false;
+    }
+    if !anchor.admitted() {
+        refused("anchor");
+        return false;
+    }
+    let kind = card.kind();
+    // One card at a time: the one in hand goes before the new one is named.
+    close(&app, CloseReason::Replaced, false);
+    let Some(generation) = begin(&app, card, anchor) else {
+        refused("unavailable");
+        return false;
+    };
+    if !ensure_built(&app).await {
+        close_card(&app, Scope::Generation(generation), false);
+        if !shutdown_started(&app) {
+            crate::write_diagnostic(format_args!("float card: build failed"));
+        }
+        return false;
+    }
+    // Another card, or a close, may have come in while the window was built.
+    let Some(state) = current_state(&app, generation) else {
+        return false;
+    };
+    emit_state(&app, &state);
+    crate::write_diagnostic(format_args!("float card: opened {kind}"));
+    let watch = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(LAYOUT_TIMEOUT).await;
+        if close_card(&watch, Scope::Unshown(generation), false) {
+            crate::write_diagnostic(format_args!("float card: no layout"));
+        }
+    });
+    true
+}
+
+/// Closes the card. The float page asks on Escape; the main window asks when
+/// the tab changes. Idempotent. Focus goes back to the main window only when
+/// the float window held it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn float_card_close(caller: WebviewWindow) {
+    if !authorize(&caller, CallerPolicy::MainOrFloat, "float_card_close") {
+        return;
+    }
+    let reason = if caller.label() == FLOAT_LABEL {
+        CloseReason::Escape
+    } else {
+        CloseReason::Tab
+    };
+    close(caller.app_handle(), reason, true);
+}
+
+/// The card the float window should show now, asked once when its page loads;
+/// later changes arrive as the `zephium:float-card` event.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn float_card_state(
+    caller: WebviewWindow,
+    controller: State<'_, Controller>,
+) -> FloatCardStateV1 {
+    if !authorize(&caller, CallerPolicy::Float, "float_card_state") {
+        return Model::default().state();
+    }
+    controller.lock().model.state()
+}
+
+/// The float page's answer: the size of the card it drew for `generation`.
+/// A report about a card that has been replaced or closed changes nothing.
+/// The size is pulled into bounds, the window is placed over the visible page
+/// (or the anchor's region) and shown with focus the first time. Answers
+/// whether the window is up.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn float_card_layout(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    generation: f64,
+    width: f64,
+    height: f64,
+) -> bool {
+    if !authorize(&caller, CallerPolicy::Float, "float_card_layout") || shutdown_started(&app) {
+        return false;
+    }
+    let Some(generation) = whole_generation(generation) else {
+        return false;
+    };
+    let Some(anchor) = waiting_anchor(&app, generation) else {
+        return false;
+    };
+    let card = clamp_card_size(width, height);
+    let region = match anchor {
+        FloatAnchorV1::Page => match app.try_state::<Handle>() {
+            Some(shell) => shell.page_region().await.map(|page| geometry::Rect {
+                x: page.x,
+                y: page.y,
+                width: page.width,
+                height: page.height,
+            }),
+            // Without a shell the whole window is the best the card has.
+            None => None,
+        },
+        FloatAnchorV1::Rect { .. } => anchor.region(),
+    };
+    let handle = app.clone();
+    let shown = on_main(&app, move || present(&handle, generation, region, card))
+        .await
+        .unwrap_or(false);
+    if !shown {
+        if close_card(&app, Scope::Generation(generation), false) {
+            refused("placement");
+        }
+        return false;
+    }
+    true
+}
+
+/// Places and shows the float window for `generation`, on the main thread.
+fn present(
+    app: &tauri::AppHandle,
+    generation: u64,
+    region: Option<geometry::Rect>,
+    card: (f64, f64),
+) -> bool {
+    let Some(controller) = app.try_state::<Controller>() else {
+        return false;
+    };
+    let (Some(main), Some(float)) = (
+        app.get_webview_window(MAIN_LABEL),
+        app.get_webview_window(FLOAT_LABEL),
+    ) else {
+        return false;
+    };
+    let (current, was_shown) = {
+        let mut inner = controller.lock();
+        let was_shown = inner.model.shown();
+        (inner.model.mark_shown(generation), was_shown)
+    };
+    if !current || main.is_minimized().unwrap_or(false) {
+        return false;
+    }
+    let Some(placed) = placement(&main, region, card) else {
+        return false;
+    };
+    #[cfg(target_os = "macos")]
+    if !macos::place(&float, placed) || !macos::attach(&float, &main) {
+        return false;
+    }
+    // A window that lands on a display of another scale is rescaled by the
+    // system, so it moves first and is then sized in that display's units.
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = float.set_position(tauri::PhysicalPosition::new(placed.x, placed.y));
+        let _ = float.set_size(tauri::PhysicalSize::new(placed.width, placed.height));
+        let _ = float.show();
+    }
+    // A second report, from a card that changed size, must not take focus
+    // again from where the person put it.
+    if !was_shown {
+        let _ = float.set_focus();
+    }
+    true
+}
+
+/// The float window's place for a card of `card` logical pixels, over
+/// `region` of the main window's page area or over the whole window. On
+/// macOS everything is counted in points with scales of 1.0, which is what
+/// the adapter's placement takes; elsewhere in physical pixels.
+fn placement(
+    main: &WebviewWindow,
+    region: Option<geometry::Rect>,
+    card: (f64, f64),
+) -> Option<geometry::Placed> {
+    let scale = main.scale_factor().ok()?;
+    let origin = main.inner_position().ok()?;
+    let size = main.inner_size().ok()?;
+    let monitor = main.current_monitor().ok()??;
+    let work = monitor.work_area();
+    let monitor_scale = monitor.scale_factor();
+    if !scale.is_finite() || scale <= 0.0 || !monitor_scale.is_finite() || monitor_scale <= 0.0 {
+        return None;
+    }
+    let points = cfg!(target_os = "macos");
+    let (origin_unit, work_unit) = if points {
+        (scale, monitor_scale)
+    } else {
+        (1.0, 1.0)
+    };
+    geometry::place(&geometry::Input {
+        origin: (
+            f64::from(origin.x) / origin_unit,
+            f64::from(origin.y) / origin_unit,
+        ),
+        main_scale: if points { 1.0 } else { scale },
+        window: (
+            f64::from(size.width) / scale,
+            f64::from(size.height) / scale,
+        ),
+        region,
+        card,
+        target_scale: if points { 1.0 } else { monitor_scale },
+        work: geometry::Rect {
+            x: f64::from(work.position.x) / work_unit,
+            y: f64::from(work.position.y) / work_unit,
+            width: f64::from(work.size.width) / work_unit,
+            height: f64::from(work.size.height) / work_unit,
+        },
+    })
+}
+
+/// Makes sure the one float window exists, building it on the main thread on
+/// a later turn of the event loop. False when it could not be made.
+async fn ensure_built(app: &tauri::AppHandle) -> bool {
+    if app.get_webview_window(FLOAT_LABEL).is_some() {
+        return true;
+    }
+    let (done, built) = tokio::sync::oneshot::channel::<bool>();
+    let handle = app.clone();
+    let build_on_main = move || {
+        let _ = done.send(build(&handle));
+    };
+    #[cfg(target_os = "windows")]
+    let scheduled = crate::overlay::request(app, move |_| build_on_main());
+    #[cfg(not(target_os = "windows"))]
+    let scheduled = app.run_on_main_thread(build_on_main).is_ok();
+    // A build that was dropped unrun (shutdown, a full queue) counts as failed.
+    scheduled && built.await.unwrap_or(false)
+}
+
+/// Builds the hidden float window: privileged chrome like the other side
+/// windows, without decorations, taskbar entry or focus until it is shown.
+fn build(app: &tauri::AppHandle) -> bool {
+    if cfg!(not(any(target_os = "macos", target_os = "windows"))) || shutdown_started(app) {
+        return false;
+    }
+    let Some(controller) = app.try_state::<Controller>() else {
+        return false;
+    };
+    if app.get_webview_window(FLOAT_LABEL).is_some() {
+        return true;
+    }
+    let Ok(bootstrap) = Url::parse(crate::PRIVILEGED_BOOTSTRAP_URL) else {
+        return false;
+    };
+    let builder =
+        tauri::WebviewWindowBuilder::new(app, FLOAT_LABEL, tauri::WebviewUrl::External(bootstrap))
+            .title("Zephium")
+            .incognito(true)
+            .devtools(cfg!(debug_assertions))
+            .general_autofill_enabled(false)
+            .initialization_script_for_all_frames(zephium_engine::PAGE_PRINT_DENY_SCRIPT)
+            .on_download(|_, _| false)
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+            .on_web_resource_request(|_, response| {
+                crate::harden_privileged_headers(response.headers_mut())
+            })
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Suspend)
+            .inner_size(MIN_CARD_WIDTH, MIN_CARD_HEIGHT)
+            .decorations(false)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .skip_taskbar(true)
+            .focused(false)
+            .shadow(true)
+            // The card's rounded corners show through a clear window on macOS.
+            .transparent(cfg!(target_os = "macos"))
+            .visible(false);
+    // An owned popup: above the main window and its page views, hidden with
+    // the window when it is minimised.
+    #[cfg(target_os = "windows")]
+    let builder = {
+        let Some(main) = app.get_webview_window(MAIN_LABEL) else {
+            return false;
+        };
+        match builder.parent(&main) {
+            Ok(builder) => builder
+                .data_directory(controller.runtime.clone())
+                .additional_browser_args(crate::PRIVILEGED_WEBVIEW2_BROWSER_ARGS),
+            Err(error) => {
+                crate::write_diagnostic(format_args!("float card: build error: {error}"));
+                return false;
+            }
+        }
+    };
+    let window = match builder.build() {
+        Ok(window) => window,
+        Err(error) => {
+            crate::write_diagnostic(format_args!("float card: build error: {error}"));
+            return false;
+        }
+    };
+    let fail = |window: &WebviewWindow| {
+        let _ = window.destroy();
+        false
+    };
+    #[cfg(target_os = "macos")]
+    {
+        if !crate::platform::imp::harden_privileged(&window) {
+            return fail(&window);
+        }
+        macos::configure(&window);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        crate::platform::imp::round_corners(&window);
+        if let Err(error) = crate::platform::imp::harden_privileged(
+            &window,
+            &controller.runtime,
+            crate::platform::imp::PrivilegedEnvironment::Joined(crate::overlay::PANEL_LABEL),
+        ) {
+            crate::write_diagnostic(format_args!("float card: build error: {error}"));
+            return fail(&window);
+        }
+    }
+    let events = app.clone();
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::Focused(focused) => float_focus_changed(&events, *focused),
+        // A window closed from outside (Alt+F4) is a closed card, not a lost
+        // window: it stays for the next card.
+        tauri::WindowEvent::CloseRequested { api, .. } if !shutdown_started(&events) => {
+            api.prevent_close();
+            close(&events, CloseReason::Escape, true);
+        }
+        tauri::WindowEvent::Destroyed => {
+            close_card(&events, Scope::Any, false);
+        }
+        _ => {}
+    });
+    if window.navigate(controller.url.clone()).is_err() {
+        return fail(&window);
+    }
+    true
+}
+
+/// The float window gained or lost focus. A loss closes the card once focus
+/// has stopped moving and the window is still without it.
+fn float_focus_changed(app: &tauri::AppHandle, focused: bool) {
+    let Some(controller) = app.try_state::<Controller>() else {
+        return;
+    };
+    let mut observed = {
+        let mut inner = controller.lock();
+        inner.focus_revision = inner.focus_revision.wrapping_add(1);
+        if focused || !inner.model.shown() || inner.focus_timer {
+            return;
+        }
+        inner.focus_timer = true;
+        inner.focus_revision
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(FOCUS_SETTLE).await;
+            if focus_settled(&app, &mut observed) {
+                break;
+            }
+        }
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let blurred = handle
+                .get_webview_window(FLOAT_LABEL)
+                .is_some_and(|float| !float.is_focused().unwrap_or(false));
+            if blurred {
+                close(&handle, CloseReason::Blur, false);
+            }
+        });
+    });
+}
+
+/// Whether focus has stood still since `observed`; if not, moves `observed` on.
+fn focus_settled(app: &tauri::AppHandle, observed: &mut u64) -> bool {
+    let Some(controller) = app.try_state::<Controller>() else {
+        return true;
+    };
+    let mut inner = controller.lock();
+    if inner.focus_revision == *observed {
+        inner.focus_timer = false;
+        true
+    } else {
+        *observed = inner.focus_revision;
+        false
     }
 }
 
@@ -488,5 +1156,319 @@ mod tests {
         assert_eq!(model.open(qr("https://example.com/")), Some(u64::MAX));
         assert!(model.close());
         assert_eq!(model.generation(), u64::MAX);
+    }
+
+    #[test]
+    fn a_card_names_its_kind_for_diagnostics() {
+        assert_eq!(qr("https://example.com/").kind(), "qr");
+    }
+
+    #[test]
+    fn every_close_reason_has_its_own_diagnostic_word() {
+        let words: Vec<_> = [
+            CloseReason::Escape,
+            CloseReason::Blur,
+            CloseReason::OwnerMoved,
+            CloseReason::OwnerMinimised,
+            CloseReason::Tab,
+            CloseReason::Modal,
+            CloseReason::Replaced,
+        ]
+        .into_iter()
+        .map(CloseReason::as_str)
+        .collect();
+        assert_eq!(
+            words,
+            [
+                "escape",
+                "blur",
+                "owner-moved",
+                "owner-minimised",
+                "tab",
+                "modal",
+                "replaced"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_generation_from_the_page_must_be_a_whole_number() {
+        assert_eq!(whole_generation(0.0), Some(0));
+        assert_eq!(whole_generation(7.0), Some(7));
+        assert_eq!(
+            whole_generation(MAX_SAFE_GENERATION),
+            Some(9_007_199_254_740_991)
+        );
+        for bad in [
+            -1.0,
+            1.5,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            MAX_SAFE_GENERATION + 2.0,
+            1e300,
+        ] {
+            assert_eq!(whole_generation(bad), None, "{bad}");
+        }
+    }
+
+    /// The source above the tests, for contracts that only the source can
+    /// show: who may call a command and what it checks first.
+    fn production() -> &'static str {
+        static SOURCE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        SOURCE.get_or_init(|| {
+            include_str!("float_card.rs")
+                .replace("\r\n", "\n")
+                .split("\n#[cfg(test)]\nmod tests {")
+                .next()
+                .expect("production source")
+                .to_owned()
+        })
+    }
+
+    fn command(name: &str) -> String {
+        production()
+            .split(&format!("fn {name}("))
+            .nth(1)
+            .unwrap_or_else(|| panic!("{name} command"))
+            .split("#[tauri::command]")
+            .next()
+            .expect("bounded command")
+            .to_owned()
+    }
+
+    #[test]
+    fn open_is_main_only_checks_shutdown_and_admits_before_it_builds() {
+        let open = command("float_card_open");
+        assert!(production().contains("pub(crate) async fn float_card_open("));
+        assert!(open.contains(r#"CallerPolicy::Main, "float_card_open""#));
+        assert!(open.contains("shutdown_started(&app)"));
+        assert!(open.contains("card.admitted()"));
+        assert!(open.contains("anchor.admitted()"));
+        let authorized = open.find("authorize(").expect("caller check");
+        let shutdown = open.find("shutdown_started(&app)").expect("shutdown check");
+        let admitted = open.find("card.admitted()").expect("card check");
+        let replaced = open.find("CloseReason::Replaced").expect("replacement");
+        let built = open.find("ensure_built(&app).await").expect("build");
+        assert!(authorized < shutdown && shutdown < admitted);
+        assert!(admitted < replaced && replaced < built);
+        // A new card starts a new generation and is pushed to the page.
+        assert!(open.contains("begin(&app, card, anchor)"));
+        assert!(open.contains("emit_state(&app, &state)"));
+        assert!(production().contains(r#"EVENT_FLOAT_CARD"#));
+    }
+
+    #[test]
+    fn close_state_and_layout_name_their_callers() {
+        assert!(command("float_card_close")
+            .contains(r#"CallerPolicy::MainOrFloat, "float_card_close""#));
+        assert!(command("float_card_state").contains(r#"CallerPolicy::Float, "float_card_state""#));
+        assert!(
+            command("float_card_layout").contains(r#"CallerPolicy::Float, "float_card_layout""#)
+        );
+        // Only an explicit close hands focus back to the main window.
+        let close = command("float_card_close");
+        assert!(close.contains("CloseReason::Escape"));
+        assert!(close.contains("CloseReason::Tab"));
+        assert!(close.contains(", true)"));
+    }
+
+    #[test]
+    fn layout_ignores_stale_reports_bounds_the_size_and_asks_for_the_page() {
+        let layout = command("float_card_layout");
+        assert!(layout.contains("shutdown_started(&app)"));
+        assert!(layout.contains("whole_generation(generation)"));
+        assert!(layout.contains("waiting_anchor(&app, generation)"));
+        assert!(layout.contains("clamp_card_size(width, height)"));
+        assert!(layout.contains("shell.page_region().await"));
+        assert!(layout.contains("present(&handle, generation, region, card)"));
+        assert!(layout.contains("Scope::Generation(generation)"));
+        // The window is placed and shown only for the card still in hand.
+        let present = production()
+            .split("fn present(")
+            .nth(1)
+            .expect("present")
+            .split("\nfn placement(")
+            .next()
+            .expect("bounded present");
+        assert!(present.contains("mark_shown(generation)"));
+        assert!(present.contains("if !was_shown"));
+    }
+
+    #[test]
+    fn a_card_without_a_layout_report_is_dropped_after_two_seconds() {
+        assert!(production().contains("const LAYOUT_TIMEOUT: Duration = Duration::from_secs(2);"));
+        let open = command("float_card_open");
+        assert!(open.contains("tokio::time::sleep(LAYOUT_TIMEOUT)"));
+        assert!(open.contains("Scope::Unshown(generation)"));
+        assert!(open.contains("float card: no layout"));
+    }
+
+    #[test]
+    fn losing_focus_closes_the_card_after_the_settle_loop() {
+        let source = production();
+        assert!(source.contains("const FOCUS_SETTLE: Duration = Duration::from_millis(35);"));
+        let focus = source
+            .split("fn float_focus_changed(")
+            .nth(1)
+            .expect("focus handler")
+            .split("\nfn focus_settled(")
+            .next()
+            .expect("bounded focus handler");
+        assert!(focus.contains("tokio::time::sleep(FOCUS_SETTLE)"));
+        assert!(focus.contains("focus_settled(&app, &mut observed)"));
+        assert!(focus.contains("CloseReason::Blur"));
+        // The close reads focus on the main thread, after the loop settled.
+        assert!(focus.contains("is_focused()"));
+        assert!(focus.contains("run_on_main_thread"));
+        assert!(source.contains("tauri::WindowEvent::Focused(focused) => float_focus_changed("));
+    }
+
+    #[test]
+    fn the_main_window_closes_the_card_when_it_moves_or_is_minimised() {
+        let watch = production()
+            .split("pub(crate) fn watch_owner(")
+            .nth(1)
+            .expect("owner watch")
+            .split("\n/// Takes the card away")
+            .next()
+            .expect("bounded owner watch");
+        for event in [
+            "tauri::WindowEvent::Resized(_)",
+            "tauri::WindowEvent::Moved(_)",
+            "tauri::WindowEvent::ScaleFactorChanged { .. }",
+            "CloseReason::OwnerMoved",
+            "CloseReason::OwnerMinimised",
+        ] {
+            assert!(watch.contains(event), "{event}");
+        }
+        // A move or resize is not an explicit close: focus is not handed back.
+        assert!(watch.contains("close(&app, reason, false)"));
+    }
+
+    #[test]
+    fn the_window_is_built_hidden_privileged_and_hardened_like_the_side_windows() {
+        let build = production()
+            .split("\nfn build(")
+            .nth(1)
+            .expect("build")
+            .split("\n/// The float window gained or lost focus")
+            .next()
+            .expect("bounded build");
+        for part in [
+            "crate::PRIVILEGED_BOOTSTRAP_URL",
+            ".incognito(true)",
+            "crate::harden_privileged_headers(",
+            "BackgroundThrottlingPolicy::Suspend",
+            ".decorations(false)",
+            ".resizable(false)",
+            ".skip_taskbar(true)",
+            ".focused(false)",
+            ".shadow(true)",
+            ".visible(false)",
+            ".on_download(|_, _| false)",
+            "NewWindowResponse::Deny",
+            // Windows: an owned popup above the page views.
+            "builder.parent(&main)",
+            ".data_directory(controller.runtime.clone())",
+            "crate::platform::imp::round_corners(&window)",
+            "PrivilegedEnvironment::Joined(crate::overlay::PANEL_LABEL)",
+            // macOS: the adapter, never a parent at build time.
+            "macos::configure(&window)",
+            ".transparent(cfg!(target_os = \"macos\"))",
+        ] {
+            assert!(build.contains(part), "{part}");
+        }
+        // One window, reused: it is made only when it does not exist yet.
+        assert!(build.contains("app.get_webview_window(FLOAT_LABEL).is_some()"));
+        // It is built on a later turn of the event loop, after the panel on
+        // Windows, which owns the shared WebView2 environment.
+        let ensure = production()
+            .split("async fn ensure_built(")
+            .nth(1)
+            .expect("ensure built")
+            .split("\n/// Builds the hidden float window")
+            .next()
+            .expect("bounded ensure built");
+        assert!(ensure.contains("crate::overlay::request("));
+        assert!(ensure.contains("app.run_on_main_thread(build_on_main)"));
+        // Showing attaches and hiding detaches the macOS child window.
+        assert!(production().contains("macos::attach(&float, &main)"));
+        assert!(production().contains("macos::detach(&float)"));
+    }
+
+    #[test]
+    fn diagnostics_say_what_happened_and_never_carry_the_address() {
+        let source = production();
+        let calls: Vec<&str> = source
+            .split("write_diagnostic(format_args!(")
+            .skip(1)
+            .collect();
+        assert!(calls.len() >= 6, "{}", calls.len());
+        for chunk in calls {
+            let call = chunk.split("));").next().expect("diagnostic call");
+            assert!(call.starts_with("\"float card: "), "{call}");
+            let lowered = call.to_lowercase();
+            assert!(!lowered.contains("url"), "{call}");
+            assert!(!lowered.contains("{card"), "{call}");
+            assert!(!lowered.contains("{anchor"), "{call}");
+            assert!(!call.contains(":?"), "{call}");
+        }
+        for line in [
+            "float card: opened {kind}",
+            "float card: refused {reason}",
+            "float card: build failed",
+            "float card: no layout",
+            "float card: closed {}",
+        ] {
+            assert!(source.contains(line), "{line}");
+        }
+        // The kind reaches the log, the card never does.
+        assert!(command("float_card_open").contains("let kind = card.kind();"));
+    }
+
+    #[test]
+    fn the_app_wires_the_float_window_in() {
+        let lib = include_str!("lib.rs").replace("\r\n", "\n");
+        for command in [
+            "float_card_open",
+            "float_card_close",
+            "float_card_state",
+            "float_card_layout",
+        ] {
+            assert!(
+                lib.contains(&format!("float_card::{command},")),
+                "{command}"
+            );
+        }
+        let modal = lib
+            .split("fn chrome_modal(")
+            .nth(1)
+            .expect("chrome modal")
+            .split("static SITE_PERMISSIONS_QUERY_IN_FLIGHT")
+            .next()
+            .expect("bounded chrome modal");
+        assert!(modal.contains("float_card::close("));
+        assert!(modal.contains("float_card::CloseReason::Modal"));
+        let ui = lib
+            .split("\nfn emit_ui_command(")
+            .nth(1)
+            .expect("ui command fan-out")
+            .split("\n}\n")
+            .next()
+            .expect("bounded ui command fan-out");
+        assert!(ui.contains("float_card::FLOAT_LABEL"));
+        assert!(lib.contains("|| label == float_card::FLOAT_LABEL"));
+        assert!(lib.contains("float_card::install("));
+        assert!(lib.contains("float_card::watch_owner(&window);"));
+    }
+
+    #[test]
+    fn the_float_window_has_a_capability_with_no_permissions() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/float.json")).unwrap();
+        assert_eq!(capability["identifier"], "float");
+        assert_eq!(capability["windows"], serde_json::json!([FLOAT_LABEL]));
+        assert_eq!(capability["permissions"], serde_json::json!([]));
     }
 }

@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "float",
+  "description": "Zone-2 float card window (T-1114): no generic Tauri capabilities",
+  "windows": [
+    "float"
+  ],
+  "permissions": []
+}

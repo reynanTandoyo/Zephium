@@ -2416,6 +2416,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail_window::mail_pop_out,
             mail_window::mail_window_request,
             mail_window::mail_window_ready,
+            float_card::float_card_open,
+            float_card::float_card_close,
+            float_card::float_card_state,
+            float_card::float_card_layout,
             frame_print::frame_print,
             mini::mini_ready,
             mini::mini_action,
@@ -2857,6 +2861,7 @@ fn emit_ui_command(app: &tauri::AppHandle, id: &str) {
         for label in mail_window::labels(app) {
             emit_to_privileged(app, &label, EVENT_UI, &id);
         }
+        emit_to_privileged(app, float_card::FLOAT_LABEL, EVENT_UI, &id);
     }
 }
 
@@ -2979,11 +2984,8 @@ enum CallerPolicy {
     /// The main window, the launcher or a mail window: opening a link in a tab.
     BothOrMail,
     /// The float card window (T-1114); the command acts on that window alone.
-    // T-1118 adds the commands that use these two and removes the allow.
-    #[cfg_attr(not(test), allow(dead_code))]
     Float,
     /// The main window or the float card window: the card's own commands.
-    #[cfg_attr(not(test), allow(dead_code))]
     MainOrFloat,
 }
 
@@ -2999,6 +3001,7 @@ fn caller_allowed(policy: CallerPolicy, label: &str) -> bool {
             matches!(label, MAIN_LABEL | overlay::PANEL_LABEL)
                 || mini::window_of(label).is_some()
                 || mail_window::window_of(label).is_some()
+                || label == float_card::FLOAT_LABEL
         }
         CallerPolicy::MailWindow => mail_window::window_of(label).is_some(),
         CallerPolicy::MainOrMail => label == MAIN_LABEL || mail_window::window_of(label).is_some(),
@@ -4253,6 +4256,11 @@ fn chrome_modal(caller: WebviewWindow, shell: State<'_, Handle>, open: bool) {
         || shutdown_started(caller.app_handle())
     {
         return;
+    }
+    if open {
+        // A browser dialog opens over the window: a card floating over the
+        // page would cover it.
+        float_card::close(caller.app_handle(), float_card::CloseReason::Modal, false);
     }
     shell.dispatch(Command::SetChromeModal(open));
 }
@@ -8784,6 +8792,12 @@ fn finish_browser_setup(
         #[cfg(target_os = "windows")]
         privileged_runtime.panel.clone(),
     );
+    float_card::install(
+        app,
+        privileged_app_url(app, &tauri::WebviewUrl::App("float.html".into()))?,
+        #[cfg(target_os = "windows")]
+        privileged_runtime.panel.clone(),
+    );
     notes::install(app, &data_dir, store.clone(), &shell);
     external_links::adopt(app);
     #[cfg(feature = "work-product")]
@@ -9015,6 +9029,8 @@ fn finish_browser_setup(
                     _ => {}
                 }
             });
+
+    float_card::watch_owner(&window);
 
     let panel_url = privileged_app_url(app, &tauri::WebviewUrl::App("panel.html".into()))?;
     let panel_handle = handle.clone();
@@ -12263,9 +12279,9 @@ mod tests {
         assert_eq!(float, "float");
         assert!(super::caller_allowed(Float, float));
         assert!(super::caller_allowed(MainOrFloat, float));
-        for policy in [
-            Main, Panel, Both, Mini, AnyChrome, MailWindow, MainOrMail, BothOrMail,
-        ] {
+        // Appearance and language are read by every privileged chrome page.
+        assert!(super::caller_allowed(AnyChrome, float));
+        for policy in [Main, Panel, Both, Mini, MailWindow, MainOrMail, BothOrMail] {
             assert!(!super::caller_allowed(policy, float), "{policy:?}");
         }
 
