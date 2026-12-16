@@ -21034,8 +21034,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1112-claude): done — Page menu Screenshot and Ctrl+Shift+X start region capture at once; selection bar has Whole visible page and Full page (store.requestMode via Shell-registered onModeRequest); chooser removed. Tests written, run in TEST.
 
 ### T-1113 · Live check: screenshot tools, one-step screenshot, page-menu labels and QR card on the installed Zephium Custom
-- status: done
+- status: blocked
 - owner: reynan-claude
+- claimed: 2026-12-16T23:18+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: chore · area: qa
 - milestone: T-1106
 - why: Batch 26 acceptance on Windows 11 (macOS cannot be checked here).
@@ -21051,11 +21053,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All five checks pass on Windows; reynan has seen the tools.
 - verify: pwsh -NoProfile -File scripts/fork/phase-live-check.ps1
 - commit: b7cf0affa
-- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): forced done outside files: frame/src/features/address/components/PageQrDialog.svelte, frame/src/features/address/components/SiteDetailsBody.svelte, frame/src/features/address/index.ts, frame/src/features/address/lib/qr-request.svelte.ts, frame/src/features/address/tests/PageQrDialog.component.test.ts, frame/src/features/address/tests/SiteDetails.component.test.ts
 - note (2026-12-16, reynan-claude): verify deferred
 - note (2026-12-16, reynan-claude): done — Live check runs by hand in LIVE_TEST after the build (checklist target/plan26/live-checklist.md); --force because HEAD is T-1104's commit, not this task's.
+- note (2026-12-16, reynan-claude): reopened — Reopened: live checks are not dispatched; blocked and deferred to LIVE_TEST instead.
+- note (2026-12-16, reynan-claude): blocked — Runs by hand in LIVE_TEST after the build.
 
 ### T-1114 · Floating card window: small cards float over the visible web page (first user: the QR card)
 - status: open
@@ -21159,8 +21162,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1118-claude): done — Float window built hidden and reused (Windows owned popup, macOS adapter), float_card_open/close/state/layout, closes on escape/blur/owner move/minimise/tab/modal/replaced, 2 s layout timeout, float label in AnyChrome and ui fan-out, capabilities/float.json, source-contract tests. Not compiled or run in CODE (rustfmt clean); tests and clippy run in TEST; macOS untested on this host.
 
 ### T-1119 · Regenerate the IPC bindings for the float card commands
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 1 · type: chore · area: desktop
 - milestone: T-1114
 - why: Design 2026-12-16 (plan in T-1114 notes): web pages are native views above the frame, so a card over the page needs its own small native window. The launcher panel (desktop/src/overlay.rs) already proves a window floats over pages on Windows; mail_window.rs is the template for building a privileged side window.
@@ -21173,10 +21176,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: bindings.ts has floatCardOpen/Close/State/Layout and the types; svelte-check passes.
 - verify: cargo test -p zephium-desktop --locked export_typescript_bindings; pnpm --dir frame exec svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
 - attempts: 1
+- commit: f16e84aaa
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1119-claude): stuck — Blocked in CODE: step 1 of the brief regenerates frame/src/shared/ipc/bindings.ts with cargo test -p zephium-desktop --locked export_typescript_bindings, which phase forbids in CODE (worker playbook: test runners are blocked by the phase guard), so I did not run it. bindings.ts has no float card commands yet (desktop/src/lib.rs and desktop/src/float_card.rs define float_card_open/close/state/layout) and must be regenerated, not hand-edited. Nothing was edited or committed. Needed: the owner or orchestrator runs the export in a phase that allows tests (TEST) or allows it in CODE; scripts/fork/phase-test.ps1 -List reports no change against origin/main, so the TEST plan would not regenerate bindings.ts by itself.
 - note (2026-12-16, reynan-claude): Guard blocks cargo test in CODE, so the regeneration happens in TEST: the test:zephium-desktop step rewrites bindings.ts, the bindings-drift step then shows the diff, and the orchestrator reviews and commits it under T-1119. T-1120/T-1121 no longer wait for it.
 - note (2026-12-16, reynan-claude): Also in TEST (orchestrator): record the float bundle budget group with pnpm --dir frame exec vite build --config vite.float.config.ts --mode budgets (T-1122), then commit bundle-budgets.json.
+- note (2026-12-16, reynan-claude): unblocked
+- note (2026-12-16, reynan-claude): forced done outside files: frame/bundle-budgets.json
+- note (2026-12-16, reynan-claude): verify deferred
+- note (2026-12-16, reynan-claude): done — Regenerated in TEST by the orchestrator (export_typescript_bindings) together with the float budget group and the intended screenshot-overlay budget growth; commit f16e84aaa.
 
 ### T-1120 · Frame: openFloatCard / closeFloatCard intent helpers
 - status: done

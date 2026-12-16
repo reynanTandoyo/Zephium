@@ -24,6 +24,27 @@ $root = (git rev-parse --show-toplevel).Trim()
 Set-Location $root
 
 $mergeBase = (git merge-base $Base HEAD).Trim()
+# phase land pushes every landed task, so origin/main alone can hide the whole
+# cycle's work. Without an explicit -Base, test from the commit the current
+# phase cycle started at when that is older than the merge base.
+if (-not $PSBoundParameters.ContainsKey('Base')) {
+  $phaseExe = Join-Path $env:LOCALAPPDATA 'Programs/phase/phase.exe'
+  $startedAt = $null
+  if (Test-Path $phaseExe) {
+    try { $startedAt = ((& $phaseExe status --json 2>$null) | Out-String | ConvertFrom-Json).data.started_at } catch { $startedAt = $null }
+  }
+  if ($startedAt) {
+    $cycleStart = (git rev-list -1 --first-parent "--before=$startedAt" HEAD 2>$null)
+    if ($cycleStart) {
+      $cycleStart = $cycleStart.Trim()
+      git merge-base --is-ancestor $cycleStart $mergeBase 2>$null
+      if ($LASTEXITCODE -eq 0) {
+        $mergeBase = $cycleStart
+        $Base = "the phase cycle start"
+      }
+    }
+  }
+}
 $changed = @(git diff --name-only $mergeBase HEAD) + @(git diff --name-only HEAD) |
   Where-Object { $_ } | Sort-Object -Unique
 if ($changed.Count -eq 0) {
@@ -55,6 +76,12 @@ function Get-ModuleKey([string]$path) {
   if ($path -notmatch '^frame/src/([^/]+)/([^/]+)') { return $null }
   $top = $Matches[1]; $name = $Matches[2]
   if ($name -eq "tests") { return $null }
+  # shared/ui and shared/lib hold many independent primitives; each folder
+  # (shared/ui/Tooltip, shared/lib/qr) is its own module, or a change to one
+  # would test every importer of any of them.
+  if ($top -eq "shared" -and ($name -eq "ui" -or $name -eq "lib") -and $path -match '^frame/src/shared/[^/]+/([^/]+)/') {
+    if ($Matches[1] -ne "tests") { return "shared/$name/$($Matches[1])" }
+  }
   $name = $name -replace '\.(ts|svelte)$', ''
   return "$top/$name"
 }
@@ -65,7 +92,7 @@ function Get-Modules([string[]]$files) {
     $key = Get-ModuleKey $file
     if ($key) { [void]$set.Add($key) }
     # A test file inside a module's tests folder belongs to that module.
-    if ($file -match '^frame/src/([^/]+)/([^/]+)/.*tests/') { [void]$set.Add("$($Matches[1])/$($Matches[2])") }
+    if (-not $key -and $file -match '^frame/src/([^/]+)/([^/]+)/.*tests/') { [void]$set.Add("$($Matches[1])/$($Matches[2])") }
   }
   return , $set
 }
@@ -83,7 +110,7 @@ function Get-Importers($moduleSet) {
       $rel = ($hit.Path.Substring($root.Length + 1)) -replace '\\', '/'
       $key = Get-ModuleKey $rel
       if ($key -and $key -ne $module) { [void]$set.Add($key) }
-      if ($rel -match '^frame/src/([^/]+)/([^/]+)/.*tests/') { [void]$set.Add("$($Matches[1])/$($Matches[2])") }
+      if (-not $key -and $rel -match '^frame/src/([^/]+)/([^/]+)/.*tests/') { [void]$set.Add("$($Matches[1])/$($Matches[2])") }
     }
   }
   return , $set
