@@ -168,6 +168,137 @@ fn source_origin(uri: &str, controller: &ICoreWebView2Controller) -> Option<Page
     }
     None
 }
+/// Fork (T-986): the controller of the page that started the download.
+// First used by the booster coordinator (T-1011).
+#[allow(dead_code)]
+pub(super) fn source_controller(source: &Source) -> &ICoreWebView2Controller {
+    &source.controller
+}
+
+/// Most cookies read from the page for one hand-over.
+const MAX_BOOST_COOKIES: u32 = 128;
+/// Longest `Cookie` header value the booster repeats.
+const MAX_COOKIE_HEADER: usize = 8 * 1024;
+
+/// Joins cookie pairs into one `Cookie` header value. A pair with an empty
+/// name, or a name or value that could break the header (`;`, CR, LF, NUL),
+/// is skipped. `None` when nothing remains or the result is over 8 KiB.
+fn join_cookies(pairs: &[(String, String)]) -> Option<String> {
+    let unsafe_text = |text: &str| text.contains([';', '\r', '\n', '\0']);
+    let mut header = String::new();
+    for (name, value) in pairs {
+        if name.is_empty() || unsafe_text(name) || unsafe_text(value) {
+            continue;
+        }
+        if !header.is_empty() {
+            header.push_str("; ");
+        }
+        header.push_str(name);
+        header.push('=');
+        header.push_str(value);
+        if header.len() > MAX_COOKIE_HEADER {
+            return None;
+        }
+    }
+    (!header.is_empty()).then_some(header)
+}
+
+/// Answers a headers request exactly once: with what was read, or `None`
+/// when the request is dropped before WebView2 replies.
+struct HeadersReply<F: FnOnce(Option<super::boost_policy::BoostHeaders>)>(Option<F>);
+impl<F: FnOnce(Option<super::boost_policy::BoostHeaders>)> HeadersReply<F> {
+    fn finish(&mut self, headers: Option<super::boost_policy::BoostHeaders>, cookies: usize) {
+        let Some(done) = self.0.take() else {
+            return;
+        };
+        if headers.is_some() {
+            crate::diagnostics::note(format_args!(
+                "downloads: boost headers ready (cookies={cookies})"
+            ));
+        } else {
+            crate::diagnostics::note(format_args!("downloads: boost headers unavailable"));
+        }
+        done(headers);
+    }
+}
+impl<F: FnOnce(Option<super::boost_policy::BoostHeaders>)> Drop for HeadersReply<F> {
+    fn drop(&mut self) {
+        self.finish(None, 0);
+    }
+}
+
+/// Fork (T-986): the page's cookies for `url` and its user agent, for the
+/// booster's requests. Any COM failure answers `None`; nothing is logged but
+/// the number of cookies.
+// First used by the booster coordinator (T-1011).
+#[allow(dead_code)]
+pub(super) fn boost_headers(
+    controller: &ICoreWebView2Controller,
+    url: &str,
+    done: impl FnOnce(Option<super::boost_policy::BoostHeaders>) + 'static,
+) {
+    let mut reply = HeadersReply(Some(done));
+    let Some((manager, user_agent)) = boost_sources(controller) else {
+        reply.finish(None, 0);
+        return;
+    };
+    let url = HSTRING::from(url);
+    let handler =
+        webview2_com::GetCookiesCompletedHandler::create(Box::new(move |result, cookies| {
+            let mut reply = reply;
+            let Some(cookies) = result.ok().and(cookies) else {
+                reply.finish(None, 0);
+                return Ok(());
+            };
+            let mut count = 0;
+            if unsafe { cookies.Count(&mut count) }.is_err() {
+                reply.finish(None, 0);
+                return Ok(());
+            }
+            let pairs: Vec<(String, String)> = (0..count.min(MAX_BOOST_COOKIES))
+                .filter_map(|index| {
+                    let cookie = unsafe { cookies.GetValueAtIndex(index) }.ok()?;
+                    let mut name = PWSTR::null();
+                    unsafe { cookie.Name(&mut name) }.ok()?;
+                    let name = take_string(name, 256)?;
+                    let mut value = PWSTR::null();
+                    unsafe { cookie.Value(&mut value) }.ok()?;
+                    Some((name, take_string(value, 4096)?))
+                })
+                .collect();
+            reply.finish(
+                Some(super::boost_policy::BoostHeaders {
+                    cookie: join_cookies(&pairs),
+                    user_agent: Some(user_agent),
+                }),
+                pairs.len(),
+            );
+            Ok(())
+        }));
+    // On a synchronous failure the handler is dropped unanswered, and its
+    // reply answers `None` as it goes.
+    let _ = unsafe { manager.GetCookies(&url, &handler) };
+}
+
+/// The profile's cookie manager and the page's user agent, or `None` when
+/// WebView2 will not give either.
+fn boost_sources(
+    controller: &ICoreWebView2Controller,
+) -> Option<(ICoreWebView2CookieManager, String)> {
+    use windows::core::Interface as _;
+    let core = unsafe { controller.CoreWebView2() }.ok()?;
+    let manager = unsafe { core.cast::<ICoreWebView2_2>().ok()?.CookieManager() }.ok()?;
+    let settings = unsafe { core.Settings() }.ok()?;
+    let mut agent = PWSTR::null();
+    unsafe {
+        settings
+            .cast::<ICoreWebView2Settings2>()
+            .ok()?
+            .UserAgent(&mut agent)
+    }
+    .ok()?;
+    Some((manager, take_string(agent, 1024)?))
+}
 pub(super) fn progress(native: &Native) -> Option<(u64, Option<u64>)> {
     let mut received = 0;
     let mut total = 0;
@@ -483,35 +614,61 @@ impl Downloads {
         let id = DownloadId::generate();
         let admission_manager = Rc::downgrade(self);
         let event = args.clone();
-        let reply = DestinationReply::new(move |path| {
-            let accepted = path.and_then(|path| wide(&path).ok()).is_some_and(|path| {
-                unsafe {
-                    event
-                        .SetResultFilePath(PCWSTR(path.as_ptr()))
-                        .and_then(|_| event.SetCancel(false))
-                }
-                .is_ok()
-            });
-            if !accepted {
-                unsafe {
-                    let _ = event.SetCancel(true);
-                }
-            }
+        // Fork (T-986): the booster's hand-over answers through clones of the
+        // same COM pointers; only one of the two closures ever runs.
+        let boosted_event = args.clone();
+        let boosted_deferral = deferral.clone();
+        let boosted = move || {
             unsafe {
-                let _ = deferral.Complete();
+                let _ = boosted_event.SetCancel(true);
+                let _ = boosted_deferral.Complete();
             }
-            if !accepted {
-                if let Some(manager) = admission_manager.upgrade() {
-                    manager.native_failed_with_error(id, DownloadError::Destination);
+            crate::diagnostics::note(format_args!(
+                "downloads: native transfer handed to the booster"
+            ));
+        };
+        let reply = DestinationReply::with_boost(
+            move |path| {
+                let accepted = path.and_then(|path| wide(&path).ok()).is_some_and(|path| {
+                    unsafe {
+                        event
+                            .SetResultFilePath(PCWSTR(path.as_ptr()))
+                            .and_then(|_| event.SetCancel(false))
+                    }
+                    .is_ok()
+                });
+                if !accepted {
+                    unsafe {
+                        let _ = event.SetCancel(true);
+                    }
                 }
-            }
-        });
+                unsafe {
+                    let _ = deferral.Complete();
+                }
+                if !accepted {
+                    if let Some(manager) = admission_manager.upgrade() {
+                        manager.native_failed_with_error(id, DownloadError::Destination);
+                    }
+                }
+            },
+            boosted,
+        );
         let weak = Rc::downgrade(self);
         let mut token = 0;
         let handler = StateChangedEventHandler::create(Box::new(move |operation, _| {
             let (Some(manager), Some(operation)) = (weak.upgrade(), operation) else {
                 return Ok(());
             };
+            // Fork (T-986): a transfer handed to the booster has no native
+            // operation left; its late events must not touch the state.
+            if manager
+                .active
+                .borrow()
+                .get(&id)
+                .is_some_and(|transfer| transfer.native.is_none())
+            {
+                return Ok(());
+            }
             let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
             unsafe { operation.State(&mut state) }?;
             if state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
@@ -572,6 +729,12 @@ impl Downloads {
         let total = unsafe { operation.TotalBytesToReceive(&mut total) }
             .ok()
             .and_then(|_| u64::try_from(total).ok());
+        let mut mime = PWSTR::null();
+        let mime = unsafe { operation.MimeType(&mut mime) }
+            .ok()
+            .and_then(|_| take_string(mime, 256));
+        let boost_candidate =
+            super::boost_policy::candidate(&uri, total.filter(|total| *total > 0), mime);
         let record = DownloadRecord {
             id,
             session: self.session,
@@ -594,26 +757,25 @@ impl Downloads {
             writer_released: false,
             insecure,
         };
-        self.active.borrow_mut().insert(
-            id,
-            Transfer::admitted(
-                partition,
-                record,
-                (
-                    Native {
-                        operation: operation.clone(),
-                        permit,
-                    },
-                    Delegate { operation, token },
-                ),
-                source,
-                Some(reply),
-                initial
-                    .as_mut()
-                    .and_then(|context| context.on_started.take()),
-                site,
+        let mut transfer = Transfer::admitted(
+            partition,
+            record,
+            (
+                Native {
+                    operation: operation.clone(),
+                    permit,
+                },
+                Delegate { operation, token },
             ),
+            source,
+            Some(reply),
+            initial
+                .as_mut()
+                .and_then(|context| context.on_started.take()),
+            site,
         );
+        transfer.boost_candidate = boost_candidate;
+        self.active.borrow_mut().insert(id, transfer);
         self.changed(partition.profile());
         self.ensure_recovery(partition);
         let cached = self.preferences.borrow().get(&partition.profile()).cloned();
@@ -1203,6 +1365,39 @@ mod tests {
         }
         result.unwrap();
         assert!(!String::from_utf16_lossy(&native).starts_with(r"\\?\"));
+    }
+
+    #[test]
+    fn boost_join_cookies_skips_unsafe_and_empty_pairs() {
+        let pair = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        assert_eq!(
+            join_cookies(&[
+                pair("a", "1"),
+                pair("", "x"),
+                pair("b;c", "x"),
+                pair("d", "x;y"),
+                pair("e", "x\r\ny"),
+                pair("f", "x\0"),
+                pair("g\n", "x"),
+                pair("h", ""),
+                pair("i", "2"),
+            ]),
+            Some("a=1; h=; i=2".to_owned())
+        );
+        assert_eq!(join_cookies(&[]), None);
+        assert_eq!(join_cookies(&[pair("", "x"), pair("a;", "x")]), None);
+    }
+
+    #[test]
+    fn boost_join_cookies_is_bounded_to_eight_kib() {
+        let exactly = ("n".to_owned(), "v".repeat(MAX_COOKIE_HEADER - 2));
+        assert_eq!(join_cookies(&[exactly]).map(|text| text.len()), Some(8192));
+        let over = ("n".to_owned(), "v".repeat(MAX_COOKIE_HEADER - 1));
+        assert_eq!(join_cookies(&[over]), None);
+        let many: Vec<_> = (0..2000)
+            .map(|index| (format!("cookie{index}"), "value".to_owned()))
+            .collect();
+        assert_eq!(join_cookies(&many), None);
     }
 
     #[test]
