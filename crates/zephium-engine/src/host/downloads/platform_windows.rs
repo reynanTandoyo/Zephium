@@ -88,8 +88,6 @@ impl Source {
     /// from a page view instead, for a download Zephium itself asked for. It
     /// asks where to save, like 'Save as...'; `root` is the save panel's
     /// parent window.
-    // First used by the Save video button (T-1024).
-    #[allow(dead_code)]
     pub(in crate::host) fn for_view(
         permit: EventPermit,
         surface_intent: Arc<AtomicBool>,
@@ -197,8 +195,6 @@ fn source_origin(uri: &str, controller: &ICoreWebView2Controller) -> Option<Page
     None
 }
 /// Fork (T-986): the controller of the page that started the download.
-// First used by the booster coordinator (T-1011).
-#[allow(dead_code)]
 pub(super) fn source_controller(source: &Source) -> &ICoreWebView2Controller {
     &source.controller
 }
@@ -258,8 +254,6 @@ impl<F: FnOnce(Option<super::boost_policy::BoostHeaders>)> Drop for HeadersReply
 /// Fork (T-986): the page's cookies for `url` and its user agent, for the
 /// booster's requests. Any COM failure answers `None`; nothing is logged but
 /// the number of cookies.
-// First used by the booster coordinator (T-1011).
-#[allow(dead_code)]
 pub(super) fn boost_headers(
     controller: &ICoreWebView2Controller,
     url: &str,

@@ -93,8 +93,6 @@ impl Source {
     /// Fork (T-1023): the facts `admit` reads from a download's page, taken
     /// from a page view instead, for a download Zephium itself asked for. The
     /// window is the one the save sheet opens on.
-    // First used by the Save video button (T-1024).
-    #[allow(dead_code)]
     pub(in crate::host) fn for_view(
         permit: EventPermit,
         surface_intent: Arc<AtomicBool>,
@@ -1054,8 +1052,6 @@ impl<F: FnOnce(Option<super::boost_policy::BoostHeaders>)> Drop for HeadersReply
 /// booster's requests. WebKit lists every cookie of the store, so the ones
 /// that apply are picked here. Any failure answers `None`; nothing is logged
 /// but the number of cookies.
-// First used by the booster coordinator (T-1011).
-#[allow(dead_code)]
 pub(super) fn boost_headers(
     webview: &WKWebView,
     url: &str,

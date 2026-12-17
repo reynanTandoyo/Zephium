@@ -98,7 +98,11 @@ fn is_sendable(cookie: &CookieFact) -> bool {
 }
 
 fn effective_path(path: &str) -> &str {
-    if path.is_empty() { "/" } else { path }
+    if path.is_empty() {
+        "/"
+    } else {
+        path
+    }
 }
 
 fn domain_matches(cookie: &CookieFact, host: &HostKind) -> bool {
