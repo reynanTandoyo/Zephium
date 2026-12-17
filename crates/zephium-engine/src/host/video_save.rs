@@ -61,6 +61,28 @@ fn should_watch(partition_private: bool, page_url: &str, glance: bool, label_emp
         && (page_url.starts_with("https://") || page_url.starts_with("http://"))
 }
 
+/// What a finished document does with a watch that may already be running.
+#[derive(Debug, PartialEq, Eq)]
+enum WatchAction {
+    /// No watch is running: start one.
+    Start,
+    /// A watch for this very document is running: leave it.
+    Keep,
+    /// A watch started for another document is still marked running: its
+    /// answer may never come (the document was replaced), so it is dropped
+    /// and the committed document is watched instead.
+    Replace,
+}
+
+/// `watched` is the document the running watch was started for, if known.
+fn watch_action<E: PartialEq>(running: bool, watched: Option<E>, committed: E) -> WatchAction {
+    match (running, watched) {
+        (false, _) => WatchAction::Start,
+        (true, Some(watched)) if watched == committed => WatchAction::Keep,
+        (true, _) => WatchAction::Replace,
+    }
+}
+
 fn note(line: &str) {
     crate::diagnostics::note(format_args!("{line}"));
 }
@@ -78,9 +100,17 @@ mod supported {
     use super::*;
     use crate::host::downloads::{DirectDownload, Source};
     use crate::navigation_epoch::NavigationEpoch;
+    use std::collections::HashMap;
     use zephium_core::ids::ItemId;
     use zephium_core::ports::engine::Partition;
     use zephium_core::video_save::{parse_video_click, savable_video_url, video_filename};
+
+    thread_local! {
+        /// The document each running watch was started for. Read and written
+        /// only on the engine host's own thread.
+        static WATCHED: RefCell<HashMap<ItemId, NavigationEpoch>> =
+            RefCell::new(HashMap::new());
+    }
 
     #[cfg(target_os = "windows")]
     fn glance(id: ItemId) -> bool {
@@ -99,22 +129,41 @@ mod supported {
             let Some(view) = self.views.get(&id) else {
                 return;
             };
-            if view.video_save_watch.get().1 {
+            let Some((epoch, page_url)) = view.navigation.committed_snapshot() else {
                 return;
+            };
+            let (generation, running) = view.video_save_watch.get();
+            let watched = WATCHED.with(|slot| slot.borrow().get(&id).copied());
+            match watch_action(running, watched, epoch) {
+                WatchAction::Start => {}
+                WatchAction::Keep => {
+                    note("engine: save video watch kept (running)");
+                    return;
+                }
+                WatchAction::Replace => {
+                    // A video file opened directly (a media document) comes
+                    // after a page whose watch never answered. The old answer
+                    // no longer matches the generation and is ignored.
+                    view.video_save_watch.set((generation, false));
+                    note("engine: save video watch replaced (document)");
+                }
             }
             let label = LABEL.with(|slot| slot.borrow().clone());
             let private = self
                 .partitions
                 .get(&id)
                 .is_none_or(|partition| matches!(partition, Partition::Ephemeral(_)));
-            let Some((epoch, page_url)) = view.navigation.committed_snapshot() else {
-                return;
-            };
             if !should_watch(private, &page_url, glance(id), label.is_empty()) {
                 return;
             }
-            let generation = view.video_save_watch.get().0.wrapping_add(1).max(1);
+            let generation = generation.wrapping_add(1).max(1);
             view.video_save_watch.set((generation, true));
+            WATCHED.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                slot.retain(|watched_id, _| self.views.contains_key(watched_id));
+                slot.insert(id, epoch);
+            });
+            note("engine: save video watch started");
             self.video_save_run(id, generation, epoch);
         }
 
@@ -134,6 +183,7 @@ mod supported {
             );
             if !started {
                 view.video_save_watch.set((generation, false));
+                note("engine: save video watch ended (not started)");
             }
         }
 
@@ -163,6 +213,7 @@ mod supported {
             }
             let Some(report) = answer.filter(|answer| !answer.is_empty()) else {
                 view.video_save_watch.set((generation, false));
+                note("engine: save video watch ended (no report)");
                 return;
             };
             self.video_save_clicked(id, &page_url, &report);
@@ -317,5 +368,18 @@ mod tests {
         assert!(!should_watch(false, "file:///c:/a.html", false, false));
         assert!(!should_watch(false, "zephium://newtab", false, false));
         assert!(!should_watch(false, "", false, false));
+    }
+
+    #[test]
+    fn video_save_watch_action_replaces_a_watch_left_from_another_document() {
+        // Nothing running: start.
+        assert_eq!(watch_action(false, None, 7_u64), WatchAction::Start);
+        assert_eq!(watch_action(false, Some(3_u64), 7), WatchAction::Start);
+        // The same document is already watched: keep that watch.
+        assert_eq!(watch_action(true, Some(7_u64), 7), WatchAction::Keep);
+        // A watch of an earlier document (or of an unknown one) is dropped, so
+        // a video file opened straight after a page still gets its button.
+        assert_eq!(watch_action(true, Some(3_u64), 7), WatchAction::Replace);
+        assert_eq!(watch_action(true, None, 7_u64), WatchAction::Replace);
     }
 }
