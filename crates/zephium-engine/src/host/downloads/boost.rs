@@ -1351,8 +1351,6 @@ impl Downloads {
 /// page plays from one plain file. The page's own transfer is not involved:
 /// the booster runs the whole download. Debug prints nothing of it: the
 /// address and cookies are private.
-// First used by the Save video button (T-1024).
-#[allow(dead_code)]
 pub(in crate::host) struct DirectDownload<S = Source> {
     pub url: String,
     pub filename: String,
@@ -1371,8 +1369,6 @@ impl<S> fmt::Debug for DirectDownload<S> {
 impl DirectDownload {
     /// A direct download without the page's cookies; they are added where the
     /// page's view is read.
-    // First used by the Save video button (T-1024).
-    #[allow(dead_code)]
     pub(in crate::host) fn new(
         url: String,
         filename: String,
@@ -1456,8 +1452,6 @@ impl Downloads {
     /// Fork (T-1023): starts a download Zephium itself asked for. It asks
     /// where to save like 'Save as...', then the booster runs it, in parts
     /// when the server allows and in one stream when it does not.
-    // First used by the Save video button (T-1024).
-    #[allow(dead_code)]
     pub(in crate::host) fn start_direct(
         self: &Rc<Self>,
         partition: Partition,
@@ -1842,6 +1836,25 @@ impl Drop for HeadersAnswer {
 }
 
 impl crate::host::EngineHost {
+    /// Fork (T-1024): starts a direct download with the page's cookies and
+    /// user agent, read from a live page view of its profile first (none when
+    /// the profile has no view). They stay in memory and are never logged.
+    pub(in crate::host) fn start_direct_with_page_cookies(
+        &self,
+        downloads: &Rc<Downloads>,
+        partition: Partition,
+        mut direct: DirectDownload,
+    ) {
+        let downloads = downloads.clone();
+        let url = direct.url.clone();
+        self.boost_headers_for_profile(partition.profile(), &url, move |headers| {
+            if let Some(headers) = headers {
+                direct.headers = headers;
+            }
+            downloads.start_direct(partition, direct);
+        });
+    }
+
     /// The page cookies for `url` and the user agent of any live page view of
     /// `profile`, for a download that has no page of its own any more. Never
     /// another profile's view and never a private one. `done` is called

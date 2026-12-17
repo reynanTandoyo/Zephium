@@ -3004,6 +3004,7 @@ impl EngineHost {
             #[cfg(target_os = "macos")]
             insecure_autofill: Cell::new(None),
             media_watch: Cell::new((0, false)),
+            video_save_watch: Cell::new((0, false)),
             #[cfg(target_os = "windows")]
             capture_watch: Default::default(),
             #[cfg(target_os = "windows")]

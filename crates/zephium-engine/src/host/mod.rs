@@ -87,6 +87,8 @@ mod store_button;
 mod style_worker;
 #[cfg(target_os = "windows")]
 mod userscripts_windows;
+// Fork (T-1024): the Save video button on videos a page plays from one file.
+mod video_save;
 #[cfg(target_os = "macos")]
 mod webext;
 #[cfg(target_os = "macos")]
@@ -231,6 +233,9 @@ struct ObservedView {
     insecure_autofill: Cell<Option<crate::navigation_epoch::NavigationEpoch>>,
     // The media watch's generation, and whether it is running.
     media_watch: Cell<(u64, bool)>,
+    // Fork (T-1024): the Save video watch's generation, and whether it is
+    // running.
+    video_save_watch: Cell<(u64, bool)>,
     // Fork (T-781): the camera and microphone watch of the committed document.
     #[cfg(target_os = "windows")]
     capture_watch: capture_watch::ViewCaptureWatch,

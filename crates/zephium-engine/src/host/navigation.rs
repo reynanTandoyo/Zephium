@@ -234,6 +234,8 @@ impl EngineHost {
         if let Some(title) = title {
             source_permit.emit(&self.sink, EngineEvent::TitleChanged { id, title });
         }
+        // Fork (T-1024): the finished document may get a Save video button.
+        self.watch_video_save(id);
     }
 
     pub(super) fn emit_title_observation(

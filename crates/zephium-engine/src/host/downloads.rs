@@ -1,8 +1,7 @@
 //! Main-thread native download coordinator. Native operations own transport;
 //! the Store owns durable metadata; bounded workers own blocking filesystem IO.
 
-// Fork (T-986): boost admission rules; first used by T-1009 and T-1010.
-#[allow(dead_code)]
+// Fork (T-986): boost admission rules.
 mod boost_policy;
 // Fork (T-986): the booster coordinator (T-1011).
 mod boost;
@@ -17,9 +16,8 @@ mod recovery;
 mod site;
 mod ui;
 use platform::{Delegate, DialogLease, DirectoryPanel, Native, SavePanel, Timer};
-// Fork (T-1023): the page facts a direct download is asked for with. First
-// named outside this module by the Save video button (T-1024).
-#[allow(unused_imports)]
+// Fork (T-1023): the page facts a direct download is asked for with, named by
+// the Save video button (T-1024).
 pub(in crate::host) use boost::DirectDownload;
 pub(in crate::host) use platform::Source;
 pub(in crate::host) use site::SiteAsk;
