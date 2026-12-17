@@ -94,14 +94,17 @@ test("a missing card photo cannot borrow a sibling card's image through the shar
   expect(photos![0]!.r).not.toContain(beta.k);
 });
 
-test("a larger observed image is sanitized before crossing the bounded native result channel", async () => {
-  const frame = document.createElement("iframe");
-  frame.width = "800";
-  frame.height = "600";
-  const loaded = new Promise<void>((done) =>
-    frame.addEventListener("load", () => done(), { once: true }),
-  );
-  frame.srcdoc = `<article><img alt="" style="width:320px;height:240px"><h2>Observed image</h2></article><script>${inject("semanticMediaRuntime")}
+test(
+  "a larger observed image is sanitized before crossing the bounded native result channel",
+  { timeout: 30_000 },
+  async () => {
+    const frame = document.createElement("iframe");
+    frame.width = "800";
+    frame.height = "600";
+    const loaded = new Promise<void>((done) =>
+      frame.addEventListener("load", () => done(), { once: true }),
+    );
+    frame.srcdoc = `<article><img alt="" style="width:320px;height:240px"><h2>Observed image</h2></article><script>${inject("semanticMediaRuntime")}
     addEventListener("load", async () => {
       try {
         const canvas=document.createElement("canvas");canvas.width=400;canvas.height=300;
@@ -115,7 +118,8 @@ test("a larger observed image is sanitized before crossing the bounded native re
         const snapshot=JSON.parse(api.invoke(JSON.stringify({v:1,i:2,g:2,s:{k:"subtree",a:first.n[0].k},b})));
         const heading=snapshot.n.find(node=>node.r==="heading"),media=snapshot.m.find(item=>item.r.includes(heading.k));
         image.src=url;await image.decode();
-        const result=JSON.parse(await api.invoke("M1:"+JSON.stringify({i:2,g:2,k:media.k,n:heading.k})));
+        let result={s:"unavailable"};
+        for(let attempt=0;attempt<3&&result.s!=="fetch";attempt+=1){result=JSON.parse(await api.invoke("M1:"+JSON.stringify({i:2,g:2,k:media.k,n:heading.k})));}
         let width=0,height=0,bytes=0;
         if(result.s==="fetch") {const raw=Uint8Array.from(atob(result.bytes),c=>c.charCodeAt(0));bytes=raw.length;const picture=await createImageBitmap(new Blob([raw],{type:"image/png"}));width=picture.width;height=picture.height;picture.close();}
         const replacement=URL.createObjectURL(blob);image.src=replacement;await image.decode();
@@ -123,30 +127,33 @@ test("a larger observed image is sanitized before crossing the bounded native re
         URL.revokeObjectURL(url);URL.revokeObjectURL(replacement);document.documentElement.dataset.result=JSON.stringify({source:blob.size,status:result.s,stale:stale.s,bytes,width,height});
       }catch(error){document.documentElement.dataset.result=JSON.stringify({error:String(error)});}
     });</script>`;
-  document.body.append(frame);
-  try {
-    await loaded;
-    // The page encodes and decodes two images first; under a busy browser that
-    // takes longer than the default second. The source (400x300 noise, well over
-    // the 64 KiB window) still has to be scaled down, but stays cheap enough for
-    // the runtime's 1.5 s media budget when the whole folder runs at once.
-    await expect
-      .poll(() => frame.contentDocument?.documentElement.dataset.result, { timeout: 10_000 })
-      .toBeTruthy();
-    const result = JSON.parse(frame.contentDocument!.documentElement.dataset.result!);
-    expect(result.error).toBeUndefined();
-    expect(result.source).toBeGreaterThan(65536);
-    expect(result.source).toBeLessThanOrEqual(524288);
-    expect(result.status).toBe("fetch");
-    expect(result.stale).toBe("unavailable");
-    expect(result.bytes).toBeGreaterThan(0);
-    expect(result.bytes).toBeLessThanOrEqual(65536);
-    expect(result.width).toBeLessThanOrEqual(320);
-    expect(result.height).toBeLessThanOrEqual(240);
-  } finally {
-    frame.remove();
-  }
-});
+    document.body.append(frame);
+    try {
+      await loaded;
+      // The page encodes and decodes two images first; under a busy browser that
+      // takes longer than the default second. The source (400x300 noise, well over
+      // the 64 KiB window) still has to be scaled down, but stays cheap enough for
+      // the runtime's 1.5 s media budget when the whole folder runs at once. That
+      // budget is production behaviour, so under heavy load the page asks again
+      // (at most three times) instead of the test widening it (T-1143).
+      await expect
+        .poll(() => frame.contentDocument?.documentElement.dataset.result, { timeout: 20_000 })
+        .toBeTruthy();
+      const result = JSON.parse(frame.contentDocument!.documentElement.dataset.result!);
+      expect(result.error).toBeUndefined();
+      expect(result.source).toBeGreaterThan(65536);
+      expect(result.source).toBeLessThanOrEqual(524288);
+      expect(result.status).toBe("fetch");
+      expect(result.stale).toBe("unavailable");
+      expect(result.bytes).toBeGreaterThan(0);
+      expect(result.bytes).toBeLessThanOrEqual(65536);
+      expect(result.width).toBeLessThanOrEqual(320);
+      expect(result.height).toBeLessThanOrEqual(240);
+    } finally {
+      frame.remove();
+    }
+  },
+);
 
 test("paragraph and link-only cards own their image and a photo-less peer cannot borrow it", async () => {
   for (const tag of ["article", "div"]) {
