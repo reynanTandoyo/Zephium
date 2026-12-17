@@ -111,6 +111,7 @@ app → features → session           lib.rs: specta_builder() registers       
 | `zephium-blocker-update` | Filter-package validation and authenticated download (TUF) | 13k |
 | `zephium-blocker-service` | Production coordination of filter packages and compilation; release seed | 5k |
 | `zephium-update-transport` | Fixed-origin HTTPS transport (Chrome store, official filters) | 1k |
+| `zephium-download-booster` | Fork (T-986): multi-connection HTTP Range downloads (part plan, resume journal, speed limit, transfer runtime) | new |
 | **Extensions** | | |
 | `zephium-webext` | Platform-neutral CRX3 verification, extraction, manifest, permissions; Windows JS shims | 4k |
 | `zephium-webext-macos` | WebKit `WKWebExtension` runtime, one module per `chrome.*` API | 11k |
