@@ -4,6 +4,8 @@
 // Fork (T-986): boost admission rules; first used by T-1009 and T-1010.
 #[allow(dead_code)]
 mod boost_policy;
+// Fork (T-986): the booster coordinator (T-1011).
+mod boost;
 mod lifecycle;
 #[cfg(target_os = "macos")]
 #[path = "downloads/platform_macos.rs"]
@@ -48,14 +50,14 @@ struct DestinationReply {
     boosted: Option<Box<dyn FnOnce()>>,
 }
 impl DestinationReply {
+    // Fork (T-986): both platforms answer through `with_boost` now.
+    #[cfg(test)]
     fn new(done: impl FnOnce(Option<PathBuf>) + 'static) -> Self {
         Self {
             done: Some(Box::new(done)),
             boosted: None,
         }
     }
-    // Fork (T-986): first used by the platform hand-over code (T-1009, T-1010).
-    #[allow(dead_code)]
     fn with_boost(
         done: impl FnOnce(Option<PathBuf>) + 'static,
         boosted: impl FnOnce() + 'static,
@@ -73,7 +75,6 @@ impl DestinationReply {
     /// The booster owns the download now: only `boosted` runs and `done` is
     /// dropped unanswered. Without a boosted closure this is a refusal, like
     /// `finish(None)`.
-    #[allow(dead_code)]
     fn finish_boosted(mut self) {
         match self.boosted.take() {
             Some(boosted) => {
@@ -237,11 +238,15 @@ struct Transfer {
     confirmed: bool,
     deadline: DecisionDeadline,
     /// Fork (T-986): what the booster could take over, if anything.
-    #[allow(dead_code)]
     boost_candidate: Option<boost_policy::BoostCandidate>,
-    /// The booster runs this download, not a native operation.
-    #[allow(dead_code)]
+    /// The booster probes or runs this download, not a native operation.
     boosting: bool,
+    /// The booster's state while it probes or runs this download.
+    boost: Option<boost::BoostState>,
+    /// The page a boost candidate's cookies are read from, kept from when
+    /// its source is let go until the takeover is decided.
+    #[cfg(target_os = "windows")]
+    boost_view: Option<boost::BoostView>,
 }
 
 impl Transfer {
@@ -284,6 +289,9 @@ impl Transfer {
             deadline: DecisionDeadline::new(DecisionPhase::Admission, Instant::now()),
             boost_candidate: None,
             boosting: false,
+            boost: None,
+            #[cfg(target_os = "windows")]
+            boost_view: None,
         }
     }
 }
@@ -314,6 +322,13 @@ enum Message {
         DownloadPreferences,
         Result<(String, String), DownloadError>,
     ),
+    /// Fork (T-986): the page's cookies and user agent for a takeover.
+    BoostHeaders(DownloadId, Option<boost_policy::BoostHeaders>),
+    /// Fork (T-986): the server's answer to the booster's probe.
+    BoostProbed(DownloadId, zephium_download_booster::probe::ProbeVerdict),
+    /// Fork (T-986): progress and outcome of a boosted download. Not a reply
+    /// to counted work: a job sends many.
+    Boost(DownloadId, zephium_download_booster::JobEvent),
 }
 struct UiCall {
     partition: Partition,
@@ -357,6 +372,12 @@ pub(crate) struct Downloads {
     sites: RefCell<HashMap<ProfileId, HashMap<PageOrigin, bool>>>,
     prompts: RefCell<HashMap<u32, site::Prompt>>,
     next_prompt: Cell<u32>,
+    /// Fork (T-986): the booster service, started on first use.
+    booster: RefCell<Option<zephium_download_booster::Booster>>,
+    /// Fork (T-986): each profile's speed limit, shared by its boosted downloads.
+    boost_limits: RefCell<HashMap<ProfileId, zephium_download_booster::limit::RateLimit>>,
+    /// Fork (T-986): the running booster job of each boosted download.
+    boost_jobs: RefCell<HashMap<DownloadId, zephium_download_booster::JobHandle>>,
 }
 
 impl Downloads {
@@ -442,6 +463,9 @@ impl Downloads {
             sites: RefCell::new(HashMap::new()),
             prompts: RefCell::new(HashMap::new()),
             next_prompt: Cell::new(1),
+            booster: RefCell::new(None),
+            boost_limits: RefCell::new(HashMap::new()),
+            boost_jobs: RefCell::new(HashMap::new()),
         });
         manager.initialize_recovery();
         manager
@@ -459,6 +483,15 @@ impl Downloads {
                 return;
             }
             transfer.authorized = true;
+            // Fork (T-986): a boost candidate keeps its page's view until the
+            // takeover is decided, to read the page's cookies.
+            #[cfg(target_os = "windows")]
+            if transfer.boost_candidate.is_some() {
+                transfer.boost_view = transfer
+                    .source
+                    .as_ref()
+                    .map(|source| platform::source_controller(source).clone());
+            }
             transfer.source = None;
             transfer.deadline =
                 DecisionDeadline::new(DecisionPhase::PreparingDestination, Instant::now());
@@ -544,6 +577,13 @@ impl Downloads {
     }
 
     fn native_finished(self: &Rc<Self>, id: DownloadId) {
+        self.transfer_finished(id, None);
+    }
+
+    /// Publishes a transfer that received everything, native or boosted.
+    /// `expected_bytes` is what the booster wrote; without it a native
+    /// transfer is asked for its byte count.
+    fn transfer_finished(&self, id: DownloadId, expected_bytes: Option<u64>) {
         let transition = self.active.borrow().get(&id).and_then(|transfer| {
             native_terminal_transition(transfer.record.state, transfer.cancelling, true)
         });
@@ -609,14 +649,17 @@ impl Downloads {
         // Native getters can pump callbacks. Finalizing is set before this
         // call, so a reentrant completion cannot start another publication.
         // A download without a native transfer has no byte count to ask for.
-        let expected_bytes = match native.as_ref().map(platform::completion_bytes) {
-            None => None,
-            Some(Ok(bytes)) => bytes,
-            Some(Err(error)) => {
-                self.cleanup(destination);
-                self.terminal(id, DownloadState::Failed, Some(error));
-                return;
-            }
+        let expected_bytes = match expected_bytes {
+            Some(bytes) => Some(bytes),
+            None => match native.as_ref().map(platform::completion_bytes) {
+                None => None,
+                Some(Ok(bytes)) => bytes,
+                Some(Err(error)) => {
+                    self.cleanup(destination);
+                    self.terminal(id, DownloadState::Failed, Some(error));
+                    return;
+                }
+            },
         };
         self.changed(profile);
         self.work.set(self.work.get() + 1);
@@ -730,12 +773,17 @@ impl Downloads {
             transfer.persisting_terminal = true;
             (transfer.destination.take(), transfer.on_started.take())
         };
+        // Fork (T-986): a booster job still writing is cancelled first and
+        // its journal deleted; the payload goes once the job has closed it.
+        let job = self.boost_terminal(id);
         if let Some(started) = on_started {
             started();
         }
-        if let Some(destination) = destination {
+        match (destination, job) {
+            (Some(destination), Some(job)) => self.cleanup_after_job(destination, job),
             // A terminal native callback proves it no longer writes payload.
-            self.cleanup(destination);
+            (Some(destination), None) => self.cleanup(destination),
+            (None, job) => drop(job),
         }
         self.persist(id);
     }
@@ -833,6 +881,8 @@ impl Downloads {
             let Some(message) = message else { break };
             self.message(message);
         }
+        // Fork (T-986): probes that waited too long fall back to native.
+        self.boost_tick();
         let mut cancel = Vec::new();
         let mut changed = Vec::new();
         let samples: Vec<_> = self
@@ -957,6 +1007,9 @@ impl Downloads {
                 self.preferences
                     .borrow_mut()
                     .retain(|owner, _| profile.is_some_and(|profile| *owner != profile));
+                self.boost_limits
+                    .borrow_mut()
+                    .retain(|owner, _| profile.is_some_and(|profile| *owner != profile));
                 let clean =
                     !self.persistence_failed.get() && self.finish_retirement_recovery(profile);
                 if clean {
@@ -992,11 +1045,42 @@ impl Downloads {
         }
     }
 
+    /// Answers the held destination reply with the saved staging payload:
+    /// the native transfer starts writing.
+    fn start_native(&self, id: DownloadId) {
+        let start = {
+            let mut active = self.active.borrow_mut();
+            active
+                .get_mut(&id)
+                .filter(|transfer| !transfer.cancelling && !transfer.boosting)
+                .and_then(|transfer| {
+                    let destination = transfer.destination.as_ref()?;
+                    let path = destination.payload();
+                    let reply = transfer.destination_reply.take()?;
+                    transfer.record.state = DownloadState::Receiving;
+                    transfer.record.revision += 1;
+                    Some((
+                        reply,
+                        path,
+                        transfer.partition.profile(),
+                        transfer.on_started.take(),
+                    ))
+                })
+        };
+        if let Some((reply, path, profile, on_started)) = start {
+            reply.finish(Some(path));
+            if let Some(started) = on_started {
+                started();
+            }
+            self.changed(profile);
+        }
+    }
+
     fn message(self: &Rc<Self>, message: Message) {
         #[cfg(target_os = "macos")]
-        let native_notice = matches!(message, Message::Cancelled(_));
+        let native_notice = matches!(message, Message::Cancelled(_) | Message::Boost(..));
         #[cfg(target_os = "windows")]
-        let native_notice = matches!(message, Message::RuntimeExited(_));
+        let native_notice = matches!(message, Message::RuntimeExited(_) | Message::Boost(..));
         if !native_notice {
             self.work.set(self.work.get().saturating_sub(1));
         }
@@ -1011,8 +1095,30 @@ impl Downloads {
             }
             Message::Cleaned => {}
             #[cfg(target_os = "windows")]
-            Message::RuntimeExited(clean) => self.runtime_exit_result(clean),
+            Message::RuntimeExited(clean) => {
+                // Fork (T-986): booster jobs end with the runtime as native
+                // transfers do. After a clean exit each ends through
+                // `terminal`; otherwise the partial files are kept, so the
+                // jobs stop writing to them first.
+                if !clean {
+                    self.stop_boost_jobs();
+                }
+                self.runtime_exit_result(clean)
+            }
             Message::Preferences(id, DownloadStoreReply::Preferences(preferences)) => {
+                // Fork (T-986): kept for the booster's admission and speed
+                // limit, as a Preferences call from the panel keeps them.
+                let profile = self
+                    .active
+                    .borrow()
+                    .get(&id)
+                    .filter(|transfer| !matches!(transfer.partition, Partition::Ephemeral(_)))
+                    .map(|transfer| transfer.partition.profile());
+                if let Some(profile) = profile {
+                    self.preferences
+                        .borrow_mut()
+                        .insert(profile, preferences.clone());
+                }
                 self.decide(id, preferences)
             }
             Message::Preferences(id, _) => self.cancel(id, Some(DownloadError::Storage)),
@@ -1096,31 +1202,11 @@ impl Downloads {
                         self.schedule_recovery(profile);
                     }
                 } else if saved {
-                    let start = {
-                        let mut active = self.active.borrow_mut();
-                        active
-                            .get_mut(&id)
-                            .filter(|transfer| !transfer.cancelling)
-                            .and_then(|transfer| {
-                                let destination = transfer.destination.as_ref()?;
-                                let path = destination.payload();
-                                let reply = transfer.destination_reply.take()?;
-                                transfer.record.state = DownloadState::Receiving;
-                                transfer.record.revision += 1;
-                                Some((
-                                    reply,
-                                    path,
-                                    transfer.partition.profile(),
-                                    transfer.on_started.take(),
-                                ))
-                            })
-                    };
-                    if let Some((reply, path, profile, on_started)) = start {
-                        reply.finish(Some(path));
-                        if let Some(started) = on_started {
-                            started();
-                        }
-                        self.changed(profile);
+                    // Fork (T-986): the booster may take the download over
+                    // here, while its native reply is still held; otherwise,
+                    // or when it declines, the native transfer starts.
+                    if !self.boost_takeover(id) {
+                        self.start_native(id);
                     }
                 } else {
                     self.cancel(id, Some(DownloadError::Storage));
@@ -1148,6 +1234,9 @@ impl Downloads {
             Message::Cancelled(id) => self.terminal(id, DownloadState::Cancelled, None),
             Message::Ui(token, reply) => self.ui_reply(token, reply),
             Message::Verified(token, path, result) => self.verified(token, path, result),
+            Message::BoostHeaders(id, headers) => self.boost_headers_ready(id, headers),
+            Message::BoostProbed(id, verdict) => self.boost_probed(id, verdict),
+            Message::Boost(id, event) => self.boost_event(id, event),
             Message::DirectorySelected(request, mut preferences, result) => {
                 if self.stopping.get()
                     || self.retired.borrow().contains(&request.partition.profile())

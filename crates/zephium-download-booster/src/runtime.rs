@@ -80,6 +80,24 @@ pub(crate) enum Control {
 /// Controls one running job. Dropping the handle cancels the job.
 pub struct JobHandle {
     control: watch::Sender<Control>,
+    /// Disconnects once the job has ended and closed its file.
+    closed: std::sync::mpsc::Receiver<()>,
+}
+
+/// A cancelled job that may still be closing its file.
+pub struct JobStopped {
+    closed: std::sync::mpsc::Receiver<()>,
+}
+
+impl JobStopped {
+    /// Block until the job has closed its file, at most `timeout`. True when
+    /// it has; false when it is still running after `timeout`.
+    pub fn wait(self, timeout: Duration) -> bool {
+        matches!(
+            self.closed.recv_timeout(timeout),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
+        )
+    }
 }
 
 impl JobHandle {
@@ -98,6 +116,16 @@ impl JobHandle {
     /// Stop the transfer without any further event.
     pub fn cancel(&self) {
         self.control.send_replace(Control::Cancel);
+    }
+
+    /// Cancel the job and keep a way to wait until its file is closed, so
+    /// the file can be deleted after it.
+    pub fn stop(mut self) -> JobStopped {
+        let (_, unused) = std::sync::mpsc::channel();
+        let closed = std::mem::replace(&mut self.closed, unused);
+        // Dropping the handle cancels the job.
+        drop(self);
+        JobStopped { closed }
     }
 }
 
@@ -160,10 +188,13 @@ impl Booster {
     }
 
     /// Ask the server whether the download may be boosted.
+    /// `done` is called exactly once, also when the service stops first
+    /// (then with a network decline).
     pub fn probe(&self, request: BoostRequest, done: impl FnOnce(ProbeVerdict) + Send + 'static) {
+        let answer = Answer(Some(done));
         self.handle.spawn(async move {
             let verdict = fetch::probe(&request).await;
-            done(verdict);
+            answer.give(verdict);
         });
     }
 
@@ -177,11 +208,14 @@ impl Booster {
         events: Events,
     ) -> JobHandle {
         let (control, receiver) = watch::channel(Control::Run);
+        let (closing, closed) = std::sync::mpsc::channel();
         let limits = self.limits.clone();
-        self.handle.spawn(job_parts(
-            limits, request, payload, journal, limit, events, receiver,
-        ));
-        JobHandle { control }
+        self.handle.spawn(async move {
+            // Dropped after the job and everything it holds, its file too.
+            let _closing: std::sync::mpsc::Sender<()> = closing;
+            job_parts(limits, request, payload, journal, limit, events, receiver).await;
+        });
+        JobHandle { control, closed }
     }
 
     /// Fetch the file in one plain stream, without Range and without a
@@ -194,11 +228,33 @@ impl Booster {
         events: Events,
     ) -> JobHandle {
         let (control, receiver) = watch::channel(Control::Run);
+        let (closing, closed) = std::sync::mpsc::channel();
         let limits = self.limits.clone();
-        self.handle.spawn(job_single(
-            limits, request, payload, limit, events, receiver,
-        ));
-        JobHandle { control }
+        self.handle.spawn(async move {
+            let _closing: std::sync::mpsc::Sender<()> = closing;
+            job_single(limits, request, payload, limit, events, receiver).await;
+        });
+        JobHandle { control, closed }
+    }
+}
+
+/// Answers a probe exactly once: with its verdict, or with a network decline
+/// when the probe is dropped unanswered (the service stopped).
+struct Answer<F: FnOnce(ProbeVerdict)>(Option<F>);
+
+impl<F: FnOnce(ProbeVerdict)> Answer<F> {
+    fn give(mut self, verdict: ProbeVerdict) {
+        if let Some(done) = self.0.take() {
+            done(verdict);
+        }
+    }
+}
+
+impl<F: FnOnce(ProbeVerdict)> Drop for Answer<F> {
+    fn drop(&mut self) {
+        if let Some(done) = self.0.take() {
+            done(ProbeVerdict::Decline(DeclineReason::Network));
+        }
     }
 }
 
@@ -288,6 +344,12 @@ async fn job_parts(
             return;
         }
     };
+    let open_parts = base
+        .parts
+        .iter()
+        .filter(|part| part.next <= part.end)
+        .count()
+        .max(1);
     let ctx = Arc::new(PartCtx {
         client,
         request,
@@ -298,6 +360,8 @@ async fn job_parts(
         limit,
         connections: limits.connections.clone(),
         active: AtomicUsize::new(0),
+        slots: Arc::new(Semaphore::new(open_parts)),
+        allowed: AtomicUsize::new(open_parts),
     });
     let mut set = JoinSet::new();
     for (index, part) in base.parts.iter().enumerate() {
@@ -349,38 +413,43 @@ async fn job_parts(
         set.abort_all();
         while set.join_next().await.is_some() {}
     }
+    drop(set);
+    let parts = ctx.parts().clone();
+    let finished = matches!(stop, Stop::AllDone).then(|| {
+        tokio::task::block_in_place(|| {
+            ctx.file.sync_all()?;
+            ctx.file.metadata().map(|metadata| metadata.len())
+        })
+    });
+    // Every part has ended: this closes the file before the engine hears the
+    // outcome, so it may publish, continue or delete it at once.
+    drop(ctx);
     match stop {
         Stop::Control(Control::Cancel | Control::Run) => {}
         Stop::Control(Control::Pause) => {
-            let mut journal = fetch::snapshot(&base, &ctx.parts());
+            let mut journal = fetch::snapshot(&base, &parts);
             journal.user_paused = true;
             events(JobEvent::Journal(journal));
             events(JobEvent::Paused(PauseReason::User));
         }
         Stop::Part(PartEnd::Paused(reason)) => {
-            events(JobEvent::Journal(fetch::snapshot(&base, &ctx.parts())));
+            events(JobEvent::Journal(fetch::snapshot(&base, &parts)));
             events(JobEvent::Paused(reason));
         }
         Stop::Part(PartEnd::Failed(error)) => events(JobEvent::Failed(error)),
         Stop::Part(PartEnd::Done) => events(JobEvent::Failed(DownloadError::Runtime)),
-        Stop::AllDone => {
-            let finished = tokio::task::block_in_place(|| {
-                ctx.file.sync_all()?;
-                ctx.file.metadata().map(|metadata| metadata.len())
-            });
-            match finished {
-                Ok(length) if length == total => {
-                    events(JobEvent::Progress {
-                        received: total,
-                        total,
-                        connections: 0,
-                    });
-                    events(JobEvent::Finished { bytes: total });
-                }
-                Ok(_) => events(JobEvent::Failed(DownloadError::Integrity)),
-                Err(error) => events(JobEvent::Failed(fetch::storage_error(&error))),
+        Stop::AllDone => match finished.unwrap_or(Ok(0)) {
+            Ok(length) if length == total => {
+                events(JobEvent::Progress {
+                    received: total,
+                    total,
+                    connections: 0,
+                });
+                events(JobEvent::Finished { bytes: total });
             }
-        }
+            Ok(_) => events(JobEvent::Failed(DownloadError::Integrity)),
+            Err(error) => events(JobEvent::Failed(fetch::storage_error(&error))),
+        },
     }
 }
 
@@ -459,7 +528,7 @@ async fn job_single(
 #[cfg(test)]
 mod tests {
     use std::net::SocketAddr;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -489,6 +558,21 @@ mod tests {
         drop_once: AtomicBool,
         forbid_ranges: AtomicBool,
         chunk_delay_ms: AtomicU64,
+        /// Most Range answers served at once; more are answered 429. 0: any.
+        max_parallel: AtomicUsize,
+        parallel: AtomicUsize,
+        crowded: AtomicUsize,
+        /// The next Range request is answered 503 with Retry-After: 1.
+        unavailable_once: AtomicBool,
+    }
+
+    /// One Range answer being served, counted while it lasts.
+    struct Serving<'a>(&'a AtomicUsize);
+
+    impl Drop for Serving<'_> {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 
     fn parse_range(value: &str) -> Option<(u64, u64)> {
@@ -528,6 +612,33 @@ mod tests {
             None
         };
         let range = range.filter(|_| if_range.as_deref().is_none_or(|value| value == etag));
+        // Only real parts count, not the one-byte probe.
+        let _serving = match range {
+            Some((from, to)) if to.min(total - 1) > from => {
+                if cfg.unavailable_once.swap(false, Ordering::SeqCst) {
+                    let _ = socket
+                        .write_all(
+                            b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        )
+                        .await;
+                    return;
+                }
+                let now = cfg.parallel.fetch_add(1, Ordering::SeqCst) + 1;
+                let serving = Serving(&cfg.parallel);
+                let limit = cfg.max_parallel.load(Ordering::SeqCst);
+                if limit > 0 && now > limit {
+                    cfg.crowded.fetch_add(1, Ordering::SeqCst);
+                    let _ = socket
+                        .write_all(
+                            b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        )
+                        .await;
+                    return;
+                }
+                Some(serving)
+            }
+            _ => None,
+        };
         let (head, first, last, cut) = match range {
             Some((from, to)) => {
                 let to = to.min(total - 1);
@@ -591,6 +702,10 @@ mod tests {
             drop_once: AtomicBool::new(false),
             forbid_ranges: AtomicBool::new(false),
             chunk_delay_ms: AtomicU64::new(0),
+            max_parallel: AtomicUsize::new(0),
+            parallel: AtomicUsize::new(0),
+            crowded: AtomicUsize::new(0),
+            unavailable_once: AtomicBool::new(false),
         });
         let shared = cfg.clone();
         tokio::spawn(async move {
@@ -863,6 +978,121 @@ mod tests {
         assert_eq!(seen.last(), Some(&JobEvent::Finished { bytes: 6 * MIB }));
         assert_identical(&payload, 6 * MIB);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn booster_too_many_connections_lowers_the_parts_and_finishes_byte_identical() {
+        let (address, cfg) = start_server(6 * MIB, true).await;
+        let booster = Booster::start().unwrap();
+        let request = request(address);
+        let verdict = probe_of(&booster, request.clone()).await;
+        let journal = journal_for(&request, verdict, 8);
+        assert!(journal.parts.len() > 2);
+        // More than two parallel ranges are answered 429.
+        cfg.max_parallel.store(2, Ordering::SeqCst);
+        cfg.chunk_delay_ms.store(2, Ordering::Relaxed);
+        let dir = temp_dir("crowded");
+        let payload = dir.join("file.bin");
+        let (events, mut receiver) = collector();
+        let _handle = booster.run(
+            request,
+            payload.clone(),
+            journal,
+            RateLimit::new(None),
+            events,
+        );
+        let seen = until_end(&mut receiver).await;
+        assert_eq!(seen.last(), Some(&JobEvent::Finished { bytes: 6 * MIB }));
+        assert!(
+            cfg.crowded.load(Ordering::SeqCst) > 0,
+            "the server never refused a connection"
+        );
+        assert_identical(&payload, 6 * MIB);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn booster_unavailable_once_with_retry_after_finishes() {
+        let (address, cfg) = start_server(6 * MIB, true).await;
+        let booster = Booster::start().unwrap();
+        let request = request(address);
+        let verdict = probe_of(&booster, request.clone()).await;
+        let journal = journal_for(&request, verdict, 4);
+        cfg.unavailable_once.store(true, Ordering::SeqCst);
+        let dir = temp_dir("unavailable");
+        let payload = dir.join("file.bin");
+        let (events, mut receiver) = collector();
+        let _handle = booster.run(
+            request,
+            payload.clone(),
+            journal,
+            RateLimit::new(None),
+            events,
+        );
+        let seen = until_end(&mut receiver).await;
+        assert_eq!(seen.last(), Some(&JobEvent::Finished { bytes: 6 * MIB }));
+        assert!(
+            !cfg.unavailable_once.load(Ordering::SeqCst),
+            "the 503 never happened"
+        );
+        assert_identical(&payload, 6 * MIB);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn booster_stopped_job_closes_its_file() {
+        let (address, cfg) = start_server(6 * MIB, true).await;
+        let booster = Booster::start().unwrap();
+        let request = request(address);
+        let verdict = probe_of(&booster, request.clone()).await;
+        let journal = journal_for(&request, verdict, 4);
+        cfg.chunk_delay_ms.store(40, Ordering::Relaxed);
+        let dir = temp_dir("stopped");
+        let payload = dir.join("file.bin");
+        let (events, mut receiver) = collector();
+        let handle = booster.run(
+            request,
+            payload.clone(),
+            journal,
+            RateLimit::new(None),
+            events,
+        );
+        loop {
+            if matches!(next_event(&mut receiver).await, JobEvent::Progress { received, .. } if received > 0)
+            {
+                break;
+            }
+        }
+        let stopped = handle.stop();
+        assert!(
+            tokio::task::spawn_blocking(move || stopped.wait(Duration::from_secs(10)))
+                .await
+                .unwrap()
+        );
+        // Closed: the file can be removed at once, on Windows too.
+        std::fs::remove_file(&payload).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn booster_probe_answers_when_the_service_stops_first() {
+        let booster = Booster::start().unwrap();
+        let (sender, receiver) = oneshot::channel();
+        // Nothing listens on port 9 of a non-routable test address, but the
+        // service is dropped before the probe can finish anyway.
+        let request = BoostRequest {
+            url: url::Url::parse("http://192.0.2.1:9/file.bin").unwrap(),
+            ..request("127.0.0.1:1".parse().unwrap())
+        };
+        booster.probe(request, move |verdict| {
+            let _ = sender.send(verdict);
+        });
+        drop(booster);
+        let verdict = tokio::time::timeout(Duration::from_secs(15), receiver)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(verdict, ProbeVerdict::Decline(_)));
     }
 
     #[tokio::test]

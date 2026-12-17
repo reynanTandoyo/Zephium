@@ -5,7 +5,7 @@ use std::time::Duration;
 use reqwest::header::{
     HeaderMap, HeaderValue, ACCEPT, ACCEPT_ENCODING, COOKIE, REFERER, USER_AGENT,
 };
-use reqwest::{redirect, Client, Proxy, RequestBuilder};
+use reqwest::{redirect, Client, NoProxy, Proxy, RequestBuilder};
 use zephium_core::proxy::ProxyKind;
 
 use crate::probe::DeclineReason;
@@ -57,13 +57,31 @@ pub(crate) fn client(request: &BoostRequest) -> Result<Client, DeclineReason> {
                     proxy.host.clone()
                 };
                 let proxy = Proxy::all(format!("http://{host}:{}", proxy.port))
-                    .map_err(|_| DeclineReason::Proxy)?;
+                    .map_err(|_| DeclineReason::Proxy)?
+                    .no_proxy(NoProxy::from_string(LOOPBACK_HOSTS));
                 builder = builder.no_proxy().proxy(proxy);
             }
             ProxyKind::Socks5 => return Err(DeclineReason::Proxy),
         }
+    } else if loopback(&request.url) {
+        // This machine is never reached through a system proxy, as in the
+        // browser itself.
+        builder = builder.no_proxy();
     }
     builder.build().map_err(|_| DeclineReason::Network)
+}
+
+/// Hosts that are always reached directly, never through a proxy.
+const LOOPBACK_HOSTS: &str = "127.0.0.1,::1,localhost";
+
+/// Whether `url` names this machine: `localhost` or a loopback address.
+pub(crate) fn loopback(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(address)) => address.is_loopback(),
+        Some(url::Host::Ipv6(address)) => address.is_loopback(),
+        None => false,
+    }
 }
 
 /// Add the page's cookie, user agent and referer when present.
@@ -96,5 +114,27 @@ mod tests {
         assert!(!allowed_redirect("http", "http", 6));
         assert!(!allowed_redirect("https", "ftp", 1));
         assert!(!allowed_redirect("http", "file", 1));
+    }
+
+    #[test]
+    fn booster_loopback_hosts_skip_the_proxy() {
+        for address in [
+            "http://127.0.0.1:8080/file.bin",
+            "http://127.4.5.6/file.bin",
+            "http://[::1]:8080/file.bin",
+            "http://localhost/file.bin",
+            "http://LOCALHOST:1/file.bin",
+        ] {
+            assert!(loopback(&url::Url::parse(address).unwrap()), "{address}");
+        }
+        for address in [
+            "https://example.test/file.bin",
+            "http://10.0.0.1/file.bin",
+            "http://[::2]/file.bin",
+            "http://localhost.example.test/file.bin",
+        ] {
+            assert!(!loopback(&url::Url::parse(address).unwrap()), "{address}");
+        }
+        assert!(NoProxy::from_string(LOOPBACK_HOSTS).is_some());
     }
 }

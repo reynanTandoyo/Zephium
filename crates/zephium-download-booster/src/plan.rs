@@ -28,7 +28,7 @@ pub fn plan_parts(total: u64, max_parts: usize) -> Vec<PartRange> {
         return Vec::new();
     }
     let wanted = total.div_ceil(MIN_PART_BYTES);
-    let cap = max_parts.min(MAX_PARTS).max(1) as u64;
+    let cap = max_parts.clamp(1, MAX_PARTS) as u64;
     let n = wanted.clamp(1, cap);
     let size = total / n;
     (0..n)

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use reqwest::header::{CONTENT_RANGE, IF_RANGE, RANGE};
+use reqwest::header::{CONTENT_RANGE, IF_RANGE, RANGE, RETRY_AFTER};
 use reqwest::{Client, StatusCode};
 use tokio::sync::Semaphore;
 use zephium_core::downloads::DownloadError;
@@ -22,6 +22,31 @@ use crate::probe::{judge, DeclineReason, ProbeVerdict};
 use crate::runtime::{BoostRequest, PauseReason};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Wait after a "too many connections" answer that names no time.
+const CROWDED_WAIT: Duration = Duration::from_secs(1);
+/// Longest Retry-After honoured.
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(30);
+
+/// The seconds of a `Retry-After` value, capped at 30 s. The date form and
+/// anything else unreadable count as not given.
+pub(crate) fn retry_after(value: Option<&str>) -> Option<Duration> {
+    let value = value?.trim();
+    if value.is_empty() || value.len() > 10 || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let seconds: u64 = value.parse().ok()?;
+    Some(Duration::from_secs(seconds).min(MAX_RETRY_AFTER))
+}
+
+/// Lower the connections a job may open by one, never below one. True when
+/// it was lowered.
+pub(crate) fn lower_allowed(allowed: &AtomicUsize) -> bool {
+    allowed
+        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |current| {
+            (current > 1).then(|| current - 1)
+        })
+        .is_ok()
+}
 
 /// The probe: one `Range: bytes=0-0` request, judged by `probe::judge`.
 pub(crate) async fn probe(request: &BoostRequest) -> ProbeVerdict {
@@ -124,6 +149,10 @@ pub(crate) struct PartCtx {
     pub limit: RateLimit,
     pub connections: Arc<Semaphore>,
     pub active: AtomicUsize,
+    /// The connections this job may open; one fewer each time the server
+    /// says there are too many.
+    pub slots: Arc<Semaphore>,
+    pub allowed: AtomicUsize,
 }
 
 impl PartCtx {
@@ -153,6 +182,10 @@ enum Attempt {
     Retry {
         progressed: bool,
     },
+    /// The server refused one more connection (429 or 503).
+    Crowded {
+        retry_after: Option<Duration>,
+    },
     End(PartEnd),
 }
 
@@ -164,17 +197,39 @@ pub(crate) async fn run_part(ctx: Arc<PartCtx>, index: usize) -> PartEnd {
         if range.next > range.end {
             return PartEnd::Done;
         }
-        let outcome = {
+        let (outcome, slot) = {
+            // The job's own share first, then one of all jobs' connections.
+            let Ok(slot) = ctx.slots.clone().acquire_owned().await else {
+                return PartEnd::Failed(DownloadError::Runtime);
+            };
             let Ok(_permit) = ctx.connections.acquire().await else {
                 return PartEnd::Failed(DownloadError::Runtime);
             };
             let _active = Active::enter(&ctx.active);
-            attempt_part(&ctx, index, range).await
+            (attempt_part(&ctx, index, range).await, slot)
         };
         match outcome {
             Attempt::Finished => return PartEnd::Done,
             Attempt::End(end) => return end,
+            Attempt::Crowded { retry_after } => {
+                if lower_allowed(&ctx.allowed) {
+                    // One connection fewer from now on; this part waits for
+                    // a turn again and continues from where it was.
+                    slot.forget();
+                    tokio::time::sleep(retry_after.unwrap_or(CROWDED_WAIT)).await;
+                    continue;
+                }
+                // One connection left: the parts take turns on it, and a
+                // refusal there counts as a retry.
+                drop(slot);
+                if attempt >= MAX_RETRIES {
+                    return PartEnd::Paused(PauseReason::ConnectionLost);
+                }
+                tokio::time::sleep(retry_after.unwrap_or_else(|| backoff(attempt))).await;
+                attempt += 1;
+            }
             Attempt::Retry { progressed } => {
+                drop(slot);
                 if progressed {
                     attempt = 0;
                 }
@@ -211,6 +266,16 @@ async fn attempt_part(ctx: &PartCtx, index: usize, range: PartRange) -> Attempt 
         StatusCode::OK => return Attempt::End(PartEnd::Failed(DownloadError::Integrity)),
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
             return Attempt::End(PartEnd::Paused(PauseReason::Authentication))
+        }
+        // Too many connections: this one ends and the part is fetched later.
+        StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => {
+            let wait = retry_after(
+                response
+                    .headers()
+                    .get(RETRY_AFTER)
+                    .and_then(|value| value.to_str().ok()),
+            );
+            return Attempt::Crowded { retry_after: wait };
         }
         status if status.is_server_error() => return Attempt::Retry { progressed: false },
         _ => return Attempt::End(PartEnd::Failed(DownloadError::Server)),
@@ -325,5 +390,32 @@ pub(crate) fn snapshot(base: &Journal, parts: &[PartRange]) -> Journal {
     Journal {
         parts: parts.to_vec(),
         ..base.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn booster_retry_after_reads_seconds_capped_at_thirty() {
+        assert_eq!(retry_after(Some("1")), Some(Duration::from_secs(1)));
+        assert_eq!(retry_after(Some(" 0 ")), Some(Duration::ZERO));
+        assert_eq!(retry_after(Some("120")), Some(MAX_RETRY_AFTER));
+        assert_eq!(retry_after(Some("99999999999999")), None);
+        for value in ["", "-1", "1.5", "Wed, 21 Oct 2015 07:28:00 GMT", "soon"] {
+            assert_eq!(retry_after(Some(value)), None, "{value}");
+        }
+        assert_eq!(retry_after(None), None);
+    }
+
+    #[test]
+    fn booster_allowed_connections_never_drop_below_one() {
+        let allowed = AtomicUsize::new(3);
+        assert!(lower_allowed(&allowed));
+        assert!(lower_allowed(&allowed));
+        assert_eq!(allowed.load(Ordering::SeqCst), 1);
+        assert!(!lower_allowed(&allowed));
+        assert_eq!(allowed.load(Ordering::SeqCst), 1);
     }
 }
