@@ -302,6 +302,9 @@ struct Inner {
     /// tell that focus is still moving.
     focus_revision: u64,
     focus_timer: bool,
+    /// True while a delayed `hide_if_idle` check is already scheduled after
+    /// the owner was restored or activated.
+    restore_timer: bool,
 }
 
 /// The float window's controller, managed by the app: the one card and where
@@ -355,18 +358,39 @@ pub(crate) fn watch_owner(main: &WebviewWindow) {
             // The main window is back or active again: put away a float window
             // the system showed without a card (see `hide_if_idle`).
             tauri::WindowEvent::Focused(true) => {
-                hide_if_idle(&app);
-                let later = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(RESTORE_SETTLE).await;
-                    hide_if_idle(&later);
-                });
+                schedule_hide_if_idle(&app);
                 return;
             }
             _ => return,
         };
         if !close(&app, reason, false) && reason == CloseReason::OwnerMoved {
-            hide_if_idle(&app);
+            schedule_hide_if_idle(&app);
+        }
+    });
+}
+
+/// Hides a stray float window now and again after the system's restore
+/// animation has settled, coalescing overlapping triggers into one timer.
+fn schedule_hide_if_idle(app: &tauri::AppHandle) {
+    hide_if_idle(app);
+    let Some(controller) = app.try_state::<Controller>() else {
+        return;
+    };
+    {
+        let mut inner = controller.lock();
+        if inner.model.state().card.is_some() || inner.restore_timer {
+            return;
+        }
+        inner.restore_timer = true;
+    }
+    let later = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(RESTORE_SETTLE).await;
+        hide_if_idle(&later);
+        tokio::time::sleep(RESTORE_SETTLE).await;
+        hide_if_idle(&later);
+        if let Some(controller) = later.try_state::<Controller>() {
+            controller.lock().restore_timer = false;
         }
     });
 }
@@ -898,7 +922,9 @@ fn build(app: &tauri::AppHandle) -> bool {
 }
 
 /// The float window gained or lost focus. A loss closes the card once focus
-/// has stopped moving and the window is still without it.
+/// has stopped moving and the window is still without it. A gain with no card
+/// in hand means the system brought an idle window back (for example on owner
+/// restore), so it is hidden again at once.
 fn float_focus_changed(app: &tauri::AppHandle, focused: bool) {
     let Some(controller) = app.try_state::<Controller>() else {
         return;
@@ -906,7 +932,14 @@ fn float_focus_changed(app: &tauri::AppHandle, focused: bool) {
     let mut observed = {
         let mut inner = controller.lock();
         inner.focus_revision = inner.focus_revision.wrapping_add(1);
-        if focused || !inner.model.shown() || inner.focus_timer {
+        if focused {
+            if inner.model.state().card.is_none() {
+                drop(inner);
+                hide_if_idle(app);
+            }
+            return;
+        }
+        if !inner.model.shown() || inner.focus_timer {
             return;
         }
         inner.focus_timer = true;
@@ -1414,7 +1447,17 @@ mod tests {
         // at once and once more after the system has settled.
         assert!(watch.contains("tauri::WindowEvent::Focused(true)"));
         assert!(watch.contains("RESTORE_SETTLE"));
+        assert!(watch.contains("schedule_hide_if_idle("));
         assert!(watch.contains("hide_if_idle("));
+        let focus = production
+            .split("fn float_focus_changed(")
+            .nth(1)
+            .expect("focus handler")
+            .split("\nfn focus_settled(")
+            .next()
+            .expect("bounded focus handler");
+        assert!(focus.contains("card.is_none()"));
+        assert!(focus.contains("hide_if_idle(app)"));
         let idle = production
             .split("\nfn hide_if_idle(")
             .nth(1)
