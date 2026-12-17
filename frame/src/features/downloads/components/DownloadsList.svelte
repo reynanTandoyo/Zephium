@@ -24,7 +24,7 @@
   import EmptyState from "$shared/ui/EmptyState";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
-  import Menu, { type MenuEntry } from "$shared/ui/Menu";
+  import Disclosure from "$shared/ui/Disclosure";
   import * as m from "$shared/i18n/messages";
   import FileGlyph from "./FileGlyph.svelte";
   import { TransferRate, transferLine } from "../lib/transfer";
@@ -72,13 +72,7 @@
     tonight: m.download_later_tonight,
     morning: m.download_later_morning,
   };
-  const laterEntries = (): MenuEntry[] =>
-    laterChoices(new Date()).map((choice) => ({
-      kind: "item",
-      id: choice.key,
-      label: laterLabels[choice.key](),
-      disabled: session.busy,
-    }));
+  const laterKeys = () => laterChoices(new Date()).map((choice) => choice.key);
   /** The times are worked out as the choice is made, not when the menu was drawn. */
   function later(entry: DownloadView, key: string) {
     const choice = laterChoices(new Date()).find((candidate) => candidate.key === key);
@@ -277,13 +271,20 @@
                 onclick={() => void session.perform({ kind: "pause", id: entry.id })}
               />{/if}
             {#if canLater(entry)}<span class="later-slot" style:--icon-button-size="26px"
-                ><Menu
+                ><Disclosure
                   label={m.download_later()}
-                  entries={laterEntries()}
+                  menu
                   align="end"
                   triggerClass="later-trigger"
-                  onselect={(key) => later(entry, key)}
-                  >{#snippet trigger()}<Icon icon={Clock01Icon} size={14} />{/snippet}</Menu
+                  triggerTitle={m.download_later()}
+                  >{#snippet trigger()}<Icon icon={Clock01Icon} size={14} />{/snippet}
+                  {#each laterKeys() as key (key)}<button
+                      type="button"
+                      role="menuitem"
+                      class="ui-menu-item later-choice"
+                      disabled={session.busy}
+                      onclick={() => later(entry, key)}>{laterLabels[key]()}</button
+                    >{/each}</Disclosure
                 ></span
               >{/if}
             {#if entry.state === "paused"}<Button
@@ -566,6 +567,24 @@
     outline-offset: -2px;
   }
 
+  .later-choice {
+    inline-size: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: var(--text-body);
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  .later-choice:is(:hover, :focus-visible) {
+    background: var(--row-active);
+  }
+
+  .later-choice:active {
+    background: var(--row-pressed);
+  }
+
   @keyframes sweep {
     from {
       translate: -100% 0;
@@ -573,6 +592,13 @@
 
     to {
       translate: 300% 0;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .later-choice:is(:hover, :focus-visible) {
+      background: Highlight;
+      color: HighlightText;
     }
   }
 
