@@ -9,6 +9,12 @@ pub const MAX_ACTIVE_DOWNLOADS: usize = 8;
 pub const MAX_DOWNLOAD_PAGE: u32 = 100;
 pub const MAX_DOWNLOAD_HISTORY: usize = 10_000;
 pub const MAX_DOWNLOAD_RECORD_BYTES: usize = 24 * 1024;
+/// Fork (T-986): the largest saved booster journal; the store refuses bigger ones.
+pub const MAX_BOOST_JOURNAL_BYTES: usize = 16 * 1024;
+/// Fork (T-986): the most booster journals kept at once.
+pub const MAX_BOOST_JOURNALS: usize = 64;
+/// Fork (T-986): the speed limits the person can pick, in KiB/s.
+pub const SPEED_LIMIT_CHOICES_KIB: [u32; 5] = [512, 1024, 2048, 5120, 10240];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -172,6 +178,8 @@ impl DownloadRecord {
             total: self.total.map(|value| value.to_string()),
             error: self.error,
             insecure: self.insecure,
+            connections: 0,
+            scheduled_at: None,
         }
     }
 }
@@ -192,6 +200,12 @@ pub struct DownloadView {
     pub error: Option<DownloadError>,
     /// The file came over a connection that is not encrypted.
     pub insecure: bool,
+    /// Fork (T-986): parallel connections of a boosted download; 0 for a normal one.
+    #[serde(default)]
+    pub connections: u8,
+    /// Fork (T-986): unix seconds a 'download later' starts at.
+    #[serde(default)]
+    pub scheduled_at: Option<String>,
 }
 
 /// The default saves straight to the system Downloads folder, as other
@@ -205,6 +219,12 @@ pub struct DownloadPreferences {
     /// Read-only native directory identity; only the OS picker can mint it.
     #[serde(default)]
     pub directory_identity: Option<String>,
+    /// Fork (T-986): the person turned faster downloads off. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub booster_off: bool,
+    /// Fork (T-986): speed limit for boosted downloads in KiB/s; one of SPEED_LIMIT_CHOICES_KIB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_limit_kib: Option<u32>,
 }
 impl DownloadPreferences {
     pub fn validate(&self) -> bool {
@@ -219,7 +239,9 @@ impl DownloadPreferences {
             !value.contains('\0')
                 && value.len() <= 4096
                 && std::path::Path::new(value).is_absolute()
-        })
+        }) && self
+            .speed_limit_kib
+            .is_none_or(|value| SPEED_LIMIT_CHOICES_KIB.contains(&value))
     }
 }
 
@@ -644,11 +666,36 @@ pub enum DownloadStoreCall {
     },
     Preferences,
     SetPreferences(DownloadPreferenceChange),
+    /// Fork (T-986): saves the booster's opaque JSON journal for a boosted
+    /// download. The journal holds the download address: never log it and
+    /// never send it to the frame.
+    SaveBoost {
+        id: DownloadId,
+        journal: String,
+    },
+    /// Fork (T-986): deletes the booster journal of a download.
+    ClearBoost(DownloadId),
+    /// Fork (T-986): lists every saved booster journal, at most MAX_BOOST_JOURNALS.
+    /// Each journal holds a download address: never log it or send it to the frame.
+    BoostJournals,
+    /// Fork (T-986): gives a saved booster journal to `session`, the session
+    /// that resumes it after a restart.
+    AdoptBoost {
+        id: DownloadId,
+        session: DownloadId,
+    },
 }
 #[derive(Clone, Debug)]
 pub enum DownloadPreferenceChange {
     AskDestination(bool),
-    Directory { path: String, identity: String },
+    Directory {
+        path: String,
+        identity: String,
+    },
+    /// Fork (T-986): true turns faster downloads on, false turns them off.
+    Booster(bool),
+    /// Fork (T-986): `None` removes the speed limit.
+    SpeedLimit(Option<u32>),
 }
 
 #[derive(Clone, Debug)]
@@ -658,6 +705,8 @@ pub enum DownloadStoreReply {
     Page(Vec<DownloadRecord>),
     Record(Option<Box<DownloadRecord>>),
     Preferences(DownloadPreferences),
+    /// Fork (T-986): every saved booster journal with its download id.
+    Journals(Vec<(DownloadId, String)>),
     Error(DownloadError),
 }
 
@@ -1080,6 +1129,61 @@ mod tests {
         )));
         assert!(!is_insecure_response(Some("blob:https://example.com/0f1e")));
     }
+    #[test]
+    fn boost_preferences_default_off_are_optional_in_json_and_validated() {
+        // Preferences written before the booster existed still parse.
+        let old: DownloadPreferences =
+            serde_json::from_str(r#"{"ask_destination":false,"directory":null}"#).unwrap();
+        assert!(!old.booster_off);
+        assert_eq!(old.speed_limit_kib, None);
+        assert!(old.validate());
+        // Defaults leave the new keys out of the JSON.
+        let json = serde_json::to_value(DownloadPreferences::default()).unwrap();
+        assert!(json.get("booster_off").is_none());
+        assert!(json.get("speed_limit_kib").is_none());
+        // A limit must be one of the choices.
+        let refused = DownloadPreferences {
+            speed_limit_kib: Some(999),
+            ..Default::default()
+        };
+        assert!(!refused.validate());
+        let accepted = DownloadPreferences {
+            speed_limit_kib: Some(1024),
+            ..Default::default()
+        };
+        assert!(accepted.validate());
+        // Unknown keys are still refused, including a misspelt booster key.
+        let unknown = r#"{"ask_destination":false,"booster":true}"#;
+        assert!(serde_json::from_str::<DownloadPreferences>(unknown).is_err());
+    }
+
+    #[test]
+    fn boost_view_is_a_normal_download_until_the_booster_takes_it() {
+        let record = DownloadRecord {
+            id: DownloadId::generate(),
+            session: DownloadId::generate(),
+            revision: 1,
+            created_at: 1,
+            filename: "report.txt".into(),
+            source: "https://example.com".into(),
+            source_is_context: false,
+            state: DownloadState::Receiving,
+            received: 0,
+            total: Some(10),
+            error: None,
+            destination: None,
+            staging: None,
+            staging_identity: None,
+            identity: None,
+            writer: None,
+            writer_released: false,
+            insecure: false,
+        };
+        let view = record.view();
+        assert_eq!(view.connections, 0);
+        assert_eq!(view.scheduled_at, None);
+    }
+
     #[test]
     fn abandoned_native_calls_complete_with_unavailable_once() {
         let (send, recv) = std::sync::mpsc::channel();

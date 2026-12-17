@@ -93,6 +93,8 @@ pub fn download(id: u64, filename: &str, state: DownloadState) -> DownloadItem {
             received: "4".into(),
             total: Some("4".into()),
             error: None,
+            connections: 0,
+            scheduled_at: None,
         },
     }
 }

@@ -4517,6 +4517,8 @@ fn download_preferences_are_validated_and_persist_only_in_registered_profiles() 
                 .into_owned(),
         ),
         directory_identity: Some("0000000000000001:0000000000000002".into()),
+        booster_off: false,
+        speed_limit_kib: None,
     };
     assert!(matches!(
         hub.download_call(profile, DownloadStoreCall::SetPreferences(

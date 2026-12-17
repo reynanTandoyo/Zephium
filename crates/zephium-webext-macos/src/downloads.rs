@@ -470,6 +470,8 @@ mod tests {
             received: "10".into(),
             total: Some("20".into()),
             error,
+            connections: 0,
+            scheduled_at: None,
         }
     }
 
