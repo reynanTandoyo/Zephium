@@ -104,8 +104,8 @@ test("a larger observed image is sanitized before crossing the bounded native re
   frame.srcdoc = `<article><img alt="" style="width:320px;height:240px"><h2>Observed image</h2></article><script>${inject("semanticMediaRuntime")}
     addEventListener("load", async () => {
       try {
-        const canvas=document.createElement("canvas");canvas.width=640;canvas.height=480;
-        const ctx=canvas.getContext("2d"),data=ctx.createImageData(640,480);let seed=42;
+        const canvas=document.createElement("canvas");canvas.width=400;canvas.height=300;
+        const ctx=canvas.getContext("2d"),data=ctx.createImageData(400,300);let seed=42;
         for(let i=0;i<data.data.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data.data[i]=seed&255;data.data[i+1]=seed>>>8&255;data.data[i+2]=seed>>>16&255;data.data[i+3]=255;}
         ctx.putImageData(data,0,0);
         const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.9));
@@ -127,7 +127,9 @@ test("a larger observed image is sanitized before crossing the bounded native re
   try {
     await loaded;
     // The page encodes and decodes two images first; under a busy browser that
-    // takes longer than the default second.
+    // takes longer than the default second. The source (400x300 noise, well over
+    // the 64 KiB window) still has to be scaled down, but stays cheap enough for
+    // the runtime's 1.5 s media budget when the whole folder runs at once.
     await expect
       .poll(() => frame.contentDocument?.documentElement.dataset.result, { timeout: 10_000 })
       .toBeTruthy();

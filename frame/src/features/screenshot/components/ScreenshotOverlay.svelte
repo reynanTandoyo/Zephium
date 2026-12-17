@@ -775,6 +775,7 @@
     display: flex;
     flex: none;
     align-items: center;
+
     /* Centred while it fits; in a narrow window the strip starts at the left
        and scrolls, so no button is pushed out of reach. */
     justify-content: safe center;
