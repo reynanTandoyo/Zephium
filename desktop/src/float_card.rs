@@ -254,6 +254,9 @@ const LAYOUT_TIMEOUT: Duration = Duration::from_secs(2);
 /// the card is clicked away; the card closes only once nothing changed for
 /// this long and the float window is still without focus.
 const FOCUS_SETTLE: Duration = Duration::from_millis(35);
+/// How long after the main window is activated the float window is checked
+/// once more: the system may show an owned window just after the activation.
+const RESTORE_SETTLE: Duration = Duration::from_millis(150);
 /// The largest generation that crosses to the frame as a number unchanged.
 const MAX_SAFE_GENERATION: f64 = 9_007_199_254_740_991.0;
 
@@ -349,9 +352,60 @@ pub(crate) fn watch_owner(main: &WebviewWindow) {
                 }
             }
             tauri::WindowEvent::Focused(false) if minimised() => CloseReason::OwnerMinimised,
+            // The main window is back or active again: put away a float window
+            // the system showed without a card (see `hide_if_idle`).
+            tauri::WindowEvent::Focused(true) => {
+                hide_if_idle(&app);
+                let later = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(RESTORE_SETTLE).await;
+                    hide_if_idle(&later);
+                });
+                return;
+            }
             _ => return,
         };
-        close(&app, reason, false);
+        if !close(&app, reason, false) && reason == CloseReason::OwnerMoved {
+            hide_if_idle(&app);
+        }
+    });
+}
+
+/// Hides the float window when it is on screen but no card is up.
+///
+/// On Windows the float window is owned by the main window, and the system
+/// hides an owned window when its owner is minimised and shows it again when
+/// the owner is restored. A card closed while the owner is minimised is hidden
+/// by [`close`] on a window the system has already hidden, so the system still
+/// remembers it as hidden by the owner and brings it back, empty and focused,
+/// on restore. Hiding it again once the owner is back clears that. A card that
+/// is up or being placed is left alone.
+fn hide_if_idle(app: &tauri::AppHandle) {
+    let Some(controller) = app.try_state::<Controller>() else {
+        return;
+    };
+    if controller.lock().model.state().card.is_some() {
+        return;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let Some(float) = handle.get_webview_window(FLOAT_LABEL) else {
+            return;
+        };
+        // A card may have been named between the check above and now.
+        let waiting = handle
+            .try_state::<Controller>()
+            .is_some_and(|controller| controller.lock().model.state().card.is_some());
+        if waiting || !float.is_visible().unwrap_or(false) {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if macos::is_attached(&float) {
+            macos::detach(&float);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = float.hide();
+        crate::write_diagnostic(format_args!("float card: hid a stray window"));
     });
 }
 
@@ -1344,6 +1398,34 @@ mod tests {
         }
         // A move or resize is not an explicit close: focus is not handed back.
         assert!(watch.contains("close(&app, reason, false)"));
+    }
+
+    #[test]
+    fn a_float_window_the_system_brings_back_without_a_card_is_hidden_again() {
+        let production = production();
+        let watch = production
+            .split("pub(crate) fn watch_owner(")
+            .nth(1)
+            .expect("owner watch")
+            .split("\n/// Takes the card away")
+            .next()
+            .expect("bounded owner watch");
+        // Restoring or activating the main window checks the float window,
+        // at once and once more after the system has settled.
+        assert!(watch.contains("tauri::WindowEvent::Focused(true)"));
+        assert!(watch.contains("RESTORE_SETTLE"));
+        assert!(watch.contains("hide_if_idle("));
+        let idle = production
+            .split("\nfn hide_if_idle(")
+            .nth(1)
+            .expect("hide_if_idle")
+            .split("\n/// Takes the card away")
+            .next()
+            .expect("bounded hide_if_idle");
+        // A card that is up or being placed is never hidden by it.
+        assert!(idle.contains("model.state().card.is_some()"));
+        assert!(idle.contains("float.is_visible()"));
+        assert!(idle.contains("float.hide()"));
     }
 
     #[test]
