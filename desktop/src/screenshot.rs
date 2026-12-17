@@ -16,43 +16,74 @@ pub(crate) async fn save_screenshot(
     app: tauri::AppHandle,
     png_base64: String,
 ) -> ScreenshotSaveOutcomeView {
-    use tauri_plugin_dialog::DialogExt;
-
     if !authorize(&caller, CallerPolicy::Main, "save_screenshot") || shutdown_started(&app) {
         return ScreenshotSaveOutcomeView::Failed;
     }
     let Ok(_permit) = ADMISSION.try_acquire() else {
+        crate::write_diagnostic(format_args!("screenshot: save busy"));
         return ScreenshotSaveOutcomeView::Failed;
     };
     let Some(bytes) = decode_and_validate_png(&png_base64) else {
-        eprintln!("screenshot: save rejected invalid png");
+        crate::write_diagnostic(format_args!("screenshot: save rejected invalid png"));
         return ScreenshotSaveOutcomeView::Failed;
     };
     let byte_len = bytes.len();
-    let picked = tokio::task::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_file_name("screenshot.png")
-            .add_filter("PNG image", &["png"])
-            .blocking_save_file()
-    })
-    .await
-    .ok()
-    .flatten();
-    let Some(path) = picked.and_then(|picked| picked.into_path().ok()) else {
-        eprintln!("screenshot: save cancelled bytes={byte_len}");
-        return ScreenshotSaveOutcomeView::Cancelled;
+    crate::write_diagnostic(format_args!("screenshot: dialog opening bytes={byte_len}"));
+    let picked = tokio::task::spawn_blocking(move || pick_save_path(&app, &caller)).await;
+    let path = match picked {
+        Ok(Some(path)) => path,
+        Ok(None) => {
+            crate::write_diagnostic(format_args!("screenshot: save cancelled bytes={byte_len}"));
+            return ScreenshotSaveOutcomeView::Cancelled;
+        }
+        Err(_) => {
+            crate::write_diagnostic(format_args!(
+                "screenshot: save dialog failed bytes={byte_len}"
+            ));
+            return ScreenshotSaveOutcomeView::Failed;
+        }
     };
     match tokio::task::spawn_blocking(move || write_png_atomic(&path, &bytes)).await {
         Ok(Ok(())) => {
-            eprintln!("screenshot: saved bytes={byte_len}");
+            crate::write_diagnostic(format_args!("screenshot: saved bytes={byte_len}"));
             ScreenshotSaveOutcomeView::Saved
         }
         _ => {
-            eprintln!("screenshot: save write failed bytes={byte_len}");
+            crate::write_diagnostic(format_args!(
+                "screenshot: save write failed bytes={byte_len}"
+            ));
             ScreenshotSaveOutcomeView::Failed
         }
     }
+}
+
+/// Shows the save dialog over the main window and waits for the answer.
+///
+/// On Windows the system dialog is opened directly on this blocking thread:
+/// the dialog plugin first hands the dialog to the main thread and waits for a
+/// callback, and in the installed app that wait never ended (no dialog window
+/// appeared, T-1126). The main window is the owner, so the dialog stays above
+/// Zephium.
+#[cfg(windows)]
+fn pick_save_path(_app: &tauri::AppHandle, window: &WebviewWindow) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new()
+        .set_parent(window)
+        .set_file_name("screenshot.png")
+        .add_filter("PNG image", &["png"])
+        .save_file()
+}
+
+#[cfg(not(windows))]
+fn pick_save_path(app: &tauri::AppHandle, window: &WebviewWindow) -> Option<std::path::PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+
+    app.dialog()
+        .file()
+        .set_parent(window)
+        .set_file_name("screenshot.png")
+        .add_filter("PNG image", &["png"])
+        .blocking_save_file()
+        .and_then(|picked| picked.into_path().ok())
 }
 
 fn decode_and_validate_png(png_base64: &str) -> Option<Vec<u8>> {

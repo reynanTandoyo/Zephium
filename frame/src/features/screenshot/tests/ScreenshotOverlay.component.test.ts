@@ -503,4 +503,91 @@ describe("ScreenshotOverlay", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(store.phase()).toBe("idle");
   });
+
+  it("Save that never answers does not keep Save disabled in the next editor", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+    // The first call never settles, like a save dialog that never shows.
+    const onSave = vi
+      .fn()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue("cancelled");
+    const screen = await render(ScreenshotOverlay, { props: { store, onSave } });
+    const save = () =>
+      screen.getByRole("button", { name: "Save…", exact: true }).element() as HTMLButtonElement;
+
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector("canvas")?.width).toBe(200);
+    });
+    save().click();
+    await vi.waitFor(() => {
+      expect(save().disabled).toBe(true);
+    });
+    expect(onSave).toHaveBeenCalledTimes(1);
+
+    // Closing the editor and capturing again starts a fresh session.
+    store.close();
+    store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector("canvas")?.width).toBe(200);
+      expect(save().disabled).toBe(false);
+    });
+    save().click();
+    await vi.waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("a late answer from an earlier editor does not close the new one", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+    let answer: (outcome: string) => void = () => {};
+    const onSave = vi.fn().mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const onNotice = vi.fn();
+    const screen = await render(ScreenshotOverlay, { props: { store, onSave, onNotice } });
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector("canvas")?.width).toBe(200);
+    });
+    (screen.getByRole("button", { name: "Save…", exact: true }).element() as HTMLElement).click();
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+
+    store.close();
+    store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector("canvas")?.width).toBe(200);
+    });
+
+    answer("saved");
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(store.phase()).toBe("editor");
+    expect(onNotice).not.toHaveBeenCalled();
+  });
+
+  it("a cancelled Save keeps the editor open with Save enabled, a saved one closes it", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "visible", png_base64: makeSamplePngBase64(), error: null });
+    const onSave = vi.fn().mockResolvedValueOnce("cancelled").mockResolvedValueOnce("saved");
+    const onNotice = vi.fn();
+    const screen = await render(ScreenshotOverlay, { props: { store, onSave, onNotice } });
+    const save = () =>
+      screen.getByRole("button", { name: "Save…", exact: true }).element() as HTMLButtonElement;
+    await vi.waitFor(() => {
+      expect(screen.container.querySelector("canvas")?.width).toBe(200);
+    });
+
+    save().click();
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(save().disabled).toBe(false));
+    expect(store.phase()).toBe("editor");
+    expect(onNotice).not.toHaveBeenCalled();
+
+    save().click();
+    await vi.waitFor(() => expect(store.phase()).toBe("idle"));
+    expect(onNotice).toHaveBeenCalledTimes(1);
+  });
 });

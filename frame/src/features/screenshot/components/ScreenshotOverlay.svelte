@@ -136,6 +136,9 @@
   let textDraft = $state<{ x: number; y: number; value: string } | null>(null);
   let saving = $state(false);
   let copying = $state(false);
+  // Counts editor sessions. A save that is still waiting when the editor closes must not
+  // keep Save disabled in the next session, nor close or report on the next editor.
+  let session = 0;
 
   // Region selection drag state (in display CSS pixels relative to regionImgEl)
   let dragStart = $state<Point | null>(null);
@@ -151,6 +154,9 @@
       draftShape = null;
       textDraft = null;
       flyoutOpen = false;
+      session += 1;
+      saving = false;
+      copying = false;
     }
     if (phase !== "region") {
       dragStart = null;
@@ -510,18 +516,22 @@
 
   async function saveImage() {
     if (!editorImgEl || saving) return;
+    const started = session;
     saving = true;
     try {
       const out = renderAnnotatedCanvas(editorImgEl, shapes, resolveColor);
       const outcome = await onSave(out.toDataURL("image/png"));
+      if (started !== session) return;
       if (outcome === "saved") {
         onNotice?.(m.screenshot_saved());
         store.close();
       } else if (outcome === "failed") {
         onNotice?.(m.screenshot_save_failed());
       }
+    } catch {
+      if (started === session) onNotice?.(m.screenshot_save_failed());
     } finally {
-      saving = false;
+      if (started === session) saving = false;
     }
   }
 </script>
