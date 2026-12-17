@@ -579,8 +579,7 @@ impl Downloads {
         let Some(uri) = operation_uri(&operation) else {
             return;
         };
-        let initial_open =
-            admits_without_surface_intent(initial.is_some(), &navigation, &uri);
+        let initial_open = admits_without_surface_intent(initial.is_some(), &navigation, &uri);
         let refusal = if self.active.borrow().len() >= MAX_ACTIVE_DOWNLOADS
             || self.work.get() >= MAX_BACKGROUND_WORK
             || !self.private_cleanup_capacity(partition)

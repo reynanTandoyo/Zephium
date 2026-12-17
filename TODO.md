@@ -21771,6 +21771,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: frame/src/shared/ipc, vendor/wry/src/native_bounds.rs (read)
 - note (2026-12-17, reynan-claude): added
 
+### T-1143 · Flaky component test: SemanticMedia 'a larger observed image is sanitized...' gets 'unavailable' instead of 'fetch' under load
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- why: A flaky test makes phase TEST fail for unrelated batches
+- summary: Batch 28 TEST run 1 (full src/features/work dir, 795 s, busy machine): SemanticMedia.component.test.ts:140 expected status 'fetch', got 'unavailable'; passed 3 of 3 alone. Batch 26 already made its fixture cheaper (fa63278e2). Find the time budget the observed-image fetch races against and make the test deterministic (fake timer or a larger budget in the test only, without changing the production bound).
+- files: frame/src/features/work/tests/SemanticMedia.component.test.ts
+- note (2026-12-17, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
