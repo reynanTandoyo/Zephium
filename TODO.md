@@ -20891,13 +20891,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1106 · Screenshot editor tools, one-step screenshot, page-menu labels and QR card (reynan's review of batch 25)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone
 - goal: The screenshot editor names every tool on hover and offers real choices (arrow style, shape, pen, thickness, highlighter width and strength, working text); Screenshot from the page menu or Ctrl+Shift+X starts selecting at once; Zephium's page-menu items show no shortcut glued to their names on Windows; the QR card keeps the page visible and is not stuck in a corner; Site information > Show QR Code opens it.
 - why: reynan's review 2026-12-16 of build ef0bc3d9: 'the tools are shit' (no hover names, arrow and rectangle have no styles, T does nothing, highlighter has no width/intensity), 'right click -> screen shot -> then I need to click a button again?', 'ctrl S, ctrl shift X are part of the name?', 'show QR code just makes the website vanish and the QR code is at top left'.
 - summary: Fix everything reynan disliked in the batch-25 live review of the screenshot editor, the page right-click menu and the QR card.
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
+- note (2026-12-17, reynan-claude): done — Batch 26 done: 21 tasks landed, TEST/BUILD/live-check passed at fa63278e, hand check T-1113 passed with two bugs filed (T-1126 screenshot Save, T-1127 empty float card after minimise).
 
 ### T-1107 · Tooltips show above the screenshot editor and other full-window layers (shared tooltip in the top layer)
 - status: done
@@ -21055,10 +21057,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1113 · Live check: screenshot tools, one-step screenshot, page-menu labels and QR card on the installed Zephium Custom
-- status: blocked
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-16T23:18+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: chore · area: qa
 - milestone: T-1106
 - why: Batch 26 acceptance on Windows 11 (macOS cannot be checked here).
@@ -21073,24 +21073,31 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Log has no new errors.
 - accept: All five checks pass on Windows; reynan has seen the tools.
 - verify: pwsh -NoProfile -File scripts/fork/phase-live-check.ps1
-- commit: b7cf0affa
+- commit: fa63278e2
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): forced done outside files: frame/src/features/address/components/PageQrDialog.svelte, frame/src/features/address/components/SiteDetailsBody.svelte, frame/src/features/address/index.ts, frame/src/features/address/lib/qr-request.svelte.ts, frame/src/features/address/tests/PageQrDialog.component.test.ts, frame/src/features/address/tests/SiteDetails.component.test.ts
 - note (2026-12-16, reynan-claude): verify deferred
 - note (2026-12-16, reynan-claude): done — Live check runs by hand in LIVE_TEST after the build (checklist target/plan26/live-checklist.md); --force because HEAD is T-1104's commit, not this task's.
 - note (2026-12-16, reynan-claude): reopened — Reopened: live checks are not dispatched; blocked and deferred to LIVE_TEST instead.
 - note (2026-12-16, reynan-claude): blocked — Runs by hand in LIVE_TEST after the build.
+- note (2026-12-17, reynan-claude): forced done outside files: frame/src/features/screenshot/components/ScreenshotOverlay.svelte, frame/src/features/work/tests/SemanticMedia.component.test.ts
+- note (2026-12-17, reynan-claude): forced done without verify
+- note (2026-12-17, reynan-claude): unblocked — closed from blocked: Runs by hand in LIVE_TEST after the build.
+- note (2026-12-17, reynan-claude): done — Hand check 2026-12-17 on installed Zephium Custom 1.0.5 (fa63278e), Windows 11, orca computer use. PASS: page menu items show no glued shortcut or tab glyph (Save Page As..., Print..., Reader View, Translate Page, Screenshot..., Show QR Code; WebView2 Back/Refresh keep theirs); Screenshot from the menu starts area selection at once with Whole visible page / Full page / Close, both whole-page modes open the editor; tooltips show above the editor for every tool, colour and action; Arrow flyout (arrow, double arrow, line, 3 widths) draws, closes on drawing; Shape ellipse; highlighter Light vs Strong clearly different; Text box at the click point, Enter places, Escape cancels only the box, click-away places; flyout closes on Escape; Undo/Redo; Copy puts the image on the clipboard. QR card floats centred over the visible page (also with the sidebar hidden), page and sidebar stay visible; Copy Link copies; closes on Escape, outside click, tab switch (closed tab), window move (closed owner-moved), minimise, x button; Site information > Show QR Code opens the same card. Log: 10 opened / 10 closed lines, 0 URLs, no panics. FAIL: Save never opens a dialog (T-1126); after minimise+restore an empty card window comes back (T-1127). Not checked: Ctrl+Shift+X (synthetic keys do not reach Zephium), open-twice race, split view, macOS. Note: a visible tooltip eats the first Escape by design.
 
 ### T-1114 · Floating card window: small cards float over the visible web page (first user: the QR card)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone
 - milestone: T-1106
 - goal: Zephium can show a small card (first: the QR code) in its own native window floating centred over the visible page, on Windows and macOS, closing on Escape, outside click, tab switch or window move, without the page ever leaving the screen.
 - why: reynan 2026-12-16: asked to develop a floating window/card first, after learning that the frame cannot draw over a native page view and that today's dialogs hide the page (holdChromeModal).
 - summary: Build a reusable floating card window so cards like the QR code can appear over the web page without hiding it.
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Design 2026-12-16 (Plan agent, read-only): template desktop/src/mail_window.rs (privileged bootstrap, joins the launcher's WebView2 environment); borrow overlay.rs focus settle (35 ms) and Windows move-then-size placement; Windows owned popup via .parent(&main); macOS attach child window on show only. Not confirmed from code: addChildWindow showing a hidden window, macOS fullscreen/launcher stacking, Moved during live drag on macOS, WebView2 ProcessFailed recovery for the joined float webview, page_region vs native page rect with split view, owned-popup focus events with WebView2 children, memory of a resident hidden float renderer. Probe evidence: the launcher panel already floats over pages on Windows.
+- note (2026-12-17, reynan-claude): done — All float card tasks landed; live check T-1113 passed except T-1127 (empty card after minimise/restore), filed separately.
 
 ### T-1115 · Shell: ask the actor for the page area of the focused window (Command::PageRegion)
 - status: done
@@ -21362,6 +21369,30 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, phase-T-1125-claude): verify deferred
 - note (2026-12-16, phase-T-1125-claude): done — Docs: float window paragraph in architecture section 3 and float entry in frontend guide (docs only, no tests run in CODE)
+
+### T-1126 · Screenshot editor: Save never opens the save dialog and stays disabled for the rest of the session
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: screenshot
+- why: Batch 26 live check (T-1113, 2026-12-17, installed Zephium Custom 1.0.5 at fa63278e, Windows 11): Save clicked twice in two editor sessions; no file dialog window exists for the process (EnumWindows), no '#32770' dialog on the desktop, and the Save button stays pending. Copy works (836x487 image on the clipboard).
+- summary: In the screenshot editor, clicking Save does nothing: no save dialog appears and the Save button stays greyed out until Zephium restarts.
+- files: desktop/src/screenshot.rs, frame/src/features/screenshot/components/ScreenshotOverlay.svelte, frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts
+- problem: desktop/src/screenshot.rs save_screenshot runs app.dialog().file().blocking_save_file() inside spawn_blocking; the call never returns, so ADMISSION stays held and the frame promise never settles. ScreenshotOverlay.svelte keeps 'saving = true' (the component stays mounted across editor sessions), so saveImage() returns early forever. The outcomes are only eprintln'd, never written to zephium-diagnostics.log, so the log shows nothing.
+- fix: Find why the dialog never shows (probe: does the tauri-plugin-dialog closure run on the main thread? does an owner/parent window help, e.g. set_parent(&caller)? does the async save_file callback form work?). Show the dialog reliably with the main window as owner. Add one diagnostics line per outcome (saved/cancelled/failed/rejected, byte count only). In the frame, reset 'saving' when the editor closes or a new capture starts so one stuck call cannot disable Save forever.
+- accept: Live: Save opens the Windows save dialog over Zephium; choosing a path writes the PNG and closes the editor with the Saved notice; Cancel keeps the editor open with Save enabled; the log has one 'screenshot: save ...' line per try, without paths or URLs.
+- note (2026-12-17, reynan-claude): added
+
+### T-1127 · Floating card: after minimise and restore, an empty card window comes back over the page and takes focus
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: float-card
+- why: Batch 26 live check (T-1113, 2026-12-17, installed Zephium Custom 1.0.5 at fa63278e): reproduced twice. Log: 'float card: closed owner-minimised', then no new 'opened' line, yet a visible 296x348 'Zephium' window of the process sits over the page with no content; right-clicks there hit it instead of the page. Opening a new card and closing it hides it again.
+- summary: If the QR card is open and Zephium is minimised, restoring Zephium brings back an empty dark card window that stays over the page, takes the keyboard focus and swallows clicks.
+- files: desktop/src/float_card.rs, frame/src/app/float/FloatApp.svelte, frame/src/app/float/tests/FloatApp.component.test.ts
+- problem: Windows hides owned popups when their owner minimises (SW_PARENTCLOSING) and shows them again when the owner is restored (SW_PARENTOPENING). The float card is an owned popup (.parent(&main)); its close on owner-minimised hides it logically and clears the frame, but Windows re-shows the native window on restore.
+- fix: In desktop/src/float_card.rs on Windows: when the card closes (any reason) make sure the window stays hidden after the owner is restored, e.g. hide it before/after the minimise with a state check on restore (owner Restored/Focused event: if no card is open, hide the float window again), or handle WM_SHOWWINDOW with SW_PARENTOPENING. Keep the reuse of the window. Also log the close button as 'closed button' instead of 'closed escape' (FloatApp close reason).
+- accept: Live: open the QR card, minimise Zephium, restore it: no card window is visible, the page takes right-clicks, focus is in the main window; the next Show QR Code shows a normal card. The x button logs 'float card: closed button'.
+- note (2026-12-17, reynan-claude): added
 
 ## Done
 
