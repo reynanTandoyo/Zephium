@@ -21587,8 +21587,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): added
 
 ### T-1129 · Apply the Windows-only decision: fork rules text and drop macOS-only parts of open plans
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: chore · area: process
 - why: reynan's decision 2026-12-17 (Windows-only fork features, macOS ignored not deleted), to be applied after batch 27 finishes.
 - summary: After batch 27, write the Windows-only rule into the fork rules and remove macOS-only steps from the remaining open tasks.
@@ -21597,7 +21597,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Go through every open task (T-989 MCP stages and the rest): remove macOS-only steps and files, rewrite accept/verify lines that name macOS, drop tasks that are macOS-only.
   3. Update memory and the live-check report template: stop listing macOS as not tested for fork-only features.
 - accept: No open task asks for macOS-only work; CLAUDE.md states the rule; upstream macOS code unchanged.
+- commit: 11cd0b7a9
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
+- note (2026-12-17, reynan-claude): done — CLAUDE.md section 5/6 and AGENTS.md fork addendum state DEC-121; macOS-only steps removed from T-1049 (macOS socket), T-1061, T-1063, T-1069, T-1070/1081/1088/1096/1099, T-735, T-990 goal; FND-052 updated. No upstream macOS code touched.
 
 ### T-1130 · Booster: rustfmt cookie.rs and remove the fork's leftover lint allows in the platform download files
 - status: done
