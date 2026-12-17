@@ -2334,7 +2334,19 @@ export type DownloadCall = { kind: "updates" } | { kind: "retry_cleanup" } | { k
 /**  Publishes a finished download that was held for its type. */
 { kind: "keep"; id: string } |
 /**  Deletes a finished download that was held for its type. */
-{ kind: "discard"; id: string } | { kind: "open"; id: string } | { kind: "reveal"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean };
+{ kind: "discard"; id: string } | { kind: "open"; id: string } | { kind: "reveal"; id: string } | { kind: "forget"; id: string } | { kind: "clear" } | { kind: "preferences" } | { kind: "choose_directory" } | { kind: "set_ask_destination"; enabled: boolean } |
+/**  Fork (T-986): turns faster (boosted) downloads on or off. */
+{ kind: "set_booster"; enabled: boolean } |
+/**
+ *  Fork (T-986): the speed limit of boosted downloads in KiB/s, one of
+ *  `SPEED_LIMIT_CHOICES_KIB`; `None` removes it.
+ */
+{ kind: "set_speed_limit"; kib_per_second: number | null } |
+/**
+ *  Fork (T-986): pauses a boosted download and starts it again at `at`,
+ *  unix seconds as a decimal string.
+ */
+{ kind: "later"; id: string; at: string };
 
 export type DownloadCleanup = {
 	running: boolean,
@@ -2353,6 +2365,10 @@ export type DownloadPreferences = {
 	directory: string | null,
 	/**  Read-only native directory identity; only the OS picker can mint it. */
 	directory_identity?: string | null,
+	/**  Fork (T-986): the person turned faster downloads off. */
+	booster_off?: boolean,
+	/**  Fork (T-986): speed limit for boosted downloads in KiB/s; one of SPEED_LIMIT_CHOICES_KIB. */
+	speed_limit_kib?: number | null,
 };
 
 export type DownloadResponse = { kind: "updates"; entries: DownloadView[]; removed: string[]; cleanup: DownloadCleanup } | { kind: "page"; entries: DownloadView[]; next: string | null; supported: boolean; cleanup: DownloadCleanup } | { kind: "preferences"; preferences: DownloadPreferences; supported: boolean; site_downloads_require_confirmation: boolean } | { kind: "accepted" } | { kind: "applied" } | { kind: "error"; error: DownloadError };
@@ -2373,6 +2389,10 @@ export type DownloadView = {
 	error: DownloadError | null,
 	/**  The file came over a connection that is not encrypted. */
 	insecure: boolean,
+	/**  Fork (T-986): parallel connections of a boosted download; 0 for a normal one. */
+	connections?: number,
+	/**  Fork (T-986): unix seconds a 'download later' starts at. */
+	scheduled_at?: string | null,
 };
 
 export type DownloadsChanged = {

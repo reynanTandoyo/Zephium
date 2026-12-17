@@ -219,11 +219,11 @@ pub struct DownloadPreferences {
     /// Read-only native directory identity; only the OS picker can mint it.
     #[serde(default)]
     pub directory_identity: Option<String>,
-    /// Fork (T-986): the person turned faster downloads off. Left out when false.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    /// Fork (T-986): the person turned faster downloads off.
+    #[serde(default)]
     pub booster_off: bool,
     /// Fork (T-986): speed limit for boosted downloads in KiB/s; one of SPEED_LIMIT_CHOICES_KIB.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub speed_limit_kib: Option<u32>,
 }
 impl DownloadPreferences {
