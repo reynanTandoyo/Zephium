@@ -10,3 +10,8 @@ serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
 zephium-core.workspace = true
+reqwest = { version = "=0.13.4", default-features = false, features = ["rustls", "stream", "system-proxy"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "net"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "net", "macros", "io-util"] }
