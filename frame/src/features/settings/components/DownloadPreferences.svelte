@@ -2,13 +2,29 @@
   import { untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import { tabs } from "$domain/tabs";
-  import { DownloadSession, displayDirectory } from "$domain/downloads";
+  import {
+    DownloadSession,
+    SPEED_LIMIT_CHOICES_KIB,
+    displayDirectory,
+    formatDownloadBytes,
+  } from "$domain/downloads";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
+  import Select from "$shared/ui/Select";
   import Switch from "$shared/ui/Switch";
+  const options = [
+    { value: "", label: m.pref_downloads_speed_limit_off() },
+    ...SPEED_LIMIT_CHOICES_KIB.map((kib) => ({
+      value: String(kib),
+      label: m.pref_downloads_speed_limit_value({
+        amount: formatDownloadBytes(String(kib * 1024)),
+      }),
+    })),
+  ];
   let profile = $derived(tabs.profile()?.id ?? "unbound");
   let session = $state.raw(untrack(() => new DownloadSession(profile)));
+  let limit = $derived(String(session.preferences?.speed_limit_kib ?? ""));
   $effect(() => {
     const next = new DownloadSession(profile);
     session = next;
@@ -59,4 +75,38 @@
       onchange={(enabled) => void session.perform({ kind: "set_ask_destination", enabled })}
     />
   </SettingsRow>
+  {#if session.supported}
+    <SettingsRow
+      settingId="downloads.boost"
+      title={m.pref_downloads_boost()}
+      description={m.pref_downloads_boost_help()}
+    >
+      <Switch
+        label={m.pref_downloads_boost()}
+        labelHidden
+        checked={!(session.preferences?.booster_off ?? false)}
+        disabled={session.busy || !session.preferences}
+        onchange={(enabled) => void session.perform({ kind: "set_booster", enabled })}
+      />
+    </SettingsRow>
+    <SettingsRow
+      settingId="downloads.speed-limit"
+      title={m.pref_downloads_speed_limit()}
+      description={m.pref_downloads_speed_limit_help()}
+    >
+      <Select
+        label={m.pref_downloads_speed_limit()}
+        labelHidden
+        steady
+        {options}
+        value={limit}
+        disabled={session.busy || !session.preferences || session.preferences.booster_off}
+        onchange={(next) =>
+          void session.perform({
+            kind: "set_speed_limit",
+            kib_per_second: next === "" ? null : Number(next),
+          })}
+      />
+    </SettingsRow>
+  {/if}
 </SettingsGroup>

@@ -535,6 +535,18 @@ export const fields = {
     description: m.pref_downloads_ask_help,
     initial: false,
   },
+  "downloads.boost": {
+    section: "general",
+    label: m.pref_downloads_boost,
+    description: m.pref_downloads_boost_help,
+    initial: true,
+  },
+  "downloads.speed-limit": {
+    section: "general",
+    label: m.pref_downloads_speed_limit,
+    description: m.pref_downloads_speed_limit_help,
+    initial: "",
+  },
   "accessibility.contrast": {
     section: "shortcuts",
     label: m.pref_accessibility_contrast,
