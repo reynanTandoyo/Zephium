@@ -768,3 +768,10 @@
 {"time":"2026-12-17T06:33:51+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-207","event":"created","detail":"approved"}
 {"time":"2026-12-17T06:33:51+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-208","event":"created","detail":"approved"}
 {"time":"2026-12-17T06:35:53+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-209","event":"created","detail":"approved"}
+{"time":"2026-12-17T06:48:43+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-210","event":"created","detail":"approved"}
+{"time":"2026-12-17T07:03:04+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-211","event":"created","detail":"approved"}
+{"time":"2026-12-17T07:19:57+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-025","event":"created","detail":"draft"}
+{"time":"2026-12-17T07:43:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-121","event":"created","detail":"approved"}
+{"time":"2026-12-17T08:35:10+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-212","event":"created","detail":"approved"}
+{"time":"2026-12-17T08:42:04+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-211","event":"changed","detail":"field title, section Observation, section Fork-only files, section Upstream files edited, section Merge notes"}
+{"time":"2026-12-17T08:42:15+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"add","id":"FND-213","event":"created","detail":"approved"}

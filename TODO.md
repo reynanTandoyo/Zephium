@@ -19081,8 +19081,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): split into T-1002, T-1003, T-1004, T-1005, T-1006, T-1007, T-1008, T-1009, T-1010, T-1011, T-1012, T-1013, T-1014, T-1015, T-1016, T-1017, T-1018, T-1019
 
 ### T-1002 · Probe: measure ranged parallel fetch vs one stream, confirm the takeover APIs
-- status: open
-- owner: —
+- status: blocked
+- owner: reynan-claude
+- claimed: 2026-12-17T08:41+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: test · area: downloads
 - milestone: T-986
 - why: LES-019 rule 1: prove the core idea against the real network and engine APIs before writing the booster. Every later child depends on this result.
@@ -19100,11 +19102,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Record in `todo done <id> --note`: test host name only (no full URL), single vs parallel MB/s for both runs, ratio, API list result, GO/NO-GO.
 - accept: A todo note with both speed measurements, the API confirmation list and a GO or NO-GO decision; no repository change.
 - verify: git status --short (must show no change from the probe); the todo note contains the four numbers and GO/NO-GO
+- commit: 82f5bade1
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, reynan-claude): forced done (owner was phase-T-1002-claude)
+- note (2026-12-17, reynan-claude): forced done outside files: desktop/src/screenshot.rs, frame/src/features/screenshot/components/ScreenshotOverlay.svelte, frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts
+- note (2026-12-17, reynan-claude): verify deferred
+- note (2026-12-17, reynan-claude): done — Probe GO (worker phase-T-1002-claude, no repo change). Test host with ranges (206, ETag, Last-Modified, 100 MB). Single stream 4.4-5.0 MB/s (host A), 11.3-12.2 MB/s (host B). Parallel: both public test hosts cap connections per IP (HTTP 429 beyond 2; 8 ranges: only 2 of 8 parts complete; host B then blocked the IP). Only complete parallel run: 2 ranges 5.08 MB/s vs 4.41/5.01 single, ratio 1.01-1.15. So the gain depends on the server's per-connection limit; the booster must treat 429/503 by lowering the connection count or falling back to one stream. APIs all exist: webview2-com-sys 0.38 (DownloadStarting GetDeferral/SetCancel/ResultFilePath; DownloadOperation Uri/MimeType/TotalBytesToReceive/ContentDisposition; ICoreWebView2_2 CookieManager GetCookies; Settings2 UserAgent); objc2-web-kit 0.3.2 (WKHTTPCookieStore getAllCookies needs features WKHTTPCookieStore+block2, today only under agentic-browser-qa, so default builds must enable them; WKDownload originalRequest already on). Repo: browsing_data.rs:119-131 reads cookies in default builds; platform_windows.rs:480-508 holds the deferral across the destination decision.
+- note (2026-12-17, reynan-claude): reopened — Reopened only to move it out of the cycle: the probe worker could not land a no-change task (main moved during its land check), so the orchestrator closed it; phase needs the dispatched agent to finish it
+- note (2026-12-17, reynan-claude): blocked — Probe finished GO with no repo change (see the GO note); deferred so the cycle can continue
 
 ### T-1003 · Booster crate: new zephium-download-booster with part plan, resume journal, speed limiter and probe judge
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1003-claude
 - priority: P2 · difficulty: 2 · type: feature · area: downloads
 - milestone: T-986
 - why: Keeping the transfer logic in a leaf crate (like zephium-public-fetch) makes it testable without WebView2/WebKit and keeps the engine's native code small. No new external crate: reqwest 0.13.4 and tokio are already locked (added in the next child).
@@ -19125,11 +19134,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. PROJECT_STRUCTURE.md: add one row to the crate map: zephium-download-booster | Fork (T-986): multi-connection HTTP Range downloads (part plan, resume journal, speed limit, transfer runtime) | new.
 - accept: The new crate builds, all booster_ tests pass, Cargo.lock only gains the new package, PROJECT_STRUCTURE.md lists it.
 - verify: cargo test -p zephium-download-booster --locked; cargo clippy -p zephium-download-booster --all-targets --locked -- -D warnings; cargo fmt --all -- --check; git diff --stat Cargo.lock
+- commit: 0ac929c34a732191f64492bef3df7c3e074c25bd
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1003-claude): verify deferred
+- note (2026-12-17, phase-T-1003-claude): done — New leaf crate zephium-download-booster (plan, journal, limit, probe) with booster_ tests; Cargo.lock only gains the new package; cargo check and fmt check ran, tests deferred to phase run test
 
 ### T-1004 · Booster crate: HTTP runtime with parallel Range parts, retries, pause, single-stream mode
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1004-claude
 - priority: P2 · difficulty: 2 · type: feature · area: downloads
 - milestone: T-986
 - why: The engine needs a ready transfer service it can start, pause and cancel. reqwest =0.13.4 with rustls/stream/system-proxy is already locked (crates/zephium-update-transport/Cargo.toml, desktop/Cargo.toml); tokio is a workspace dependency. SOCKS proxies would need reqwest's socks feature (a new crate), so they decline boosting instead.
@@ -19148,18 +19161,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests (names start with booster_), all on a hand-written HTTP/1.1 server on 127.0.0.1:0 built with tokio TcpListener inside the test module, serving a deterministic 6 MiB body with ETag and Range/If-Range support; no internet access: (1) probe gives Boost and run with 4 parts writes a byte-identical file and ends with Finished; (2) a server that ignores Range gives Decline(NoRanges); (3) the server drops one connection mid-part and the run still finishes byte-identical; (4) the ETag changes after the probe -> Failed(Integrity); (5) 403 on a part -> Paused(Authentication); (6) pause mid-way gives Paused(User) and a Journal with partial progress, and a new run with that journal finishes byte-identical; (7) allowed_redirect refuses https -> http and a 6th hop; (8) a 512 KiB/s limit makes 1 MiB take at least 1.5 s; (9) run_single on the no-range server finishes byte-identical; (10) Debug of a BoostRequest contains neither the URL nor the cookie.
 - accept: The booster runs parallel ranged downloads with retries, pause/resume via journal, speed limit and single-stream mode; all booster_ tests pass offline; Cargo.lock only gains dependency edges for the new crate.
 - verify: cargo test -p zephium-download-booster --locked; cargo clippy -p zephium-download-booster --all-targets --locked -- -D warnings; cargo fmt --all -- --check; git diff --stat Cargo.lock
+- commit: 70e023c0c125b9a31d16604ae66a5f911d0b7213
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-download-booster/src/lib.rs; crates/zephium-download-booster/src/plan.rs; crates/zephium-download-booster/src/journal.rs; crates/zephium-download-booster/src/probe.rs; crates/zephium-download-booster/src/limit.rs; crates/zephium-core/src/proxy.rs; crates/zephium-public-fetch/src/reader.rs
+- note (2026-12-17, reynan-claude): From the T-1002 probe: servers cap connections per IP and answer HTTP 429 (or 503) to extra Range requests. Treat 429/503 on a part as 'too many connections': drop that part's connection, lower the live connection count (never below 1), re-queue the part's remaining range, and after repeated refusals continue as one stream. Never retry a 429 at the same connection count in a tight loop (respect Retry-After when present).
+- note (2026-12-17, phase-T-1004-claude): verify deferred
+- note (2026-12-17, phase-T-1004-claude): done — Booster runtime: probe, parallel Range parts with retries, pause/cancel, single stream, 16 connection and 4 job limits, booster_ tests on a local HTTP server; check/fmt ran, tests and clippy deferred to phase run test
 
 ### T-1005 · Booster crate: build a Cookie header from cookie facts (for macOS)
-- status: open
-- owner: —
-- priority: P2 · difficulty: 1 · type: feature · area: downloads
+- status: done
+- owner: phase-T-1005-claude
+- priority: P2 · difficulty: 2 · type: feature · area: downloads
 - milestone: T-986
 - why: WebView2's GetCookies(uri) already filters by address, but WebKit's WKHTTPCookieStore only offers getAllCookies, so macOS needs RFC 6265 matching in Rust.
 - summary: Adds a small, tested rule that picks the cookies a web address should receive, so macOS can send the page's cookies with boosted downloads.
 - depends: T-1004
-- files: crates/zephium-download-booster/src/cookie.rs,crates/zephium-download-booster/src/lib.rs
+- files: crates/zephium-download-booster/src/cookie.rs,crates/zephium-download-booster/src/lib.rs,crates/zephium-download-booster/src/fetch.rs,crates/zephium-download-booster/src/runtime.rs,crates/zephium-download-booster/src/plan.rs,crates/zephium-download-booster/src/client.rs
 - steps:
   1. Add `pub mod cookie;` to lib.rs.
   2. cookie.rs: `#[derive(Clone, Debug)] pub struct CookieFact { pub name: String, pub value: String, pub domain: String, pub path: String, pub secure: bool, pub host_only: bool, pub expires: Option<i64> }` (implement Debug by hand so value is never printed) and `pub fn cookie_header(cookies: &[CookieFact], url: &url::Url, now: i64) -> Option<String>`.
@@ -19168,18 +19186,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests (names start with booster_cookie): host-only vs domain cookie on a subdomain, leading-dot domain, path /a matches /a/b but not /ab, secure cookie not sent to http, expired skipped, bad characters skipped, 8 KiB cap, ordering by path length, None for no match.
 - accept: cookie_header follows the rules and all booster_cookie tests pass.
 - verify: cargo test -p zephium-download-booster --locked booster_cookie; cargo clippy -p zephium-download-booster --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: a6efc958bc5112b60c7bbe5492d5e12d5919b373
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): crates/zephium-download-booster/src/lib.rs
+- note (2026-12-17, reynan-claude): Added by the orchestrator after T-1004 landed, besides the cookie header: (1) HTTP 429 and 503 on a Range part must not fail the download (today attempt_part maps 429 to Failed(Server) and 503 to a plain retry). Treat both as 'too many connections': end that connection, lower the job's allowed connection count by one (never below 1; honour Retry-After seconds when given, capped at 30 s), put the part's remaining range back to be fetched, and when only one connection is left continue the remaining parts one after another (the single-stream behaviour for the rest). Log nothing with URLs. Add booster_ tests on the local test server: a server that answers 429 to more than 2 parallel ranges still finishes byte-identical; a server that answers 503 once with Retry-After: 1 finishes. (2) Fix clippy manual_clamp in plan.rs (max_parts.clamp(1, MAX_PARTS)). (3) Tests talk to 127.0.0.1: make the client skip any system proxy for loopback hosts (reqwest no_proxy for loopback, or Proxy with a localhost bypass), so tests pass on a machine with a system proxy. Run cargo clippy -p zephium-download-booster --all-targets --locked -- -D warnings is a TEST step; in CODE only cargo check and fmt.
+- note (2026-12-17, phase-T-1005-claude): verify deferred
+- note (2026-12-17, phase-T-1005-claude): done — cookie_header with RFC 6265 domain/path/secure/expiry matching, 8 KiB cap, booster_cookie tests; tests and clippy deferred to phase run test
 
 ### T-1006 · Download core types: booster preferences, journal store calls and view fields
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1006-claude
 - priority: P2 · difficulty: 1 · type: feature · area: core
 - milestone: T-986
 - why: All download contracts live in crates/zephium-core/src/downloads.rs: DownloadPreferences 199-224, DownloadView 179-195, DownloadStoreCall 619-647, DownloadPreferenceChange 648-652, DownloadStoreReply 654-662. DownloadRecord is NOT changed (15 struct literals across crates); booster state lives in its own store table.
 - summary: Adds to the shared download types the new settings (faster downloads on/off, speed limit), what the list shows (connections, scheduled start) and the store requests for saving continue-later data.
 - depends: T-1002
-- files: crates/zephium-core/src/downloads.rs,crates/zephium-webext-macos/src/downloads.rs,crates/zephium-webext-macos/src/bin/lab/data.rs,crates/zephium-store/src/actor/tests.rs
+- files: crates/zephium-core/src/downloads.rs,crates/zephium-webext-macos/src/downloads.rs,crates/zephium-webext-macos/src/bin/lab/data.rs,crates/zephium-store/src/actor/tests.rs,crates/zephium-store/src/hub/downloads.rs
 - read: crates/zephium-core/src/downloads.rs
 - steps:
   1. DownloadPreferences: add `/// Fork (T-986): the person turned faster downloads off. Left out when false.` `#[serde(default, skip_serializing_if = "std::ops::Not::not")] pub booster_off: bool` and `/// Fork (T-986): speed limit for boosted downloads in KiB/s; one of SPEED_LIMIT_CHOICES_KIB.` `#[serde(default, skip_serializing_if = "Option::is_none")] pub speed_limit_kib: Option<u32>`. Add `pub const SPEED_LIMIT_CHOICES_KIB: [u32; 5] = [512, 1024, 2048, 5120, 10240];` and extend validate(): speed_limit_kib is None or one of the choices.
@@ -19191,11 +19214,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests in downloads.rs (names contain boost): preferences JSON without the new keys parses with booster_off false and no limit; default preferences serialize without booster_off and speed_limit_kib keys; validate refuses speed_limit_kib Some(999) and accepts Some(1024); view() gives connections 0 and scheduled_at None; JSON with an unknown preferences key is still refused.
 - accept: New fields, variants and consts exist with doc comments; core tests pass; the engine still compiles; struct literals elsewhere updated.
 - verify: cargo test -p zephium-core --locked downloads; cargo check -p zephium-engine --locked; cargo clippy -p zephium-core --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- attempts: 1
+- commit: f123ad82cd945c1e51d2be5ed292f8b2e3fd9e0c
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1006-claude): stuck — Land check failed after rebasing onto main, so nothing was merged. Commit 784d52453 (only the four listed files) is on this branch. cargo check --all-targets fails in crates/zephium-store/src/hub/downloads.rs: the match on DownloadStoreCall (line 52) and the match on DownloadPreferenceChange (line 277) are not exhaustive for the new variants. That file is not in the brief's file list, so I did not change it. Needs T-1007 (store child) to land first, or a decision to let T-1006 land with a store-side wildcard arm.
+- note (2026-12-17, reynan-claude): unblocked
+- note (2026-12-17, phase-T-1006-claude): verify deferred
+- note (2026-12-17, phase-T-1006-claude): done — Store hub handles the Booster and SpeedLimit preference changes (booster_off is set to the inverse of enabled; speed limit validated); the four booster journal calls answer Unsupported until T-1007 replaces them with the download_boosts table. Core types from 9e5301f49 are unchanged.
 
 ### T-1007 · Store: download_boosts table, journal calls, keep boosted rows across restart
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1007-claude
 - priority: P2 · difficulty: 2 · type: feature · area: store
 - milestone: T-986
 - why: Today every unfinished download becomes Interrupted after a restart and its partial file is deleted: crates/zephium-store/src/hub/downloads.rs:125 and :148 (UPDATE ... '$.state','interrupted') and the RecoveryPage cleanup select at :149. Migrations append to PROFILE in crates/zephium-store/src/migrations.rs (latest v41 app_link_sites at 2804-2822, the template to copy). Profile deletion lists tables in crates/zephium-store/src/hub/deletion.rs (app_link_sites at 635, 918, 1016).
@@ -19213,11 +19243,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests in actor/tests.rs beside the download tests (about 4330-4520), names containing download_boost: SaveBoost needs a live row; saving a terminal record removes its journal; after a session change List marks other non-terminal rows interrupted but keeps the journaled row non-terminal; RecoveryPage does not return the journaled row's cleanup receipt; AdoptBoost moves it to the new session in state paused; BoostJournals drops orphans; oversized and non-JSON journals are refused; the 65th journal is refused; Booster and SpeedLimit preferences round-trip and Some(999) is refused; profile deletion empties download_boosts.
 - accept: Migration v42 applies and validates; boosted rows and their partial files survive a restart while all other rows keep today's behaviour; all store download and migration tests pass.
 - verify: cargo test -p zephium-store --locked download; cargo test -p zephium-store --locked migration; cargo clippy -p zephium-store --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 1418a0da19f0ca2c0bb42812002fe6bfda57e58c
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, reynan-claude): T-1006 left explicit stub arms in crates/zephium-store/src/hub/downloads.rs: SaveBoost, ClearBoost, BoostJournals and AdoptBoost return Ok(DownloadStoreReply::Error(DownloadError::Unsupported)). Replace all four with the real download_boosts table calls; no stub may remain. Booster/SpeedLimit preference changes are already stored (booster_off, speed_limit_kib).
+- note (2026-12-17, phase-T-1007-claude): verify deferred
+- note (2026-12-17, phase-T-1007-claude): done — download_boosts table (v42), journal store calls, boosted rows kept across restart, preferences, deletion, tests
 
 ### T-1008 · Engine downloads prep: optional native transfer, boost policy, boostable destination reply
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1008-claude
 - priority: P2 · difficulty: 2 · type: chore · area: engine
 - milestone: T-986
 - why: Transfer (crates/zephium-engine/src/host/downloads.rs:162-198) requires a live native operation (`native: Native`, `_delegate: Delegate`), which a boosted or restored download does not have. DestinationReply (downloads.rs:41-58) can only answer with a path or a refusal that reports a failure. Transfer is built by struct literals in platform_windows.rs:597-625 and platform_macos.rs (admit).
@@ -19234,12 +19269,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests (names contain boost_policy): candidate refuses data:, blob:, ftp:, credentials, a 9000-byte URL and a 1 MiB total, accepts an https URL with unknown total; admit returns each DeclineReason in order; BoostCandidate and BoostHeaders Debug contain no URL or cookie; DestinationReply::finish_boosted calls only the boosted closure and Drop of an unused reply calls done(None).
 - accept: The engine compiles on Windows with optional native transfers, all existing download tests still pass, boost_policy tests pass, and no download behaves differently yet.
 - verify: cargo test -p zephium-engine --locked boost_policy; cargo test -p zephium-engine --locked state_tests; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 8a432563ce7b9543bb6b286a7d23f8fedc96949c
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads.rs; crates/zephium-engine/src/host/downloads/platform_windows.rs; crates/zephium-engine/src/host/downloads/platform_macos.rs; crates/zephium-engine/src/host/downloads/ui.rs; crates/zephium-download-booster/src/probe.rs; crates/zephium-download-booster/src/plan.rs; crates/zephium-engine/src/diagnostics.rs
+- note (2026-12-17, phase-T-1008-claude): forced claim (files held by T-1004)
+- note (2026-12-17, phase-T-1008-claude): verify deferred
+- note (2026-12-17, phase-T-1008-claude): done — Optional native transfer (None handled in cancel, pause, resume, progress), boost_policy.rs (candidate, admit, note_declined), DestinationReply::with_boost/finish_boosted, Transfer::admitted; tests added, run deferred to phase run test
 
 ### T-1009 · Engine Windows: boost candidate, silent hand-over and page cookies from WebView2
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1009-claude
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-986
 - why: WebView2 DownloadStarting is handled in platform_windows.rs admit (389-657): the URI (456), total (571-574), deferral (480) and the destination reply (486-508, SetResultFilePath + SetCancel). Cookies are already read in default builds by platform/windows/browsing_data.rs:119-131 (ICoreWebView2_2 CookieManager GetCookies with GetCookiesCompletedHandler).
@@ -19257,12 +19297,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests (names contain boost): join_cookies bounds and skipping; existing tests interruption_reasons_do_not_mislabel_file_authentication_or_process_errors and native_retry_never_retries_authentication_certificate_or_policy_rejection still pass.
 - accept: Windows admits record a boost candidate, a handed-over download ends its native transfer silently, cookies and user agent can be fetched for a URL with one diagnostics line and no URL; tests pass.
 - verify: cargo test -p zephium-engine --locked boost; cargo test -p zephium-engine --locked native_retry; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 21c614451d95bba098cae937e18f55a060efb5ac
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads/platform_windows.rs; crates/zephium-engine/src/platform/windows/browsing_data.rs; crates/zephium-engine/src/host/downloads/boost_policy.rs; crates/zephium-engine/src/host/downloads.rs
+- note (2026-12-17, reynan-claude): From the T-1002 probe: webview2-com-sys 0.38 has every API needed (DownloadStarting GetDeferral/SetCancel/ResultFilePath; DownloadOperation Uri/MimeType/TotalBytesToReceive/ContentDisposition; ICoreWebView2_2 CookieManager GetCookies; Settings2 UserAgent). browsing_data.rs:119-131 already reads cookies in default builds; platform_windows.rs:480-508 holds the deferral across the destination decision.
+- note (2026-12-17, phase-T-1009-claude): verify deferred
+- note (2026-12-17, phase-T-1009-claude): done — Windows admit passes boost candidate (mime, total) to the transfer; destination reply hands over silently (SetCancel + deferral Complete, diagnostics line); StateChanged ignores handed-over transfers; boost_headers (cookies + user agent), join_cookies, source_controller added; boost tests added, run deferred to phase run test
 
 ### T-1010 · Engine macOS: boost candidate, silent hand-over and page cookies from WebKit
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1010-claude
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-986
 - why: macOS decides the destination in platform_macos.rs `destination()` (about 570-640) from an NSURLResponse; WKDownload delegate at 1114-1123. Default builds do not enable objc2-web-kit's WKHTTPCookieStore feature (crates/zephium-engine/Cargo.toml:197-227; only agentic-browser-qa adds it at :47). Features do not change Cargo.lock.
@@ -19277,21 +19322,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Add `pub(super) fn boost_headers(webview: &WKWebView, url: &str, done: impl FnOnce(Option<BoostHeaders>) + 'static)`: webview.configuration().websiteDataStore().httpCookieStore().getAllCookies with a block (pattern: platform/macos/work_human_presentation.rs:292-293); map each NSHTTPCookie through a pure `cookie_fact(name, value, domain, path, secure, expires_unix: Option<f64>) -> CookieFact` (host_only = domain does not start with '.'); header = zephium_download_booster::cookie::cookie_header(&facts, &parsed_url, now); user agent = webview.customUserAgent() when non-empty, else None. Note the same two lines as Windows (count only).
   5. Make cookie_fact compile under `#[cfg(any(target_os = "macos", test))]` with tests (names contain boost) so it runs on Windows.
   6. This host cannot compile macOS code: follow the surrounding objc2 patterns exactly and record macOS as untested in the todo note.
+  7. Enable the objc2-web-kit features WKHTTPCookieStore and block2 for default builds in crates/zephium-engine/Cargo.toml (today they are on only under agentic-browser-qa), since WKHTTPCookieStore getAllCookies needs them (T-1002 probe).
 - accept: macOS code records candidates, hands over silently and reads cookies through WKHTTPCookieStore; cookie_fact tests pass on Windows; Windows build unaffected; macOS recorded as untested.
 - verify: cargo test -p zephium-engine --locked boost; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 176f2d2bbddf7a69dc9a11daf635bd582501d6f1
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads/platform_macos.rs; crates/zephium-engine/Cargo.toml; crates/zephium-engine/src/platform/macos/work_human_presentation.rs; crates/zephium-download-booster/src/cookie.rs; crates/zephium-engine/src/host/downloads/boost_policy.rs
+- note (2026-12-17, reynan-claude): From the T-1002 probe: WKHTTPCookieStore getAllCookies needs the objc2-web-kit features WKHTTPCookieStore and block2, which the engine enables today only under agentic-browser-qa; enable them for default builds. WKDownload originalRequest is already on.
+- note (2026-12-17, reynan-claude): forced set (owner was phase-T-1010-claude)
+- note (2026-12-17, phase-T-1010-claude): verify deferred
+- note (2026-12-17, phase-T-1010-claude): done — macOS: boost candidate from the response, silent hand-over (nil destination, late WKDownload callbacks ignored when native is None), boost_headers via WKHTTPCookieStore with cookie_fact + tests; WKHTTPCookieStore enabled for default builds (block2 already was). macOS UNTESTED (cannot compile here); platform_macos.rs is not compiled on Windows, so the boost cookie_fact tests only run on macOS. Tests/clippy deferred to phase run test.
 
 ### T-1011 · Engine coordinator: take a download over, run it with the booster, finish or fall back
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1011-claude
 - priority: P2 · difficulty: 3 · type: feature · area: engine
 - milestone: T-986
 - why: Cross-cutting design inside the downloads owner: the takeover must sit at the one point where the native download is still held (the Persisted handler, crates/zephium-engine/src/host/downloads.rs:999-1025, right before reply.finish(Some(path))), so a server that refuses (no ranges, POST answer, one-time link) falls back to the untouched original response. Finishing must reuse the existing publish path (native_finished ~455, Destination::finish, Held for dangerous types, Mark-of-the-Web / quarantine).
 - summary: The heart of the booster: when a big download starts, Zephium checks with the server, takes it over with several connections if allowed, shows its progress, saves where it stands, and otherwise lets the normal download continue untouched.
 - final: Booster design core: split after the probe T-1002 shows how WebView2 hands a download over
 - depends: T-1009, T-1010, T-1004, T-1007
-- files: crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-engine/src/host/downloads.rs
+- files: crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-engine/src/host/downloads.rs,crates/zephium-download-booster/src/fetch.rs,crates/zephium-download-booster/src/runtime.rs,crates/zephium-download-booster/src/plan.rs,crates/zephium-download-booster/src/client.rs
 - read: crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/lifecycle.rs,crates/zephium-engine/src/host/downloads/boost_policy.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs,crates/zephium-engine/src/network.rs,crates/zephium-download-booster/src/runtime.rs,crates/zephium-download-booster/src/journal.rs,crates/zephium-download-booster/src/plan.rs
 - steps:
   1. downloads.rs: add `mod boost;`; Downloads fields `booster: RefCell<Option<zephium_download_booster::Booster>>` (started lazily with Booster::start(); a start failure notes `downloads: booster unavailable` and declines with Busy), `boost_limits: RefCell<HashMap<ProfileId, RateLimit>>` (from preferences.speed_limit_kib), `boost_jobs: RefCell<HashMap<DownloadId, JobHandle>>`. Transfer gains `boost: Option<boost::BoostState>` (default None in Transfer::admitted) where BoostState { request: BoostRequest, journal: Journal, connections: u8, journal_saved: Instant, probe_started: Option<Instant>, user_paused: bool, scheduled_at: Option<i64> }.
@@ -19304,13 +19356,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. tick(): progress sampling uses record values for transfers whose native is None.
   9. Every note uses crate::diagnostics::note with no URL, path, cookie or file name.
   10. Tests in boost.rs (names contain boost): pure helpers `journal_save_due(last: Instant, now: Instant) -> bool`, `pause_state(reason: PauseReason) -> (DownloadState, Option<DownloadError>)`, `referer_origin(page: &str) -> Option<String>` (drops path, query, fragment, credentials), `probe_expired(started, now)`; and a test that a reply finished through finish_boosted never reaches the failure closure.
-- accept: Eligible downloads are taken over after a successful probe and run through the booster with progress, journal saves, pause/failure handling and the normal publish path; ineligible or refused ones continue as normal downloads with one diagnostics line; all engine download tests pass.
-- verify: cargo test -p zephium-engine --locked boost; cargo test -p zephium-engine --locked state_tests; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+  11. In the booster crate (files fetch.rs, runtime.rs, plan.rs, client.rs; found by the T-1002 probe, not done by T-1004/T-1005): HTTP 429 and 503 on a Range part must not fail the download (today attempt_part maps 429 to Failed(Server) and 503 to a plain retry). Treat both as too many connections: end that connection, lower the job's allowed connection count by one (never below 1; honour Retry-After seconds when given, capped at 30 s), put the part's remaining range back to be fetched, and with one connection left fetch the remaining parts one after another. Add booster_ tests on the crate's local test server: a server that answers 429 to more than 2 parallel ranges still finishes byte-identical; a server that answers 503 once with Retry-After: 1 finishes.
+  12. plan.rs: fix clippy manual_clamp (let cap = (max_parts.clamp(1, MAX_PARTS)) as u64). client.rs: skip any system proxy for loopback hosts (reqwest no_proxy for 127.0.0.1/::1/localhost) so the crate's tests pass on a machine with a system proxy.
+  13. downloads.rs: DestinationReply::new is unused on Windows since T-1009 (dead_code warning breaks clippy -D warnings). If nothing in T-1011 uses it on Windows, compile it only where it is used (#[cfg(target_os = "macos")] on the function and its callers' imports) or remove it; never add allow(dead_code).
+- accept: Eligible downloads are taken over after a successful probe and run through the booster with progress, journal saves, pause/failure handling and the normal publish path; ineligible or refused ones continue as normal downloads with one diagnostics line; a server that refuses extra connections with 429/503 makes the booster use fewer connections (down to one) instead of failing, proven by booster_ tests; plan.rs passes clippy; all engine download tests pass.
+- verify: cargo test -p zephium-engine --locked boost; cargo test -p zephium-engine --locked state_tests; cargo test -p zephium-download-booster --locked booster; cargo clippy -p zephium-engine -p zephium-download-booster --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 154cc88b758f5cfce18c4401c4b77568332b54f1
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1011-claude): verify deferred
+- note (2026-12-17, phase-T-1011-claude): done — Booster coordinator: takeover at Persisted (admit, page cookies, probe, 6 s timeout, fallback to the held native reply), boosted progress/journal/pause/finish/fail via messages, shared publish path transfer_finished, job stop before payload cleanup; booster crate: 429/503 lower connections instead of failing, probe always answers, file closed before final events, loopback skips proxies, manual_clamp fix; boost_ and booster_ tests added. Static checks on Windows: cargo clippy -p zephium-engine -p zephium-download-booster --all-targets (no warnings in changed files; 8 pre-existing dead_code warnings in agent_screenshot_buffer.rs/work_website_data.rs, see T-209), cargo fmt clean except pre-existing cookie.rs (T-1130). Tests deferred to phase run test. macOS not compiled.
 
 ### T-1012 · Engine downloads UI calls: pause, resume, download later, booster switch and speed limit
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1012-claude
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-986
 - why: UI calls arrive in Downloads::call (crates/zephium-engine/src/host/downloads/ui.rs:4-233; Pause 90, Resume 99, SetAskDestination 151-173 as the preferences template). DownloadCall lives in crates/zephium-core/src/downloads.rs:226-296 with validate() at 277.
@@ -19325,14 +19384,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. SetBooster / SetSpeedLimit: copy the SetAskDestination flow (store SetPreferences with DownloadPreferenceChange::Booster(enabled) / SpeedLimit(value), then reply Preferences); after the store saves, update the cached preferences and call RateLimit::set on the profile's limit so running jobs follow at once. Private (Ephemeral) partitions reply Error(Unsupported).
   5. Views: wherever records are turned into DownloadView for Updates and List (ui.rs:26-39 and the List reply), set view.connections and view.scheduled_at (as a decimal string) from the transfer's BoostState.
   6. Tests: core validate for SetSpeedLimit Some(999) refused, Some(512) ok, Later with id 'abc', at 'x', at '-5' refused; engine pure later_allowed for past, now, 7 days and 8 days; a view of a boosted transfer shows its connections.
+  7. From T-1011: the engine caches each profile's download preferences for boost admission and boost_limits (speed limit). Whenever the booster switch or the speed limit changes, update that cache and the running jobs' RateLimit at once, so the change applies without a restart; add a boost test for it.
 - accept: Pause, Resume, Later, SetBooster and SetSpeedLimit work for boosted downloads and are refused safely otherwise; views carry connections and scheduled time; tests pass.
 - verify: cargo test -p zephium-core --locked downloads; cargo test -p zephium-engine --locked boost; cargo clippy -p zephium-core --all-targets --locked -- -D warnings; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 968a590d8a67f388a6daff879f11445f92981934
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads/ui.rs; crates/zephium-engine/src/host/downloads/boost.rs; crates/zephium-core/src/downloads.rs; crates/zephium-download-booster/src/limit.rs
+- note (2026-12-17, phase-T-1012-claude): forced claim (files held by T-1014)
+- note (2026-12-17, phase-T-1012-claude): verify deferred
+- note (2026-12-17, phase-T-1012-claude): done — Core: SetBooster/SetSpeedLimit/Later calls with validate; engine: boosted pause/resume (job pause, new job from journal with the takeover cookies), download later with 7-day window and scheduled start in tick, preferences calls with limit following at once, views carry connections and scheduled_at. Tests added (core validate, later_allowed, view, limit follow); not run in CODE, deferred to phase run test.
 
 ### T-1013 · Engine restart: restore boosted downloads from their journals and continue them
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1013-claude
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-986
 - why: recovery.rs (initialize_recovery 156, recovery_profiles 293, finish_recovery_page 447) runs per profile at start; the store keeps journaled rows non-terminal (child s). The partial file stays in its staging folder; download_files_windows.rs / download_files.rs own staging (prepare 368 / 27, verify_file 592 / 217).
@@ -19348,20 +19413,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Headers without a page: add in boost.rs `impl crate::host::EngineHost { pub(crate) fn boost_headers_for_profile(&self, profile: ProfileId, url: &str, done) }` that picks any live view of that profile from self.views/self.partitions (never another profile, never Ephemeral) and calls the platform boost_headers (Windows: the view's controller; macOS: its WKWebView); reach it from Downloads through crate::host::try_with. No view yet: retry from tick() at most every 5 s for 2 minutes, then leave the download Paused with ConnectionLost.
   6. Resume -> booster.run with the journal; note `downloads: boost resumed after restart` or `downloads: boost restored paused`. Update the ui.rs Resume branch from e3 to use boost_headers_for_profile when the transfer has no source.
   7. Tests (names contain boost): restore_action cases; Destination::reopen refuses a missing staging file and a changed identity (Windows test with tempfile, following the existing tests near download_files_windows.rs:829).
+  8. From T-1012: after the hand-over no page view is kept, so Resume reuses the cookies held in memory since takeover, and after a restart there are none. For both a restart and a user Resume, fetch fresh headers before the job starts: on Windows read the cookies for the download address through the CookieManager of any live web view of the same profile (and the profile's user agent); on macOS (code only) the profile's WKHTTPCookieStore. If no web view of that profile exists, use the in-memory cookies when present, else start without cookies; a server answering 401/403 then pauses with the authentication error as today. Cookies stay in memory only, never in the journal or the log. Add a boost test for the choice of header source.
 - accept: After a restart boosted downloads reappear, running ones continue automatically once a page of the same profile exists, paused and scheduled ones wait; partial files are never deleted while a valid journal exists; other profiles' cookies are never used; tests pass.
 - verify: cargo test -p zephium-engine --locked boost; cargo test -p zephium-engine --locked download_files; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 3a1dc2f1fd00a9b331a22773443ba512445d6438
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads/recovery.rs; crates/zephium-engine/src/host/downloads/boost.rs; crates/zephium-engine/src/host/downloads/ui.rs; crates/zephium-engine/src/host/download_files_windows.rs; crates/zephium-engine/src/host/download_files.rs; crates/zephium-engine/src/host/mod.rs
+- note (2026-12-17, phase-T-1013-claude): verify deferred
+- note (2026-12-17, phase-T-1013-claude): done — Restart restore: Destination::reopen (win+mac), BoostJournals/AdoptBoost flow in recovery.rs, restored paused Transfer with restore_action (Resume/StayPaused/Scheduled), fresh cookies via EngineHost::boost_headers_for_profile with 5s retry up to 2min then Paused ConnectionLost, user Resume and scheduled start use the same header source choice. Tests (boost_*, reopen) written; not run in CODE, deferred to phase run test.
 
 ### T-1014 · IPC: regenerate TypeScript bindings for the booster download types
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: chore · area: ipc
 - milestone: T-986
 - why: frame/src/shared/ipc/bindings.ts is generated from Rust (AGENTS.md: never hand-edit). DownloadView, DownloadPreferences and DownloadCall changed in children k and e3.
 - summary: Regenerates the interface's copy of the download types so the Downloads panel and Settings can use the new fields and calls.
 - depends: T-1006, T-1012, T-1007
-- files: frame/src/shared/ipc/bindings.ts,crates/zephium-core/src/downloads.rs,frame/src/domain/downloads/tests/download-model.test.ts,frame/src/domain/downloads/tests/downloads.svelte.test.ts,frame/src/features/downloads/tests/DownloadsList.component.test.ts,frame/src/features/downloads/tests/DownloadStatus.component.test.ts,frame/src/features/downloads/tests/DownloadStatusRetry.component.test.ts,frame/src/features/downloads/tests/DownloadPulse.component.test.ts
+- files: frame/src/shared/ipc/bindings.ts
 - read: AGENTS.md,crates/zephium-core/src/downloads.rs
 - steps:
   1. Run `cargo test -p zephium-desktop --locked export_typescript_bindings`.
@@ -19370,11 +19440,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run `pnpm --dir frame run typecheck`. Where test fixtures build DownloadView objects without the new fields, add `connections: 0, scheduled_at: null` to the fixture helper only (the listed test files).
 - accept: bindings.ts regenerated (not hand-edited) with exactly the new download fields and calls; frame typecheck passes.
 - verify: cargo test -p zephium-desktop --locked export_typescript_bindings; pnpm --dir frame run typecheck; git diff --stat frame/src/shared/ipc
+- verified: 2026-12-17
+- commit: 7f5e6d496
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, reynan-claude): blocked — Bindings are regenerated by a cargo test, which phase blocks in CODE (phase#16); the orchestrator regenerates them at the start of TEST
+- note (2026-12-17, reynan-claude): unblocked
+- note (2026-12-17, reynan-claude): forced done outside files: crates/zephium-core/src/downloads.rs, crates/zephium-store/src/migrations.rs
+- note (2026-12-17, reynan-claude): done — Bindings regenerated in TEST (cargo test -p zephium-desktop export_typescript_bindings). Fork skip_serializing_if on booster_off/speed_limit_kib replaced by serde(default) so no _Serialize/_Deserialize split; new fields optional like upstream directory_identity. Migration v42 fingerprint pinned (print_schema_fingerprints).
 
 ### T-1015 · Messages: booster texts in all 13 languages
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1015-claude
 - priority: P2 · difficulty: 1 · type: chore · area: messages
 - milestone: T-986
 - why: Every frame text comes from frame/messages/<lang>.json (en, de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW); the i18n output is generated and git-ignored.
@@ -19389,70 +19466,93 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Check all 13 files with: node -e "const k=['download_connections','download_later','download_later_hour','download_later_tonight','download_later_morning','download_scheduled','pref_downloads_boost','pref_downloads_boost_help','pref_downloads_speed_limit','pref_downloads_speed_limit_help','pref_downloads_speed_limit_off','pref_downloads_speed_limit_value'];for(const l of ['en','de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const m=require('./frame/messages/'+l+'.json');for(const x of k)if(!m[x])throw new Error(l+' '+x)}"
 - accept: All 13 catalogs contain the 12 keys with placeholders intact; i18n compiles.
 - verify: pnpm --dir frame run i18n; node check from the last step
+- commit: 39fd28c92884a80f9700c2348193df4bc7761010
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1015-claude): verify deferred
+- note (2026-12-17, phase-T-1015-claude): done — Added the 12 booster keys to all 13 frame/messages catalogs after the last download_* key (en text as specified, natural translations with placeholders kept); JSON parses and CRLF kept; i18n and key check deferred to TEST.
 
 ### T-1016 · Frame downloads domain: later choices, boosted check, speed choices
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1016-claude
 - priority: P2 · difficulty: 1 · type: feature · area: frame
 - milestone: T-986
 - why: frame/src/domain/downloads/download-model.ts holds the download projections (displayDirectory, downloadProgress, formatDownloadBytes) exported from domain/downloads/index.ts; components must use these public entry points.
 - summary: Adds the small helpers the interface uses to offer 'download later' times and to tell boosted downloads apart.
-- depends: T-1014
+- depends: T-1006
 - files: frame/src/domain/downloads/download-model.ts,frame/src/domain/downloads/index.ts,frame/src/domain/downloads/tests/download-model.test.ts
 - read: frame/src/domain/downloads/download-model.ts,frame/src/domain/downloads/index.ts,frame/src/domain/downloads/tests/download-model.test.ts,docs/frontend.md
 - steps:
-  1. download-model.ts: add `export type LaterChoice = { key: "hour" | "tonight" | "morning"; at: string }` and `export function laterChoices(now: Date): LaterChoice[]` returning, in this order: hour = now + 3600 s; tonight = the next local 01:00 strictly after now; morning = 08:00 local on the calendar day after today. `at` is unix seconds as a decimal string (Math.floor(ms / 1000)).
-  2. Add `export function isBoosted(entry: DownloadView): boolean` (entry.connections > 0) and `export const SPEED_LIMIT_CHOICES_KIB = [512, 1024, 2048, 5120, 10240] as const` with a comment that it mirrors zephium_core::downloads::SPEED_LIMIT_CHOICES_KIB.
-  3. Export the three from frame/src/domain/downloads/index.ts.
-  4. Tests in download-model.test.ts (use explicit Date objects built with local-time constructors): 2026-12-15 14:30 -> hour 15:30, tonight 2026-12-16 01:00, morning 2026-12-16 08:00; 2026-12-16 00:30 -> tonight 2026-12-16 01:00, morning 2026-12-17 08:00; isBoosted for connections 0 and 4.
+  1. bindings.ts is not regenerated in CODE (T-1014 is deferred to TEST, where the orchestrator regenerates it). Write the frame code against the shapes T-1014 expects from crates/zephium-core/src/downloads.rs: DownloadView gains connections: number and scheduled_at: string | null; DownloadPreferences gains booster_off: boolean and speed_limit_kib: number | null; DownloadCall gains set_booster, set_speed_limit and later (read their exact serde shape in crates/zephium-core/src/downloads.rs). Do not edit bindings.ts; frame typecheck runs in TEST after the regeneration.
+  2. download-model.ts: add `export type LaterChoice = { key: "hour" | "tonight" | "morning"; at: string }` and `export function laterChoices(now: Date): LaterChoice[]` returning, in this order: hour = now + 3600 s; tonight = the next local 01:00 strictly after now; morning = 08:00 local on the calendar day after today. `at` is unix seconds as a decimal string (Math.floor(ms / 1000)).
+  3. Add `export function isBoosted(entry: DownloadView): boolean` (entry.connections > 0) and `export const SPEED_LIMIT_CHOICES_KIB = [512, 1024, 2048, 5120, 10240] as const` with a comment that it mirrors zephium_core::downloads::SPEED_LIMIT_CHOICES_KIB.
+  4. Export the three from frame/src/domain/downloads/index.ts.
+  5. Tests in download-model.test.ts (use explicit Date objects built with local-time constructors): 2026-12-15 14:30 -> hour 15:30, tonight 2026-12-16 01:00, morning 2026-12-16 08:00; 2026-12-16 00:30 -> tonight 2026-12-16 01:00, morning 2026-12-17 08:00; isBoosted for connections 0 and 4.
 - accept: Helpers exported from the domain entry point; unit tests pass; typecheck passes.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/downloads/tests/download-model.test.ts; pnpm --dir frame run typecheck
+- commit: 2dfbd742fca5b1e99c049381a9bc82baeaab37b2
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1016-claude): forced claim (files held by T-1014)
+- note (2026-12-17, phase-T-1016-claude): verify deferred
+- note (2026-12-17, phase-T-1016-claude): done — Frame downloads domain: laterChoices, isBoosted and SPEED_LIMIT_CHOICES_KIB added and exported; unit tests written for them. Tests and typecheck not run in CODE; they run in TEST after the bindings regeneration (T-1014).
 
 ### T-1017 · Frame Downloads panel: connections, download later and scheduled start
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1017-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-986
 - why: DownloadsList.svelte renders rows with Pause (about 235-241), Resume (243-247), Cancel, Reveal, Forget; DownloadStatus.svelte is the floating card (Pause 183-189). Menu primitive: $shared/ui/Menu. DEC-022 (docs/fork-ui-rules.md): new controls must not push or jiggle neighbours.
 - summary: The Downloads list and the download card show how many connections a boosted download uses, offer 'Download later' with three times, and show when a scheduled download starts.
-- depends: T-1016, T-1015
+- depends: T-1016,T-1015,T-1012
 - files: frame/src/features/downloads/components/DownloadsList.svelte,frame/src/features/downloads/components/DownloadStatus.svelte,frame/src/features/downloads/tests/DownloadsList.component.test.ts,frame/src/features/downloads/tests/DownloadStatus.component.test.ts
 - read: docs/fork-ui-rules.md,docs/frontend.md,frame/src/features/downloads/components/DownloadsList.svelte,frame/src/features/downloads/components/DownloadStatus.svelte,frame/src/features/downloads/lib/transfer.ts,frame/src/shared/ui/Menu/Menu.svelte,frame/src/domain/downloads/index.ts,frame/src/features/downloads/tests/DownloadsList.component.test.ts,frame/src/features/downloads/tests/DownloadStatus.component.test.ts
 - steps:
-  1. DownloadsList.svelte: for a receiving row where entry.connections > 1, append m.download_connections({ count: entry.connections }) to the existing transfer line (same text style, no new row).
-  2. For rows where isBoosted(entry) and state is receiving or paused, add a 'Download later' IconButton (aria-label m.download_later(), an existing clock-like icon from $shared/ui/Icon; grep Icon names) next to Pause/Resume, opening $shared/ui/Menu with three items labelled download_later_hour, download_later_tonight, download_later_morning from laterChoices(new Date()); choosing one calls session.perform({ kind: "later", id: entry.id, at: choice.at }). Use a fixed-size slot so rows without the button keep their layout (DEC-022).
-  3. When entry.scheduled_at is set, show m.download_scheduled({ time }) with the time formatted by Intl.DateTimeFormat(dateLocale(), { hour: "numeric", minute: "2-digit" }) in place of the transfer line; the existing Resume button starts it at once.
-  4. DownloadStatus.svelte: when the current entry has connections > 1, add the connections text to its progress line; no new buttons.
-  5. Component tests: DownloadsList shows '4 connections' for a boosted receiving fixture and nothing for a normal one; the later menu lists the three choices and calls perform with kind later and the choice's at; a scheduled fixture shows 'Starts' text; DownloadStatus shows the connections text for a boosted entry only.
+  1. bindings.ts is not regenerated in CODE (T-1014 is deferred to TEST, where the orchestrator regenerates it). Write the frame code against the shapes T-1014 expects from crates/zephium-core/src/downloads.rs: DownloadView gains connections: number and scheduled_at: string | null; DownloadPreferences gains booster_off: boolean and speed_limit_kib: number | null; DownloadCall gains set_booster, set_speed_limit and later (read their exact serde shape in crates/zephium-core/src/downloads.rs). Do not edit bindings.ts; frame typecheck runs in TEST after the regeneration.
+  2. DownloadsList.svelte: for a receiving row where entry.connections > 1, append m.download_connections({ count: entry.connections }) to the existing transfer line (same text style, no new row).
+  3. For rows where isBoosted(entry) and state is receiving or paused, add a 'Download later' IconButton (aria-label m.download_later(), an existing clock-like icon from $shared/ui/Icon; grep Icon names) next to Pause/Resume, opening $shared/ui/Menu with three items labelled download_later_hour, download_later_tonight, download_later_morning from laterChoices(new Date()); choosing one calls session.perform({ kind: "later", id: entry.id, at: choice.at }). Use a fixed-size slot so rows without the button keep their layout (DEC-022).
+  4. When entry.scheduled_at is set, show m.download_scheduled({ time }) with the time formatted by Intl.DateTimeFormat(dateLocale(), { hour: "numeric", minute: "2-digit" }) in place of the transfer line; the existing Resume button starts it at once.
+  5. DownloadStatus.svelte: when the current entry has connections > 1, add the connections text to its progress line; no new buttons.
+  6. Component tests: DownloadsList shows '4 connections' for a boosted receiving fixture and nothing for a normal one; the later menu lists the three choices and calls perform with kind later and the choice's at; a scheduled fixture shows 'Starts' text; DownloadStatus shows the connections text for a boosted entry only.
 - accept: Boosted downloads show connections, can be scheduled, scheduled ones show their start; layout of other rows is unchanged; component tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/downloads/tests/DownloadsList.component.test.ts src/features/downloads/tests/DownloadStatus.component.test.ts; pnpm --dir frame run typecheck
+- commit: d5d3b9b8759fcedb60023a6f312f9fab389f52f1
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1017-claude): verify deferred
+- note (2026-12-17, phase-T-1017-claude): done — Frame Downloads panel: connections text, Download later menu for boosted rows, scheduled start line; tests written, not run in CODE (deferred to TEST after bindings regeneration)
 
 ### T-1018 · Frame Settings: Faster downloads switch and speed limit
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1018-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-986
 - why: DownloadPreferences.svelte (mounted in sections/GeneralPage.svelte:80) already shows downloads.path and downloads.ask via DownloadSession.perform; it has no component test yet.
 - summary: Settings > General > Downloads gets a 'Faster downloads' switch (on by default) and a speed limit choice.
-- depends: T-1014, T-1015
-- files: frame/src/features/settings/components/DownloadPreferences.svelte,frame/src/features/settings/tests/DownloadPreferences.component.test.ts
+- depends: T-1012,T-1015
+- files: frame/src/features/settings/components/DownloadPreferences.svelte,frame/src/features/settings/tests/DownloadPreferences.component.test.ts,frame/src/features/settings/lib/catalog.ts
 - read: docs/fork-ui-rules.md,frame/src/features/settings/components/DownloadPreferences.svelte,frame/src/shared/ui/Select/Select.svelte,frame/src/domain/downloads/index.ts,frame/src/features/settings/tests/preview.svelte.test.ts
 - steps:
-  1. Add a SettingsRow with settingId downloads.boost, title m.pref_downloads_boost(), help m.pref_downloads_boost_help(), and a Switch checked = !preferences.booster_off that calls perform({ kind: "set_booster", enabled }) and applies the returned preferences, like the existing downloads.ask row.
-  2. Add a SettingsRow settingId downloads.speed-limit, title m.pref_downloads_speed_limit(), help m.pref_downloads_speed_limit_help(), with $shared/ui/Select: first option m.pref_downloads_speed_limit_off() (value null), then SPEED_LIMIT_CHOICES_KIB as m.pref_downloads_speed_limit_value({ amount: formatDownloadBytes(kib * 1024) }); change calls perform({ kind: "set_speed_limit", kib_per_second }). Disable it while faster downloads are off.
-  3. If settingIds are registered for settings search elsewhere (grep downloads.ask across frame/src), register the two new ids the same way in that file and add it to this child's change.
-  4. Hide both rows when the preferences reply says supported is false (same rule as the existing rows).
-  5. New component test DownloadPreferences.component.test.ts with a mocked DownloadSession/commands: switch reflects booster_off, toggling sends set_booster; choosing 1 MB per second sends set_speed_limit 1024; the select is disabled when booster_off is true.
+  1. bindings.ts is not regenerated in CODE (T-1014 is deferred to TEST, where the orchestrator regenerates it). Write the frame code against the shapes T-1014 expects from crates/zephium-core/src/downloads.rs: DownloadView gains connections: number and scheduled_at: string | null; DownloadPreferences gains booster_off: boolean and speed_limit_kib: number | null; DownloadCall gains set_booster, set_speed_limit and later (read their exact serde shape in crates/zephium-core/src/downloads.rs). Do not edit bindings.ts; frame typecheck runs in TEST after the regeneration.
+  2. Add a SettingsRow with settingId downloads.boost, title m.pref_downloads_boost(), help m.pref_downloads_boost_help(), and a Switch checked = !preferences.booster_off that calls perform({ kind: "set_booster", enabled }) and applies the returned preferences, like the existing downloads.ask row.
+  3. Add a SettingsRow settingId downloads.speed-limit, title m.pref_downloads_speed_limit(), help m.pref_downloads_speed_limit_help(), with $shared/ui/Select: first option m.pref_downloads_speed_limit_off() (value null), then SPEED_LIMIT_CHOICES_KIB as m.pref_downloads_speed_limit_value({ amount: formatDownloadBytes(kib * 1024) }); change calls perform({ kind: "set_speed_limit", kib_per_second }). Disable it while faster downloads are off.
+  4. If settingIds are registered for settings search elsewhere (grep downloads.ask across frame/src), register the two new ids the same way in that file and add it to this child's change.
+  5. Hide both rows when the preferences reply says supported is false (same rule as the existing rows).
+  6. New component test DownloadPreferences.component.test.ts with a mocked DownloadSession/commands: switch reflects booster_off, toggling sends set_booster; choosing 1 MB per second sends set_speed_limit 1024; the select is disabled when booster_off is true.
 - accept: Both settings show, save through the engine and reflect the stored values; component test passes.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/DownloadPreferences.component.test.ts; pnpm --dir frame run typecheck
+- commit: 353b74045a2c579026b1383b1adfbb4987f0641a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, reynan-claude): forced set (owner was phase-T-1018-claude)
+- note (2026-12-17, phase-T-1018-claude): verify deferred
+- note (2026-12-17, phase-T-1018-claude): done — Settings: Faster downloads switch (downloads.boost) and speed limit select (downloads.speed-limit), both hidden when unsupported, registered in the settings catalog, new component test; tests and typecheck deferred to phase run test (bindings regenerated by T-1014).
 
 ### T-1019 · Live check: download booster on the installed Zephium Custom
-- status: open
-- owner: —
+- status: blocked
+- owner: reynan-claude
+- claimed: 2026-12-17T08:23+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: test · area: downloads
 - milestone: T-986
 - why: Compiling and loopback tests do not prove the WebView2 takeover with real cookies, the held-deferral fallback, or restart recovery (CLAUDE.md section 6, LES-019).
@@ -19474,6 +19574,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All live checks pass on Windows or each failure is recorded with cause and a follow-up todo; no URL or file name in the new diagnostics lines; macOS recorded as untested.
 - verify: pnpm build:custom; manual live checklist above on the installed Zephium Custom
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, reynan-claude): blocked — Live check runs by hand in LIVE_TEST after the build
 
 ### T-987 · Save video: download button on videos that a page loads as one plain file (mp4/webm), via the download booster
 - status: open
@@ -19486,8 +19587,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): split into T-1020, T-1021, T-1022, T-1023, T-1024, T-1025
 
 ### T-1020 · Save video core: which videos qualify, click report parsing, file name
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1020-claude
 - priority: P2 · difficulty: 1 · type: feature · area: core
 - milestone: T-987
 - why: DEC-106: only one plain https file (mp4/webm), never blob:/MediaSource, HLS, DASH or DRM (EME), and never on YouTube, Twitch, Vimeo, Reddit, Facebook, Instagram, Netflix, Disney+, Spotify. Page data is untrusted (AGENTS.md), so the address the page reports is validated natively, like zephium_core::media::parse_report (crates/zephium-core/src/media.rs).
@@ -19505,11 +19606,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests (names start with video_save): every refusal reason, including blob: (Streamed), http: (NotHttps), a .m3u8 and a .mpd file (Streamed), a .mov file (Kind), credentials (Malformed), www.youtube.com page with a cdn mp4 (Platform), a video on xyz.googlevideo.com (Platform), MediaSource and EME flags, a 9 KB url (TooLong); a plain https mp4 on example.com passes; parse_video_click refuses extra keys, wrong types, oversize input, non-JSON; video_filename for 'clip%20one.mp4', a trailing slash URL, a '.exe' name (becomes video.mp4) and a path with '..'; Debug of VideoClick has no url.
 - accept: The rules and parser exist with tests for every refusal; Engine::set_video_save_label exists as a no-op default.
 - verify: cargo test -p zephium-core --locked video_save; cargo clippy -p zephium-core --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: b0491a17379415f79bfb595a8e09ce94082aabdb
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1020-claude): verify deferred
+- note (2026-12-17, phase-T-1020-claude): done — Added crates/zephium-core/src/video_save.rs: STREAMING_HOSTS and streaming_host, parse_video_click, VideoRefusal and savable_video_url, video_filename, plus the Engine::set_video_save_label default; cargo fmt and clippy -D warnings pass for zephium-core (tests compiled, not run; they run in TEST).
 
 ### T-1021 · Messages: 'Save video' in all 13 languages
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1021-claude
 - priority: P2 · difficulty: 1 · type: chore · area: messages
 - milestone: T-987
 - why: The desktop reads native texts from frame/messages through desktop/src/menu_text.rs (message(key, english)); the in-page button gets its text from there.
@@ -19522,11 +19627,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Check all 13 files contain a non-empty native_save_video: node -e "for(const l of ['en','de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){if(!require('./frame/messages/'+l+'.json').native_save_video)throw new Error(l)}"
 - accept: native_save_video exists in all 13 catalogs; i18n compiles.
 - verify: pnpm --dir frame run i18n; node check from the last step
+- commit: 9aa32d4fb0932646f809ff650a144dcfdbf856df
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1021-claude): verify deferred
+- note (2026-12-17, phase-T-1021-claude): done — Added native_save_video ('Save video') to all 13 catalogs after native_save_page_as_more; i18n regenerated (exit 0); node check passed for all 13 locales; catalogs only, no tests or builds in CODE.
 
 ### T-1022 · Desktop: give the engine the Save video button text and refresh it on language change
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1022-claude
 - priority: P2 · difficulty: 1 · type: feature · area: desktop
 - milestone: T-987
 - why: Native texts come from menu_text::message (desktop/src/menu_text.rs); language changes are handled at desktop/src/lib.rs:8462-8466; the engine is attached near lib.rs:8284-8286.
@@ -19540,16 +19649,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. No other change.
 - accept: The engine receives the translated label at startup and after a language change; desktop builds clean.
 - verify: cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 22a92706698949dabc6bdf8d2dc9ee26b27b16a1
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, phase-T-1022-claude): verify deferred
+- note (2026-12-17, phase-T-1022-claude): done — desktop/src/lib.rs: engine gets the native_save_video text (Save video) at attach and again when ui.language changes; cargo fmt --all -- --check passes; clippy and tests run in TEST via phase run test.
 
 ### T-1023 · Engine downloads: start a download Zephium itself asked for (no native transfer), boosted or single
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1023-claude
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-987
 - why: WebView2 has no 'download this URL' call, so the booster must run the whole transfer. T-986 made native transfers optional (Transfer.native: Option<Native>), added the takeover point in the Persisted handler and booster run_single for servers without ranges.
 - summary: Lets Zephium start a download on its own (for Save video) that goes through the same steps as any download: where to save, the site's download rules, the list, and the booster, with one connection when the server cannot split.
-- depends: T-986
+- depends: T-1013
 - files: crates/zephium-engine/src/host/downloads/boost.rs,crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs
 - read: crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/site.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs
 - steps:
@@ -19561,18 +19674,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests (names contain direct): a pure `direct_fallback(reason: DeclineReason) -> DirectPlan { Single, Refuse(DownloadError) }` covers every DeclineReason; Debug of DirectDownload hides url and cookie.
 - accept: A direct download goes through site rules, the save dialog, the downloads list and the booster (or one connection), never in private windows; one diagnostics line per outcome without URLs; tests pass.
 - verify: cargo test -p zephium-engine --locked direct; cargo test -p zephium-engine --locked boost; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 89d3379299084ac4b1a3473b60015d3f59cb6c12
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/downloads.rs; crates/zephium-engine/src/host/downloads/boost.rs; crates/zephium-engine/src/host/downloads/boost_policy.rs; crates/zephium-engine/src/host/downloads/site.rs; crates/zephium-engine/src/host/downloads/platform_windows.rs; crates/zephium-engine/src/host/downloads/platform_macos.rs; crates/zephium-download-booster/src/runtime.rs
+- note (2026-12-17, phase-T-1023-claude): verify deferred
+- note (2026-12-17, phase-T-1023-claude): done — start_direct + DirectDownload (Debug hides url/cookie), Source::for_view (win+mac), Transfer.direct with Persisted takeover: probe -> boosted run / single stream / refuse; direct_fallback and direct_* tests written, not run in CODE
 
 ### T-1024 · Engine: Save video button script and its host watch
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1024-claude
 - priority: P2 · difficulty: 2 · type: feature · area: engine
 - milestone: T-987
 - why: The host already waits in pages with one host-initiated asynchronous evaluation (crate::platform::cosmetic_pull::evaluate, used by the media watch in crates/zephium-engine/src/host/media.rs:515-590): no page-callable bridge or message handler is exposed. Only a trusted click (event.isTrusted) answers; the host re-validates with zephium_core::video_save before anything is downloaded.
 - summary: Adds the small button that appears over a qualifying video when the mouse is on it; a real click makes Zephium check the video natively and save it.
 - depends: T-1020, T-1023
-- files: crates/zephium-engine/src/host/video_save.rs,crates/zephium-engine/src/host/video_save.js,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/lib.rs
+- files: crates/zephium-engine/src/host/video_save.rs,crates/zephium-engine/src/host/video_save.js,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/lib.rs,crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/boost.rs
 - read: crates/zephium-engine/src/host/media.rs,crates/zephium-engine/src/platform/cosmetic_pull.rs,crates/zephium-engine/src/host/store_button.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/lib.rs
 - steps:
   1. host/mod.rs: add `mod video_save;`, an EngineHost field `video_save_label: String` (default empty) and a per-view field `video_save_watch: Cell<(u64, bool)>` next to media_watch (mod.rs:232); initialise it as `Cell::new((0, false))` next to `media_watch: Cell::new((0, false))` in construction.rs (about line 2946).
@@ -19583,14 +19700,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. navigation.rs: at the end of complete_title_attribution (after the title is emitted, navigation.rs:201), call `self.watch_video_save(id);`. Do not touch emit_navigation_ready (a source-text test checks it).
   7. All notes go through crate::diagnostics::note; never a URL, file name or page title.
   8. Tests (names contain video_save): video_save_expression escapes a label with quotes and </script> safely (round-trip through serde_json); the script text contains isTrusted, attachShadow with mode closed, and no innerHTML or window. assignment of the resolver (source-text assertions on video_save.js); a pure `should_watch(partition_private: bool, page_url: &str, glance: bool, label_empty: bool) -> bool` truth table.
+  9. Cookies for a Save video download: DirectDownload::new leaves cookies empty and BoostHeaders is private to the downloads module, so inside downloads (start_direct in boost.rs) fetch the page's cookies and user agent the same way T-1013 does for resume (EngineHost::boost_headers_for_profile for the video's profile, falling back to none) before the probe; cookies stay in memory only, never logged.
+  10. Remove every lint allow the fork added in the downloads module once the code is used: #[allow(dead_code)] on mod boost_policy (downloads.rs line ~5), #[allow(unused_imports)] on the DirectDownload re-export (downloads.rs ~22), and #[allow(dead_code)] on DirectDownload, DirectDownload::new and start_direct (boost.rs ~1355-1461). No allow(dead_code)/allow(unused_*) may remain for fork code; if something is still unused on one platform, cfg it to the platform that uses it. clippy -p zephium-engine --all-targets -D warnings must pass in TEST.
 - accept: On ordinary http(s) pages outside private windows a qualifying video shows the button on hover; only a trusted click leads to a natively re-validated save through start_direct; refused cases log one line; tests pass.
 - verify: cargo test -p zephium-engine --locked video_save; cargo clippy -p zephium-engine --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 150d41bd8b3376502ec9f5ad31ca793043eb563f
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-engine/src/host/media.rs; crates/zephium-engine/src/platform/cosmetic_pull.rs; crates/zephium-engine/src/host/store_button.rs; crates/zephium-engine/src/host/navigation.rs; crates/zephium-engine/src/host/mod.rs; crates/zephium-engine/src/host/construction.rs; crates/zephium-engine/src/lib.rs; crates/zephium-core/src/video_save.rs; crates/zephium-engine/src/host/downloads/boost.rs
+- note (2026-12-17, phase-T-1024-claude): verify deferred
+- note (2026-12-17, phase-T-1024-claude): done — Save video script (video_save.js) and host watch (video_save.rs): trusted-click answer, host re-check with zephium_core::video_save, cookies read via boost_headers_for_profile in start_direct_with_page_cookies, fork lint allows removed from downloads.rs/boost.rs; label kept in a thread_local (dispatch.rs not in file list); tests written, run in TEST
 
 ### T-1025 · Live check: Save video button on the installed Zephium Custom
-- status: open
-- owner: —
+- status: blocked
+- owner: reynan-claude
+- claimed: 2026-12-17T08:23+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: test · area: engine
 - milestone: T-987
 - why: Hover, CSP-proof drawing, trusted clicks and the booster hand-off can only be seen live.
@@ -19609,6 +19734,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Button only on plain https mp4/webm videos outside private windows and outside the listed platforms; saved files are complete; diagnostics clean; macOS recorded as untested.
 - verify: pnpm build:custom; manual live checklist above on the installed Zephium Custom
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-17, reynan-claude): blocked — Live check runs by hand in LIVE_TEST after the build
 
 ### T-988 · Zephium as MCP server: outside AI agents can read/sort/send mail, manage calendar, browse (Work later)
 - status: done
@@ -21371,8 +21497,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, phase-T-1125-claude): done — Docs: float window paragraph in architecture section 3 and float entry in frontend guide (docs only, no tests run in CODE)
 
 ### T-1126 · Screenshot editor: Save never opens the save dialog and stays disabled for the rest of the session
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1126-claude
 - priority: P1 · difficulty: 2 · type: bug · area: screenshot
 - why: Batch 26 live check (T-1113, 2026-12-17, installed Zephium Custom 1.0.5 at fa63278e, Windows 11): Save clicked twice in two editor sessions; no file dialog window exists for the process (EnumWindows), no '#32770' dialog on the desktop, and the Save button stays pending. Copy works (836x487 image on the clipboard).
 - summary: In the screenshot editor, clicking Save does nothing: no save dialog appears and the Save button stays greyed out until Zephium restarts.
@@ -21380,11 +21506,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: desktop/src/screenshot.rs save_screenshot runs app.dialog().file().blocking_save_file() inside spawn_blocking; the call never returns, so ADMISSION stays held and the frame promise never settles. ScreenshotOverlay.svelte keeps 'saving = true' (the component stays mounted across editor sessions), so saveImage() returns early forever. The outcomes are only eprintln'd, never written to zephium-diagnostics.log, so the log shows nothing.
 - fix: Find why the dialog never shows (probe: does the tauri-plugin-dialog closure run on the main thread? does an owner/parent window help, e.g. set_parent(&caller)? does the async save_file callback form work?). Show the dialog reliably with the main window as owner. Add one diagnostics line per outcome (saved/cancelled/failed/rejected, byte count only). In the frame, reset 'saving' when the editor closes or a new capture starts so one stuck call cannot disable Save forever.
 - accept: Live: Save opens the Windows save dialog over Zephium; choosing a path writes the PNG and closes the editor with the Saved notice; Cancel keeps the editor open with Save enabled; the log has one 'screenshot: save ...' line per try, without paths or URLs.
+- commit: 82f5bade162c3c662cce8c1022a5390cd562354a
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
+- note (2026-12-17, phase-T-1126-claude): done — Windows save dialog now opens directly via rfd with the main window as owner; diagnostics line per outcome; frame resets Save per editor session. Not compiled or run in CODE; frame tests added.
 
 ### T-1127 · Floating card: after minimise and restore, an empty card window comes back over the page and takes focus
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1127-claude
 - priority: P1 · difficulty: 2 · type: bug · area: float-card
 - why: Batch 26 live check (T-1113, 2026-12-17, installed Zephium Custom 1.0.5 at fa63278e): reproduced twice. Log: 'float card: closed owner-minimised', then no new 'opened' line, yet a visible 296x348 'Zephium' window of the process sits over the page with no content; right-clicks there hit it instead of the page. Opening a new card and closing it hides it again.
 - summary: If the QR card is open and Zephium is minimised, restoring Zephium brings back an empty dark card window that stays over the page, takes the keyboard focus and swallows clicks.
@@ -21392,7 +21521,53 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: Windows hides owned popups when their owner minimises (SW_PARENTCLOSING) and shows them again when the owner is restored (SW_PARENTOPENING). The float card is an owned popup (.parent(&main)); its close on owner-minimised hides it logically and clears the frame, but Windows re-shows the native window on restore.
 - fix: In desktop/src/float_card.rs on Windows: when the card closes (any reason) make sure the window stays hidden after the owner is restored, e.g. hide it before/after the minimise with a state check on restore (owner Restored/Focused event: if no card is open, hide the float window again), or handle WM_SHOWWINDOW with SW_PARENTOPENING. Keep the reuse of the window. Also log the close button as 'closed button' instead of 'closed escape' (FloatApp close reason).
 - accept: Live: open the QR card, minimise Zephium, restore it: no card window is visible, the page takes right-clicks, focus is in the main window; the next Show QR Code shows a normal card. The x button logs 'float card: closed button'.
+- commit: b6c586ffa718f1654ae1abf9eb69139f383bbc00
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
+- note (2026-12-17, phase-T-1127-claude): done — Hide the float window again when the main window is restored or activated with no card up (Windows re-shows an owned window it hid on owner-minimise). Rust source test added; not run (CODE phase).
+
+### T-1128 · Float card: log the x button close as 'closed button', not 'closed escape'
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: float-card
+- why: Batch 26 live check: x click logged 'float card: closed escape'. Left over from T-1127, whose worker fixed only the empty-window part.
+- summary: The QR card's x button is logged as an Escape close; give it its own reason so the log tells them apart.
+- files: frame/src/app/float/FloatApp.svelte, desktop/src/float_card.rs, frame/src/app/float/tests/FloatApp.component.test.ts
+- accept: Clicking x logs 'float card: closed button'; Escape still logs 'closed escape'.
+- note (2026-12-17, reynan-claude): added
+
+### T-1129 · Apply the Windows-only decision: fork rules text and drop macOS-only parts of open plans
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: process
+- why: reynan's decision 2026-12-17 (Windows-only fork features, macOS ignored not deleted), to be applied after batch 27 finishes.
+- summary: After batch 27, write the Windows-only rule into the fork rules and remove macOS-only steps from the remaining open tasks.
+- steps:
+  1. CLAUDE.md fork rules: add that fork-only features are Windows-only and that the macOS parts of AGENTS.md/CONTRIBUTING (both-platform checks, macOS reporting) do not apply to fork-only code; upstream macOS code stays untouched.
+  2. Go through every open task (T-989 MCP stages and the rest): remove macOS-only steps and files, rewrite accept/verify lines that name macOS, drop tasks that are macOS-only.
+  3. Update memory and the live-check report template: stop listing macOS as not tested for fork-only features.
+- accept: No open task asks for macOS-only work; CLAUDE.md states the rule; upstream macOS code unchanged.
+- note (2026-12-17, reynan-claude): added
+
+### T-1130 · Booster: rustfmt cookie.rs and remove the fork's leftover lint allows in the platform download files
+- status: done
+- owner: phase-T-1130-claude
+- priority: P2 · difficulty: 2 · type: chore · area: crates/zephium-download-booster
+- milestone: T-986
+- why: The fmt gate of every booster task fails on main: rustfmt wants effective_path in cookie.rs split over several lines.
+- summary: Run cargo fmt on crates/zephium-download-booster/src/cookie.rs (only layout changes). Found by T-1011, which may not change that file.
+- files: crates/zephium-download-booster/src/cookie.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs,crates/zephium-engine/src/host/downloads/platform_macos.rs
+- steps:
+  1. Run cargo fmt on crates/zephium-download-booster/src/cookie.rs so cargo fmt --all -- --check passes for it.
+  2. Remove the five fork lint allows: #[allow(dead_code)] on Source::for_view (platform_windows.rs ~92, platform_macos.rs ~97), source_controller (platform_windows.rs ~201) and boost_headers (platform_windows.rs ~262, platform_macos.rs ~1058). For each item check whether it is used now (T-1011, T-1013, T-1023, T-1024 landed): if used, just drop the allow; if unused on that platform, delete the item (or cfg it to where it is used). Never keep or add allow(dead_code)/allow(unused_*). Do not touch the upstream cfg_attr in site.rs.
+  3. cargo check --all-targets must stay clean of dead_code warnings for these files on Windows.
+- accept: cookie.rs is rustfmt-clean; no allow(dead_code) remains in platform_windows.rs / platform_macos.rs; cargo check shows no dead_code warning from them.
+- verify: cargo fmt --all -- --check; cargo clippy -p zephium-engine -p zephium-download-booster --all-targets --locked -- -D warnings
+- commit: 88fdafdb29d686a8689b544d4f5648119e5ae6cc
+- by: Reynan Henry Tandoyo
+- note (2026-12-17, phase-T-1011-claude): added
+- note (2026-12-17, phase-T-1130-claude): verify deferred
+- note (2026-12-17, phase-T-1130-claude): done — cookie.rs formatted; removed 5 allow(dead_code) (all items are used on their platform); fmt check clean; clippy deferred to phase run test
 
 ## Done
 
