@@ -4554,6 +4554,446 @@ fn download_preferences_are_validated_and_persist_only_in_registered_profiles() 
     ));
 }
 
+fn download_boost_record(
+    id: u128,
+    session: zephium_core::ids::DownloadId,
+    state: zephium_core::downloads::DownloadState,
+) -> zephium_core::downloads::DownloadRecord {
+    use zephium_core::downloads::*;
+    use zephium_core::ids::DownloadId;
+    let staged = state == DownloadState::Receiving;
+    DownloadRecord {
+        id: DownloadId::from(id),
+        session,
+        revision: 1,
+        created_at: 1,
+        filename: "fixture.bin".into(),
+        source: "https://example.com".into(),
+        source_is_context: false,
+        state,
+        received: 0,
+        total: None,
+        error: None,
+        destination: None,
+        staging: staged.then(|| std::env::temp_dir().join(format!(".zephium-download-{id}"))),
+        staging_identity: staged.then_some(FileIdentity {
+            file_high: 0,
+            volume: 4,
+            file: id as u64,
+            bytes: 0,
+            modified: None,
+        }),
+        identity: None,
+        writer: None,
+        writer_released: false,
+        insecure: false,
+    }
+}
+
+fn download_boost_save(
+    hub: &mut Hub,
+    profile: ProfileId,
+    record: &zephium_core::downloads::DownloadRecord,
+) {
+    assert!(matches!(
+        hub.download_call(
+            profile,
+            zephium_core::downloads::DownloadStoreCall::Save(Box::new(record.clone()))
+        ),
+        zephium_core::downloads::DownloadStoreReply::Saved
+    ));
+}
+
+fn download_boost_journal(
+    hub: &mut Hub,
+    profile: ProfileId,
+    id: u128,
+    journal: &str,
+) -> zephium_core::downloads::DownloadStoreReply {
+    hub.download_call(
+        profile,
+        zephium_core::downloads::DownloadStoreCall::SaveBoost {
+            id: zephium_core::ids::DownloadId::from(id),
+            journal: journal.into(),
+        },
+    )
+}
+
+fn download_boost_journals(
+    hub: &mut Hub,
+    profile: ProfileId,
+) -> Vec<(zephium_core::ids::DownloadId, String)> {
+    match hub.download_call(
+        profile,
+        zephium_core::downloads::DownloadStoreCall::BoostJournals,
+    ) {
+        zephium_core::downloads::DownloadStoreReply::Journals(journals) => journals,
+        reply => panic!("expected journals, got {reply:?}"),
+    }
+}
+
+fn download_boost_list(
+    hub: &mut Hub,
+    profile: ProfileId,
+    session: zephium_core::ids::DownloadId,
+    active: Vec<zephium_core::ids::DownloadId>,
+) -> Vec<zephium_core::downloads::DownloadRecord> {
+    match hub.download_call(
+        profile,
+        zephium_core::downloads::DownloadStoreCall::List {
+            before: None,
+            limit: 100,
+            session,
+            active,
+        },
+    ) {
+        zephium_core::downloads::DownloadStoreReply::Page(records) => records,
+        reply => panic!("expected a download page, got {reply:?}"),
+    }
+}
+
+#[test]
+fn download_boost_journal_needs_a_live_row_and_valid_bounded_json() {
+    use zephium_core::downloads::*;
+    use zephium_core::ids::DownloadId;
+    let mut hub = Hub::in_memory().unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let session = DownloadId::generate();
+
+    // No download row yet.
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 1, "{}"),
+        DownloadStoreReply::Error(DownloadError::Invalid)
+    ));
+    let live = download_boost_record(1, session, DownloadState::Receiving);
+    download_boost_save(&mut hub, profile, &live);
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 1, "{\"parts\":1}"),
+        DownloadStoreReply::Saved
+    ));
+    // A second save replaces the journal instead of adding a row.
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 1, "{\"parts\":2}"),
+        DownloadStoreReply::Saved
+    ));
+    let journals = download_boost_journals(&mut hub, profile);
+    assert_eq!(journals.len(), 1);
+    assert_eq!(journals[0].0, live.id);
+    assert_eq!(journals[0].1, "{\"parts\":2}");
+
+    // Not JSON, empty, and too long are refused and change nothing.
+    for bad in [
+        "not json".to_owned(),
+        String::new(),
+        format!("\"{}\"", "a".repeat(MAX_BOOST_JOURNAL_BYTES)),
+    ] {
+        assert!(matches!(
+            download_boost_journal(&mut hub, profile, 1, &bad),
+            DownloadStoreReply::Error(DownloadError::Invalid)
+        ));
+    }
+    assert_eq!(
+        download_boost_journals(&mut hub, profile)[0].1,
+        "{\"parts\":2}"
+    );
+
+    // A finished download cannot get a journal.
+    let done = download_boost_record(2, session, DownloadState::Cancelled);
+    download_boost_save(&mut hub, profile, &done);
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 2, "{}"),
+        DownloadStoreReply::Error(DownloadError::Invalid)
+    ));
+}
+
+#[test]
+fn download_boost_journal_is_removed_when_its_download_finishes() {
+    use zephium_core::downloads::*;
+    use zephium_core::ids::DownloadId;
+    let dir = tempfile::tempdir().unwrap();
+    let mut hub = Hub::open(dir.path().to_path_buf()).unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let session = DownloadId::generate();
+    let mut record = download_boost_record(1, session, DownloadState::Receiving);
+    download_boost_save(&mut hub, profile, &record);
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 1, "{}"),
+        DownloadStoreReply::Saved
+    ));
+    let rows = || -> i64 {
+        Connection::open(dir.path().join(format!("profile-{profile}.sqlite")))
+            .unwrap()
+            .query_row("SELECT count(*) FROM download_boosts", [], |row| row.get(0))
+            .unwrap()
+    };
+    assert_eq!(rows(), 1);
+    record.state = DownloadState::Completed;
+    record.destination = Some(std::env::temp_dir().join("fixture.bin"));
+    record.identity = Some(FileIdentity {
+        file_high: 0,
+        volume: 4,
+        file: 1,
+        bytes: 0,
+        modified: None,
+    });
+    record.revision = 2;
+    download_boost_save(&mut hub, profile, &record);
+    assert_eq!(rows(), 0);
+}
+
+#[test]
+fn download_boost_rows_stay_open_across_a_session_change_and_others_are_interrupted() {
+    use zephium_core::downloads::*;
+    use zephium_core::ids::DownloadId;
+    let mut hub = Hub::in_memory().unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let old_session = DownloadId::generate();
+    let boosted = download_boost_record(1, old_session, DownloadState::Receiving);
+    let plain = download_boost_record(2, old_session, DownloadState::Receiving);
+    download_boost_save(&mut hub, profile, &boosted);
+    download_boost_save(&mut hub, profile, &plain);
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 1, "{}"),
+        DownloadStoreReply::Saved
+    ));
+
+    let page = download_boost_list(&mut hub, profile, DownloadId::generate(), Vec::new());
+    let state_of = |id| page.iter().find(|record| record.id == id).unwrap().state;
+    assert_eq!(state_of(boosted.id), DownloadState::Receiving);
+    assert_eq!(state_of(plain.id), DownloadState::Interrupted);
+    // The journal survives, so the booster can still be asked to resume.
+    assert_eq!(download_boost_journals(&mut hub, profile).len(), 1);
+}
+
+#[test]
+fn download_boost_recovery_keeps_the_staging_of_a_journaled_download() {
+    use zephium_core::downloads::*;
+    use zephium_core::ids::DownloadId;
+    let mut hub = Hub::in_memory().unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let old_session = DownloadId::generate();
+    let boosted = download_boost_record(1, old_session, DownloadState::Receiving);
+    let plain = download_boost_record(2, old_session, DownloadState::Receiving);
+    download_boost_save(&mut hub, profile, &boosted);
+    download_boost_save(&mut hub, profile, &plain);
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 1, "{}"),
+        DownloadStoreReply::Saved
+    ));
+    let DownloadStoreReply::Page(cleanups) = hub.download_call(
+        profile,
+        DownloadStoreCall::RecoveryPage {
+            after: None,
+            limit: 100,
+            session: DownloadId::generate(),
+            active: Vec::new(),
+        },
+    ) else {
+        panic!("recovery page")
+    };
+    // Only the download without a journal is handed over for cleanup.
+    assert_eq!(cleanups.len(), 1);
+    assert_eq!(cleanups[0].id, plain.id);
+    let DownloadStoreReply::Record(Some(kept)) =
+        hub.download_call(profile, DownloadStoreCall::Get(boosted.id))
+    else {
+        panic!("boosted record missing")
+    };
+    assert_eq!(kept.state, DownloadState::Receiving);
+}
+
+#[test]
+fn download_boost_adopt_moves_the_row_to_the_new_session_paused() {
+    use zephium_core::downloads::*;
+    use zephium_core::ids::DownloadId;
+    let mut hub = Hub::in_memory().unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let old_session = DownloadId::generate();
+    let new_session = DownloadId::generate();
+    let boosted = download_boost_record(1, old_session, DownloadState::Receiving);
+    let plain = download_boost_record(2, old_session, DownloadState::Receiving);
+    download_boost_save(&mut hub, profile, &boosted);
+    download_boost_save(&mut hub, profile, &plain);
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 1, "{}"),
+        DownloadStoreReply::Saved
+    ));
+
+    // Without a journal there is nothing to adopt.
+    assert!(matches!(
+        hub.download_call(
+            profile,
+            DownloadStoreCall::AdoptBoost {
+                id: plain.id,
+                session: new_session
+            }
+        ),
+        DownloadStoreReply::Record(None)
+    ));
+    let DownloadStoreReply::Record(Some(adopted)) = hub.download_call(
+        profile,
+        DownloadStoreCall::AdoptBoost {
+            id: boosted.id,
+            session: new_session,
+        },
+    ) else {
+        panic!("adopted record")
+    };
+    assert_eq!(adopted.session, new_session);
+    assert_eq!(adopted.state, DownloadState::Paused);
+    assert_eq!(adopted.revision, boosted.revision + 1);
+
+    // The new session owns it now: it can be saved again under that session,
+    // and a list that names it active keeps it open.
+    let page = download_boost_list(&mut hub, profile, new_session, vec![boosted.id]);
+    let stored = page.iter().find(|record| record.id == boosted.id).unwrap();
+    assert_eq!(stored.state, DownloadState::Paused);
+    let mut next = (*adopted).clone();
+    next.state = DownloadState::Receiving;
+    next.revision += 1;
+    download_boost_save(&mut hub, profile, &next);
+
+    // An unknown id is not adopted either.
+    assert!(matches!(
+        hub.download_call(
+            profile,
+            DownloadStoreCall::AdoptBoost {
+                id: DownloadId::from(99),
+                session: new_session
+            }
+        ),
+        DownloadStoreReply::Record(None)
+    ));
+}
+
+#[test]
+fn download_boost_journals_drop_orphans_and_clear_on_request() {
+    use zephium_core::downloads::*;
+    use zephium_core::ids::DownloadId;
+    let dir = tempfile::tempdir().unwrap();
+    let mut hub = Hub::open(dir.path().to_path_buf()).unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let session = DownloadId::generate();
+    for id in [1, 2] {
+        let record = download_boost_record(id, session, DownloadState::Receiving);
+        download_boost_save(&mut hub, profile, &record);
+        assert!(matches!(
+            download_boost_journal(&mut hub, profile, id, "{}"),
+            DownloadStoreReply::Saved
+        ));
+    }
+    // A journal whose download row is gone is an orphan.
+    let conn = Connection::open(dir.path().join(format!("profile-{profile}.sqlite"))).unwrap();
+    conn.execute(
+        "INSERT INTO download_boosts(id,payload) VALUES (?1,'{}')",
+        [DownloadId::from(7).to_string()],
+    )
+    .unwrap();
+    drop(conn);
+    let journals = download_boost_journals(&mut hub, profile);
+    assert_eq!(
+        journals.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        vec![DownloadId::from(1), DownloadId::from(2)]
+    );
+    let count: i64 = Connection::open(dir.path().join(format!("profile-{profile}.sqlite")))
+        .unwrap()
+        .query_row("SELECT count(*) FROM download_boosts", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 2);
+
+    assert!(matches!(
+        hub.download_call(profile, DownloadStoreCall::ClearBoost(DownloadId::from(1))),
+        DownloadStoreReply::Saved
+    ));
+    // Clearing a journal that is not there is not an error.
+    assert!(matches!(
+        hub.download_call(profile, DownloadStoreCall::ClearBoost(DownloadId::from(1))),
+        DownloadStoreReply::Saved
+    ));
+    let journals = download_boost_journals(&mut hub, profile);
+    assert_eq!(journals.len(), 1);
+    assert_eq!(journals[0].0, DownloadId::from(2));
+}
+
+#[test]
+fn download_boost_journals_stop_at_the_capacity_but_still_update_existing() {
+    use zephium_core::downloads::*;
+    use zephium_core::ids::DownloadId;
+    let mut hub = Hub::in_memory().unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let session = DownloadId::generate();
+    for id in 1..=(MAX_BOOST_JOURNALS as u128 + 1) {
+        let record = download_boost_record(id, session, DownloadState::Receiving);
+        download_boost_save(&mut hub, profile, &record);
+    }
+    for id in 1..=MAX_BOOST_JOURNALS as u128 {
+        assert!(matches!(
+            download_boost_journal(&mut hub, profile, id, "{}"),
+            DownloadStoreReply::Saved
+        ));
+    }
+    // The 65th journal is refused.
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, MAX_BOOST_JOURNALS as u128 + 1, "{}"),
+        DownloadStoreReply::Error(DownloadError::Capacity)
+    ));
+    // A full store still lets an existing journal move forward.
+    assert!(matches!(
+        download_boost_journal(&mut hub, profile, 1, "{\"parts\":3}"),
+        DownloadStoreReply::Saved
+    ));
+    let journals = download_boost_journals(&mut hub, profile);
+    assert_eq!(journals.len(), MAX_BOOST_JOURNALS);
+    assert_eq!(journals[0].1, "{\"parts\":3}");
+}
+
+#[test]
+fn download_boost_preferences_round_trip_and_refuse_unknown_limits() {
+    use zephium_core::downloads::*;
+    let mut hub = Hub::in_memory().unwrap();
+    hub.save(&sample()).unwrap();
+    let profile = ProfileId::from(1);
+    let set = |hub: &mut Hub, change| {
+        hub.download_call(profile, DownloadStoreCall::SetPreferences(change))
+    };
+    assert!(matches!(
+        set(&mut hub, DownloadPreferenceChange::Booster(false)),
+        DownloadStoreReply::Preferences(saved) if saved.booster_off
+    ));
+    assert!(matches!(
+        set(&mut hub, DownloadPreferenceChange::SpeedLimit(Some(1024))),
+        DownloadStoreReply::Preferences(saved) if saved.booster_off && saved.speed_limit_kib == Some(1024)
+    ));
+    assert!(matches!(
+        hub.download_call(profile, DownloadStoreCall::Preferences),
+        DownloadStoreReply::Preferences(saved) if saved.booster_off && saved.speed_limit_kib == Some(1024)
+    ));
+    // A limit that is not one of the offered choices changes nothing.
+    assert!(matches!(
+        set(&mut hub, DownloadPreferenceChange::SpeedLimit(Some(999))),
+        DownloadStoreReply::Error(DownloadError::Invalid)
+    ));
+    assert!(matches!(
+        hub.download_call(profile, DownloadStoreCall::Preferences),
+        DownloadStoreReply::Preferences(saved) if saved.speed_limit_kib == Some(1024)
+    ));
+    assert!(matches!(
+        set(&mut hub, DownloadPreferenceChange::Booster(true)),
+        DownloadStoreReply::Preferences(saved) if !saved.booster_off
+    ));
+    assert!(matches!(
+        set(&mut hub, DownloadPreferenceChange::SpeedLimit(None)),
+        DownloadStoreReply::Preferences(saved) if !saved.booster_off && saved.speed_limit_kib.is_none()
+    ));
+}
+
 #[test]
 fn history_page_narrows_by_query_and_keeps_repeat_visits() {
     let mut hub = Hub::in_memory().unwrap();

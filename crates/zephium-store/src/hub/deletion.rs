@@ -633,6 +633,7 @@ fn scrub_profile_database(path: &Path) -> rusqlite::Result<()> {
          DELETE FROM popup_sites;
          DELETE FROM download_sites;
          DELETE FROM app_link_sites;
+         DELETE FROM download_boosts;
          DELETE FROM task_list_receipts;
          DELETE FROM task_lists;
          DELETE FROM user_resource_receipts;
@@ -782,7 +783,8 @@ mod tests {
              VALUES ('https://history.example', 'image/png', X'01020304', 1);
              INSERT INTO settings(key, value) VALUES ('private-setting', 'private-value');
              INSERT INTO downloads(id,session,revision,terminal,payload) VALUES ('00000000000000000000000001','00000000000000000000000002',1,1,'{\"private\":\"download-history\"}');
-             INSERT INTO download_preferences(id,payload) VALUES (1,'{\"directory\":\"/private/downloads\"}');",
+             INSERT INTO download_preferences(id,payload) VALUES (1,'{\"directory\":\"/private/downloads\"}');
+             INSERT INTO download_boosts(id,payload) VALUES ('00000000000000000000000009','{\"private\":\"download-journal\"}');",
         )
         .unwrap();
         conn.execute(
@@ -919,6 +921,7 @@ mod tests {
             "blocker_statistics",
             "bookmarks",
             "chats",
+            "download_boosts",
             "download_cleanup",
             "download_preferences",
             "download_sites",
@@ -1014,6 +1017,7 @@ mod tests {
             "popup_sites",
             "download_sites",
             "app_link_sites",
+            "download_boosts",
             "works",
             "work_payload_usage",
             "work_plans",

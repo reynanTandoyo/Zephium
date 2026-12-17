@@ -2820,6 +2820,25 @@ pub static PROFILE: &[Migration] = &[
             )
         },
     },
+    Migration {
+        version: 42,
+        up: |tx| {
+            // Fork (T-986): where each boosted download stands, so it can
+            // continue after a restart. The payload is the booster journal; it
+            // names the download address and never leaves the profile.
+            tx.execute_batch(
+                "CREATE TABLE download_boosts (
+                     id TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 26),
+                     payload TEXT NOT NULL
+                         CHECK (length(CAST(payload AS BLOB)) BETWEEN 2 AND 16384
+                                AND json_valid(payload))
+                 ) STRICT, WITHOUT ROWID;
+                 CREATE TRIGGER download_boosts_capacity BEFORE INSERT ON download_boosts
+                 WHEN (SELECT count(*) FROM download_boosts) >= 64
+                 BEGIN SELECT RAISE(ABORT, 'download boost capacity'); END;",
+            )
+        },
+    },
 ];
 
 #[cfg(test)]
@@ -2920,6 +2939,7 @@ mod tests {
         (39, 0xd1ea23938fb85e46),
         (40, 0x7ff9aa66128d00ab),
         (41, 0x98234ca2f9d7e6bb),
+        (42, 0x0000_0000_0000_0000),
     ];
 
     #[test]
@@ -3140,7 +3160,7 @@ mod tests {
             assert_eq!(validate_current(&conn, PROFILE).unwrap(), version as i64);
             apply(&mut conn, PROFILE).unwrap();
             apply(&mut conn, PROFILE).unwrap();
-            assert_eq!(validate_current(&conn, PROFILE).unwrap(), 41);
+            assert_eq!(validate_current(&conn, PROFILE).unwrap(), 42);
             assert_eq!(
                 conn.query_row("SELECT title FROM history", [], |r| r.get::<_, String>(0))
                     .unwrap(),
@@ -3279,7 +3299,7 @@ mod tests {
         .unwrap();
         apply(&mut conn, PROFILE).unwrap();
         apply(&mut conn, PROFILE).unwrap();
-        assert_eq!(validate_current(&conn, PROFILE).unwrap(), 41);
+        assert_eq!(validate_current(&conn, PROFILE).unwrap(), 42);
         let count = |table: &str| -> i64 {
             conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
                 row.get(0)
@@ -3322,7 +3342,7 @@ mod tests {
         .unwrap();
         apply(&mut conn, PROFILE).unwrap();
         apply(&mut conn, PROFILE).unwrap();
-        assert_eq!(validate_current(&conn, PROFILE).unwrap(), 41);
+        assert_eq!(validate_current(&conn, PROFILE).unwrap(), 42);
         assert_eq!(
             conn.query_row("SELECT title FROM history", [], |row| row
                 .get::<_, String>(0))
@@ -4646,7 +4666,7 @@ mod tests {
                 .unwrap(),
             14
         );
-        assert_eq!(PROFILE.last().map(|migration| migration.version), Some(41));
+        assert_eq!(PROFILE.last().map(|migration| migration.version), Some(42));
     }
 
     #[test]

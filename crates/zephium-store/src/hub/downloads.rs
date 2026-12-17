@@ -106,6 +106,13 @@ impl Hub {
                 }
                 tx.execute("INSERT INTO downloads(id,session,revision,terminal,payload) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,terminal=excluded.terminal,payload=excluded.payload",
                     params![record.id.to_string(), record.session.to_string(), record.revision, record.state.terminal(), payload])?;
+                if record.state.terminal() {
+                    // Fork (T-986): a finished download has no journal to resume.
+                    tx.execute(
+                        "DELETE FROM download_boosts WHERE id=?1",
+                        [record.id.to_string()],
+                    )?;
+                }
                 tx.commit()?;
                 Ok(DownloadStoreReply::Saved)
             }
@@ -122,7 +129,7 @@ impl Hub {
                 // not pretend its transfer resumed, or leave it active forever.
                 let active = serde_json::to_string(&active)
                     .map_err(|_| invalid_data("invalid active download cohort"))?;
-                conn.execute("UPDATE downloads SET terminal=1,revision=min(revision+1,4294967295),payload=json_set(payload,'$.revision',min(revision+1,4294967295),'$.state','interrupted','$.error','unavailable') WHERE terminal=0 AND (session<>?1 OR id NOT IN (SELECT value FROM json_each(?2)))", params![session.to_string(),active])?;
+                conn.execute("UPDATE downloads SET terminal=1,revision=min(revision+1,4294967295),payload=json_set(payload,'$.revision',min(revision+1,4294967295),'$.state','interrupted','$.error','unavailable') WHERE terminal=0 AND id NOT IN (SELECT id FROM download_boosts) AND (session<>?1 OR id NOT IN (SELECT value FROM json_each(?2)))", params![session.to_string(),active])?;
                 let mut query = conn.prepare_cached("SELECT payload FROM downloads WHERE (?1 IS NULL OR id<?1) ORDER BY id DESC LIMIT ?2")?;
                 let rows = query
                     .query_map(params![before.map(|id| id.to_string()), limit], |row| {
@@ -145,8 +152,8 @@ impl Hub {
                 }
                 let active = serde_json::to_string(&active)
                     .map_err(|_| invalid_data("invalid active download cohort"))?;
-                conn.execute("UPDATE downloads SET terminal=1,revision=min(revision+1,4294967295),payload=json_set(payload,'$.revision',min(revision+1,4294967295),'$.state','interrupted','$.error','unavailable') WHERE terminal=0 AND (session<>?1 OR id NOT IN (SELECT value FROM json_each(?2)))", params![session.to_string(),active])?;
-                let mut query = conn.prepare_cached("SELECT payload FROM download_cleanup WHERE (?1 IS NULL OR id>?1) AND (session<>?2 OR terminal=1 OR id NOT IN (SELECT value FROM json_each(?3))) ORDER BY id LIMIT ?4")?;
+                conn.execute("UPDATE downloads SET terminal=1,revision=min(revision+1,4294967295),payload=json_set(payload,'$.revision',min(revision+1,4294967295),'$.state','interrupted','$.error','unavailable') WHERE terminal=0 AND id NOT IN (SELECT id FROM download_boosts) AND (session<>?1 OR id NOT IN (SELECT value FROM json_each(?2)))", params![session.to_string(),active])?;
+                let mut query = conn.prepare_cached("SELECT payload FROM download_cleanup WHERE (?1 IS NULL OR id>?1) AND id NOT IN (SELECT id FROM download_boosts) AND (session<>?2 OR terminal=1 OR id NOT IN (SELECT value FROM json_each(?3))) ORDER BY id LIMIT ?4")?;
                 let rows = query.query_map(
                     params![
                         after.map(|id| id.to_string()),
@@ -297,13 +304,99 @@ impl Hub {
                 conn.execute("INSERT INTO download_preferences(id,payload) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", [payload])?;
                 Ok(DownloadStoreReply::Preferences(preferences))
             }
-            // Fork (T-1006): the booster journals are not stored yet; T-1007
-            // replaces these arms with the download_boosts table.
-            DownloadStoreCall::SaveBoost { .. }
-            | DownloadStoreCall::ClearBoost(_)
-            | DownloadStoreCall::BoostJournals
-            | DownloadStoreCall::AdoptBoost { .. } => {
-                Ok(DownloadStoreReply::Error(DownloadError::Unsupported))
+            // Fork (T-986): the booster journals. A journal names the download
+            // address, so nothing here logs it or hands it to the frame.
+            DownloadStoreCall::SaveBoost { id, journal } => {
+                if journal.len() > MAX_BOOST_JOURNAL_BYTES
+                    || serde_json::from_str::<serde_json::Value>(&journal).is_err()
+                {
+                    return Ok(DownloadStoreReply::Error(DownloadError::Invalid));
+                }
+                let tx = conn.transaction()?;
+                let live: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM downloads WHERE id=?1 AND terminal=0)",
+                    [id.to_string()],
+                    |row| row.get(0),
+                )?;
+                if !live {
+                    return Ok(DownloadStoreReply::Error(DownloadError::Invalid));
+                }
+                let changed = tx.execute(
+                    "UPDATE download_boosts SET payload=?2 WHERE id=?1",
+                    params![id.to_string(), journal],
+                )?;
+                if changed == 0 {
+                    let others: i64 =
+                        tx.query_row("SELECT count(*) FROM download_boosts", [], |row| row.get(0))?;
+                    if others >= MAX_BOOST_JOURNALS as i64 {
+                        return Ok(DownloadStoreReply::Error(DownloadError::Capacity));
+                    }
+                    tx.execute(
+                        "INSERT INTO download_boosts(id,payload) VALUES(?1,?2)",
+                        params![id.to_string(), journal],
+                    )?;
+                }
+                tx.commit()?;
+                Ok(DownloadStoreReply::Saved)
+            }
+            DownloadStoreCall::ClearBoost(id) => {
+                conn.execute("DELETE FROM download_boosts WHERE id=?1", [id.to_string()])?;
+                Ok(DownloadStoreReply::Saved)
+            }
+            DownloadStoreCall::BoostJournals => {
+                let tx = conn.transaction()?;
+                tx.execute(
+                    "DELETE FROM download_boosts WHERE id NOT IN (SELECT id FROM downloads WHERE terminal=0)",
+                    [],
+                )?;
+                let mut journals = Vec::new();
+                {
+                    let mut query =
+                        tx.prepare("SELECT id,payload FROM download_boosts ORDER BY id LIMIT ?1")?;
+                    let rows = query.query_map([MAX_BOOST_JOURNALS as i64], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    })?;
+                    for row in rows {
+                        let (id, payload) = row?;
+                        let id = DownloadId::parse(&id)
+                            .ok_or_else(|| invalid_data("invalid download boost id"))?;
+                        journals.push((id, payload));
+                    }
+                }
+                tx.commit()?;
+                Ok(DownloadStoreReply::Journals(journals))
+            }
+            DownloadStoreCall::AdoptBoost { id, session } => {
+                let tx = conn.transaction()?;
+                let row: Option<u32> = tx
+                    .query_row(
+                        "SELECT revision FROM downloads WHERE id=?1 AND terminal=0 AND id IN (SELECT id FROM download_boosts)",
+                        [id.to_string()],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                let Some(revision) = row else {
+                    return Ok(DownloadStoreReply::Record(None));
+                };
+                let revision = revision.saturating_add(1);
+                tx.execute(
+                    "UPDATE downloads SET session=?2,revision=?3,payload=json_set(payload,'$.session',?2,'$.revision',?3,'$.state','paused') WHERE id=?1",
+                    params![id.to_string(), session.to_string(), revision],
+                )?;
+                // The cleanup receipt follows its download, or a later save
+                // under the new session could not update it.
+                tx.execute(
+                    "UPDATE download_cleanup SET session=?2,payload=json_set(payload,'$.session',?2) WHERE id=?1 AND terminal=0",
+                    params![id.to_string(), session.to_string()],
+                )?;
+                let payload: String = tx.query_row(
+                    "SELECT payload FROM downloads WHERE id=?1",
+                    [id.to_string()],
+                    |row| row.get(0),
+                )?;
+                let record = decode_record(&payload)?;
+                tx.commit()?;
+                Ok(DownloadStoreReply::Record(Some(Box::new(record))))
             }
         }
     }
