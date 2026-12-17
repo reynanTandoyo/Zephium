@@ -95,8 +95,8 @@
       <!-- Both labels share one cell, so the longer one sets the width and
            the swap moves nothing (DEC-022). -->
       <span class="copy-label">
-        <span class:hidden={copied}>{m.native_copy_link()}</span>
-        <span class:hidden={!copied}>{m.page_qr_copied()}</span>
+        <span class:label-off={copied}>{m.native_copy_link()}</span>
+        <span class:label-off={!copied}>{m.page_qr_copied()}</span>
       </span>
     </Button>
   </footer>
@@ -187,7 +187,9 @@
     white-space: nowrap;
   }
 
-  .hidden {
+  /* Not 'hidden': the global utility of that name removes the element and
+     the button would shrink when the label swaps. */
+  .label-off {
     visibility: hidden;
   }
 </style>

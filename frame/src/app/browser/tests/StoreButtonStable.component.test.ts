@@ -12,7 +12,7 @@ const native = vi.hoisted(() => ({ installed: false, uninstall: vi.fn(async () =
 
 vi.mock("$domain/surface", async (original) => {
   const real = await original<typeof import("$domain/surface")>();
-  return { surface: { ...real.surface, currentPage: () => null } };
+  return { ...real, surface: { ...real.surface, currentPage: () => null } };
 });
 vi.mock("$domain/permissions", () => ({
   sitePermissions: { list: async () => null, set: async () => true },

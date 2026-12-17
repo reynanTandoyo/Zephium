@@ -39,6 +39,10 @@ test("the card keeps its size when Copy link changes its label", async () => {
   const card = screen.container.querySelector<HTMLElement>(".qr-card")!;
   const svg = screen.container.querySelector<HTMLElement>(".qr-svg")!;
   const button = screen.getByRole("button", { name: /Copy link/iu }).element() as HTMLElement;
+  // Measure once the fonts have loaded: a late web font changes text widths on
+  // its own and would look like the label swap moving things.
+  await document.fonts.ready;
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   const before = {
     card: card.getBoundingClientRect(),
     svg: svg.getBoundingClientRect(),

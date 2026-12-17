@@ -18,6 +18,7 @@ const native = vi.hoisted(() => ({
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
+    archiveCall: (async () => ({ kind: "list", items: [] })) as never,
     historyCall: native.history as never,
     browserOpenUrl: native.open as never,
   });

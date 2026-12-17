@@ -13,13 +13,7 @@
   import RenderBoundary from "$shared/ui/RenderBoundary";
   import { loadClearSiteData, loadSettings } from "$features/settings";
   import { EssentialTile } from "$features/essentials";
-  import {
-    AddressField,
-    SiteDetails,
-    SiteHead,
-    findInPage,
-    qrRequest,
-  } from "$features/address";
+  import { AddressField, SiteDetails, SiteHead, findInPage, qrRequest } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
   import { Dock } from "$features/dock";
   import { DownloadPulse, DownloadStatus } from "$features/downloads";

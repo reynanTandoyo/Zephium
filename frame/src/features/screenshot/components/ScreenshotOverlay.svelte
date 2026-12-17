@@ -434,8 +434,7 @@
     // Absolute children are placed in the stage's padding box, which scrolls with its content.
     const left =
       rect.left - stageRect.left - stageEl.clientLeft + stageEl.scrollLeft + draft.x * perX;
-    const top =
-      rect.top - stageRect.top - stageEl.clientTop + stageEl.scrollTop + draft.y * perY;
+    const top = rect.top - stageRect.top - stageEl.clientTop + stageEl.scrollTop + draft.y * perY;
     const fontSize = TEXT_SIZES[toolSettings.text.size] * imageScale() * perX;
     let width = EMPTY_TEXT_BOX_WIDTH;
     if (measureContext && draft.value) {
@@ -776,7 +775,10 @@
     display: flex;
     flex: none;
     align-items: center;
-    justify-content: center;
+    /* Centred while it fits; in a narrow window the strip starts at the left
+       and scrolls, so no button is pushed out of reach. */
+    justify-content: safe center;
+    overflow-x: auto;
     block-size: 52px;
     padding-inline: 16px;
     background: var(--color-surface);
@@ -963,7 +965,10 @@
     border: 0;
     border-radius: 0;
     background: transparent;
-    font-family: system-ui, -apple-system, sans-serif;
+    font-family:
+      system-ui,
+      -apple-system,
+      sans-serif;
     font-weight: 600;
     line-height: 1;
     outline: 1px dashed var(--color-muted);

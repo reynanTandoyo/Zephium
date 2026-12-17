@@ -19,6 +19,7 @@ const native = vi.hoisted(() => ({
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
+    archiveCall: (async () => ({ kind: "list", items: [] })) as never,
     bookmarkCall: async (_profile: string, call: BookmarkCall) => answer(call),
     historyCall: async (_profile: string, call: HistoryCall) =>
       call.kind === "page"

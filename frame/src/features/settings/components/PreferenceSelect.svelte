@@ -42,7 +42,7 @@
       <span
         id={detailId(detail.value)}
         class="choice"
-        class:hidden={detail.value !== shown}
+        class:choice-off={detail.value !== shown}
         aria-hidden={detail.value !== shown ? "true" : undefined}
         data-choice={detail.value}>{detail.text}</span
       >
@@ -78,7 +78,9 @@
     grid-area: 1 / 1;
   }
 
-  .hidden {
+  /* Not 'hidden': the global utility of that name removes the element, and
+     the select would lose the width of its widest choice. */
+  .choice-off {
     visibility: hidden;
   }
 </style>

@@ -16,7 +16,6 @@ function makeSamplePngBase64(): string {
   return c.toDataURL("image/png").split(",")[1]!;
 }
 
-
 /** Dispatches a pointer event on the canvas at a point given in image pixels. */
 function pointerAt(
   canvas: HTMLCanvasElement,
@@ -293,6 +292,7 @@ describe("ScreenshotOverlay", () => {
       }),
     );
 
+    await expect.element(screen.getByRole("textbox")).toBeInTheDocument();
     const input = screen.getByRole("textbox").element() as HTMLInputElement;
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(input);
@@ -307,6 +307,7 @@ describe("ScreenshotOverlay", () => {
 
     await tool("Text").click();
     pointerAt(canvas, "pointerdown", 60, 40);
+    await expect.element(screen.getByRole("textbox")).toBeInTheDocument();
     const input = screen.getByRole("textbox").element() as HTMLInputElement;
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(input);
