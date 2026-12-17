@@ -507,6 +507,17 @@ fn automatically_restarting(reason: COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON) -> b
     )
 }
 
+/// A file address typed into the address bar starts a shell navigation request
+/// whose view may not yet be staged (or may be hidden by the aborted-navigation
+/// error page); treat that in-flight request like an initial open.
+fn admits_without_surface_intent(
+    initial_open: bool,
+    navigation: &NavigationEpochTracker,
+    uri: &str,
+) -> bool {
+    initial_open || navigation.refused_request(uri).is_some()
+}
+
 impl Downloads {
     pub(super) fn ensure_timer(self: &Rc<Self>) {
         let (mut period, slow) = self.tick_period();
@@ -556,13 +567,20 @@ impl Downloads {
         // comes without a site to ask; it asks where to save instead.
         let (controller, args, ask) = request;
         let ask_destination = ask.is_none();
-        let initial_open = initial.is_some();
         if self.stopping.get()
             || self.retired.borrow().contains(&partition.profile())
             || permit.active_token().is_none()
         {
             return;
         }
+        let Ok(operation) = (unsafe { args.DownloadOperation() }) else {
+            return;
+        };
+        let Some(uri) = operation_uri(&operation) else {
+            return;
+        };
+        let initial_open =
+            admits_without_surface_intent(initial.is_some(), &navigation, &uri);
         let refusal = if self.active.borrow().len() >= MAX_ACTIVE_DOWNLOADS
             || self.work.get() >= MAX_BACKGROUND_WORK
             || !self.private_cleanup_capacity(partition)
@@ -603,12 +621,6 @@ impl Downloads {
             self.refused(partition, &source.navigation, DownloadError::Unavailable);
             return;
         }
-        let Ok(operation) = (unsafe { args.DownloadOperation() }) else {
-            return;
-        };
-        let Some(uri) = operation_uri(&operation) else {
-            return;
-        };
         let Some(origin) = source_origin(&uri, controller) else {
             return;
         };
@@ -1529,5 +1541,45 @@ mod tests {
         ] {
             assert!(!resumable_reason(reason));
         }
+    }
+
+    #[test]
+    fn address_bar_navigation_request_admits_without_surface_intent() {
+        let navigation = NavigationEpochTracker::new();
+        let url = "https://example.com/archive.zip";
+        assert!(!admits_without_surface_intent(false, &navigation, url));
+        assert!(admits_without_surface_intent(true, &navigation, url));
+
+        let request = zephium_core::ids::NavigationRequestId::new(1).unwrap();
+        assert!(navigation.begin_request(url, request).is_some());
+        assert!(admits_without_surface_intent(false, &navigation, url));
+        assert!(!admits_without_surface_intent(
+            false,
+            &navigation,
+            "https://example.com/other.zip"
+        ));
+
+        // Once the navigation has started, even a redirected download URL is admitted.
+        assert!(navigation
+            .observe_navigation(
+                crate::navigation_epoch::NavigationEvent {
+                    id: crate::navigation_epoch::NavigationId(1),
+                    phase: crate::navigation_epoch::NavigationEventPhase::Started,
+                    target: Some(url.to_owned()),
+                    is_main_frame: true,
+                },
+                false,
+            )
+            .is_some());
+        assert!(admits_without_surface_intent(
+            false,
+            &navigation,
+            "https://cdn.example.com/archive.zip"
+        ));
+
+        // A non-shell navigation still requires surface intent.
+        let non_shell = NavigationEpochTracker::new();
+        assert!(non_shell.begin(url).is_some());
+        assert!(!admits_without_surface_intent(false, &non_shell, url));
     }
 }
