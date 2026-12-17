@@ -21602,6 +21602,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, phase): stuck — verify failed after done: 29 | pub(crate) fn native_profile(profile: ProfileId) -> ProfileId { | |               ^^^^^^^^^^^^^^ | error: could not compile `zephium-engine` (lib) due to 8 previous errors
 - note (2026-12-17, phase): done — verify passed again after give-back
 
+### T-1131 · Flaky component test: SitePanel 'with extensions, they join the blocking in its group' failed once in the full src/app/browser run
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- why: A flaky test costs a 13-minute rerun of the browser component step in every TEST phase
+- summary: Batch 27 TEST run 5: expected [] to deeply equal ['details'] at SitePanel.component.test.ts:245; passed in runs 3 and 4 and 3 of 3 alone. Find the timing it depends on (likely a missing waitFor) and make it deterministic.
+- files: frame/src/app/browser/tests/SitePanel.component.test.ts
+- note (2026-12-17, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
