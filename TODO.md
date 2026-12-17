@@ -19461,8 +19461,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): done — Bindings regenerated in TEST (cargo test -p zephium-desktop export_typescript_bindings). Fork skip_serializing_if on booster_off/speed_limit_kib replaced by serde(default) so no _Serialize/_Deserialize split; new fields optional like upstream directory_identity. Migration v42 fingerprint pinned (print_schema_fingerprints).
 
 ### T-1015 · Messages: booster texts in all 13 languages
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 1 · type: chore · area: messages
 - milestone: T-986
 - why: Every frame text comes from frame/messages/<lang>.json (en, de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW); the i18n output is generated and git-ignored.
@@ -19478,15 +19478,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 catalogs contain the 12 keys with placeholders intact; i18n compiles.
 - verify: pnpm --dir frame run i18n; foreach ($l in 'en','de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW') { $m = Get-Content -Raw frame/messages/$l.json | ConvertFrom-Json; foreach ($k in 'download_connections','download_later','download_later_hour','download_later_tonight','download_later_morning','download_scheduled','pref_downloads_boost','pref_downloads_boost_help','pref_downloads_speed_limit','pref_downloads_speed_limit_help','pref_downloads_speed_limit_off','pref_downloads_speed_limit_value') { if (-not $m.$k) { throw "$l $k" } } }
 - attempts: 1
+- verified: 2026-12-17
 - commit: 39fd28c92884a80f9700c2348193df4bc7761010
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-17, phase-T-1015-claude): verify deferred
 - note (2026-12-17, phase-T-1015-claude): done — Added the 12 booster keys to all 13 frame/messages catalogs after the last download_* key (en text as specified, natural translations with placeholders kept); JSON parses and CRLF kept; i18n and key check deferred to TEST.
 - note (2026-12-17, phase): stuck — verify failed after done: requireStack: [] | } | Node.js v24.22.3
+- note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1016 · Frame downloads domain: later choices, boosted check, speed choices
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 1 · type: feature · area: frame
 - milestone: T-986
 - why: frame/src/domain/downloads/download-model.ts holds the download projections (displayDirectory, downloadProgress, formatDownloadBytes) exported from domain/downloads/index.ts; components must use these public entry points.
@@ -19503,16 +19505,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Helpers exported from the domain entry point; unit tests pass; typecheck passes.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/downloads/tests/download-model.test.ts; pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-17
 - commit: 2dfbd742fca5b1e99c049381a9bc82baeaab37b2
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-17, phase-T-1016-claude): forced claim (files held by T-1014)
 - note (2026-12-17, phase-T-1016-claude): verify deferred
 - note (2026-12-17, phase-T-1016-claude): done — Frame downloads domain: laterChoices, isBoosted and SPEED_LIMIT_CHOICES_KIB added and exported; unit tests written for them. Tests and typecheck not run in CODE; they run in TEST after the bindings regeneration (T-1014).
 - note (2026-12-17, phase): stuck — verify failed after done: 1797495352035 ERROR "src\\features\\downloads\\components\\DownloadsList.svelte" 131:53 "Type 'number | undefined' is not assignable to type '{}'.\n  Type 'undefined' is not assignable to type '{}'." | 1797495352040 COMPLETED 8697 FILES 5 ERRORS 1 WARNINGS 3 FILES_WITH_PROBLEMS | [ELIFECYCLE] Comman...
+- note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1017 · Frame Downloads panel: connections, download later and scheduled start
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-986
 - why: DownloadsList.svelte renders rows with Pause (about 235-241), Resume (243-247), Cancel, Reveal, Forget; DownloadStatus.svelte is the floating card (Pause 183-189). Menu primitive: $shared/ui/Menu. DEC-022 (docs/fork-ui-rules.md): new controls must not push or jiggle neighbours.
@@ -19530,15 +19534,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Boosted downloads show connections, can be scheduled, scheduled ones show their start; layout of other rows is unchanged; component tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/downloads/tests/DownloadsList.component.test.ts src/features/downloads/tests/DownloadStatus.component.test.ts; pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-17
 - commit: d5d3b9b8759fcedb60023a6f312f9fab389f52f1
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-17, phase-T-1017-claude): verify deferred
 - note (2026-12-17, phase-T-1017-claude): done — Frame Downloads panel: connections text, Download later menu for boosted rows, scheduled start line; tests written, not run in CODE (deferred to TEST after bindings regeneration)
 - note (2026-12-17, phase): stuck — verify failed after done: 1797495458444 ERROR "src\\features\\downloads\\components\\DownloadsList.svelte" 131:53 "Type 'number | undefined' is not assignable to type '{}'.\n  Type 'undefined' is not assignable to type '{}'." | 1797495458453 COMPLETED 8697 FILES 5 ERRORS 1 WARNINGS 3 FILES_WITH_PROBLEMS | [ELIFECYCLE] Comman...
+- note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1018 · Frame Settings: Faster downloads switch and speed limit
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-986
 - why: DownloadPreferences.svelte (mounted in sections/GeneralPage.svelte:80) already shows downloads.path and downloads.ask via DownloadSession.perform; it has no component test yet.
@@ -19556,12 +19562,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Both settings show, save through the engine and reflect the stored values; component test passes.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/DownloadPreferences.component.test.ts; pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-17
 - commit: 353b74045a2c579026b1383b1adfbb4987f0641a
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-17, reynan-claude): forced set (owner was phase-T-1018-claude)
 - note (2026-12-17, phase-T-1018-claude): verify deferred
 - note (2026-12-17, phase-T-1018-claude): done — Settings: Faster downloads switch (downloads.boost) and speed limit select (downloads.speed-limit), both hidden when unsupported, registered in the settings catalog, new component test; tests and typecheck deferred to phase run test (bindings regenerated by T-1014).
 - note (2026-12-17, phase): stuck — verify failed after done: 1797495551505 ERROR "src\\features\\downloads\\components\\DownloadsList.svelte" 131:53 "Type 'number | undefined' is not assignable to type '{}'.\n  Type 'undefined' is not assignable to type '{}'." | 1797495551514 COMPLETED 8697 FILES 5 ERRORS 1 WARNINGS 3 FILES_WITH_PROBLEMS | [ELIFECYCLE] Comman...
+- note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1019 · Live check: download booster on the installed Zephium Custom
 - status: blocked
@@ -19629,8 +19637,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, phase-T-1020-claude): done — Added crates/zephium-core/src/video_save.rs: STREAMING_HOSTS and streaming_host, parse_video_click, VideoRefusal and savable_video_url, video_filename, plus the Engine::set_video_save_label default; cargo fmt and clippy -D warnings pass for zephium-core (tests compiled, not run; they run in TEST).
 
 ### T-1021 · Messages: 'Save video' in all 13 languages
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 1 · type: chore · area: messages
 - milestone: T-987
 - why: The desktop reads native texts from frame/messages through desktop/src/menu_text.rs (message(key, english)); the in-page button gets its text from there.
@@ -19644,11 +19652,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: native_save_video exists in all 13 catalogs; i18n compiles.
 - verify: pnpm --dir frame run i18n; foreach ($l in 'en','de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW') { if (-not (Get-Content -Raw frame/messages/$l.json | ConvertFrom-Json).native_save_video) { throw $l } }
 - attempts: 1
+- verified: 2026-12-17
 - commit: 9aa32d4fb0932646f809ff650a144dcfdbf856df
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-17, phase-T-1021-claude): verify deferred
 - note (2026-12-17, phase-T-1021-claude): done — Added native_save_video ('Save video') to all 13 catalogs after native_save_page_as_more; i18n regenerated (exit 0); node check passed for all 13 locales; catalogs only, no tests or builds in CODE.
 - note (2026-12-17, phase): stuck — verify failed after done: requireStack: [] | } | Node.js v24.22.3
+- note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1022 · Desktop: give the engine the Save video button text and refresh it on language change
 - status: done
@@ -21570,8 +21580,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): added
 
 ### T-1130 · Booster: rustfmt cookie.rs and remove the fork's leftover lint allows in the platform download files
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: chore · area: crates/zephium-download-booster
 - milestone: T-986
 - why: The fmt gate of every booster task fails on main: rustfmt wants effective_path in cookie.rs split over several lines.
@@ -21584,11 +21594,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: cookie.rs is rustfmt-clean; no allow(dead_code) remains in platform_windows.rs / platform_macos.rs; cargo check shows no dead_code warning from them.
 - verify: cargo fmt --all -- --check; cargo clippy -p zephium-engine -p zephium-download-booster --features zephium-engine/agentic-browser --all-targets --locked -- -D warnings
 - attempts: 1
+- verified: 2026-12-17
 - commit: 88fdafdb29d686a8689b544d4f5648119e5ae6cc
 - note (2026-12-17, phase-T-1011-claude): added
 - note (2026-12-17, phase-T-1130-claude): verify deferred
 - note (2026-12-17, phase-T-1130-claude): done — cookie.rs formatted; removed 5 allow(dead_code) (all items are used on their platform); fmt check clean; clippy deferred to phase run test
 - note (2026-12-17, phase): stuck — verify failed after done: 29 | pub(crate) fn native_profile(profile: ProfileId) -> ProfileId { | |               ^^^^^^^^^^^^^^ | error: could not compile `zephium-engine` (lib) due to 8 previous errors
+- note (2026-12-17, phase): done — verify passed again after give-back
 
 ## Done
 

@@ -1208,7 +1208,10 @@ mod tests {
         assert!(old.validate());
         // Defaults are written out plainly (one IPC type both ways) and read back.
         let json = serde_json::to_value(DownloadPreferences::default()).unwrap();
-        assert_eq!(json.get("booster_off"), Some(&serde_json::Value::Bool(false)));
+        assert_eq!(
+            json.get("booster_off"),
+            Some(&serde_json::Value::Bool(false))
+        );
         assert_eq!(json.get("speed_limit_kib"), Some(&serde_json::Value::Null));
         let back: DownloadPreferences = serde_json::from_value(json).unwrap();
         assert_eq!(back, DownloadPreferences::default());
