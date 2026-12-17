@@ -1550,7 +1550,7 @@ mod tests {
         assert!(!admits_without_surface_intent(false, &navigation, url));
         assert!(admits_without_surface_intent(true, &navigation, url));
 
-        let request = zephium_core::ports::engine::NavigationRequestId::new(1).unwrap();
+        let request = zephium_core::ports::engine::NavigationRequestId(1);
         assert!(navigation.begin_request(url, request).is_some());
         assert!(admits_without_surface_intent(false, &navigation, url));
         assert!(!admits_without_surface_intent(
@@ -1564,7 +1564,7 @@ mod tests {
             .observe_navigation(&wry::NavigationEvent {
                 id: wry::NavigationId::from_raw(1),
                 phase: wry::NavigationEventPhase::Started,
-                url: Some(url.to_owned()),
+                url: url.to_owned(),
             })
             .is_some());
         assert!(admits_without_surface_intent(
