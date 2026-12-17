@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod client;
+pub mod cookie;
 mod fetch;
 pub mod journal;
 pub mod limit;
