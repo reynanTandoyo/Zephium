@@ -610,23 +610,44 @@ impl Downloads {
             transfer.record.total = u64::try_from(response.expectedContentLength()).ok();
             // The response's own address, after every redirect. One that is
             // missing, too long or unreadable is held as insecure.
-            transfer.record.insecure = is_insecure_response(
-                response
-                    .URL()
-                    .and_then(|url| url.absoluteString())
-                    .and_then(|url| bounded(&url, zephium_core::navigation::MAX_URL_BYTES))
-                    .as_deref(),
-            );
+            let address = response
+                .URL()
+                .and_then(|url| url.absoluteString())
+                .and_then(|url| bounded(&url, zephium_core::navigation::MAX_URL_BYTES));
+            transfer.record.insecure = is_insecure_response(address.as_deref());
+            // Fork (T-986): what the booster needs to take this download over.
+            // An unknown length is reported as -1 and an empty body as 0.
+            let mime = response
+                .MIMEType()
+                .and_then(|mime| bounded(&mime, BOOST_MAX_MIME_BYTES));
+            let boost_total = transfer.record.total.filter(|total| *total > 0);
+            transfer.boost_candidate = address
+                .as_deref()
+                .and_then(|address| super::boost_policy::candidate(address, boost_total, mime));
             let completion = completion.copy();
-            transfer.destination_reply = Some(DestinationReply::new(move |path| {
-                let url = path.and_then(|path| {
-                    path.to_str()
-                        .map(|path| NSURL::fileURLWithPath(&NSString::from_str(path)))
-                });
-                completion.call((url
-                    .as_ref()
-                    .map_or(std::ptr::null_mut(), |url| Retained::as_ptr(url).cast_mut()),));
-            }));
+            // Fork (T-986): the hand-over answers through the same WebKit
+            // completion handler; only one of the two closures ever runs.
+            let boosted_completion = completion.clone();
+            let boosted = move || {
+                // No destination cancels the WKDownload. The failure WebKit
+                // reports for that is ignored: the transfer has no native left.
+                boosted_completion.call((std::ptr::null_mut(),));
+                crate::diagnostics::note(format_args!(
+                    "downloads: native transfer handed to the booster"
+                ));
+            };
+            transfer.destination_reply = Some(DestinationReply::with_boost(
+                move |path| {
+                    let url = path.and_then(|path| {
+                        path.to_str()
+                            .map(|path| NSURL::fileURLWithPath(&NSString::from_str(path)))
+                    });
+                    completion.call((url
+                        .as_ref()
+                        .map_or(std::ptr::null_mut(), |url| Retained::as_ptr(url).cast_mut()),));
+                },
+                boosted,
+            ));
             transfer.partition
         };
         let cached = self.preferences.borrow().get(&partition.profile()).cloned();
@@ -934,6 +955,140 @@ pub(super) fn bounded(value: &NSString, max: usize) -> Option<String> {
     (value.len() <= max).then_some(value)
 }
 
+/// Fork (T-986): longest content type kept for a boost candidate.
+const BOOST_MAX_MIME_BYTES: usize = 256;
+/// Fork (T-986): most cookies read from the store for one download.
+#[cfg(target_os = "macos")]
+const MAX_BOOST_COOKIES: usize = 4096;
+/// Fork (T-986): longest user agent kept.
+#[cfg(target_os = "macos")]
+const MAX_BOOST_USER_AGENT_BYTES: usize = 1024;
+
+/// Whether the booster owns this download: its native transfer is gone.
+fn handed_to_booster(manager: &Downloads, id: DownloadId) -> bool {
+    manager
+        .active
+        .borrow()
+        .get(&id)
+        .is_some_and(|transfer| transfer.native.is_none())
+}
+
+/// Fork (T-986): one WebKit cookie as the booster's cookie facts want it.
+/// `expires_unix` is `None` for a session cookie; a NaN counts as long
+/// expired. A domain with a leading dot applies to subdomains too.
+#[cfg(any(target_os = "macos", test))]
+fn cookie_fact(
+    name: &str,
+    value: &str,
+    domain: &str,
+    path: &str,
+    secure: bool,
+    expires_unix: Option<f64>,
+) -> zephium_download_booster::cookie::CookieFact {
+    zephium_download_booster::cookie::CookieFact {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        domain: domain.to_owned(),
+        path: path.to_owned(),
+        secure,
+        host_only: !domain.starts_with('.'),
+        expires: expires_unix.map(|seconds| seconds as i64),
+    }
+}
+
+/// Answers a headers request exactly once: with what was read, or `None`
+/// when the request is dropped before WebKit replies.
+#[cfg(target_os = "macos")]
+struct HeadersReply<F: FnOnce(Option<super::boost_policy::BoostHeaders>)>(
+    std::cell::RefCell<Option<F>>,
+);
+#[cfg(target_os = "macos")]
+impl<F: FnOnce(Option<super::boost_policy::BoostHeaders>)> HeadersReply<F> {
+    fn finish(&self, headers: Option<super::boost_policy::BoostHeaders>, cookies: usize) {
+        let Some(done) = self.0.borrow_mut().take() else {
+            return;
+        };
+        if headers.is_some() {
+            crate::diagnostics::note(format_args!(
+                "downloads: boost headers ready (cookies={cookies})"
+            ));
+        } else {
+            crate::diagnostics::note(format_args!("downloads: boost headers unavailable"));
+        }
+        done(headers);
+    }
+}
+#[cfg(target_os = "macos")]
+impl<F: FnOnce(Option<super::boost_policy::BoostHeaders>)> Drop for HeadersReply<F> {
+    fn drop(&mut self) {
+        self.finish(None, 0);
+    }
+}
+
+/// Fork (T-986): the page's cookies for `url` and its user agent, for the
+/// booster's requests. WebKit lists every cookie of the store, so the ones
+/// that apply are picked here. Any failure answers `None`; nothing is logged
+/// but the number of cookies.
+// First used by the booster coordinator (T-1011).
+#[allow(dead_code)]
+pub(super) fn boost_headers(
+    webview: &WKWebView,
+    url: &str,
+    done: impl FnOnce(Option<super::boost_policy::BoostHeaders>) + 'static,
+) {
+    use objc2_foundation::NSHTTPCookie;
+    use std::ptr::NonNull;
+    let reply = HeadersReply(std::cell::RefCell::new(Some(done)));
+    let Ok(parsed) = url::Url::parse(url) else {
+        reply.finish(None, 0);
+        return;
+    };
+    let user_agent = unsafe { webview.customUserAgent() }
+        .and_then(|agent| bounded(&agent, MAX_BOOST_USER_AGENT_BYTES))
+        .filter(|agent| !agent.is_empty());
+    let callback = RcBlock::new(move |values: NonNull<NSArray<NSHTTPCookie>>| {
+        // SAFETY: WebKit owns the cookie array for the duration of its callback.
+        let values = unsafe { values.as_ref() };
+        let facts: Vec<_> = values
+            .iter()
+            .take(MAX_BOOST_COOKIES)
+            .map(|cookie| {
+                let expires = cookie
+                    .expiresDate()
+                    .map(|date| date.timeIntervalSince1970());
+                cookie_fact(
+                    &cookie.name().to_string(),
+                    &cookie.value().to_string(),
+                    &cookie.domain().to_string(),
+                    &cookie.path().to_string(),
+                    cookie.isSecure(),
+                    expires,
+                )
+            })
+            .collect();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |time| time.as_secs() as i64);
+        let cookie = zephium_download_booster::cookie::cookie_header(&facts, &parsed, now);
+        reply.finish(
+            Some(super::boost_policy::BoostHeaders {
+                cookie,
+                user_agent: user_agent.clone(),
+            }),
+            facts.len(),
+        );
+    });
+    // SAFETY: the page is on the AppKit thread; WebKit copies the callback and
+    // releases it unanswered if it never calls it, which answers `None`.
+    unsafe {
+        webview
+            .configuration()
+            .websiteDataStore()
+            .httpCookieStore()
+            .getAllCookies(&callback);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ErrorContext {
     Unknown,
@@ -1121,12 +1276,22 @@ define_class!(
         #[unsafe(method(downloadDidFinish:))]
         unsafe fn finished(&self, _download: &WKDownload) {
             if let Some(manager) = self.ivars().manager.upgrade() {
+                // Fork (T-986): a transfer handed to the booster has no native
+                // left; its late events must not touch the state.
+                if handed_to_booster(&manager, *self.ivars().id) {
+                    return;
+                }
                 manager.native_finished(*self.ivars().id);
             }
         }
         #[unsafe(method(download:didFailWithError:resumeData:))]
         unsafe fn failed(&self, _download: &WKDownload, error: &NSError, resume: Option<&NSData>) {
             if let Some(manager) = self.ivars().manager.upgrade() {
+                // Fork (T-986): the cancellation the hand-over itself causes is
+                // not a failure of the download the booster now runs.
+                if handed_to_booster(&manager, *self.ivars().id) {
+                    return;
+                }
                 let cause = download_error(error);
                 // Static domain classes and numeric codes only; never descriptions,
                 // filenames, URLs, origins, paths, resume data or userInfo contents.
@@ -1369,5 +1534,39 @@ mod tests {
             unsafe { NSError::errorWithDomain_code_userInfo(NSURLErrorDomain, -3003, Some(&info)) };
         assert_eq!(download_error(&source), DownloadError::Source);
         assert_eq!(download_error(&destination), DownloadError::Permission);
+    }
+
+    #[test]
+    fn boost_cookie_fact_marks_a_dotless_domain_host_only() {
+        let host = cookie_fact("a", "1", "files.example.test", "/", false, None);
+        assert!(host.host_only);
+        let wide = cookie_fact("a", "1", ".example.test", "/", false, None);
+        assert!(!wide.host_only);
+        assert_eq!(wide.domain, ".example.test");
+    }
+
+    #[test]
+    fn boost_cookie_fact_keeps_session_and_dated_expiry() {
+        assert_eq!(cookie_fact("a", "1", "h", "/", true, None).expires, None);
+        let dated = cookie_fact("a", "1", "h", "/", true, Some(1_800_000_000.75));
+        assert_eq!(dated.expires, Some(1_800_000_000));
+        assert!(dated.secure);
+        // A NaN date is read as long expired, never as a session cookie.
+        assert_eq!(
+            cookie_fact("a", "1", "h", "/", false, Some(f64::NAN)).expires,
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn boost_cookie_facts_build_the_header_for_matching_cookies_only() {
+        let url = url::Url::parse("https://files.example.test/dl/big.iso").unwrap();
+        let facts = [
+            cookie_fact("sid", "abc", ".example.test", "/", true, None),
+            cookie_fact("other", "x", "elsewhere.test", "/", false, None),
+            cookie_fact("old", "y", ".example.test", "/", false, Some(10.0)),
+        ];
+        let header = zephium_download_booster::cookie::cookie_header(&facts, &url, 1_000);
+        assert_eq!(header.as_deref(), Some("sid=abc"));
     }
 }
