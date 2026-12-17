@@ -21780,6 +21780,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: frame/src/features/work/tests/SemanticMedia.component.test.ts
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, reynan-claude): Orchestrator 2026-12-17: page script retries the M1 call up to 3 times, test timeout 30 s; failed twice in the full work run before. Close after the next full-folder run passes.
+- note (2026-12-17, reynan-claude): Batch 28: refusal 9 at stage 8 (semantic-pixel-privacy-v1.js proof.c false: pending mutation records, running animations or viewport size) in every phase run, never in direct runs. Next: log which clear=false branch hits (test-only copy of the probe) and compare the phase-started browser (window size/visibility).
 
 ## Done
 
