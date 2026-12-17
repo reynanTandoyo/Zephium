@@ -246,15 +246,29 @@ test("with extensions, they join the blocking in its group; the label opens the 
   const row = body.querySelector<HTMLElement>(".extensions .row")!;
   expect(row.offsetHeight).toBe(34);
   expect(row.querySelector(".ui-menu-icon")).toBeNull();
-  const edge = body.getBoundingClientRect().left;
-  expect(
-    [...body.querySelectorAll<HTMLElement>(".ui-menu-icon")].every(
-      (icon) => Math.round(icon.getBoundingClientRect().left - edge) === 8,
-    ),
-  ).toBe(true);
-  expect(
-    Math.round(manage.element().querySelector(".name")!.getBoundingClientRect().left - edge),
-  ).toBe(8);
+  // Opening scales the panel up from a hair under, so wait for the transform to
+  // settle before measuring bounding-rect offsets.
+  const field = screen.container
+    .querySelector<HTMLElement>(".address-field")!
+    .getBoundingClientRect();
+  await expect
+    .poll(() => {
+      const box = panel.element().getBoundingClientRect();
+      return Math.max(Math.abs(box.left - field.left), Math.abs(box.right - field.right));
+    })
+    .toBeLessThanOrEqual(1);
+  await expect
+    .poll(() => {
+      const edge = body.getBoundingClientRect().left;
+      const iconsAligned = [...body.querySelectorAll<HTMLElement>(".ui-menu-icon")].every(
+        (icon) => Math.round(icon.getBoundingClientRect().left - edge) === 8,
+      );
+      const manageOffset = Math.round(
+        manage.element().querySelector(".name")!.getBoundingClientRect().left - edge,
+      );
+      return iconsAligned && manageOffset === 8;
+    })
+    .toBe(true);
 });
 
 test("an unencrypted page keeps the warning in view, and the panel says why", async () => {
