@@ -21577,7 +21577,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1128 · Float card: hide a stray idle window with Win32 ShowWindow(SW_HIDE) (tao hide is a no-op), and log the x button close as 'closed button'
 - status: done
-- owner: reynan-claude
+- owner: phase-T-1128-claude
 - priority: P1 · difficulty: 2 · type: chore · area: float-card
 - why: Batch 26 live check: x click logged 'float card: closed escape'. Left over from T-1127, whose worker fixed only the empty-window part.
 - summary: The QR card's x button is logged as an Escape close; give it its own reason so the log tells them apart.
@@ -21595,6 +21595,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): forced done (owner was phase-T-1128-claude)
 - note (2026-12-17, reynan-claude): forced done outside files: frame/src/domain/surface/float-card.ts, frame/src/domain/surface/tests/float-card.test.ts
 - note (2026-12-17, reynan-claude): done — Landed by the orchestrator at c862ac598 after phase land refused OUT_OF_SCOPE with files of T-1134/T-1136 that landed after the --again dispatch (branch diff vs main is only the task's 5 files). Win32 ShowWindow(SW_HIDE) after tao hide in hide_if_idle and hide_window; float_card_close(button: Option<bool>) logs 'closed button'. bindings.ts to regenerate in TEST.
+- note (2026-12-17, reynan-claude): reopened — Re-close under the dispatched worker name for the phase gate (phase #21)
+- note (2026-12-17, phase-T-1128-claude): done — Work by phase-T-1128-claude (commit c862ac598); closed by the orchestrator for it because phase land refused with a stale scope base (phase #21).
 
 ### T-1129 · Apply the Windows-only decision: fork rules text and drop macOS-only parts of open plans
 - status: done
