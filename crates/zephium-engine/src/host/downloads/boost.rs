@@ -1245,6 +1245,105 @@ impl Downloads {
         }
     }
 
+    /// Fork (T-1134): at quit, a boosted download that can continue after a
+    /// restart is not cancelled (that deleted its staging folder and journal
+    /// and made the restore fail with `missing_file`). Its job is stopped, its
+    /// newest journal saved, and its staging folder and payload are left in
+    /// place; the row stays live in the store for the next start to adopt.
+    /// True when the download was kept; false leaves it to the normal cancel.
+    #[cfg(target_os = "windows")]
+    pub(super) fn boost_keep_for_restart(&self, id: DownloadId) -> bool {
+        let (profile, json) = {
+            let active = self.active.borrow();
+            let Some(transfer) = active.get(&id).filter(|transfer| transfer.boost.is_some()) else {
+                // Not a boosted download: nothing to keep.
+                return false;
+            };
+            let kept = transfer.boost.as_ref().is_some_and(|boost| {
+                keeps_for_restart(
+                    matches!(transfer.partition, Partition::Persistent(_)),
+                    transfer.record.state,
+                    transfer.native.is_some() || transfer.destination_reply.is_some(),
+                    transfer.cancelling || transfer.persisting_terminal,
+                    transfer.destination.is_some(),
+                    boost.probe_started.is_some(),
+                    boost.journal.is_some(),
+                )
+            });
+            let json = transfer
+                .boost
+                .as_ref()
+                .filter(|_| kept)
+                .and_then(|boost| boost.current_journal())
+                .and_then(|journal| journal.to_json());
+            let Some(json) = json else {
+                crate::diagnostics::note(format_args!("downloads: boost not kept at quit"));
+                return false;
+            };
+            (transfer.partition.profile(), json)
+        };
+        self.release_site(id);
+        let Some(mut transfer) = self.active.borrow_mut().remove(&id) else {
+            return false;
+        };
+        let destination = transfer.destination.take();
+        let on_started = transfer.on_started.take();
+        drop(transfer);
+        if let Some(started) = on_started {
+            started();
+        }
+        // The newest journal is written before the store closes: quitting
+        // waits for this reply.
+        self.work.set(self.work.get() + 1);
+        let sender = self.sender.clone();
+        if !self.store.download_call(
+            profile,
+            DownloadStoreCall::SaveBoost { id, journal: json },
+            Box::new(move |reply| {
+                if !matches!(reply, DownloadStoreReply::Saved) {
+                    crate::diagnostics::note(format_args!("downloads: boost journal not saved"));
+                }
+                let _ = sender.send(Message::Cleaned);
+            }),
+        ) {
+            self.work.set(self.work.get() - 1);
+            crate::diagnostics::note(format_args!("downloads: boost journal not saved"));
+        }
+        // The job stops writing; the staging folder is left behind on
+        // purpose, so dropping its destination deletes nothing.
+        let job = self.boost_jobs.borrow_mut().remove(&id);
+        if let Some(destination) = destination {
+            destination.abandon();
+        }
+        if let Some(job) = job {
+            let stopped = job.stop();
+            self.work.set(self.work.get() + 1);
+            let sender = self.sender.clone();
+            if std::thread::Builder::new()
+                .name("zephium-download-cleanup".into())
+                .spawn(move || {
+                    if !stopped.wait(JOB_CLOSE_WAIT) {
+                        crate::diagnostics::note(format_args!(
+                            "downloads: boost job still open at quit"
+                        ));
+                    }
+                    let _ = sender.send(Message::Cleaned);
+                })
+                .is_err()
+            {
+                self.work.set(self.work.get() - 1);
+            }
+        }
+        crate::diagnostics::note(format_args!("downloads: boost kept for restart"));
+        true
+    }
+
+    /// Other hosts keep nothing: the download is cancelled at quit.
+    #[cfg(not(target_os = "windows"))]
+    pub(super) fn boost_keep_for_restart(&self, _id: DownloadId) -> bool {
+        false
+    }
+
     fn save_boost(&self, partition: Partition, id: DownloadId, journal: String) {
         if matches!(partition, Partition::Ephemeral(_)) {
             return;
@@ -1806,6 +1905,30 @@ impl Transfer {
     }
 }
 
+/// Whether a boosted download can wait for the next start when Zephium quits:
+/// a profile's own download (a private one is never kept), running or
+/// paused, that the booster runs itself (no native transfer, no open
+/// destination decision), not already ending, with its staging folder open,
+/// past the probe and with a journal to continue from.
+#[cfg(any(target_os = "windows", test))]
+fn keeps_for_restart(
+    persistent: bool,
+    state: DownloadState,
+    native: bool,
+    ending: bool,
+    destination: bool,
+    probing: bool,
+    journal: bool,
+) -> bool {
+    persistent
+        && matches!(state, DownloadState::Receiving | DownloadState::Paused)
+        && !native
+        && !ending
+        && destination
+        && !probing
+        && journal
+}
+
 /// The same owner: a profile's downloads belong to the profile, whichever
 /// way the calling window names its storage.
 fn same_owner(a: Partition, b: Partition) -> bool {
@@ -2228,6 +2351,55 @@ mod tests {
         // A profile without a shared limit is left alone.
         follow_limit(&mut limits, ProfileId::generate(), None);
         assert_eq!(limits.len(), 2);
+    }
+
+    #[test]
+    fn boost_is_kept_for_restart_only_when_it_can_continue() {
+        let state = DownloadState::Receiving;
+        assert!(keeps_for_restart(
+            true, state, false, false, true, false, true
+        ));
+        assert!(keeps_for_restart(
+            true,
+            DownloadState::Paused,
+            false,
+            false,
+            true,
+            false,
+            true
+        ));
+        // A private download, a native or undecided one, one already ending,
+        // one without its staging folder, one still probing, one without a
+        // journal, and one in any other state are cancelled as before.
+        assert!(!keeps_for_restart(
+            false, state, false, false, true, false, true
+        ));
+        assert!(!keeps_for_restart(
+            true, state, true, false, true, false, true
+        ));
+        assert!(!keeps_for_restart(
+            true, state, false, true, true, false, true
+        ));
+        assert!(!keeps_for_restart(
+            true, state, false, false, false, false, true
+        ));
+        assert!(!keeps_for_restart(
+            true, state, false, false, true, true, true
+        ));
+        assert!(!keeps_for_restart(
+            true, state, false, false, true, false, false
+        ));
+        for other in [
+            DownloadState::Pending,
+            DownloadState::Held,
+            DownloadState::Cancelling,
+            DownloadState::Finalizing,
+            DownloadState::Interrupted,
+        ] {
+            assert!(!keeps_for_restart(
+                true, other, false, false, true, false, true
+            ));
+        }
     }
 
     fn sample_journal(user_paused: bool, scheduled_at: Option<i64>) -> Journal {

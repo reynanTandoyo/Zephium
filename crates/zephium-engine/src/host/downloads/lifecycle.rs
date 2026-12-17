@@ -26,6 +26,12 @@ impl Downloads {
             .map(|(id, _)| *id)
             .collect();
         for id in ids {
+            // Fork (T-1134): quitting keeps a boosted download that can
+            // continue (its staging folder and journal stay for the next
+            // start); retiring one profile cancels as before.
+            if profile.is_none() && self.boost_keep_for_restart(id) {
+                continue;
+            }
             self.cancel(id, None);
         }
         let tokens: Vec<_> = self
