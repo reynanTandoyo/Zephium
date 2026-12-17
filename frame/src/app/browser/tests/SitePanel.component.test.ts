@@ -239,10 +239,15 @@ test("with extensions, they join the blocking in its group; the label opens the 
   await expect.element(panel.getByRole("button", { name: "Hide elements…" })).toBeVisible();
 
   const body = panel.element().querySelector<HTMLElement>("[data-tray-body]")!;
-  const ruled = [...body.children].filter(
-    (child) => parseFloat(getComputedStyle(child).borderTopWidth) > 0,
-  );
-  expect(ruled.map((child) => child.className.replace(/\s*svelte-\w+/gu, ""))).toEqual(["details"]);
+  // The extensions group arrives after the panel opens, so its rule may not be
+  // computed yet on a busy main thread: wait for the one divider to settle.
+  await expect
+    .poll(() =>
+      [...body.children]
+        .filter((child) => parseFloat(getComputedStyle(child).borderTopWidth) > 0)
+        .map((child) => child.className.replace(/\s*svelte-\w+/gu, "")),
+    )
+    .toEqual(["details"]);
   const row = body.querySelector<HTMLElement>(".extensions .row")!;
   expect(row.offsetHeight).toBe(34);
   expect(row.querySelector(".ui-menu-icon")).toBeNull();
