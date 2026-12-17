@@ -119,7 +119,7 @@ test(
         const heading=snapshot.n.find(node=>node.r==="heading"),media=snapshot.m.find(item=>item.r.includes(heading.k));
         image.src=url;await image.decode();
         let result={s:"unavailable"};
-        for(let attempt=0;attempt<3&&result.s!=="fetch";attempt+=1){result=JSON.parse(await api.invoke("M1:"+JSON.stringify({i:2,g:2,k:media.k,n:heading.k})));}
+        for(let attempt=0;attempt<5&&result.s!=="fetch";attempt+=1){if(attempt)await new Promise(settle=>setTimeout(settle,300));result=JSON.parse(await api.invoke("M1:"+JSON.stringify({i:2,g:2,k:media.k,n:heading.k})));}
         let width=0,height=0,bytes=0;
         if(result.s==="fetch") {const raw=Uint8Array.from(atob(result.bytes),c=>c.charCodeAt(0));bytes=raw.length;const picture=await createImageBitmap(new Blob([raw],{type:"image/png"}));width=picture.width;height=picture.height;picture.close();}
         const replacement=URL.createObjectURL(blob);image.src=replacement;await image.decode();
@@ -135,7 +135,8 @@ test(
       // the 64 KiB window) still has to be scaled down, but stays cheap enough for
       // the runtime's 1.5 s media budget when the whole folder runs at once. That
       // budget is production behaviour, so under heavy load the page asks again
-      // (at most three times) instead of the test widening it (T-1143).
+      // (at most five times, 300 ms apart, so pending mutations and animations
+      // settle for the privacy proof) instead of the test widening it (T-1143).
       await expect
         .poll(() => frame.contentDocument?.documentElement.dataset.result, { timeout: 20_000 })
         .toBeTruthy();
