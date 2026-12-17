@@ -16,7 +16,12 @@ mod platform;
 mod recovery;
 mod site;
 mod ui;
-use platform::{Delegate, DialogLease, DirectoryPanel, Native, SavePanel, Source, Timer};
+use platform::{Delegate, DialogLease, DirectoryPanel, Native, SavePanel, Timer};
+// Fork (T-1023): the page facts a direct download is asked for with. First
+// named outside this module by the Save video button (T-1024).
+#[allow(unused_imports)]
+pub(in crate::host) use boost::DirectDownload;
+pub(in crate::host) use platform::Source;
 pub(in crate::host) use site::SiteAsk;
 
 use std::cell::{Cell, RefCell};
@@ -247,6 +252,10 @@ struct Transfer {
     /// its source is let go until the takeover is decided.
     #[cfg(target_os = "windows")]
     boost_view: Option<boost::BoostView>,
+    /// Fork (T-1023): Zephium itself asked for this download. It has no
+    /// native transfer and no destination reply to hold: the booster runs the
+    /// whole transfer once its destination is saved.
+    direct: bool,
 }
 
 impl Transfer {
@@ -255,17 +264,18 @@ impl Transfer {
     fn admitted(
         partition: Partition,
         record: DownloadRecord,
-        (native, delegate): (Native, Delegate),
+        native: Option<(Native, Delegate)>,
         source: Source,
         destination_reply: Option<DestinationReply>,
         on_started: Option<Box<dyn FnOnce()>>,
         site: Option<site::SiteHold>,
     ) -> Self {
+        let (native, delegate) = native.unzip();
         Self {
             partition,
             record,
-            native: Some(native),
-            _delegate: Some(delegate),
+            native,
+            _delegate: delegate,
             source: Some(source),
             destination_reply,
             destination: None,
@@ -292,6 +302,7 @@ impl Transfer {
             boost: None,
             #[cfg(target_os = "windows")]
             boost_view: None,
+            direct: false,
         }
     }
 }
@@ -1141,7 +1152,8 @@ impl Downloads {
                         )
                         .filter(|_| {
                             transfer.authorized
-                                && transfer.destination_reply.is_some()
+                                // Fork (T-1023): a direct download holds no reply.
+                                && (transfer.destination_reply.is_some() || transfer.direct)
                                 && transfer.destination.is_none()
                         })
                     else {
@@ -1205,7 +1217,9 @@ impl Downloads {
                     // Fork (T-986): the booster may take the download over
                     // here, while its native reply is still held; otherwise,
                     // or when it declines, the native transfer starts.
-                    if !self.boost_takeover(id) {
+                    // Fork (T-1023): a direct download has no native transfer to
+                    // start; the booster runs it from here.
+                    if !self.direct_takeover(id) && !self.boost_takeover(id) {
                         self.start_native(id);
                     }
                 } else {

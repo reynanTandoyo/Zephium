@@ -54,7 +54,7 @@ impl Drop for DialogLease {
     }
 }
 
-pub(super) struct Source {
+pub(in crate::host) struct Source {
     permit: EventPermit,
     surface_intent: Arc<AtomicBool>,
     navigation: NavigationEpochTracker,
@@ -84,6 +84,34 @@ impl Source {
             }
             && (self.parent == self.root || unsafe { IsChild(self.root, self.parent).as_bool() })
     }
+    /// Fork (T-1023): the facts `admit` reads from a download's page, taken
+    /// from a page view instead, for a download Zephium itself asked for. It
+    /// asks where to save, like 'Save as...'; `root` is the save panel's
+    /// parent window.
+    // First used by the Save video button (T-1024).
+    #[allow(dead_code)]
+    pub(in crate::host) fn for_view(
+        permit: EventPermit,
+        surface_intent: Arc<AtomicBool>,
+        navigation: NavigationEpochTracker,
+        controller: &ICoreWebView2Controller,
+    ) -> Option<Self> {
+        let activity = navigation.activity_snapshot()?;
+        let mut parent = HWND::default();
+        unsafe { controller.ParentWindow(&mut parent) }.ok()?;
+        Some(Self {
+            permit,
+            surface_intent,
+            navigation,
+            activity,
+            controller: controller.clone(),
+            parent,
+            root: unsafe { GetAncestor(parent, GA_ROOT) },
+            initial_open: false,
+            ask_destination: true,
+        })
+    }
+
     fn key(&self) -> bool {
         self.live()
             && unsafe { IsWindowEnabled(self.root).as_bool() }
@@ -760,13 +788,13 @@ impl Downloads {
         let mut transfer = Transfer::admitted(
             partition,
             record,
-            (
+            Some((
                 Native {
                     operation: operation.clone(),
                     permit,
                 },
                 Delegate { operation, token },
-            ),
+            )),
             source,
             Some(reply),
             initial

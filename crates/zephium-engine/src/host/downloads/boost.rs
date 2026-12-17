@@ -10,6 +10,8 @@
 
 use super::*;
 
+use std::fmt;
+
 use zephium_download_booster::journal::{Journal, JOURNAL_VERSION};
 use zephium_download_booster::limit::RateLimit;
 use zephium_download_booster::plan::{plan_parts, MAX_PARTS};
@@ -368,6 +370,11 @@ impl Downloads {
     }
 
     pub(super) fn boost_probed(self: &Rc<Self>, id: DownloadId, verdict: ProbeVerdict) {
+        // Fork (T-1023): a direct download has no native transfer to fall back to.
+        if self.direct_probing(id) {
+            self.direct_probed(id, verdict);
+            return;
+        }
         if !self.probing(id) {
             return;
         }
@@ -617,6 +624,10 @@ impl Downloads {
             .as_mut()
             .filter(|boost| boost.probe_started.is_none())
             .ok_or(DownloadError::Invalid)?;
+        // Fork (T-1023): a single stream has no journal and cannot be continued.
+        if boost.journal.is_none() {
+            return Err(DownloadError::Unsupported);
+        }
         let jobs = self.boost_jobs.borrow();
         let job = jobs.get(&id).ok_or(DownloadError::Invalid)?;
         job.pause();
@@ -1070,7 +1081,10 @@ impl Downloads {
                     let Some(transfer) = active.get_mut(&id) else {
                         return;
                     };
-                    let mut moved = transfer.record.update_progress(received, Some(total));
+                    // A single stream of unknown length reports a total of zero.
+                    let mut moved = transfer
+                        .record
+                        .update_progress(received, progress_total(total));
                     if let Some(boost) = transfer.boost.as_mut() {
                         if boost.connections != connections {
                             boost.connections = connections;
@@ -1333,6 +1347,423 @@ impl Downloads {
     }
 }
 
+/// Fork (T-1023): a download Zephium itself asks for, such as a video the
+/// page plays from one plain file. The page's own transfer is not involved:
+/// the booster runs the whole download. Debug prints nothing of it: the
+/// address and cookies are private.
+// First used by the Save video button (T-1024).
+#[allow(dead_code)]
+pub(in crate::host) struct DirectDownload<S = Source> {
+    pub url: String,
+    pub filename: String,
+    /// Read from the page inside this module (the type is not shared).
+    pub(super) headers: BoostHeaders,
+    pub referer: Option<String>,
+    pub source: S,
+}
+
+impl<S> fmt::Debug for DirectDownload<S> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("DirectDownload { .. }")
+    }
+}
+
+impl DirectDownload {
+    /// A direct download without the page's cookies; they are added where the
+    /// page's view is read.
+    // First used by the Save video button (T-1024).
+    #[allow(dead_code)]
+    pub(in crate::host) fn new(
+        url: String,
+        filename: String,
+        referer: Option<String>,
+        source: Source,
+    ) -> Self {
+        Self {
+            url,
+            filename,
+            headers: BoostHeaders::default(),
+            referer,
+            source,
+        }
+    }
+}
+
+/// What a direct download does when the server will not be boosted.
+#[derive(Debug, PartialEq, Eq)]
+enum DirectPlan {
+    /// One plain stream, without a journal: it cannot be continued.
+    Single,
+    /// The download ends with this error; a direct download has no native
+    /// transfer to fall back to.
+    Refuse(DownloadError),
+}
+
+fn direct_fallback(reason: DeclineReason) -> DirectPlan {
+    match reason {
+        // The server answered, only not in parts: the file is still good.
+        DeclineReason::NoRanges | DeclineReason::NoValidator | DeclineReason::Small => {
+            DirectPlan::Single
+        }
+        DeclineReason::Refused | DeclineReason::Mismatch | DeclineReason::Scheme => {
+            DirectPlan::Refuse(DownloadError::Server)
+        }
+        DeclineReason::Timeout
+        | DeclineReason::Network
+        | DeclineReason::Private
+        | DeclineReason::Off
+        | DeclineReason::Busy
+        | DeclineReason::Proxy => DirectPlan::Refuse(DownloadError::Network),
+    }
+}
+
+/// The first reason a direct download is not admitted, as a closed word.
+fn direct_refusal(
+    stopping: bool,
+    retired: bool,
+    private: bool,
+    active: usize,
+    work: usize,
+    source_live: bool,
+) -> Option<&'static str> {
+    if stopping {
+        Some("stopping")
+    } else if retired {
+        Some("retired")
+    } else if private {
+        Some("private")
+    } else if active >= MAX_ACTIVE_DOWNLOADS || work >= MAX_BACKGROUND_WORK {
+        Some("capacity")
+    } else if !source_live {
+        Some("unavailable")
+    } else {
+        None
+    }
+}
+
+fn note_direct_refused(reason: &str) {
+    crate::diagnostics::note(format_args!(
+        "downloads: direct download refused ({reason})"
+    ));
+}
+
+/// A progress total of zero means the server did not say.
+fn progress_total(total: u64) -> Option<u64> {
+    (total > 0).then_some(total)
+}
+
+impl Downloads {
+    /// Fork (T-1023): starts a download Zephium itself asked for. It asks
+    /// where to save like 'Save as...', then the booster runs it, in parts
+    /// when the server allows and in one stream when it does not.
+    // First used by the Save video button (T-1024).
+    #[allow(dead_code)]
+    pub(in crate::host) fn start_direct(
+        self: &Rc<Self>,
+        partition: Partition,
+        direct: DirectDownload,
+    ) {
+        let DirectDownload {
+            url,
+            filename,
+            headers,
+            referer,
+            source,
+        } = direct;
+        let profile = partition.profile();
+        if let Some(reason) = direct_refusal(
+            self.stopping.get(),
+            self.retired.borrow().contains(&profile),
+            matches!(partition, Partition::Ephemeral(_)),
+            self.active.borrow().len(),
+            self.work.get(),
+            source.live(),
+        ) {
+            note_direct_refused(reason);
+            return;
+        }
+        let Some(candidate) = boost_policy::candidate(&url, None, None) else {
+            note_direct_refused("address");
+            return;
+        };
+        let Some(parsed) = url::Url::parse(&candidate.url).ok() else {
+            note_direct_refused("address");
+            return;
+        };
+        let Some(origin) = PageOrigin::from_url(&parsed).ok() else {
+            note_direct_refused("address");
+            return;
+        };
+        // The same question a menu's 'Save as...' asks of a site.
+        let site = match self.site_admission(profile, None, &origin, true) {
+            super::site::SiteAdmission::Refuse => {
+                note_direct_refused("site");
+                return;
+            }
+            super::site::SiteAdmission::Open => None,
+            super::site::SiteAdmission::Hold(hold) => Some(hold),
+        };
+        let id = DownloadId::generate();
+        let record = DownloadRecord {
+            id,
+            session: self.session,
+            revision: 1,
+            created_at: unix_now(),
+            filename: safe_filename(&filename),
+            source: origin.as_str().into(),
+            source_is_context: false,
+            state: DownloadState::Pending,
+            received: 0,
+            total: None,
+            error: None,
+            destination: None,
+            staging: None,
+            staging_identity: None,
+            identity: None,
+            writer: None,
+            writer_released: true,
+            insecure: false,
+        };
+        let request = BoostRequest {
+            url: parsed,
+            cookie: headers.cookie,
+            user_agent: headers.user_agent,
+            // Only the page's origin is ever sent.
+            referer: referer.and_then(|page| referer_origin(&page)),
+            proxy: crate::network::current(),
+            expected_total: None,
+            expected_mime: None,
+        };
+        let mut transfer = Transfer::admitted(partition, record, None, source, None, None, site);
+        transfer.direct = true;
+        transfer.boost = Some(BoostState {
+            request,
+            journal: None,
+            connections: 0,
+            journal_saved: Instant::now(),
+            probe_started: None,
+            user_paused: false,
+            scheduled_at: None,
+            wait: None,
+        });
+        self.active.borrow_mut().insert(id, transfer);
+        self.changed(profile);
+        self.ensure_recovery(partition);
+        // The destination is chosen from the next tick on, never from inside
+        // this call.
+        self.work.set(self.work.get() + 1);
+        let cached = self.preferences.borrow().get(&profile).cloned();
+        match cached {
+            Some(preferences) => {
+                let _ = self.sender.send(Message::Preferences(
+                    id,
+                    DownloadStoreReply::Preferences(preferences),
+                ));
+            }
+            None => {
+                let sender = self.sender.clone();
+                if !self.store.download_call(
+                    profile,
+                    DownloadStoreCall::Preferences,
+                    Box::new(move |reply| {
+                        let _ = sender.send(Message::Preferences(id, reply));
+                    }),
+                ) {
+                    let _ = self.sender.send(Message::Preferences(
+                        id,
+                        DownloadStoreReply::Error(DownloadError::Storage),
+                    ));
+                }
+            }
+        }
+        self.ensure_timer();
+        if self.timer.borrow().is_none() {
+            self.cancel(id, Some(DownloadError::Unavailable));
+        }
+    }
+
+    /// Called where a native transfer would be started. True when this is a
+    /// direct download, which is the booster's alone: it is probed, or run in
+    /// one stream when the person switched the booster off.
+    pub(super) fn direct_takeover(self: &Rc<Self>, id: DownloadId) -> bool {
+        let (ready, booster_off) = {
+            let mut active = self.active.borrow_mut();
+            let Some(transfer) = active.get_mut(&id).filter(|transfer| transfer.direct) else {
+                return false;
+            };
+            // Every save of a running direct download comes back here too.
+            let ready = transfer.record.state == DownloadState::Pending
+                && !transfer.cancelling
+                && !transfer.persisting_terminal
+                && !transfer.boosting
+                && transfer.destination.is_some()
+                && transfer.boost.is_some();
+            if ready {
+                transfer.boosting = true;
+            }
+            let booster_off = self
+                .preferences
+                .borrow()
+                .get(&transfer.partition.profile())
+                .is_some_and(|preferences| preferences.booster_off);
+            (ready, booster_off)
+        };
+        if !ready {
+            return true;
+        }
+        if !self.ensure_booster() {
+            self.cancel(id, Some(DownloadError::Unavailable));
+            return true;
+        }
+        if booster_off {
+            self.direct_run(id, None);
+            return true;
+        }
+        let request = self
+            .active
+            .borrow()
+            .get(&id)
+            .and_then(|transfer| transfer.boost.as_ref())
+            .map(|boost| boost.request.clone());
+        let Some(request) = request else {
+            self.cancel(id, Some(DownloadError::Unavailable));
+            return true;
+        };
+        // The booster answers exactly once, also when it stops first.
+        self.work.set(self.work.get() + 1);
+        let sender = self.sender.clone();
+        if let Some(booster) = self.booster.borrow().as_ref() {
+            booster.probe(request, move |verdict| {
+                let _ = sender.send(Message::BoostProbed(id, verdict));
+            });
+        }
+        true
+    }
+
+    /// The direct download waits for its probe's answer.
+    pub(super) fn direct_probing(&self, id: DownloadId) -> bool {
+        self.active.borrow().get(&id).is_some_and(|transfer| {
+            transfer.direct
+                && transfer.boosting
+                && transfer.record.state == DownloadState::Pending
+                && !transfer.cancelling
+                && !transfer.persisting_terminal
+                && transfer.destination.is_some()
+                && transfer.boost.is_some()
+        }) && !self.boost_jobs.borrow().contains_key(&id)
+    }
+
+    pub(super) fn direct_probed(self: &Rc<Self>, id: DownloadId, verdict: ProbeVerdict) {
+        let (total, validator) = match verdict {
+            ProbeVerdict::Boost { total, validator } => (total, validator),
+            ProbeVerdict::Decline(reason) => {
+                boost_policy::note_declined(reason);
+                match direct_fallback(reason) {
+                    DirectPlan::Single => {
+                        crate::diagnostics::note(format_args!("downloads: direct download single"));
+                        self.direct_run(id, None);
+                    }
+                    DirectPlan::Refuse(error) => self.cancel(id, Some(error)),
+                }
+                return;
+            }
+        };
+        let url = self
+            .active
+            .borrow()
+            .get(&id)
+            .and_then(|transfer| transfer.boost.as_ref())
+            .map(|boost| boost.request.url.to_string());
+        let Some(url) = url else {
+            return;
+        };
+        let journal = Journal {
+            v: JOURNAL_VERSION,
+            url,
+            validator,
+            total,
+            parts: plan_parts(total, MAX_PARTS),
+            user_paused: false,
+            scheduled_at: None,
+        };
+        // A journal that cannot be kept could not be continued: one plain
+        // stream does the same work.
+        match journal.to_json() {
+            Some(json) => self.direct_run(id, Some((journal, json))),
+            None => {
+                crate::diagnostics::note(format_args!("downloads: direct download single"));
+                self.direct_run(id, None);
+            }
+        }
+    }
+
+    /// Starts the booster's job of a direct download whose destination is
+    /// saved: in parts from `journal`, or in one stream without one.
+    fn direct_run(self: &Rc<Self>, id: DownloadId, journal: Option<(Journal, String)>) {
+        let taken = {
+            let mut active = self.active.borrow_mut();
+            let Some(transfer) = active.get_mut(&id) else {
+                return;
+            };
+            let Some(payload) = transfer.destination.as_ref().map(Destination::payload) else {
+                return;
+            };
+            if transfer.cancelling
+                || transfer.persisting_terminal
+                || transfer.record.state != DownloadState::Pending
+            {
+                return;
+            }
+            let Some(boost) = transfer.boost.as_mut() else {
+                return;
+            };
+            boost.probe_started = None;
+            boost.journal_saved = Instant::now();
+            boost.journal = journal.as_ref().map(|(journal, _)| journal.clone());
+            let request = boost.request.clone();
+            transfer.record.state = DownloadState::Receiving;
+            transfer.record.received = 0;
+            transfer.record.total = journal.as_ref().map(|(journal, _)| journal.total);
+            transfer.record.revision += 1;
+            (transfer.partition, request, payload)
+        };
+        let (partition, request, payload) = taken;
+        self.persist(id);
+        let kib = self
+            .preferences
+            .borrow()
+            .get(&partition.profile())
+            .and_then(|preferences| preferences.speed_limit_kib);
+        let limit = self.boost_limit(partition.profile(), kib);
+        let sender = self.sender.clone();
+        let events: Box<dyn Fn(JobEvent) + Send + Sync> = Box::new(move |event| {
+            let _ = sender.send(Message::Boost(id, event));
+        });
+        let boosted = journal.is_some();
+        let service = self.booster.borrow();
+        let job = service.as_ref().map(|booster| match journal {
+            Some((journal, json)) => {
+                self.save_boost(partition, id, json);
+                booster.run(request, payload, journal, limit, events)
+            }
+            None => booster.run_single(request, payload, limit, events),
+        });
+        drop(service);
+        match job {
+            Some(job) => {
+                self.boost_jobs.borrow_mut().insert(id, job);
+                crate::diagnostics::note(format_args!(
+                    "downloads: direct download started ({})",
+                    if boosted { "boosted" } else { "single" }
+                ));
+            }
+            None => self.cancel(id, Some(DownloadError::Unavailable)),
+        }
+        self.ensure_timer();
+        self.changed(partition.profile());
+    }
+}
+
 impl Transfer {
     /// The download as the frame sees it.
     pub(super) fn view(&self) -> DownloadView {
@@ -1376,6 +1807,7 @@ impl Transfer {
             boost: None,
             #[cfg(target_os = "windows")]
             boost_view: None,
+            direct: false,
         }
     }
 }
@@ -1949,5 +2381,104 @@ mod tests {
         )
         .finish_boosted();
         assert_eq!((failures.get(), handed.get()), (0, 1));
+    }
+
+    #[test]
+    fn direct_fallback_covers_every_decline_reason() {
+        let all = [
+            DeclineReason::Small,
+            DeclineReason::NoRanges,
+            DeclineReason::NoValidator,
+            DeclineReason::Mismatch,
+            DeclineReason::Refused,
+            DeclineReason::Timeout,
+            DeclineReason::Network,
+            DeclineReason::Private,
+            DeclineReason::Off,
+            DeclineReason::Busy,
+            DeclineReason::Proxy,
+            DeclineReason::Scheme,
+        ];
+        for reason in all {
+            match direct_fallback(reason) {
+                DirectPlan::Single => assert!(
+                    matches!(
+                        reason,
+                        DeclineReason::NoRanges | DeclineReason::NoValidator | DeclineReason::Small
+                    ),
+                    "{reason:?} must not run in one stream"
+                ),
+                DirectPlan::Refuse(error) => {
+                    assert!(
+                        matches!(error, DownloadError::Server | DownloadError::Network),
+                        "{reason:?} ends with {error:?}"
+                    );
+                }
+            }
+        }
+        assert_eq!(direct_fallback(DeclineReason::NoRanges), DirectPlan::Single);
+        assert_eq!(
+            direct_fallback(DeclineReason::Refused),
+            DirectPlan::Refuse(DownloadError::Server)
+        );
+        assert_eq!(
+            direct_fallback(DeclineReason::Timeout),
+            DirectPlan::Refuse(DownloadError::Network)
+        );
+    }
+
+    #[test]
+    fn direct_debug_hides_url_and_cookie() {
+        let direct = DirectDownload {
+            url: "https://videos.example.test/clip.mp4?token=SECRETTOKEN".into(),
+            filename: "clip.mp4".into(),
+            headers: BoostHeaders {
+                cookie: Some("sid=SECRETCOOKIE".into()),
+                user_agent: Some("SecretAgent/1".into()),
+            },
+            referer: Some("https://videos.example.test".into()),
+            source: (),
+        };
+        for text in [format!("{direct:?}"), format!("{direct:#?}")] {
+            for secret in ["SECRETTOKEN", "SECRETCOOKIE", "SecretAgent", "example.test"] {
+                assert!(!text.contains(secret), "{text} shows {secret}");
+            }
+        }
+    }
+
+    #[test]
+    fn direct_refusal_names_the_first_reason() {
+        assert_eq!(direct_refusal(false, false, false, 0, 0, true), None);
+        assert_eq!(
+            direct_refusal(true, true, true, 99, 99, false),
+            Some("stopping")
+        );
+        assert_eq!(
+            direct_refusal(false, true, true, 99, 99, false),
+            Some("retired")
+        );
+        assert_eq!(
+            direct_refusal(false, false, true, 99, 99, false),
+            Some("private")
+        );
+        assert_eq!(
+            direct_refusal(false, false, false, MAX_ACTIVE_DOWNLOADS, 0, false),
+            Some("capacity")
+        );
+        assert_eq!(
+            direct_refusal(false, false, false, 0, MAX_BACKGROUND_WORK, true),
+            Some("capacity")
+        );
+        assert_eq!(
+            direct_refusal(false, false, false, MAX_ACTIVE_DOWNLOADS - 1, 0, false),
+            Some("unavailable")
+        );
+    }
+
+    #[test]
+    fn direct_progress_without_a_stated_length_has_no_total() {
+        assert_eq!(progress_total(0), None);
+        assert_eq!(progress_total(1), Some(1));
+        assert_eq!(progress_total(u64::MAX), Some(u64::MAX));
     }
 }

@@ -77,7 +77,7 @@ pub(super) fn open(path: &std::path::Path) -> Result<(), DownloadError> {
     }
 }
 
-pub(super) struct Source {
+pub(in crate::host) struct Source {
     permit: EventPermit,
     surface_intent: Arc<AtomicBool>,
     navigation: NavigationEpochTracker,
@@ -90,6 +90,31 @@ pub(super) struct Source {
     extension: bool,
 }
 impl Source {
+    /// Fork (T-1023): the facts `admit` reads from a download's page, taken
+    /// from a page view instead, for a download Zephium itself asked for. The
+    /// window is the one the save sheet opens on.
+    // First used by the Save video button (T-1024).
+    #[allow(dead_code)]
+    pub(in crate::host) fn for_view(
+        permit: EventPermit,
+        surface_intent: Arc<AtomicBool>,
+        navigation: NavigationEpochTracker,
+        view: Retained<WKWebView>,
+    ) -> Option<Self> {
+        let window = crate::platform::imp::home_window(&view)?;
+        let activity = navigation.activity_snapshot()?;
+        Some(Self {
+            permit,
+            surface_intent,
+            navigation,
+            activity,
+            view,
+            window,
+            initial_open: false,
+            extension: false,
+        })
+    }
+
     pub(super) fn in_front(&self) -> bool {
         self.window.isKeyWindow() || (self.extension && self.window.isMainWindow())
     }
@@ -498,7 +523,7 @@ impl Downloads {
             Transfer::admitted(
                 partition,
                 record,
-                (native.into(), delegate.clone()),
+                Some((native.into(), delegate.clone())),
                 source,
                 None,
                 initial
