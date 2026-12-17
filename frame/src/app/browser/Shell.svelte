@@ -25,7 +25,7 @@
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
   import { createScreenshotStore, loadScreenshotOverlay } from "$features/screenshot";
   import { events as screenshotNativeEvents } from "$shared/ipc/native-events";
-  import type { ScreenshotModeView } from "$shared/ipc/bindings";
+  import type { ScreenshotModeView, ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
   import { sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList, loadTabMenu } from "$features/tabs";
@@ -400,6 +400,26 @@
 
   let handledCommand = 0;
   const screenshot = createScreenshotStore();
+
+  // The webview host drops any command message above 64 KiB without an answer, so a whole
+  // screenshot cannot go in one call (T-1132). It goes as small pieces through the same
+  // command, `zsc1:<id>:<index>:<total>:<base64>`. Every piece but the last answers
+  // `cancelled` (nothing saved yet); the last answers the real outcome.
+  const SAVE_PIECE_CHARS = 32 * 1024;
+  async function saveScreenshotInPieces(pngDataUrl: string): Promise<ScreenshotSaveOutcomeView> {
+    const base64 = pngDataUrl.slice(pngDataUrl.indexOf(",") + 1);
+    const total = Math.max(1, Math.ceil(base64.length / SAVE_PIECE_CHARS));
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    for (let index = 0; index < total - 1; index += 1) {
+      const piece = base64.slice(index * SAVE_PIECE_CHARS, (index + 1) * SAVE_PIECE_CHARS);
+      const outcome = await commands.saveScreenshot(`zsc1:${id}:${index}:${total}:${piece}`);
+      if (outcome === "failed") return outcome;
+    }
+    const last = base64.slice((total - 1) * SAVE_PIECE_CHARS);
+    return commands.saveScreenshot(`zsc1:${id}:${total - 1}:${total}:${last}`);
+  }
 
   $effect(() => {
     let active = true;
@@ -1004,7 +1024,7 @@
   {#await loadScreenshotOverlay() then { default: ScreenshotOverlay }}
     <ScreenshotOverlay
       store={screenshot}
-      onSave={(pngDataUrl) => commands.saveScreenshot(pngDataUrl)}
+      onSave={saveScreenshotInPieces}
       onNotice={(msg) => notices.show(msg)}
     />
   {/await}
