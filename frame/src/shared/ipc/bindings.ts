@@ -1331,11 +1331,12 @@ export const commands = {
 	 */
 	floatCardOpen: (card: FloatCardV1, anchor: FloatAnchorV1) => __TAURI_INVOKE<boolean>("float_card_open", { card, anchor }),
 	/**
-	 *  Closes the card. The float page asks on Escape; the main window asks when
+	 *  Closes the card. The float page asks on Escape or from the card's own
+	 *  button (`button`, `None` from the main window); the main window asks when
 	 *  the tab changes. Idempotent. Focus goes back to the main window only when
 	 *  the float window held it.
 	 */
-	floatCardClose: () => __TAURI_INVOKE<void>("float_card_close"),
+	floatCardClose: (button: boolean | null) => __TAURI_INVOKE<void>("float_card_close", { button }),
 	/**
 	 *  The card the float window should show now, asked once when its page loads;
 	 *  later changes arrive as the `zephium:float-card` event.
