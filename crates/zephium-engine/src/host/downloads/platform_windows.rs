@@ -1550,7 +1550,7 @@ mod tests {
         assert!(!admits_without_surface_intent(false, &navigation, url));
         assert!(admits_without_surface_intent(true, &navigation, url));
 
-        let request = zephium_core::ids::NavigationRequestId::new(1).unwrap();
+        let request = zephium_core::ports::engine::NavigationRequestId::new(1).unwrap();
         assert!(navigation.begin_request(url, request).is_some());
         assert!(admits_without_surface_intent(false, &navigation, url));
         assert!(!admits_without_surface_intent(
@@ -1561,15 +1561,11 @@ mod tests {
 
         // Once the navigation has started, even a redirected download URL is admitted.
         assert!(navigation
-            .observe_navigation(
-                crate::navigation_epoch::NavigationEvent {
-                    id: crate::navigation_epoch::NavigationId(1),
-                    phase: crate::navigation_epoch::NavigationEventPhase::Started,
-                    target: Some(url.to_owned()),
-                    is_main_frame: true,
-                },
-                false,
-            )
+            .observe_navigation(&wry::NavigationEvent {
+                id: wry::NavigationId::from_raw(1),
+                phase: wry::NavigationEventPhase::Started,
+                url: Some(url.to_owned()),
+            })
             .is_some());
         assert!(admits_without_surface_intent(
             false,
