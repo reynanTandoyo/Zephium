@@ -1206,10 +1206,12 @@ mod tests {
         assert!(!old.booster_off);
         assert_eq!(old.speed_limit_kib, None);
         assert!(old.validate());
-        // Defaults leave the new keys out of the JSON.
+        // Defaults are written out plainly (one IPC type both ways) and read back.
         let json = serde_json::to_value(DownloadPreferences::default()).unwrap();
-        assert!(json.get("booster_off").is_none());
-        assert!(json.get("speed_limit_kib").is_none());
+        assert_eq!(json.get("booster_off"), Some(&serde_json::Value::Bool(false)));
+        assert_eq!(json.get("speed_limit_kib"), Some(&serde_json::Value::Null));
+        let back: DownloadPreferences = serde_json::from_value(json).unwrap();
+        assert_eq!(back, DownloadPreferences::default());
         // A limit must be one of the choices.
         let refused = DownloadPreferences {
             speed_limit_kib: Some(999),

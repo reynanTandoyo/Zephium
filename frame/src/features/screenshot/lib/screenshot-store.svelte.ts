@@ -10,6 +10,9 @@ export function createScreenshotStore() {
   let dataUrl = $state<string | null>(null);
   let error = $state<string | null>(null);
   let mode = $state<ScreenshotModeView>("visible");
+  // Counts ended editor sessions, so the overlay can tell a new capture from the
+  // one before it even when close and the next capture land in the same tick.
+  let ended = $state(0);
   let release: (() => void) | null = null;
   let modeHandler: ((mode: ScreenshotModeView) => void) | null = null;
 
@@ -41,6 +44,7 @@ export function createScreenshotStore() {
   }
 
   function beginCapture(nextMode: ScreenshotModeView) {
+    ended += 1;
     mode = nextMode;
     error = null;
     dataUrl = null;
@@ -65,6 +69,7 @@ export function createScreenshotStore() {
   }
 
   function close() {
+    ended += 1;
     enter("idle");
     dataUrl = null;
     error = null;
@@ -75,6 +80,7 @@ export function createScreenshotStore() {
     dataUrl: () => dataUrl,
     error: () => error,
     mode: () => mode,
+    ended: () => ended,
     onModeRequest,
     requestMode,
     beginCapture,

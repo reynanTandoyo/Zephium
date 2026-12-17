@@ -147,6 +147,20 @@
   const phase = $derived(store.phase());
   const dataUrl = $derived(store.dataUrl());
   const textBox = $derived(textDraft ? textBoxFor(textDraft) : null);
+  const ended = $derived(store.ended());
+
+  // Closing and capturing again can happen in one tick, so the phase never reads
+  // anything but "editor"; the store's count of ended sessions still moves.
+  $effect(() => {
+    void ended;
+    history = emptyHistory();
+    draftShape = null;
+    textDraft = null;
+    flyoutOpen = false;
+    session += 1;
+    saving = false;
+    copying = false;
+  });
 
   $effect(() => {
     if (phase !== "editor") {
