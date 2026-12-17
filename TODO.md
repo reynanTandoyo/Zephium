@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.7.0 -->
+<!-- todo-tool: 1.8.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -19072,19 +19072,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, reynan-claude): done — Live check 2026-12-16, build ef0bc3d9, Windows 11 only (macOS not checked): right-click on a page shows Save Page As, Print, Reader View, Translate Page, Screenshot, Show QR Code between WebView2's items; Show QR Code and Screenshot work; log 'engine: page menu items added' / 'page menu chose page.qr|page.screenshot'. Found T-1103 (shortcut after a tab glyph) and T-1104 (QR card from the page menu blanks page and sidebar). Link/text/image right-clicks not checked. Verify (build + manual) done by phase run build and by hand.
 
 ### T-986 · Download booster: Zephium's own multi-connection downloads (like IDM, built in)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - goal: Large downloads that a server allows to be split are taken over by Zephium's own booster with the page's cookies, fetched over up to 8 parallel HTTP Range connections, survive pauses, dropped connections and restarts, can be speed-limited or started later, and fall back to the normal download whenever the server refuses (no ranges, POST, one-time links), with one diagnostics line per outcome and no URLs, on Windows (live-checked) and macOS (code only).
 - why: reynan wants IDM-like fast downloads for every user without IDM installed; copying AB Download Manager was rejected (Kotlin/JVM, separate app). Native Rust in the existing downloads owner (crates/zephium-engine/src/host/downloads, Downloads panel): take over a started download with the page's cookies; split the file into parallel HTTP Range parts; pause/resume that survives restart and dropped connections, automatic retries; optional speed limit and 'download later'; fall back to the normal download when the server refuses ranges or needs POST/one-time links; one diagnostics line per outcome (no URLs). No video grabbing. Probe first (LES-019): ranged parallel fetch of a large public file vs WebView2 speed. Both Windows and macOS
+- commit: 795803c0a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1002, T-1003, T-1004, T-1005, T-1006, T-1007, T-1008, T-1009, T-1010, T-1011, T-1012, T-1013, T-1014, T-1015, T-1016, T-1017, T-1018, T-1019
+- note (2026-12-17, reynan-claude): done — Booster shipped and live-checked 2026-12-17 (T-1019); open follow-ups T-1134, T-1135, T-1136, T-1138.
 
 ### T-1002 · Probe: measure ranged parallel fetch vs one stream, confirm the takeover APIs
-- status: blocked
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-17T08:41+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: test · area: downloads
 - milestone: T-986
 - why: LES-019 rule 1: prove the core idea against the real network and engine APIs before writing the booster. Every later child depends on this result.
@@ -19102,7 +19103,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Record in `todo done <id> --note`: test host name only (no full URL), single vs parallel MB/s for both runs, ratio, API list result, GO/NO-GO.
 - accept: A todo note with both speed measurements, the API confirmation list and a GO or NO-GO decision; no repository change.
 - verify: git status --short (must show no change from the probe); the todo note contains the four numbers and GO/NO-GO
-- commit: 82f5bade1
+- commit: 795803c0a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-17, reynan-claude): forced done (owner was phase-T-1002-claude)
 - note (2026-12-17, reynan-claude): forced done outside files: desktop/src/screenshot.rs, frame/src/features/screenshot/components/ScreenshotOverlay.svelte, frame/src/features/screenshot/tests/ScreenshotOverlay.component.test.ts
@@ -19110,6 +19112,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): done — Probe GO (worker phase-T-1002-claude, no repo change). Test host with ranges (206, ETag, Last-Modified, 100 MB). Single stream 4.4-5.0 MB/s (host A), 11.3-12.2 MB/s (host B). Parallel: both public test hosts cap connections per IP (HTTP 429 beyond 2; 8 ranges: only 2 of 8 parts complete; host B then blocked the IP). Only complete parallel run: 2 ranges 5.08 MB/s vs 4.41/5.01 single, ratio 1.01-1.15. So the gain depends on the server's per-connection limit; the booster must treat 429/503 by lowering the connection count or falling back to one stream. APIs all exist: webview2-com-sys 0.38 (DownloadStarting GetDeferral/SetCancel/ResultFilePath; DownloadOperation Uri/MimeType/TotalBytesToReceive/ContentDisposition; ICoreWebView2_2 CookieManager GetCookies; Settings2 UserAgent); objc2-web-kit 0.3.2 (WKHTTPCookieStore getAllCookies needs features WKHTTPCookieStore+block2, today only under agentic-browser-qa, so default builds must enable them; WKDownload originalRequest already on). Repo: browsing_data.rs:119-131 reads cookies in default builds; platform_windows.rs:480-508 holds the deferral across the destination decision.
 - note (2026-12-17, reynan-claude): reopened — Reopened only to move it out of the cycle: the probe worker could not land a no-change task (main moved during its land check), so the orchestrator closed it; phase needs the dispatched agent to finish it
 - note (2026-12-17, reynan-claude): blocked — Probe finished GO with no repo change (see the GO note); deferred so the cycle can continue
+- note (2026-12-17, reynan-claude): forced done outside files: DOSSIER/.state/ids.json, DOSSIER/.state/journal.jsonl, DOSSIER/findings/FND-214-screenshot-editor-kept-a-pending-save-across-close.md
+- note (2026-12-17, reynan-claude): forced done without verify
+- note (2026-12-17, reynan-claude): unblocked — closed from blocked: Probe finished GO with no repo change (see the GO note); deferred so the cycle can continue
+- note (2026-12-17, reynan-claude): done — Probe finished GO earlier (ranged parts work; public hosts cap connections); confirmed live by T-1019 (8 parts, identical hashes).
 
 ### T-1003 · Booster crate: new zephium-download-booster with part plan, resume journal, speed limiter and probe judge
 - status: done
@@ -19572,10 +19578,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1019 · Live check: download booster on the installed Zephium Custom
-- status: blocked
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-17T08:23+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: test · area: downloads
 - milestone: T-986
 - why: Compiling and loopback tests do not prove the WebView2 takeover with real cookies, the held-deferral fallback, or restart recovery (CLAUDE.md section 6, LES-019).
@@ -19596,18 +19600,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. Record results with todo done --note; any failure gets a follow-up todo with its cause. macOS: untested (no macOS host).
 - accept: All live checks pass on Windows or each failure is recorded with cause and a follow-up todo; no URL or file name in the new diagnostics lines; macOS recorded as untested.
 - verify: pnpm build:custom; manual live checklist above on the installed Zephium Custom
+- commit: 795803c0a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-17, reynan-claude): blocked — Live check runs by hand in LIVE_TEST after the build
+- note (2026-12-17, reynan-claude): forced done outside files: DOSSIER/.state/ids.json, DOSSIER/.state/journal.jsonl, DOSSIER/findings/FND-214-screenshot-editor-kept-a-pending-save-across-close.md
+- note (2026-12-17, reynan-claude): forced done without verify
+- note (2026-12-17, reynan-claude): unblocked — closed from blocked: Live check runs by hand in LIVE_TEST after the build
+- note (2026-12-17, reynan-claude): done — Live 2026-12-17 build 795803c0: Settings names shown; go.dev zip 75.5 MB boosted 8 parts, hash = curl x4; 1 MB/s limit ~0.9 MB/s; pause/resume in session ok; Download later shows Starts, Resume starts it, hash ok; booster off -> declined (off); private window -> declined (private), normal download; GitHub ZIP 754 KB falls back (logged 'scheme', T-1138). FAIL: restart restore (T-1134), Hetzner TLS (T-1135), typed addresses (T-1136).
 
 ### T-987 · Save video: download button on videos that a page loads as one plain file (mp4/webm), via the download booster
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - goal: Hovering a video that a page plays from one ordinary https mp4/webm file shows a small Save video button that saves the file through the download booster with the page's cookies, while streamed (MediaSource/HLS/DASH), copy-protected (EME) and big-platform videos never get the button, on Windows (live-checked) and macOS (code only).
 - why: reynan agreed to the middle ground instead of IDM-style 'grab any video'. Show a small Save video button on a <video> whose source is one ordinary https file (mp4/webm, not blob:/MediaSource, not HLS/DASH, not DRM/EME); save it with the booster (T-986) using the page's cookies. No button on streamed or copy-protected video (YouTube, Twitch, Vimeo, Reddit, Facebook, Instagram, Netflix, Disney+, Spotify). Treat page data as untrusted; log outcome only, never URLs
 - depends: T-986
+- commit: 795803c0a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1020, T-1021, T-1022, T-1023, T-1024, T-1025
+- note (2026-12-17, reynan-claude): done — Save video shipped and live-checked 2026-12-17 (T-1025); open follow-up T-1137.
 
 ### T-1020 · Save video core: which videos qualify, click report parsing, file name
 - status: done
@@ -19742,10 +19755,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, phase-T-1024-claude): done — Save video script (video_save.js) and host watch (video_save.rs): trusted-click answer, host re-check with zephium_core::video_save, cookies read via boost_headers_for_profile in start_direct_with_page_cookies, fork lint allows removed from downloads.rs/boost.rs; label kept in a thread_local (dispatch.rs not in file list); tests written, run in TEST
 
 ### T-1025 · Live check: Save video button on the installed Zephium Custom
-- status: blocked
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-17T08:23+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 2 · type: test · area: engine
 - milestone: T-987
 - why: Hover, CSP-proof drawing, trusted clicks and the booster hand-off can only be seen live.
@@ -19763,8 +19774,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Record results with todo done --note; any failure gets a follow-up todo with its cause. macOS: untested (no macOS host).
 - accept: Button only on plain https mp4/webm videos outside private windows and outside the listed platforms; saved files are complete; diagnostics clean; macOS recorded as untested.
 - verify: pnpm build:custom; manual live checklist above on the installed Zephium Custom
+- commit: 795803c0a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-17, reynan-claude): blocked — Live check runs by hand in LIVE_TEST after the build
+- note (2026-12-17, reynan-claude): forced done outside files: DOSSIER/.state/ids.json, DOSSIER/.state/journal.jsonl, DOSSIER/findings/FND-214-screenshot-editor-kept-a-pending-save-across-close.md
+- note (2026-12-17, reynan-claude): forced done without verify
+- note (2026-12-17, reynan-claude): unblocked — closed from blocked: Live check runs by hand in LIVE_TEST after the build
+- note (2026-12-17, reynan-claude): done — Live 2026-12-17 build 795803c0: w3schools button on hover, save dialog mov_bbb.mp4, file ftyp mp42, log 'save video started' + 'direct download started (single)'; no button on YouTube, Vimeo, dash.js after Load, private window; German name 'Video speichern' (language restored). FAIL: directly opened .mp4 shows no button (T-1137). Twitch not checked.
 
 ### T-988 · Zephium as MCP server: outside AI agents can read/sort/send mail, manage calendar, browse (Work later)
 - status: done
@@ -21540,6 +21557,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1126-claude): done — Windows save dialog now opens directly via rfd with the main window as owner; diagnostics line per outcome; frame resets Save per editor session. Not compiled or run in CODE; frame tests added.
+- note (2026-12-17, reynan-claude): Live 2026-12-17 build 795803c0: fix did not work; Save still pending, no dialog, no 'dialog opening' line (twice). Follow-up T-1132.
 
 ### T-1127 · Floating card: after minimise and restore, an empty card window comes back over the page and takes focus
 - status: done
@@ -21555,6 +21573,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1127-claude): done — Hide the float window again when the main window is restored or activated with no card up (Windows re-shows an owned window it hid on owner-minimise). Rust source test added; not run (CODE phase).
+- note (2026-12-17, reynan-claude): Live 2026-12-17 build 795803c0: fix did not work; after minimise/restore the 296x348 card window is visible and empty though 'hid a stray window' is logged. Follow-up T-1133.
 
 ### T-1128 · Float card: log the x button close as 'closed button', not 'closed escape'
 - status: open
@@ -21609,6 +21628,77 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: A flaky test costs a 13-minute rerun of the browser component step in every TEST phase
 - summary: Batch 27 TEST run 5: expected [] to deeply equal ['details'] at SitePanel.component.test.ts:245; passed in runs 3 and 4 and 3 of 3 alone. Find the timing it depends on (likely a missing waitFor) and make it deterministic.
 - files: frame/src/app/browser/tests/SitePanel.component.test.ts
+- note (2026-12-17, reynan-claude): added
+
+### T-1132 · Screenshot Save still never opens a dialog: the save_screenshot command is never reached (no 'dialog opening' line), Save stays pending
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: desktop
+- why: Second live failure of the same check (batch 26 T-1126, batch 27): screenshots cannot be saved to a file
+- summary: Live check 2026-12-17 on build 795803c0 (pid 11680): page menu > Screenshot > drag area > Save. Save button stays dimmed (pending) for over a minute, no #32770 dialog, and the diagnostics log shows no 'screenshot: dialog opening', 'save busy' or 'rejected' line although the installed exe contains that text; no panic in zephium.log. So the IPC invoke of save_screenshot (arg: a ~320 KB PNG data URL from the frame) never reaches the Rust command. First find where it stops: log at the very top of the command, try a tiny PNG, check whether large invoke bodies reach other commands from the main frame, and check the Windows IPC path for request size handling. Escape closes the editor; Copy not tried.
+- files: desktop/src/screenshot.rs, frame/src/app/browser/Shell.svelte, frame/src/features/screenshot/components/ScreenshotOverlay.svelte
+- note (2026-12-17, reynan-claude): added
+
+### T-1133 · Float card: the empty card window still comes back after minimise and restore (hide_if_idle runs, Windows shows the owned popup again)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: desktop
+- why: Second live failure of the same check (batch 26, batch 27 T-1127): an empty dark box sits over the page after restoring Zephium
+- summary: Live check 2026-12-17 build 795803c0: Show QR Code, minimise (ShowWindow 6), restore (9): log 'float card: closed owner-minimised', then four 'float card: hid a stray window' lines, yet the 296x348 float window is visible afterwards with an empty dark card. Windows re-shows owned popups that it hid with SW_PARENTCLOSING when the owner opens again (SW_PARENTOPENING), after our hide. Likely fix: hide the float window explicitly (SW_HIDE) when the card closes on owner minimise so Windows no longer counts it as hidden-by-owner, or refuse WM_SHOWWINDOW with SW_PARENTOPENING in the float window while no card is named. Show QR Code again gives a normal card; page right-click works with the ghost present.
+- files: desktop/src/float_card.rs
+- note (2026-12-17, reynan-claude): added
+
+### T-1134 · Booster: a boosted download does not survive closing Zephium; its staging folder is deleted at shutdown and restore fails (missing_file)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: engine
+- why: T-986 promises boosted downloads continue after a restart; live check shows they always fail after one
+- summary: Live check 2026-12-17 build 795803c0: a boosted download paused, and another still receiving, are both lost when Zephium closes. The .zephium-download-<id> staging folder exists while receiving and is gone right after shutdown; on the next start the log says 'downloads: boost restore failed (missing_file)' and the row shows Couldn't finish. The staging Destination has cleanup_on_drop=true (download_files_windows.rs), so dropping active transfers at stop deletes it. A boosted transfer with a saved journal must keep its staging at shutdown (Destination::abandon or equivalent), and restore must then find it. Pause/resume within one session works (same hash).
+- files: crates/zephium-engine/src/host/downloads/lifecycle.rs, crates/zephium-engine/src/host/downloads/boost.rs, crates/zephium-engine/src/host/download_files_windows.rs
+- note (2026-12-17, reynan-claude): added
+
+### T-1135 · Booster: Hetzner speed-test hosts close the TLS connection for reqwest+rustls, so the booster declines (network) where curl and WebView2 work
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: booster
+- why: Some servers refuse the booster's TLS client; downloads still finish through the normal path but are not boosted
+- summary: Live check 2026-12-17: ash-speed/nbg1-speed.hetzner.com and speed.hetzner.de answer reqwest 0.13.4 (rustls) with 'peer closed connection without sending TLS close_notify' while curl (schannel) gets 206; go.dev/dl.google.com, kernel.org, OVH and test-videos.co.uk work with rustls. The engine logs 'boost declined (network)' and falls back correctly (hash identical). Find the cause (cipher suites, TLS 1.3 only, ALPN, SNI) and decide: native-tls/schannel on Windows (DEC-121 Windows-only) or a rustls config the servers accept. Scratch probe: target/plan27/probe.
+- files: crates/zephium-download-booster/src/client.rs, crates/zephium-download-booster/Cargo.toml
+- note (2026-12-17, reynan-claude): added
+
+### T-1136 · Downloads: a file address typed into the address bar never downloads (no site question, page shows 'Can't open'), only links on a page do
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: engine
+- why: Typing or pasting a direct file link is a normal way to download; it silently fails
+- summary: Live check 2026-12-17: typing https://.../100MB.bin or https://proof.ovh.net/files/1Mb.dat and Enter shows 'Can't open <host> — Something stopped the page from loading' or a row 'download — Couldn't finish' named 'download', with no diagnostics line at all. Clicking a link on a page to the same file asks 'Allow downloads from <host>?' and works. The DownloadStarting handler refuses with Unavailable when surface_intent is false (code unchanged this cycle, so probably older). Make an address-bar navigation count as the person's intent, and give every refusal one diagnostics line.
+- files: crates/zephium-engine/src/host/downloads/platform_windows.rs
+- note (2026-12-17, reynan-claude): added
+
+### T-1137 · Save video: no button on a video file opened directly (a bare .mp4 address)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: engine
+- why: Opening a video file link is a common way to watch a single-file video; DEC-106 wants the button there too
+- summary: Live check 2026-12-17 build 795803c0: test-videos.co.uk Big_Buck_Bunny_1080_10s_30MB.mp4 opened directly plays in the built-in media page, but hovering shows no Save video button (twice, also after reload), and no 'save video' log line. The watch starts from the title observation in navigation.rs; a media document has no <title>, so the watch probably never starts, or the script misses the media document's video. Make the watch start for every committed http(s) document and give a skipped watch one diagnostics line.
+- files: crates/zephium-engine/src/host/navigation.rs, crates/zephium-engine/src/host/video_save.rs
+- note (2026-12-17, reynan-claude): added
+
+### T-1138 · Booster log: a download below the size floor is reported as 'boost declined (scheme)' instead of 'small'
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: engine
+- why: The decline reason in the log is how live checks tell why a download was not boosted
+- summary: Live check 2026-12-17: GitHub Download ZIP (754 KB) logged 'downloads: boost declined (scheme)'. boost_policy::candidate returns None both for non-http schemes and for files under MIN_BOOST_BYTES, and admit() maps every None to DeclineReason::Scheme. Return the reason from candidate() (Small vs Scheme) and log it; add a test. Behaviour is fine: the download falls back and the zip is valid.
+- files: crates/zephium-engine/src/host/downloads/boost_policy.rs
+- note (2026-12-17, reynan-claude): added
+
+### T-1139 · Settings sidebar: 'Colours' stays English when the interface language is German
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: frame
+- why: Every Settings label should follow the interface language
+- summary: Live check 2026-12-17: with Deutsch chosen, every Settings sidebar item is German except 'Colours'. Find the hard-coded label (or the missing message key) and translate it in all 13 languages.
 - note (2026-12-17, reynan-claude): added
 
 ## Done
