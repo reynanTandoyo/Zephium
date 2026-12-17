@@ -10,7 +10,7 @@ const native = vi.hoisted(() => ({
     vi.fn<
       (generation: number | null, width: number | null, height: number | null) => Promise<boolean>
     >(),
-  close: vi.fn(async () => {}),
+  close: vi.fn(async (_button: boolean | null) => {}),
 }));
 
 vi.mock("$domain/appearance", () => ({
@@ -123,9 +123,12 @@ test("Escape and the card's close button ask native to close the card", async ()
 
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await expect.poll(() => native.close.mock.calls.length).toBe(1);
+  expect(native.close).toHaveBeenLastCalledWith(false);
 
   screen.container.querySelector<HTMLButtonElement>(".qr-head button")?.click();
   await expect.poll(() => native.close.mock.calls.length).toBe(2);
+  // The card's own button is told apart from Escape, so native can log it.
+  expect(native.close).toHaveBeenLastCalledWith(true);
 });
 
 test("other keys do not close the card", async () => {

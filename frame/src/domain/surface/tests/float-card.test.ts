@@ -32,6 +32,8 @@ it("sends one native close after a card was opened", async () => {
   expect(native.open.mock.calls).toEqual([[card, anchor]]);
   expect(await closeFloatCard()).toBe(true);
   expect(native.close).toHaveBeenCalledTimes(1);
+  // The main window never claims the card's own button.
+  expect(native.close).toHaveBeenCalledWith(null);
 });
 
 it("sends nothing when no card is open", async () => {

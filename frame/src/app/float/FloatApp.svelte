@@ -40,14 +40,16 @@
   let kind = $derived(shown.card?.kind ?? null);
   let qrBody = $derived(bodies.qr ?? null);
 
-  function close() {
-    void commands.floatCardClose().catch(() => {});
+  /** Asks native to close the card. `button` tells it the card's own close
+   *  button asked, not the Escape key, so the diagnostics line names it. */
+  function close(button = false) {
+    void commands.floatCardClose(button).catch(() => {});
   }
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key !== "Escape") return;
     event.preventDefault();
-    close();
+    close(false);
   }
 
   /** Takes what native says now. An answer older than the one held is a late
@@ -94,7 +96,7 @@
         if (current) bodies = { ...bodies, [wanted]: module.default };
       },
       () => {
-        if (current) close();
+        if (current) close(false);
       },
     );
     return () => {
@@ -165,7 +167,7 @@
   <RenderBoundary title={m.surface_render_failed()} retryLabel={m.surface_retry()}>
     {#if shown.card?.kind === "qr" && qrBody}
       {@const Body = qrBody}
-      <Body url={shown.card.url} onclose={close} />
+      <Body url={shown.card.url} onclose={() => close(true)} />
     {/if}
   </RenderBoundary>
 </div>

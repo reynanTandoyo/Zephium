@@ -47,7 +47,7 @@ export function closeFloatCard(): Promise<boolean> {
   return serial(async () => {
     if (!open) return true;
     try {
-      await commands.floatCardClose();
+      await commands.floatCardClose(null);
       open = false;
       return true;
     } catch {

@@ -263,8 +263,10 @@ const MAX_SAFE_GENERATION: f64 = 9_007_199_254_740_991.0;
 /// Why a card went away, for the diagnostics line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CloseReason {
-    /// The float page asked to close (Escape or its own button).
+    /// The float page asked to close on the Escape key.
     Escape,
+    /// The float page asked to close from the card's own button.
+    Button,
     /// The float window lost focus: a click outside the card.
     Blur,
     /// The main window moved, resized or changed display.
@@ -283,6 +285,7 @@ impl CloseReason {
     fn as_str(self) -> &'static str {
         match self {
             Self::Escape => "escape",
+            Self::Button => "button",
             Self::Blur => "blur",
             Self::OwnerMoved => "owner-moved",
             Self::OwnerMinimised => "owner-minimised",
@@ -428,9 +431,32 @@ fn hide_if_idle(app: &tauri::AppHandle) {
             macos::detach(&float);
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = float.hide();
+        hide_native(&float);
         crate::write_diagnostic(format_args!("float card: hid a stray window"));
     });
+}
+
+/// Hides the float window, also when the system showed it without a card.
+///
+/// The window toolkit keeps its own "visible" flag and skips a hide when the
+/// flag already says hidden, which is the case for a stray window: it was
+/// hidden on close and the system showed it again behind the toolkit's back.
+/// A window the system hid with its minimised owner is likewise remembered by
+/// the system as hidden by the owner. On Windows the window is therefore also
+/// hidden directly after the toolkit's hide, which clears both.
+#[cfg(not(target_os = "macos"))]
+fn hide_native(float: &WebviewWindow) {
+    let _ = float.hide();
+    #[cfg(target_os = "windows")]
+    if let Ok(hwnd) = float.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+        // SAFETY: `hwnd` is the live float window and this runs on the main
+        // thread that owns it; the call only changes its visibility.
+        unsafe {
+            let _ = ShowWindow(HWND(hwnd.0), SW_HIDE);
+        }
+    }
 }
 
 /// Takes the card away and puts the window away. Idempotent: nothing happens
@@ -493,7 +519,7 @@ fn hide_window(app: &tauri::AppHandle, explicit: bool) {
             macos::detach(&float);
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = float.hide();
+        hide_native(&float);
         if explicit && had_focus {
             if let Some(main) = handle.get_webview_window(MAIN_LABEL) {
                 let _ = main.set_focus();
@@ -622,19 +648,22 @@ pub(crate) async fn float_card_open(
     true
 }
 
-/// Closes the card. The float page asks on Escape; the main window asks when
+/// Closes the card. The float page asks on Escape or from the card's own
+/// button (`button`, `None` from the main window); the main window asks when
 /// the tab changes. Idempotent. Focus goes back to the main window only when
 /// the float window held it.
 #[tauri::command]
 #[specta::specta]
-pub(crate) fn float_card_close(caller: WebviewWindow) {
+pub(crate) fn float_card_close(caller: WebviewWindow, button: Option<bool>) {
     if !authorize(&caller, CallerPolicy::MainOrFloat, "float_card_close") {
         return;
     }
-    let reason = if caller.label() == FLOAT_LABEL {
-        CloseReason::Escape
-    } else {
+    let reason = if caller.label() != FLOAT_LABEL {
         CloseReason::Tab
+    } else if button == Some(true) {
+        CloseReason::Button
+    } else {
+        CloseReason::Escape
     };
     close(caller.app_handle(), reason, true);
 }
@@ -1254,6 +1283,7 @@ mod tests {
     fn every_close_reason_has_its_own_diagnostic_word() {
         let words: Vec<_> = [
             CloseReason::Escape,
+            CloseReason::Button,
             CloseReason::Blur,
             CloseReason::OwnerMoved,
             CloseReason::OwnerMinimised,
@@ -1268,6 +1298,7 @@ mod tests {
             words,
             [
                 "escape",
+                "button",
                 "blur",
                 "owner-moved",
                 "owner-minimised",
@@ -1356,6 +1387,7 @@ mod tests {
         // Only an explicit close hands focus back to the main window.
         let close = command("float_card_close");
         assert!(close.contains("CloseReason::Escape"));
+        assert!(close.contains("CloseReason::Button"));
         assert!(close.contains("CloseReason::Tab"));
         assert!(close.contains(", true)"));
     }
@@ -1468,7 +1500,26 @@ mod tests {
         // A card that is up or being placed is never hidden by it.
         assert!(idle.contains("model.state().card.is_some()"));
         assert!(idle.contains("float.is_visible()"));
-        assert!(idle.contains("float.hide()"));
+        assert!(idle.contains("hide_native(&float)"));
+        // The toolkit's hide is a no-op on a window it thinks is hidden, so
+        // the window is also hidden with the Win32 call.
+        let native = production
+            .split("\nfn hide_native(")
+            .nth(1)
+            .expect("hide_native")
+            .split("\n/// Takes the card away")
+            .next()
+            .expect("bounded hide_native");
+        assert!(native.contains("float.hide()"));
+        assert!(native.contains("ShowWindow(HWND(hwnd.0), SW_HIDE)"));
+        let window = production
+            .split("\nfn hide_window(")
+            .nth(1)
+            .expect("hide_window")
+            .split("\nfn emit_state(")
+            .next()
+            .expect("bounded hide_window");
+        assert!(window.contains("hide_native(&float)"));
     }
 
     #[test]
