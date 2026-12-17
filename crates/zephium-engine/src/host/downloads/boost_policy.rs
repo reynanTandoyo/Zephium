@@ -51,7 +51,8 @@ impl fmt::Debug for BoostHeaders {
 }
 
 /// `Some` only for a plain http(s) address with a host and no credentials, of
-/// bounded length, and a size that is unknown or large enough to be worth it.
+/// bounded length. A known size below the booster's floor is still a candidate:
+/// `admit` declines it as `small`, so the log names the real reason.
 pub(super) fn candidate(
     uri: &str,
     total: Option<u64>,
@@ -66,9 +67,6 @@ pub(super) fn candidate(
         || !parsed.username().is_empty()
         || parsed.password().is_some()
     {
-        return None;
-    }
-    if total.is_some_and(|total| total < MIN_BOOST_BYTES) {
         return None;
     }
     let mime = mime
@@ -93,7 +91,8 @@ fn clip(text: &str, limit: usize) -> &str {
 
 /// Whether this download may be boosted now; otherwise the first reason it
 /// may not, in this order: private window, switched off, not a candidate,
-/// too many boosted already, a proxy the booster cannot use.
+/// a known size below the floor, too many boosted already, a proxy the
+/// booster cannot use.
 pub(super) fn admit(
     private: bool,
     preferences: &DownloadPreferences,
@@ -107,8 +106,11 @@ pub(super) fn admit(
     if preferences.booster_off {
         return Err(DeclineReason::Off);
     }
-    if candidate.is_none() {
+    let Some(candidate) = candidate else {
         return Err(DeclineReason::Scheme);
+    };
+    if candidate.total.is_some_and(|total| total < MIN_BOOST_BYTES) {
+        return Err(DeclineReason::Small);
     }
     if boosting_now >= MAX_BOOSTING {
         return Err(DeclineReason::Busy);
@@ -135,7 +137,7 @@ mod tests {
     const MIB: u64 = 1024 * 1024;
 
     #[test]
-    fn boost_policy_candidate_refuses_other_schemes_credentials_long_urls_and_small_files() {
+    fn boost_policy_candidate_refuses_other_schemes_credentials_and_long_urls() {
         for uri in [
             "data:text/plain;base64,AAAA",
             "blob:https://example.test/1234",
@@ -149,15 +151,17 @@ mod tests {
         let long = format!("https://example.test/{}", "a".repeat(9000));
         assert!(long.len() > 8192);
         assert!(candidate(&long, None, None).is_none());
-        assert!(candidate(SECRET_URL, Some(MIB), None).is_none());
-        assert!(candidate(SECRET_URL, Some(MIN_BOOST_BYTES - 1), None).is_none());
     }
 
     #[test]
-    fn boost_policy_candidate_accepts_unknown_and_large_totals_and_clips_the_type() {
+    fn boost_policy_candidate_accepts_unknown_small_and_large_totals_and_clips_the_type() {
         let unknown = candidate(SECRET_URL, None, None).unwrap();
         assert_eq!(unknown.url, SECRET_URL);
         assert_eq!(unknown.total, None);
+        // A known size below the floor stays a candidate; admit names it 'small'.
+        let small = candidate(SECRET_URL, Some(MIB), None).unwrap();
+        assert_eq!(small.total, Some(MIB));
+        assert!(candidate(SECRET_URL, Some(MIN_BOOST_BYTES - 1), None).is_some());
         assert!(candidate("http://example.test/big.iso", Some(MIN_BOOST_BYTES), None).is_some());
         let long_mime = format!("  application/{}  ", "x".repeat(300));
         let clipped = candidate(SECRET_URL, None, Some(long_mime)).unwrap();
@@ -197,6 +201,38 @@ mod tests {
     }
 
     #[test]
+    fn boost_policy_admit_names_a_known_small_size_before_busy_and_proxy() {
+        let on = DownloadPreferences::default();
+        let off = DownloadPreferences {
+            booster_off: true,
+            ..DownloadPreferences::default()
+        };
+        let small = candidate(SECRET_URL, Some(MIN_BOOST_BYTES - 1), None);
+        let floor = candidate(SECRET_URL, Some(MIN_BOOST_BYTES), None);
+        assert_eq!(
+            admit(false, &on, small.as_ref(), 0, false),
+            Err(DeclineReason::Small)
+        );
+        assert_eq!(
+            admit(false, &on, small.as_ref(), 9, true),
+            Err(DeclineReason::Small)
+        );
+        assert_eq!(
+            admit(true, &on, small.as_ref(), 0, false),
+            Err(DeclineReason::Private)
+        );
+        assert_eq!(
+            admit(false, &off, small.as_ref(), 0, false),
+            Err(DeclineReason::Off)
+        );
+        assert_eq!(
+            admit(false, &on, None, 0, false),
+            Err(DeclineReason::Scheme)
+        );
+        assert_eq!(admit(false, &on, floor.as_ref(), 0, false), Ok(()));
+    }
+
+    #[test]
     fn boost_policy_debug_never_prints_the_url_or_the_cookie() {
         let found = candidate(SECRET_URL, None, Some("application/zip".into())).unwrap();
         let text = format!("{found:?}");
@@ -215,6 +251,7 @@ mod tests {
             DeclineReason::Private,
             DeclineReason::Off,
             DeclineReason::Scheme,
+            DeclineReason::Small,
             DeclineReason::Busy,
             DeclineReason::Proxy,
         ] {
