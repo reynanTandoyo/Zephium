@@ -1,6 +1,8 @@
 //! Bounded profile recovery, independent of the Downloads UI and its pagination.
 use super::*;
 
+use zephium_download_booster::journal::Journal;
+
 const RECOVERY_PAGE: u32 = 50;
 
 #[derive(Default)]
@@ -17,6 +19,13 @@ pub(super) struct Recovery {
     private_profiles: HashSet<ProfileId>,
     volatile: HashMap<DownloadId, (ProfileId, DownloadRecord)>,
     pub errors: HashMap<ProfileId, DownloadError>,
+    /// Fork (T-1013): profiles whose booster journals were asked for once.
+    boost_restored: HashSet<ProfileId>,
+    /// Fork (T-1013): profiles whose list of journals has not come back yet.
+    boost_listing: HashSet<ProfileId>,
+    /// Fork (T-1013): journals handed to this session, until their records
+    /// come back.
+    boost_adopting: HashMap<DownloadId, (ProfileId, Journal, url::Url)>,
 }
 
 impl Recovery {
@@ -301,6 +310,10 @@ impl Downloads {
     }
 
     pub(super) fn recovery_page(self: &Rc<Self>, profile: ProfileId, reply: DownloadStoreReply) {
+        // Fork (T-1013): the replies of the booster restore share this message.
+        let Some(reply) = self.boost_restore_reply(profile, reply) else {
+            return;
+        };
         if !self.can_recover(profile) {
             self.finish_recovery_page(profile, None);
             return;
@@ -461,6 +474,202 @@ impl Downloads {
         }
         self.changed(profile);
         self.next_recovery_profile();
+        // Fork (T-1013): once, after the profile's first recovery, the
+        // downloads the booster left journals for come back.
+        self.begin_boost_restore(profile, allowed);
+    }
+
+    /// Asks for the booster journals of a profile whose recovery finished.
+    /// Private profiles and retiring ones never restore.
+    fn begin_boost_restore(self: &Rc<Self>, profile: ProfileId, allowed: bool) {
+        let begin = allowed && !self.stopping.get() && {
+            let mut state = self.recovery.borrow_mut();
+            !state.private_profiles.contains(&profile)
+                && !state.retiring.contains(&profile)
+                && state.boost_restored.insert(profile)
+        };
+        if !begin {
+            return;
+        }
+        self.recovery.borrow_mut().boost_listing.insert(profile);
+        self.work.set(self.work.get() + 1);
+        let sender = self.sender.clone();
+        if !self.store.download_call(
+            profile,
+            DownloadStoreCall::BoostJournals,
+            Box::new(move |reply| {
+                let _ = sender.send(Message::RecoveryPage(profile, reply));
+            }),
+        ) {
+            let _ = self.sender.send(Message::RecoveryPage(
+                profile,
+                DownloadStoreReply::Error(DownloadError::Storage),
+            ));
+        }
+    }
+
+    /// Takes the replies of the booster restore out of the recovery message:
+    /// the journal list, the adopted records, and their errors. Anything else
+    /// is a recovery page and is handed back.
+    fn boost_restore_reply(
+        self: &Rc<Self>,
+        profile: ProfileId,
+        reply: DownloadStoreReply,
+    ) -> Option<DownloadStoreReply> {
+        match reply {
+            DownloadStoreReply::Journals(journals) => {
+                self.recovery.borrow_mut().boost_listing.remove(&profile);
+                self.boost_journals(profile, journals);
+                None
+            }
+            DownloadStoreReply::Record(record) => {
+                self.boost_adopted(profile, record);
+                None
+            }
+            DownloadStoreReply::Error(_) => {
+                let listing = self.recovery.borrow_mut().boost_listing.remove(&profile);
+                if listing {
+                    crate::diagnostics::note(format_args!("downloads: boost journals unavailable"));
+                    return None;
+                }
+                let mut state = self.recovery.borrow_mut();
+                let id = state
+                    .boost_adopting
+                    .iter()
+                    .find(|(_, (owner, _, _))| *owner == profile)
+                    .map(|(id, _)| *id);
+                if let Some(id) = id {
+                    state.boost_adopting.remove(&id);
+                    drop(state);
+                    crate::diagnostics::note(format_args!(
+                        "downloads: boost restore failed (storage)"
+                    ));
+                    return None;
+                }
+                Some(reply)
+            }
+            reply => Some(reply),
+        }
+    }
+
+    /// Checks each journal and asks the store to hand the valid ones to this
+    /// session. A journal nobody can read is deleted.
+    fn boost_journals(self: &Rc<Self>, profile: ProfileId, journals: Vec<(DownloadId, String)>) {
+        if self.stopping.get() || !self.can_recover(profile) {
+            // They stay for the next start.
+            return;
+        }
+        let mut rescan = false;
+        for (id, json) in journals {
+            let parsed = Journal::from_json(&json).and_then(|journal| {
+                let url = url::Url::parse(&journal.url).ok()?;
+                Some((journal, url))
+            });
+            let Some((journal, url)) = parsed else {
+                self.clear_boost(Partition::Persistent(profile), id);
+                crate::diagnostics::note(format_args!("downloads: boost journal refused"));
+                rescan = true;
+                continue;
+            };
+            if self.active.borrow().contains_key(&id)
+                || self.recovery.borrow().boost_adopting.contains_key(&id)
+            {
+                continue;
+            }
+            let held = self.active.borrow().len() + self.recovery.borrow().boost_adopting.len();
+            if held >= MAX_ACTIVE_DOWNLOADS {
+                // The journal stays for the next start.
+                crate::diagnostics::note(format_args!(
+                    "downloads: boost restore deferred (capacity)"
+                ));
+                continue;
+            }
+            self.recovery
+                .borrow_mut()
+                .boost_adopting
+                .insert(id, (profile, journal, url));
+            self.work.set(self.work.get() + 1);
+            let sender = self.sender.clone();
+            if !self.store.download_call(
+                profile,
+                DownloadStoreCall::AdoptBoost {
+                    id,
+                    session: self.session,
+                },
+                Box::new(move |reply| {
+                    let _ = sender.send(Message::RecoveryPage(profile, reply));
+                }),
+            ) {
+                let _ = self.sender.send(Message::RecoveryPage(
+                    profile,
+                    DownloadStoreReply::Error(DownloadError::Storage),
+                ));
+            }
+        }
+        if rescan {
+            // A row whose journal is gone is cleaned up like any other.
+            self.schedule_recovery(profile);
+        }
+    }
+
+    /// The store handed a journal's record to this session: its staging
+    /// folder is reopened and the download comes back, or it ends as
+    /// interrupted.
+    fn boost_adopted(self: &Rc<Self>, profile: ProfileId, record: Option<Box<DownloadRecord>>) {
+        let Some(record) = record else {
+            // The row is no longer a live download; its journal goes with
+            // the next listing.
+            let mut state = self.recovery.borrow_mut();
+            let id = state
+                .boost_adopting
+                .iter()
+                .find(|(_, (owner, _, _))| *owner == profile)
+                .map(|(id, _)| *id);
+            if let Some(id) = id {
+                state.boost_adopting.remove(&id);
+            }
+            drop(state);
+            crate::diagnostics::note(format_args!(
+                "downloads: boost restore failed (missing_file)"
+            ));
+            return;
+        };
+        let id = record.id;
+        let entry = self.recovery.borrow_mut().boost_adopting.remove(&id);
+        let Some((owner, journal, url)) = entry else {
+            return;
+        };
+        // After a quit or a retirement the row stays for the next start.
+        if owner != profile
+            || self.stopping.get()
+            || !self.can_recover(profile)
+            || self.active.borrow().contains_key(&id)
+        {
+            return;
+        }
+        match Destination::reopen(&record) {
+            Ok(destination) => self.restore_boost(profile, *record, journal, url, destination),
+            Err(error) => {
+                self.clear_boost(Partition::Persistent(profile), id);
+                let mut record = *record;
+                record.state = DownloadState::Interrupted;
+                record.error = Some(error);
+                record.writer = None;
+                record.writer_released = true;
+                record.revision = record.revision.saturating_add(1);
+                let _ = self.store.download_call(
+                    profile,
+                    DownloadStoreCall::Save(Box::new(record)),
+                    Box::new(|_| {}),
+                );
+                crate::diagnostics::note(format_args!(
+                    "downloads: boost restore failed ({})",
+                    super::boost::error_name(error)
+                ));
+                // The interrupted row's staging folder is cleaned up now.
+                self.schedule_recovery(profile);
+            }
+        }
     }
 }
 

@@ -81,6 +81,87 @@ impl Destination {
         Ok(value)
     }
 
+    /// Fork (T-1013): takes a staged download over again after a restart.
+    /// Accepts only a record whose destination and staging folder are set,
+    /// whose staging folder is still the one that was recorded (same node,
+    /// private to this user) and whose payload still exists. A missing folder
+    /// or payload is `MissingFile`; anything else that differs is
+    /// `ChangedFile`.
+    pub(super) fn reopen(
+        record: &zephium_core::downloads::DownloadRecord,
+    ) -> Result<Self, DownloadError> {
+        let (Some(path), Some(staging_path), Some(expected)) = (
+            &record.destination,
+            &record.staging,
+            &record.staging_identity,
+        ) else {
+            return Err(DownloadError::MissingFile);
+        };
+        if !path.is_absolute()
+            || path.as_os_str().len() > 4096
+            || !path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(valid_filename)
+        {
+            return Err(DownloadError::Destination);
+        }
+        let parent_path = staging_path
+            .parent()
+            .ok_or(DownloadError::Destination)?
+            .to_path_buf();
+        let name = format!(".zephium-download-{}", record.id);
+        if staging_path.file_name().and_then(|name| name.to_str()) != Some(name.as_str())
+            || path.parent() != Some(parent_path.as_path())
+        {
+            return Err(DownloadError::ChangedFile);
+        }
+        let open = |path: &Path| {
+            OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+                .open(path)
+                .map_err(|error| {
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        DownloadError::MissingFile
+                    } else {
+                        map_io(error)
+                    }
+                })
+        };
+        let parent = open(&parent_path)?;
+        let staging = open(staging_path)?;
+        let metadata = staging.metadata().map_err(map_io)?;
+        if expected.file_high != 0
+            || metadata.dev() != expected.volume
+            || metadata.ino() != expected.file
+        {
+            return Err(DownloadError::ChangedFile);
+        }
+        // The partial payload must still be there to continue from.
+        let payload = fs::symlink_metadata(staging_path.join("payload")).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                DownloadError::MissingFile
+            } else {
+                map_io(error)
+            }
+        })?;
+        if !payload.is_file() || payload.nlink() != 1 {
+            return Err(DownloadError::ChangedFile);
+        }
+        let value = Self {
+            path: path.clone(),
+            staging_path: staging_path.clone(),
+            staging_identity: expected.clone(),
+            parent,
+            staging,
+            parent_path,
+            stage_name: CString::new(name).map_err(|_| DownloadError::Destination)?,
+        };
+        value.verify_namespace()?;
+        Ok(value)
+    }
+
     pub(super) fn payload(&self) -> PathBuf {
         self.staging_path.join("payload")
     }
@@ -474,6 +555,78 @@ mod tests {
             Err(DownloadError::ChangedFile)
         );
     }
+    #[test]
+    fn boost_reopen_refuses_a_missing_payload_a_changed_identity_and_unset_paths() {
+        use zephium_core::downloads::{DownloadRecord, DownloadState};
+        let root = tempfile::tempdir().unwrap();
+        let pending =
+            Destination::prepare(DownloadId::generate(), root.path().join("file.txt"), None)
+                .unwrap();
+        let record = DownloadRecord {
+            id: DownloadId::parse(
+                pending
+                    .staging_path
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .trim_start_matches(".zephium-download-"),
+            )
+            .unwrap(),
+            session: DownloadId::generate(),
+            revision: 1,
+            created_at: 1,
+            filename: "file.txt".into(),
+            source: "https://example.com".into(),
+            source_is_context: false,
+            state: DownloadState::Paused,
+            received: 0,
+            total: Some(10),
+            error: None,
+            destination: Some(pending.path.clone()),
+            staging: Some(pending.staging_path.clone()),
+            staging_identity: Some(pending.staging_identity.clone()),
+            identity: None,
+            writer: None,
+            writer_released: true,
+            insecure: false,
+        };
+        assert!(matches!(
+            Destination::reopen(&record),
+            Err(DownloadError::MissingFile)
+        ));
+        fs::write(pending.payload(), b"partial").unwrap();
+        let mut wrong = record.clone();
+        wrong.staging_identity.as_mut().unwrap().file ^= 1;
+        assert!(matches!(
+            Destination::reopen(&wrong),
+            Err(DownloadError::ChangedFile)
+        ));
+        for unset in [
+            DownloadRecord {
+                staging: None,
+                ..record.clone()
+            },
+            DownloadRecord {
+                destination: None,
+                ..record.clone()
+            },
+            DownloadRecord {
+                staging_identity: None,
+                ..record.clone()
+            },
+        ] {
+            assert!(matches!(
+                Destination::reopen(&unset),
+                Err(DownloadError::MissingFile)
+            ));
+        }
+        assert_eq!(fs::read(pending.payload()).unwrap(), b"partial");
+        let reopened = Destination::reopen(&record).unwrap();
+        assert_eq!(reopened.payload(), pending.payload());
+        assert_eq!(reopened.path, pending.path);
+    }
+
     #[test]
     fn payload_symlink_is_never_published_or_followed() {
         let directory = tempfile::tempdir().unwrap();

@@ -103,6 +103,10 @@ impl Downloads {
         }
         if let DownloadCall::Resume { id } = &call {
             let id = DownloadId::parse(id).expect("validated download id");
+            // Fork (T-986, T-1013): a boosted download has no page of its own
+            // (after the hand-over, and after a restart), so its resume reads
+            // fresh cookies and the user agent from any live view of the
+            // profile (`boost_headers_for_profile`) before the job starts.
             let result = if self.is_boosted(partition, id) {
                 self.boost_resume(partition, id)
             } else {

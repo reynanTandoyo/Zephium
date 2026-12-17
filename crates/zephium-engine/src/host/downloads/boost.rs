@@ -43,6 +43,119 @@ pub(super) struct BoostState {
     pub(super) probe_started: Option<Instant>,
     pub(super) user_paused: bool,
     pub(super) scheduled_at: Option<i64>,
+    /// Some while a job is about to start and fresh headers are awaited.
+    pub(super) wait: Option<HeaderWait>,
+}
+
+/// Why a paused boosted download is started again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StartKind {
+    /// The person pressed Resume.
+    User,
+    /// The 'download later' time has come.
+    Scheduled,
+    /// The download is picked up again after a restart.
+    Restart,
+}
+
+impl StartKind {
+    /// A start nobody is watching: it waits for a page view to read cookies
+    /// from rather than start without them.
+    fn automatic(self) -> bool {
+        self != Self::User
+    }
+}
+
+/// A started-again download waiting for the page's cookies and user agent.
+pub(super) struct HeaderWait {
+    kind: StartKind,
+    since: Instant,
+    last_try: Instant,
+    in_flight: bool,
+}
+
+impl HeaderWait {
+    /// A wait whose first attempt is due at once.
+    fn new(kind: StartKind, now: Instant) -> Self {
+        Self {
+            kind,
+            since: now,
+            last_try: now.checked_sub(HEADERS_RETRY_EVERY).unwrap_or(now),
+            in_flight: false,
+        }
+    }
+}
+
+/// How often a wait for a page view tries again.
+const HEADERS_RETRY_EVERY: Duration = Duration::from_secs(5);
+/// How long a restarted download waits for a page view before it stays paused.
+const HEADERS_GIVE_UP_AFTER: Duration = Duration::from_secs(120);
+
+/// What a wait for headers does at a tick.
+#[derive(Debug, PartialEq, Eq)]
+enum HeadersStep {
+    Idle,
+    Retry,
+    GiveUp,
+}
+
+fn headers_step(wait: &HeaderWait, now: Instant) -> HeadersStep {
+    if wait.in_flight {
+        HeadersStep::Idle
+    } else if now.saturating_duration_since(wait.since) >= HEADERS_GIVE_UP_AFTER {
+        HeadersStep::GiveUp
+    } else if now.saturating_duration_since(wait.last_try) >= HEADERS_RETRY_EVERY {
+        HeadersStep::Retry
+    } else {
+        HeadersStep::Idle
+    }
+}
+
+/// Where a job's cookies come from.
+#[derive(Debug, PartialEq, Eq)]
+enum HeaderChoice {
+    /// Read just now from a page view of the profile.
+    Fresh,
+    /// The ones kept in memory since the takeover.
+    Memory,
+    /// None: start without cookies.
+    NoCookies,
+    /// None yet: wait for a page view.
+    Wait,
+}
+
+/// `fresh`: a page view of the profile answered. `memory`: cookies are kept
+/// from the takeover. `automatic`: nobody pressed Resume.
+fn header_choice(fresh: bool, memory: bool, automatic: bool) -> HeaderChoice {
+    if fresh {
+        HeaderChoice::Fresh
+    } else if memory {
+        HeaderChoice::Memory
+    } else if automatic {
+        HeaderChoice::Wait
+    } else {
+        HeaderChoice::NoCookies
+    }
+}
+
+/// What a restored download does once it is back.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum RestoreAction {
+    Resume,
+    StayPaused,
+    Scheduled(i64),
+}
+
+/// A schedule not yet due is kept (it is the person's own pause); one that is
+/// due, or none with no pause of the person's, continues; a pause the person
+/// asked for with no schedule stays.
+pub(super) fn restore_action(journal: &Journal, now: i64) -> RestoreAction {
+    match journal.scheduled_at {
+        Some(at) if at > now => RestoreAction::Scheduled(at),
+        Some(_) => RestoreAction::Resume,
+        None if journal.user_paused => RestoreAction::StayPaused,
+        None => RestoreAction::Resume,
+    }
 }
 
 impl BoostState {
@@ -184,6 +297,7 @@ impl Downloads {
                 probe_started: Some(now),
                 user_paused: false,
                 scheduled_at: None,
+                wait: None,
             });
         }
         // One reply comes back for this request, also when it fails.
@@ -215,6 +329,11 @@ impl Downloads {
         id: DownloadId,
         headers: Option<BoostHeaders>,
     ) {
+        // Fork (T-1013): headers asked for to start a download again.
+        if self.waiting_for_headers(id) {
+            self.boost_headers_for_job(id, headers);
+            return;
+        }
         if !self.probing(id) {
             return;
         }
@@ -408,6 +527,7 @@ impl Downloads {
                 }
             }
         }
+        self.boost_retry_headers(now);
         self.boost_start_due(unix_now());
     }
 
@@ -420,19 +540,16 @@ impl Downloads {
             .filter(|(_, transfer)| {
                 transfer.record.state == DownloadState::Paused
                     && !transfer.cancelling
-                    && transfer
-                        .boost
-                        .as_ref()
-                        .and_then(|boost| boost.scheduled_at)
-                        .is_some_and(|at| at <= now)
+                    && transfer.boost.as_ref().is_some_and(|boost| {
+                        boost.wait.is_none() && boost.scheduled_at.is_some_and(|at| at <= now)
+                    })
             })
             .map(|(id, transfer)| (*id, transfer.partition))
             .collect();
         for (id, partition) in due {
-            match self.start_boost_job(partition, id) {
-                Ok(()) => {
-                    crate::diagnostics::note(format_args!("downloads: boost started as scheduled"))
-                }
+            match self.boost_begin(partition, id, StartKind::Scheduled) {
+                // The start is noted when its job runs.
+                Ok(()) => {}
                 // Too much work at the moment: the next tick tries again.
                 Err(DownloadError::Capacity) => {}
                 Err(error) => {
@@ -471,12 +588,11 @@ impl Downloads {
         self.changed(partition.profile());
     }
 
-    /// The booster runs (or probes) this download of `partition`.
+    /// The booster runs (or probes) this download of `partition`'s profile.
     pub(super) fn is_boosted(&self, partition: Partition, id: DownloadId) -> bool {
-        self.active
-            .borrow()
-            .get(&id)
-            .is_some_and(|transfer| transfer.partition == partition && transfer.boost.is_some())
+        self.active.borrow().get(&id).is_some_and(|transfer| {
+            same_owner(transfer.partition, partition) && transfer.boost.is_some()
+        })
     }
 
     /// The person pauses a boosted download: its job stops and reports
@@ -490,7 +606,7 @@ impl Downloads {
         let transfer = active
             .get_mut(&id)
             .filter(|transfer| {
-                transfer.partition == partition
+                same_owner(transfer.partition, partition)
                     && transfer.record.state == DownloadState::Receiving
                     && !transfer.cancelling
                     && !transfer.persisting_terminal
@@ -514,16 +630,244 @@ impl Downloads {
         partition: Partition,
         id: DownloadId,
     ) -> Result<(), DownloadError> {
-        self.start_boost_job(partition, id)?;
-        crate::diagnostics::note(format_args!("downloads: boost resumed"));
+        self.boost_begin(partition, id, StartKind::User)
+    }
+
+    /// Starts a paused boosted download again. Fresh cookies and the user
+    /// agent are read from a page view of the profile first (the page that
+    /// started the download is not kept after the hand-over, and after a
+    /// restart there is none); the job starts when they have arrived. A server
+    /// that no longer accepts the cookies pauses the job again with an
+    /// authentication error.
+    pub(super) fn boost_begin(
+        self: &Rc<Self>,
+        partition: Partition,
+        id: DownloadId,
+        kind: StartKind,
+    ) -> Result<(), DownloadError> {
+        if self.work.get() >= MAX_BACKGROUND_WORK {
+            return Err(DownloadError::Capacity);
+        }
+        let now = Instant::now();
+        // Checked first: nothing changes when the booster cannot start.
+        let ready = self.active.borrow().get(&id).is_some_and(|transfer| {
+            same_owner(transfer.partition, partition)
+                && transfer.record.state == DownloadState::Paused
+                && !transfer.cancelling
+                && !transfer.persisting_terminal
+                && !transfer.deadline.expired(now)
+                && transfer.destination.is_some()
+                && transfer
+                    .boost
+                    .as_ref()
+                    .is_some_and(|boost| boost.probe_started.is_none() && boost.journal.is_some())
+        });
+        if !ready || self.boost_jobs.borrow().contains_key(&id) {
+            return Err(DownloadError::Invalid);
+        }
+        if !self.ensure_booster() {
+            return Err(DownloadError::Unavailable);
+        }
+        {
+            let mut active = self.active.borrow_mut();
+            let boost = active
+                .get_mut(&id)
+                .and_then(|transfer| transfer.boost.as_mut())
+                .ok_or(DownloadError::Invalid)?;
+            // A start already waiting for its headers is not started twice.
+            if boost.wait.is_some() {
+                return Ok(());
+            }
+            boost.wait = Some(HeaderWait::new(kind, now));
+        }
+        self.boost_fetch_headers(id);
         Ok(())
     }
 
-    /// Starts a new job for a paused boosted download from its journal. The
-    /// cookies of the takeover are used again: the page's view is not kept
-    /// after the hand-over. A server that no longer accepts them pauses the
-    /// job again with an authentication error.
-    fn start_boost_job(
+    /// Asks a page view of the download's profile for cookies and the user
+    /// agent; exactly one `BoostHeaders` message comes back, also when no view
+    /// exists or the host is gone.
+    fn boost_fetch_headers(&self, id: DownloadId) {
+        let asked = {
+            let mut active = self.active.borrow_mut();
+            let Some(transfer) = active.get_mut(&id) else {
+                return;
+            };
+            let profile = transfer.partition.profile();
+            let Some(boost) = transfer.boost.as_mut() else {
+                return;
+            };
+            let Some(wait) = boost.wait.as_mut() else {
+                return;
+            };
+            wait.in_flight = true;
+            wait.last_try = Instant::now();
+            (profile, boost.request.url.to_string())
+        };
+        let (profile, url) = asked;
+        self.work.set(self.work.get() + 1);
+        let answer = HeadersAnswer {
+            id,
+            sender: self.sender.clone(),
+            sent: false,
+        };
+        // A host that cannot take the task drops it, and the unsent answer
+        // reports no headers as it goes.
+        let _ = crate::host::try_with(move |host| {
+            host.boost_headers_for_profile(profile, &url, move |headers| answer.send(headers));
+        });
+    }
+
+    /// A start is waiting for headers that are not here yet.
+    fn waiting_for_headers(&self, id: DownloadId) -> bool {
+        self.active.borrow().get(&id).is_some_and(|transfer| {
+            transfer
+                .boost
+                .as_ref()
+                .is_some_and(|boost| boost.wait.as_ref().is_some_and(|wait| wait.in_flight))
+        })
+    }
+
+    /// The page's headers (or none) have arrived for a download about to
+    /// start again: pick where its cookies come from, then start or wait on.
+    fn boost_headers_for_job(self: &Rc<Self>, id: DownloadId, headers: Option<BoostHeaders>) {
+        let go = {
+            let mut active = self.active.borrow_mut();
+            let Some(transfer) = active.get_mut(&id) else {
+                return;
+            };
+            let partition = transfer.partition;
+            let Some(boost) = transfer.boost.as_mut() else {
+                return;
+            };
+            let Some(wait) = boost.wait.as_mut() else {
+                return;
+            };
+            wait.in_flight = false;
+            let choice = header_choice(
+                headers.is_some(),
+                boost.request.cookie.is_some(),
+                wait.kind.automatic(),
+            );
+            match choice {
+                HeaderChoice::Fresh => {
+                    if let Some(headers) = headers {
+                        boost.request.cookie = headers.cookie;
+                        boost.request.user_agent = headers.user_agent;
+                    }
+                    Some(partition)
+                }
+                HeaderChoice::Memory | HeaderChoice::NoCookies => Some(partition),
+                HeaderChoice::Wait => None,
+            }
+        };
+        let Some(partition) = go else {
+            // No page view yet: the next tick looks again.
+            return;
+        };
+        match self.run_boost_job(partition, id) {
+            Ok(()) => {}
+            // Too much work at the moment: an unattended start looks again.
+            Err(DownloadError::Capacity)
+                if self
+                    .active
+                    .borrow()
+                    .get(&id)
+                    .and_then(|transfer| transfer.boost.as_ref())
+                    .and_then(|boost| boost.wait.as_ref())
+                    .is_some_and(|wait| wait.kind.automatic()) => {}
+            Err(error) => {
+                crate::diagnostics::note(format_args!(
+                    "downloads: boost start failed ({})",
+                    error_name(error)
+                ));
+                self.boost_stop_waiting(id, Some(error));
+            }
+        }
+    }
+
+    /// Ends a wait for headers: the download stays paused, with `error` when
+    /// there is one, until the person starts it.
+    fn boost_stop_waiting(&self, id: DownloadId, error: Option<DownloadError>) {
+        let stopped = {
+            let mut active = self.active.borrow_mut();
+            let Some(transfer) = active.get_mut(&id) else {
+                return;
+            };
+            let partition = transfer.partition;
+            let paused = transfer.record.state == DownloadState::Paused;
+            let Some(boost) = transfer.boost.as_mut() else {
+                return;
+            };
+            if boost.wait.take().is_none() {
+                return;
+            }
+            // A start time that has passed does not start it again and again.
+            let schedule_cleared = boost.scheduled_at.take().is_some();
+            let json = if schedule_cleared {
+                boost
+                    .current_journal()
+                    .and_then(|journal| journal.to_json())
+            } else {
+                None
+            };
+            if paused {
+                if error.is_some() {
+                    transfer.record.error = error;
+                }
+                // The person's start is theirs to repeat: no pause timeout.
+                transfer.deadline =
+                    DecisionDeadline::new(DecisionPhase::UserPaused, Instant::now());
+                transfer.record.revision += 1;
+            }
+            (partition, paused, json)
+        };
+        let (partition, paused, json) = stopped;
+        if let Some(json) = json {
+            self.save_boost(partition, id, json);
+        }
+        if paused {
+            self.persist(id);
+            self.changed(partition.profile());
+        }
+    }
+
+    /// Looks again for a page view for restarted downloads that found none,
+    /// and gives up on them after two minutes.
+    fn boost_retry_headers(&self, now: Instant) {
+        let steps: Vec<_> = self
+            .active
+            .borrow()
+            .iter()
+            .filter_map(|(id, transfer)| {
+                let wait = transfer.boost.as_ref()?.wait.as_ref()?;
+                match headers_step(wait, now) {
+                    HeadersStep::Idle => None,
+                    step => Some((*id, step)),
+                }
+            })
+            .collect();
+        for (id, step) in steps {
+            match step {
+                HeadersStep::Retry => {
+                    if self.work.get() < MAX_BACKGROUND_WORK {
+                        self.boost_fetch_headers(id);
+                    }
+                }
+                HeadersStep::GiveUp => {
+                    crate::diagnostics::note(format_args!(
+                        "downloads: boost start gave up (no page view)"
+                    ));
+                    self.boost_stop_waiting(id, Some(DownloadError::ConnectionLost));
+                }
+                HeadersStep::Idle => {}
+            }
+        }
+    }
+
+    /// Starts a new job for a paused boosted download from its journal, with
+    /// the headers its request holds now.
+    fn run_boost_job(
         self: &Rc<Self>,
         partition: Partition,
         id: DownloadId,
@@ -535,13 +879,11 @@ impl Downloads {
             return Err(DownloadError::Invalid);
         }
         let now = Instant::now();
-        // Checked first: nothing changes when the booster cannot start.
         let ready = self.active.borrow().get(&id).is_some_and(|transfer| {
-            transfer.partition == partition
+            same_owner(transfer.partition, partition)
                 && transfer.record.state == DownloadState::Paused
                 && !transfer.cancelling
                 && !transfer.persisting_terminal
-                && !transfer.deadline.expired(now)
                 && transfer.destination.is_some()
                 && transfer
                     .boost
@@ -554,7 +896,7 @@ impl Downloads {
         if !self.ensure_booster() {
             return Err(DownloadError::Unavailable);
         }
-        let (request, payload, journal, json) = {
+        let (request, payload, journal, json, kind) = {
             let mut active = self.active.borrow_mut();
             let transfer = active.get_mut(&id).ok_or(DownloadError::Invalid)?;
             let payload = transfer
@@ -563,6 +905,7 @@ impl Downloads {
                 .map(Destination::payload)
                 .ok_or(DownloadError::Invalid)?;
             let boost = transfer.boost.as_mut().ok_or(DownloadError::Invalid)?;
+            let kind = boost.wait.take().map_or(StartKind::User, |wait| wait.kind);
             let mut journal = boost.journal.clone().ok_or(DownloadError::Invalid)?;
             boost.user_paused = false;
             boost.scheduled_at = None;
@@ -575,7 +918,7 @@ impl Downloads {
             transfer.record.state = DownloadState::Receiving;
             transfer.record.error = None;
             transfer.record.revision += 1;
-            (request, payload, journal, json)
+            (request, payload, journal, json, kind)
         };
         let kib = if matches!(partition, Partition::Ephemeral(_)) {
             None
@@ -608,6 +951,14 @@ impl Downloads {
                 return Err(DownloadError::Unavailable);
             }
         }
+        crate::diagnostics::note(format_args!(
+            "downloads: {}",
+            match kind {
+                StartKind::User => "boost resumed",
+                StartKind::Scheduled => "boost started as scheduled",
+                StartKind::Restart => "boost resumed after restart",
+            }
+        ));
         self.persist(id);
         if let Some(json) = json {
             self.save_boost(partition, id, json);
@@ -633,7 +984,7 @@ impl Downloads {
             let transfer = active
                 .get_mut(&id)
                 .filter(|transfer| {
-                    transfer.partition == partition
+                    same_owner(transfer.partition, partition)
                         && matches!(
                             transfer.record.state,
                             DownloadState::Receiving | DownloadState::Paused
@@ -654,6 +1005,8 @@ impl Downloads {
             }
             boost.scheduled_at = Some(at);
             boost.user_paused = true;
+            // A start that waits for its headers gives way to the schedule.
+            boost.wait = None;
             let json = boost
                 .current_journal()
                 .and_then(|journal| journal.to_json());
@@ -896,7 +1249,7 @@ impl Downloads {
         }
     }
 
-    fn clear_boost(&self, partition: Partition, id: DownloadId) {
+    pub(super) fn clear_boost(&self, partition: Partition, id: DownloadId) {
         if matches!(partition, Partition::Ephemeral(_)) {
             return;
         }
@@ -908,12 +1261,188 @@ impl Downloads {
     }
 }
 
+impl Downloads {
+    /// Fork (T-1013): puts a download that was adopted after a restart back
+    /// among the active ones, paused, with its reopened staging folder. It
+    /// then stays paused, waits for its start time, or starts at once as soon
+    /// as a page view of its profile can give it cookies.
+    pub(super) fn restore_boost(
+        self: &Rc<Self>,
+        profile: ProfileId,
+        mut record: DownloadRecord,
+        journal: Journal,
+        url: url::Url,
+        destination: Destination,
+    ) {
+        let id = record.id;
+        let action = restore_action(&journal, unix_now());
+        let now = Instant::now();
+        record.state = DownloadState::Paused;
+        record.error = None;
+        record.writer = None;
+        record.writer_released = true;
+        record.total = Some(journal.total);
+        record.received = journal.received().min(journal.total);
+        record.revision = record.revision.saturating_add(1);
+        let (user_paused, scheduled_at, wait, note) = match action {
+            RestoreAction::Resume => (
+                false,
+                None,
+                Some(HeaderWait::new(StartKind::Restart, now)),
+                // Noted when the job runs.
+                None,
+            ),
+            RestoreAction::StayPaused => {
+                (true, None, None, Some("downloads: boost restored paused"))
+            }
+            RestoreAction::Scheduled(at) => (
+                true,
+                Some(at),
+                None,
+                Some("downloads: boost restored paused"),
+            ),
+        };
+        // Cookies are never kept in the journal: the request starts without
+        // and gets them from a page view when the job starts.
+        let request = BoostRequest {
+            url,
+            cookie: None,
+            user_agent: None,
+            referer: None,
+            proxy: crate::network::current(),
+            expected_total: Some(journal.total),
+            expected_mime: None,
+        };
+        let mut transfer = Transfer::restored(Partition::Persistent(profile), record, destination);
+        transfer.boost = Some(BoostState {
+            request,
+            journal: Some(journal),
+            connections: 0,
+            journal_saved: now,
+            probe_started: None,
+            user_paused,
+            scheduled_at,
+            wait,
+        });
+        self.active.borrow_mut().insert(id, transfer);
+        if let Some(note) = note {
+            crate::diagnostics::note(format_args!("{note}"));
+        }
+        self.ensure_timer();
+        self.changed(profile);
+    }
+}
+
 impl Transfer {
     /// The download as the frame sees it.
     pub(super) fn view(&self) -> DownloadView {
         let mut view = self.record.view();
         apply_boost(&mut view, self.boost.as_ref());
         view
+    }
+
+    /// A boosted download taken back after a restart: no native transfer, no
+    /// page, its destination already reopened. A pause of the person's own
+    /// kind never times out.
+    fn restored(partition: Partition, record: DownloadRecord, destination: Destination) -> Self {
+        Self {
+            partition,
+            record,
+            native: None,
+            _delegate: None,
+            source: None,
+            destination_reply: None,
+            destination: Some(destination),
+            panel: None,
+            panel_lease: None,
+            picker_preferences: None,
+            on_started: None,
+            authorized: true,
+            cancelling: false,
+            persisting_terminal: false,
+            kept: false,
+            user_pausing: false,
+            #[cfg(target_os = "macos")]
+            name: None,
+            #[cfg(target_os = "macos")]
+            resume: None,
+            #[cfg(target_os = "macos")]
+            resuming: false,
+            site: None,
+            confirmed: false,
+            deadline: DecisionDeadline::new(DecisionPhase::UserPaused, Instant::now()),
+            boost_candidate: None,
+            boosting: true,
+            boost: None,
+            #[cfg(target_os = "windows")]
+            boost_view: None,
+        }
+    }
+}
+
+/// The same owner: a profile's downloads belong to the profile, whichever
+/// way the calling window names its storage.
+fn same_owner(a: Partition, b: Partition) -> bool {
+    a.profile() == b.profile()
+}
+
+/// The one reply of a headers request. Dropped unsent, it reports none, so
+/// the work the request counts is always settled.
+struct HeadersAnswer {
+    id: DownloadId,
+    sender: mpsc::Sender<Message>,
+    sent: bool,
+}
+
+impl HeadersAnswer {
+    fn send(mut self, headers: Option<BoostHeaders>) {
+        self.sent = true;
+        let _ = self.sender.send(Message::BoostHeaders(self.id, headers));
+    }
+}
+
+impl Drop for HeadersAnswer {
+    fn drop(&mut self) {
+        if !self.sent {
+            let _ = self.sender.send(Message::BoostHeaders(self.id, None));
+        }
+    }
+}
+
+impl crate::host::EngineHost {
+    /// The page cookies for `url` and the user agent of any live page view of
+    /// `profile`, for a download that has no page of its own any more. Never
+    /// another profile's view and never a private one. `done` is called
+    /// exactly once: with none when the profile has no view.
+    pub(super) fn boost_headers_for_profile(
+        &self,
+        profile: ProfileId,
+        url: &str,
+        done: impl FnOnce(Option<BoostHeaders>) + 'static,
+    ) {
+        let view = self
+            .views
+            .iter()
+            .find(|(id, _)| {
+                self.partitions.get(*id).is_some_and(|partition| {
+                    !matches!(partition, Partition::Ephemeral(_)) && partition.profile() == profile
+                })
+            })
+            .map(|(_, view)| view);
+        let Some(view) = view else {
+            done(None);
+            return;
+        };
+        #[cfg(target_os = "windows")]
+        {
+            use wry::WebViewExtWindows;
+            platform::boost_headers(&view.view.controller(), url, done);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use wry::WebViewExtMacOS;
+            platform::boost_headers(&view.view.webview(), url, done);
+        }
     }
 }
 
@@ -1019,7 +1548,7 @@ fn referer_origin(page: &str) -> Option<String> {
 }
 
 /// A download error as a closed snake_case word, for diagnostics.
-fn error_name(error: DownloadError) -> String {
+pub(super) fn error_name(error: DownloadError) -> String {
     let mut name = String::new();
     for (index, character) in format!("{error:?}").chars().enumerate() {
         if character.is_ascii_uppercase() {
@@ -1150,6 +1679,7 @@ mod tests {
             probe_started: Some(Instant::now()),
             user_paused: true,
             scheduled_at: Some(1_700_000_000),
+            wait: None,
         };
         assert!(state.current_journal().is_none());
         state.journal = Some(journal);
@@ -1191,6 +1721,7 @@ mod tests {
             probe_started: None,
             user_paused: false,
             scheduled_at,
+            wait: None,
         }
     }
 
@@ -1252,6 +1783,155 @@ mod tests {
         // A profile without a shared limit is left alone.
         follow_limit(&mut limits, ProfileId::generate(), None);
         assert_eq!(limits.len(), 2);
+    }
+
+    fn sample_journal(user_paused: bool, scheduled_at: Option<i64>) -> Journal {
+        let total = 8 * 1024 * 1024;
+        Journal {
+            v: JOURNAL_VERSION,
+            url: "https://example.test/big.iso".into(),
+            validator: zephium_download_booster::journal::Validator {
+                etag: None,
+                last_modified: None,
+            },
+            total,
+            parts: plan_parts(total, MAX_PARTS),
+            user_paused,
+            scheduled_at,
+        }
+    }
+
+    #[test]
+    fn boost_restore_action_follows_the_pause_and_the_schedule() {
+        let now = 1_800_000_000;
+        // Nothing the person asked for: it simply continues.
+        assert_eq!(
+            restore_action(&sample_journal(false, None), now),
+            RestoreAction::Resume
+        );
+        // A pause the person asked for stays.
+        assert_eq!(
+            restore_action(&sample_journal(true, None), now),
+            RestoreAction::StayPaused
+        );
+        // A start time still ahead is kept (such a download is user-paused).
+        assert_eq!(
+            restore_action(&sample_journal(true, Some(now + 60)), now),
+            RestoreAction::Scheduled(now + 60)
+        );
+        assert_eq!(
+            restore_action(&sample_journal(false, Some(now + 1)), now),
+            RestoreAction::Scheduled(now + 1)
+        );
+        // A start time that has come continues the download.
+        assert_eq!(
+            restore_action(&sample_journal(true, Some(now)), now),
+            RestoreAction::Resume
+        );
+        assert_eq!(
+            restore_action(&sample_journal(true, Some(now - 3600)), now),
+            RestoreAction::Resume
+        );
+        assert_eq!(
+            restore_action(&sample_journal(false, Some(0)), now),
+            RestoreAction::Resume
+        );
+    }
+
+    #[test]
+    fn boost_header_source_prefers_a_page_view_then_memory_then_waits_or_goes_without() {
+        // A page view of the profile always wins, whatever is in memory.
+        for memory in [false, true] {
+            for automatic in [false, true] {
+                assert_eq!(header_choice(true, memory, automatic), HeaderChoice::Fresh);
+            }
+        }
+        // No page view: the cookies held since the takeover.
+        assert_eq!(header_choice(false, true, false), HeaderChoice::Memory);
+        assert_eq!(header_choice(false, true, true), HeaderChoice::Memory);
+        // No view and none in memory: the person's own Resume starts without
+        // cookies; a start nobody watches waits for a view.
+        assert_eq!(header_choice(false, false, false), HeaderChoice::NoCookies);
+        assert_eq!(header_choice(false, false, true), HeaderChoice::Wait);
+        assert!(!StartKind::User.automatic());
+        assert!(StartKind::Scheduled.automatic());
+        assert!(StartKind::Restart.automatic());
+    }
+
+    #[test]
+    fn boost_headers_wait_retries_every_five_seconds_and_gives_up_after_two_minutes() {
+        let start = Instant::now();
+        let mut wait = HeaderWait::new(StartKind::Restart, start);
+        // The first attempt is due at once.
+        assert_eq!(headers_step(&wait, start), HeadersStep::Retry);
+        wait.in_flight = true;
+        wait.last_try = start;
+        // Nothing happens while an answer is awaited.
+        assert_eq!(
+            headers_step(&wait, start + Duration::from_secs(300)),
+            HeadersStep::Idle
+        );
+        wait.in_flight = false;
+        assert_eq!(headers_step(&wait, start), HeadersStep::Idle);
+        assert_eq!(
+            headers_step(&wait, start + Duration::from_millis(4999)),
+            HeadersStep::Idle
+        );
+        assert_eq!(
+            headers_step(&wait, start + Duration::from_secs(5)),
+            HeadersStep::Retry
+        );
+        wait.last_try = start + Duration::from_secs(115);
+        assert_eq!(
+            headers_step(&wait, start + Duration::from_secs(119)),
+            HeadersStep::Idle
+        );
+        assert_eq!(
+            headers_step(&wait, start + Duration::from_secs(120)),
+            HeadersStep::GiveUp
+        );
+    }
+
+    #[test]
+    fn boost_unsent_headers_answer_reports_none_once() {
+        let (sender, receiver) = mpsc::channel();
+        let id = DownloadId::generate();
+        drop(HeadersAnswer {
+            id,
+            sender: sender.clone(),
+            sent: false,
+        });
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Message::BoostHeaders(got, None)) if got == id
+        ));
+        HeadersAnswer {
+            id,
+            sender,
+            sent: false,
+        }
+        .send(Some(BoostHeaders {
+            cookie: Some("a=b".into()),
+            user_agent: None,
+        }));
+        assert!(matches!(
+            receiver.try_recv(),
+            Ok(Message::BoostHeaders(_, Some(_)))
+        ));
+        assert!(receiver.try_recv().is_err());
+    }
+
+    #[test]
+    fn boost_owner_is_the_profile_not_the_storage_name() {
+        let profile = ProfileId::generate();
+        assert!(same_owner(
+            Partition::Persistent(profile),
+            Partition::Default(profile)
+        ));
+        assert!(!same_owner(
+            Partition::Persistent(profile),
+            Partition::Persistent(ProfileId::generate())
+        ));
     }
 
     #[test]

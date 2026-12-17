@@ -407,6 +407,59 @@ impl Destination {
             crate::platform::imp::webview2_download_path(&destination.payload).map_err(io)?;
         Ok(destination)
     }
+    /// Fork (T-1013): takes a staged download over again after a restart.
+    /// Accepts only a record whose destination and staging folder are set,
+    /// whose staging folder is still the one that was recorded (same node,
+    /// private to this user) and whose payload still exists. A missing folder
+    /// or payload is `MissingFile`; anything else that differs is
+    /// `ChangedFile`.
+    pub(super) fn reopen(record: &DownloadRecord) -> Result<Self, DownloadError> {
+        let (Some(path), Some(staging_path), Some(expected)) = (
+            &record.destination,
+            &record.staging,
+            &record.staging_identity,
+        ) else {
+            return Err(DownloadError::MissingFile);
+        };
+        if !path.is_absolute()
+            || path.as_os_str().len() > 4096
+            || !path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(valid_filename)
+        {
+            return Err(DownloadError::Destination);
+        }
+        let parent = staging_path.parent().ok_or(DownloadError::Destination)?;
+        // The staging folder is always `.zephium-download-<id>` beside the
+        // destination, as `prepare` made it.
+        if staging_path.file_name().and_then(|name| name.to_str())
+            != Some(format!(".zephium-download-{}", record.id).as_str())
+            || path.parent() != Some(parent)
+        {
+            return Err(DownloadError::ChangedFile);
+        }
+        let ancestors = lock_ancestors(parent)?;
+        let staging = open_directory(staging_path, true)?;
+        if !same_node(&identity(&staging)?, expected) {
+            return Err(DownloadError::ChangedFile);
+        }
+        verify_private_directory(&staging)?;
+        let payload = crate::platform::imp::webview2_download_path(&staging_path.join("payload"))
+            .map_err(io)?;
+        // The partial payload must still be there to continue from.
+        drop(open_payload(&payload, false)?);
+        Ok(Self {
+            path: path.clone(),
+            payload,
+            staging_path: staging_path.clone(),
+            staging_identity: expected.clone(),
+            staging,
+            _ancestors: ancestors,
+            cleanup_on_drop: true,
+        })
+    }
+
     pub(super) fn abandon(mut self) {
         self.cleanup_on_drop = false;
     }
@@ -858,6 +911,109 @@ mod tests {
         fs::write(pending.payload(), b"keep").unwrap();
         assert!(recover_staging(&record).is_err());
         assert_eq!(fs::read(pending.payload()).unwrap(), b"keep");
+    }
+    /// The record a restart finds for a download staged in `pending`.
+    fn boost_staged_record(pending: &Destination) -> DownloadRecord {
+        DownloadRecord {
+            id: DownloadId::parse(
+                pending
+                    .staging_path
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .trim_start_matches(".zephium-download-"),
+            )
+            .unwrap(),
+            session: DownloadId::generate(),
+            revision: 1,
+            created_at: 1,
+            filename: "file.txt".into(),
+            source: "https://example.com".into(),
+            source_is_context: false,
+            state: zephium_core::downloads::DownloadState::Paused,
+            received: 0,
+            total: Some(10),
+            error: None,
+            destination: Some(pending.path.clone()),
+            staging: Some(pending.staging_path.clone()),
+            staging_identity: Some(pending.staging_identity.clone()),
+            identity: None,
+            writer: None,
+            writer_released: true,
+            insecure: false,
+        }
+    }
+    #[test]
+    fn boost_reopen_refuses_a_missing_payload_and_takes_over_an_intact_stage() {
+        let root = tempfile::tempdir().unwrap();
+        let pending =
+            Destination::prepare(DownloadId::generate(), root.path().join("file.txt"), None)
+                .unwrap();
+        let record = boost_staged_record(&pending);
+        let payload = pending.payload();
+        let staging = pending.staging_path.clone();
+        // After a restart nothing holds the folder any more.
+        pending.abandon();
+        assert!(matches!(
+            Destination::reopen(&record),
+            Err(DownloadError::MissingFile)
+        ));
+        fs::write(&payload, b"partial").unwrap();
+        let reopened = Destination::reopen(&record).unwrap();
+        assert_eq!(reopened.payload(), payload);
+        assert_eq!(reopened.path, record.destination.clone().unwrap());
+        assert_eq!(fs::read(&payload).unwrap(), b"partial");
+        // The reopened download owns the folder again: dropping it cleans up.
+        drop(reopened);
+        assert!(!staging.exists());
+    }
+    #[test]
+    fn boost_reopen_refuses_a_changed_identity_and_unset_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let pending =
+            Destination::prepare(DownloadId::generate(), root.path().join("file.txt"), None)
+                .unwrap();
+        fs::write(pending.payload(), b"keep").unwrap();
+        let record = boost_staged_record(&pending);
+        let payload = pending.payload();
+        pending.abandon();
+        let mut wrong = record.clone();
+        wrong.staging_identity.as_mut().unwrap().file_high ^= 1;
+        assert!(matches!(
+            Destination::reopen(&wrong),
+            Err(DownloadError::ChangedFile)
+        ));
+        for unset in [
+            DownloadRecord {
+                staging: None,
+                ..record.clone()
+            },
+            DownloadRecord {
+                destination: None,
+                ..record.clone()
+            },
+            DownloadRecord {
+                staging_identity: None,
+                ..record.clone()
+            },
+        ] {
+            assert!(matches!(
+                Destination::reopen(&unset),
+                Err(DownloadError::MissingFile)
+            ));
+        }
+        // A folder that is not this download's own is refused too.
+        let mut other = record.clone();
+        other.id = DownloadId::generate();
+        assert!(matches!(
+            Destination::reopen(&other),
+            Err(DownloadError::ChangedFile)
+        ));
+        // Nothing the refusals touched was deleted.
+        assert_eq!(fs::read(&payload).unwrap(), b"keep");
+        drop(Destination::reopen(&record).unwrap());
+        assert!(!payload.exists());
     }
     #[test]
     fn native_byte_mismatch_is_rejected_before_publication() {
