@@ -358,7 +358,7 @@ impl Hub {
                     })?;
                     for row in rows {
                         let (id, payload) = row?;
-                        let id = DownloadId::parse(&id)
+                        let id = zephium_core::ids::DownloadId::parse(&id)
                             .ok_or_else(|| invalid_data("invalid download boost id"))?;
                         journals.push((id, payload));
                     }
