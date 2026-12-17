@@ -8308,6 +8308,7 @@ fn finish_browser_setup(
     let menu_engine = engine.clone();
     app.state::<keymap::Keymap>()
         .attach_page_menu(Box::new(move |entries| menu_engine.set_page_menu(entries)));
+    engine.set_video_save_label(menu_text::message("native_save_video", "Save video"));
     #[cfg(target_os = "macos")]
     let _ = std::thread::Builder::new()
         .name("webkit-private-api".into())
@@ -8376,6 +8377,7 @@ fn finish_browser_setup(
 
     app.manage(overlay::ContextCache::default());
     let emit_handle = handle.clone();
+    let emit_engine = engine.clone();
     let disposition_ledger = operation_ledger.clone();
     let emit: EmitFn = Box::new(move |projection| match projection {
         Projection::WorkEnvironmentChanged(change) => emit_to_privileged(
@@ -8487,6 +8489,8 @@ fn finish_browser_setup(
                     let language = key == "ui.language" && menu_text::set_language(Some(value));
                     if language {
                         keymap.refresh_page_menu();
+                        let label = menu_text::message("native_save_video", "Save video");
+                        emit_engine.set_video_save_label(label);
                     }
                     if keymap.follow_preference(key, value) || language {
                         keymap.rebuild_menu_bar(&emit_handle);
