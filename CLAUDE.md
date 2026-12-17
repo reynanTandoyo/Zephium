@@ -135,6 +135,13 @@ Rule precedence, highest first:
   pinned versions.
 - Windows execution: run CLI tools through `cmd /c …`, run Python with `-u`,
   and run long builds in the background (see `C:\Project\CLAUDE.md`).
+- Windows only (reynan, DEC-121): the fork's own features are built for
+  Windows only. New fork-only code gets no macOS branch (on macOS the feature
+  is simply absent, behind `cfg(windows)` or an unsupported stub), plans get
+  no macOS-only steps, and the both-platform rules of AGENTS.md and
+  CONTRIBUTING.md (macOS checks, macOS reports) do not apply to fork-only
+  code. macOS is ignored, not deleted: never remove or rewrite upstream's
+  macOS code, and keep the fork's existing macOS code compiling as it is.
 
 ## 6. Quality gates
 
@@ -157,8 +164,9 @@ Rule precedence, highest first:
      again only the tests that failed (plus fmt/clippy/typecheck for the
      files the fixes changed), not the whole set.
 - Report exactly what ran, on which host, and the result. Name anything not
-  run, especially macOS, which cannot be checked on this Windows machine.
-  Compiling is not a behaviour test.
+  run. For fork-only features macOS is out of scope (DEC-121) and is not
+  listed as untested; for changes to upstream code, name macOS as not
+  checked. Compiling is not a behaviour test.
 - Never suppress lints, weaken tests, security policy or bundle budgets to
   get a pass. Never hand-edit generated files (IPC bindings, i18n output,
   blocker seeds).

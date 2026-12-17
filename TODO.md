@@ -13695,7 +13695,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P2 · difficulty: 2 · area: mail
-- why: OpenPGP passed live on 2026-12-11 (throwaway key, sign+encrypt to self). Still open: S/MIME, the pinentry passphrase prompt, a tampered message, the decrypted-search switch, Thunderbird interop, macOS. Facts checked 2026-12-13: Gpg4win is NOT installed; Zephium finds Git's GnuPG (C:\Program Files\Git\usr\bin\gpg.exe and gpgsm.exe); Thunderbird is NOT installed; OpenSSL is available in Git Bash (/mingw64/bin/openssl). Zephium cannot import a raw .eml, so the tampered test uses an inline OpenPGP clear-signed block pasted into a plain mail (crypto/mime.rs reads inline PGP). Without dirmngr Zephium shows S/MIME signatures as not verified (gnupg.rs untrusted_without_dirmngr): expected with Git's GnuPG.
+- why: OpenPGP passed live on 2026-12-11 (throwaway key, sign+encrypt to self). Still open: S/MIME, the pinentry passphrase prompt, a tampered message, the decrypted-search switch, Thunderbird interop. Facts checked 2026-12-13: Gpg4win is NOT installed; Zephium finds Git's GnuPG (C:\Program Files\Git\usr\bin\gpg.exe and gpgsm.exe); Thunderbird is NOT installed; OpenSSL is available in Git Bash (/mingw64/bin/openssl). Zephium cannot import a raw .eml, so the tampered test uses an inline OpenPGP clear-signed block pasted into a plain mail (crypto/mime.rs reads inline PGP). Without dirmngr Zephium shows S/MIME signatures as not verified (gnupg.rs untrusted_without_dirmngr): expected with Git's GnuPG.
 - files: TODO.md
 - read: crates/zephium-mail/src/crypto/roundtrip.rs,crates/zephium-mail/src/crypto/gnupg.rs,crates/zephium-mail/src/crypto/mime.rs,frame/src/features/mail/components/SecurityBanner.svelte,frame/src/features/mail/components/EncryptionSettings.svelte
 - steps:
@@ -13708,10 +13708,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Open each received mail and record the banner: Sign -> 'Signed by …' or 'Signed by …, but the key is not verified.' (expected without dirmngr); Encrypt -> 'Encrypted with S/MIME.' and the text readable; Sign and encrypt -> both lines.
   8. Tampered message (OpenPGP inline): make a throwaway key `gpg --quick-gen-key "Zephium QA throwaway <ADDR>" ed25519 sign 1d` (passphrase zephium-qa), `printf 'QA tamper 4711\n' | gpg --clearsign --local-user ADDR > signed.txt`, copy it to tampered.txt and change 4711 to 4712. Send two plain mails (Protection: Not protected) to ADDR with the whole signed.txt block and the whole tampered.txt block as bodies. Expected: the first shows 'Signed by …'; the second 'The signature does not match the message. It may have been changed.' If the composer alters the block (HTML, wrapping) and no banner appears, record that.
   9. Search: Settings > Mail > Encryption 'Search decrypted mail' off -> mail search for QA-SMIME-E-7312 finds nothing; switch on, open the encrypted mail once, search again -> found; switch off -> not found again.
-  10. Thunderbird interop: only if Thunderbird is installed (not the case on 2026-12-13), otherwise record 'not done: Thunderbird not installed'. macOS with GPG Suite: record 'untested (no Mac)'.
+  10. Thunderbird interop: only if Thunderbird is installed (not the case on 2026-12-13), otherwise record 'not done: Thunderbird not installed'.
   11. Cleanup: delete the test mails; `gpgsm --delete-keys <FPR>`; remove the trustlist.txt line and reload the agent; `gpg --batch --yes --delete-secret-and-public-key <OpenPGP fpr>`; delete qa-key.pem, qa-cert.pem, qa.p12, signed.txt, tampered.txt.
   12. Read %APPDATA%\app.zephium.custom\zephium-diagnostics.log for the session's mail crypto lines; record all results with `todo note T-735`; add a follow-up task for each failure.
-- accept: S/MIME sign, encrypt and sign+encrypt to self work with the throwaway certificate and show the matching banners (unverified-signer line accepted with Git's GnuPG); the passphrase prompt behaviour is recorded; an inline-signed message with one changed character shows the bad-signature line; decrypted words are found only with the search switch on; Thunderbird and macOS recorded as not done with the reason; all throwaway keys, the trustlist line and temp files are removed.
+- accept: S/MIME sign, encrypt and sign+encrypt to self work with the throwaway certificate and show the matching banners (unverified-signer line accepted with Git's GnuPG); the passphrase prompt behaviour is recorded; an inline-signed message with one changed character shows the bad-signature line; decrypted words are found only with the search switch on; Thunderbird recorded as not done with the reason; all throwaway keys, the trustlist line and temp files are removed.
 - verify: Live check on the installed Zephium Custom (no single command); afterwards `gpgsm --list-secret-keys` and `gpg --list-secret-keys` show no 'Zephium QA throwaway' entry.
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
@@ -19818,7 +19818,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P1 · type: milestone
 - milestone: T-989
-- goal: Zephium Custom has an off-by-default 'AI access' setting; Claude Code and Antigravity on this PC connect through Zephium's own program with their own key and can list tabs, read page text, list, search and read mail and read the calendar in the areas the person allowed; every call is in the activity list, Stop all ends everything, and private windows refuse it (Windows checked live, macOS code only).
+- goal: Zephium Custom has an off-by-default 'AI access' setting; Claude Code and Antigravity on this PC connect through Zephium's own program with their own key and can list tabs, read page text, list, search and read mail and read the calendar in the areas the person allowed; every call is in the activity list, Stop all ends everything, and private windows refuse it (Windows checked live; Windows-only, DEC-121).
 - why: Settings > AI: off by default, connect an app with its own key (shows the config snippet for Claude Code / Claude Desktop / Antigravity), rights per area (Mail, Calendar, Browse), activity log, Stop all; refused with a private window in front. Read tools: list/search/read mail, read calendar events, list tabs, read page text. Mail and page text returned as untrusted data. Builds on crates/zephium-mcp/src/local_server.rs (T-632)
 - depends: T-988
 - note (2026-12-15, reynan-claude): added
@@ -19869,7 +19869,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-mcp --locked --features server server::; cargo test -p zephium-mcp --locked local_server; cargo clippy -p zephium-mcp --all-targets --locked --features server -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
 
-### T-1049 · zephium-mcp: private local pipe (Windows named pipe, macOS socket) with peer checks
+### T-1049 · zephium-mcp: private local pipe (Windows named pipe) with peer checks
 - status: open
 - owner: —
 - priority: P1 · difficulty: 3 · type: feature · area: mcp
@@ -19878,16 +19878,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Adds the private connection between the small bridge program an AI app starts and the running Zephium, which no web page can reach and which only the same Zephium program may use.
 - final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1048
-- files: crates/zephium-mcp/Cargo.toml,crates/zephium-mcp/src/server/mod.rs,crates/zephium-mcp/src/server/endpoint.rs,crates/zephium-mcp/src/server/endpoint_windows.rs,crates/zephium-mcp/src/server/endpoint_macos.rs,Cargo.lock
+- files: crates/zephium-mcp/Cargo.toml,crates/zephium-mcp/src/server/mod.rs,crates/zephium-mcp/src/server/endpoint.rs,crates/zephium-mcp/src/server/endpoint_windows.rs,Cargo.lock
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,crates/zephium-mcp/src/stdio_windows.rs,crates/zephium-mcp/Cargo.toml
 - steps:
-  1. endpoint.rs: enum EndpointRefusal { NotRunning, Squatted, PeerMismatch, Io } with code() (not_running, squatted, peer_mismatch, io). fn pipe_name(identity) -> Option<String>: Windows the named pipe path for name <identity>.mcp in the local pipe namespace; macOS the path $HOME/Library/Application Support/<identity>/mcp.sock. Use keys::identity_ok.
+  1. endpoint.rs: enum EndpointRefusal { NotRunning, Squatted, PeerMismatch, Io } with code() (not_running, squatted, peer_mismatch, io). fn pipe_name(identity) -> Option<String>: the named pipe path for name <identity>.mcp in the local pipe namespace (Windows only, DEC-121; None on other systems). Use keys::identity_ok.
   2. Windows server (endpoint_windows.rs, cfg(windows)): tokio::net::windows::named_pipe::ServerOptions with first_pipe_instance(true) for the first instance, reject_remote_clients(true), max_instances(8), pipe_mode Byte, created with an owner-only security descriptor (SDDL D:P(A;;GA;;;<current user SID>) via ConvertStringSecurityDescriptorToSecurityDescriptorW and create_with_security_attributes_raw; free it with LocalFree). An ERROR_ACCESS_DENIED or ERROR_PIPE_BUSY on the first instance means Squatted. Expose pub struct PipeListener with async fn accept(&mut self) -> Result<impl AsyncRead + AsyncWrite + Unpin + Send, EndpointRefusal>, creating the next instance before handing out the connected one. After connect, check GetNamedPipeClientProcessId -> OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION) -> QueryFullProcessImageNameW equals std::env::current_exe() (compare case-insensitively after canonicalising both); else drop the connection and return PeerMismatch. Add the needed windows crate features (Win32_System_Pipes, Win32_Security_Authorization, Win32_Storage_FileSystem) to the existing windows dependency.
   3. Windows client (sync): fn connect(identity) -> Result<std::fs::File, EndpointRefusal>: OpenOptions read+write on the pipe path (ERROR_FILE_NOT_FOUND -> NotRunning, ERROR_PIPE_BUSY -> retry WaitNamedPipeW once for 2 s), then GetNamedPipeServerProcessId and the same image-path check -> PeerMismatch.
-  4. macOS (endpoint_macos.rs, cfg(target_os = macos)): server creates the directory with mode 0700 if missing; if mcp.sock exists and is a socket owned by getuid(), remove it; else Squatted. Bind tokio::net::UnixListener, chmod 0600. On accept: getpeereid uid must equal getuid, LOCAL_PEERPID + proc_pidpath must equal current_exe, else PeerMismatch. Client: std::os::unix::net::UnixStream::connect with the same peer checks (getsockopt LOCAL_PEERPID on the client side gives the server pid).
+  4. Other systems: no endpoint; a cfg(not(windows)) stub answers NotRunning. No macOS code (DEC-121).
   5. server/mod.rs: add pub mod endpoint; (the platform files are private submodules of endpoint).
-  6. Tests (Windows, run here): a listener and a client in the same test process connect and exchange one line both ways (peer check passes because both ends are the test binary); a second listener on the same name returns Squatted; connect with no listener returns NotRunning; pipe_name refuses a bad identity. Write the macOS tests under cfg(target_os = macos) (cannot run here; say so in the done note).
-- accept: On Windows a pipe server and client in one process exchange data, a second server on the same name is refused as squatted, no server gives not_running; macOS code compiles in review only and is reported as not run.
+  6. Tests (Windows, run here): a listener and a client in the same test process connect and exchange one line both ways (peer check passes because both ends are the test binary); a second listener on the same name returns Squatted; connect with no listener returns NotRunning; pipe_name refuses a bad identity.
+- accept: On Windows a pipe server and client in one process exchange data, a second server on the same name is refused as squatted, no server gives not_running.
 - verify: cargo test -p zephium-mcp --locked --features server server::endpoint; cargo clippy -p zephium-mcp --all-targets --locked --features server -- -D warnings; cargo fmt --all -- --check
 - note (2026-12-15, reynan-claude): added
 
@@ -20138,7 +20138,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Profile: use the profile of the calling main window the way other per-profile commands find it (see work_sites.rs); refuse Private when private_window::private_in_front().
   3. connect: validate; keys::new_app_id and AppKey::generate; credentials::write_key (failure -> Unavailable); store.put_mcp_app with all rights Off, key_check, created_at now (Some(false) -> delete the key, Capacity); activity row tool connect_app; return the snippet. disconnect: end that app's sessions, broker.revoke_app, delete_key, remove_mcp_app, activity row tool disconnect_app, RateLimiter.forget. set_rights: store.set_mcp_app_rights then mod::notify_rights_changed(app_id).
   4. Event: #[derive(Clone, Serialize, specta::Type, tauri_specta::Event)] #[tauri_specta(event_name = "zephium:mcp-server-changed")] struct McpServerChanged(McpServerStateV1); emit with emit_to_privileged(&app, MAIN_LABEL, ...) after every change, on session start/end, on stop_all and on private-window end.
-  5. snippets.rs: fn snippet(kind, identity, app_id, exe: &Path) -> McpServerSnippetV1. args = ["--mcp-bridge", "--identity", identity, "--app", app_id]. config_json = serde_json pretty of {"mcpServers": {"zephium": {"command": exe, "args": args}}}. claude_code: command_line = claude mcp add --scope user zephium -- "<exe>" --mcp-bridge --identity <identity> --app <app_id>; config_place '~/.claude.json'; can_set_up true. antigravity: command_line = agy mcp add zephium -- "<exe>" ...; config_place '~/.gemini/antigravity/mcp_config.json'; can_set_up true. claude_desktop: command_line None; config_place = the Claude Desktop config path for this OS (Windows %APPDATA%/Claude/claude_desktop_config.json, macOS ~/Library/Application Support/Claude/claude_desktop_config.json); can_set_up false. other: None, 'your app's MCP settings', false. exe = std::env::current_exe().
+  5. snippets.rs: fn snippet(kind, identity, app_id, exe: &Path) -> McpServerSnippetV1. args = ["--mcp-bridge", "--identity", identity, "--app", app_id]. config_json = serde_json pretty of {"mcpServers": {"zephium": {"command": exe, "args": args}}}. claude_code: command_line = claude mcp add --scope user zephium -- "<exe>" --mcp-bridge --identity <identity> --app <app_id>; config_place '~/.claude.json'; can_set_up true. antigravity: command_line = agy mcp add zephium -- "<exe>" ...; config_place '~/.gemini/antigravity/mcp_config.json'; can_set_up true. claude_desktop: command_line None; config_place = the Windows Claude Desktop config path %APPDATA%/Claude/claude_desktop_config.json; can_set_up false. other: None, 'your app's MCP settings', false. exe = std::env::current_exe().
   6. lib.rs: add the commands to collect_commands! and McpServerChanged to collect_events!.
   7. Tests: snippet JSON parses back and keeps a path with spaces and backslashes intact; the claude command quotes the path; connect refuses a label with a newline (Invalid) and an 11th app (Capacity) using the pure helpers; no command returns or logs the key (search the produced structs' Debug for the key hex).
 - accept: Every settings action has a typed command that refuses bad input and private windows, never exposes the key, emits zephium:mcp-server-changed, and the snippet is valid JSON / a correct command for each app kind.
@@ -20179,7 +20179,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - read: desktop/src/ai_apps.rs
 - steps:
   1. setup_apps.rs: fn add_command(kind, exe, identity, app_id) -> Option<Vec<String>> and fn remove_command(kind) -> Option<Vec<String>> as argument vectors (never one shell string built from untrusted text): claude: [claude, mcp, add, --scope, user, zephium, --, <exe>, --mcp-bridge, --identity, <identity>, --app, <app_id>] and [claude, mcp, remove, --scope, user, zephium]; antigravity: [agy, mcp, add, zephium, --, <exe>, ...] and [agy, mcp, remove, zephium]; other kinds None.
-  2. Run them in a visible terminal window the same way ai_apps.rs runs its install commands (reuse its spawn helper if it is pub(crate); else copy the minimal Windows and macOS launch code), with the program located through the same locate code (zephium_cli_models locate) so a missing app gives a closed error.
+  2. Run them in a visible terminal window the same way ai_apps.rs runs its install commands (reuse its spawn helper if it is pub(crate); else copy the minimal Windows launch code), with the program located through the same locate code (zephium_cli_models locate) so a missing app gives a closed error.
   3. commands.rs: mcp_server_set_up(app_id) -> Result<(), McpServerErrorV1> (Invalid for kinds without a command, Unavailable when the AI app is not installed); call remove_command on disconnect for claude_code and antigravity (best effort, never blocking the disconnect). Register in lib.rs collect_commands!.
   4. Tests: the argument vectors for both kinds with a path containing spaces; None for claude_desktop and other.
 - accept: Set up for me opens a visible terminal running exactly the fixed add command for Claude Code or Antigravity; Disconnect runs the remove command; other kinds refuse cleanly.
@@ -20297,7 +20297,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: docs/fork-mcp-server.md,docs/fork-ai-agent.md
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,docs/fork-ai-agent.md
 - steps:
-  1. Create docs/fork-mcp-server.md from sections 1-11 of the approved plan (C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md), title '# Fork design: Zephium as an MCP server for outside AI apps (T-989, DEC-107)'. Keep stable design only: transport, handshake, keys, rights and policy table, tool catalog per stage, approvals, activity, Stop all, untrusted data, limits, diagnostics, out of scope, Windows/macOS notes. Leave out progress, dates and the implementation order (AGENTS.md: no progress in guides).
+  1. Create docs/fork-mcp-server.md from sections 1-11 of the approved plan (C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md), title '# Fork design: Zephium as an MCP server for outside AI apps (T-989, DEC-107)'. Keep stable design only: transport, handshake, keys, rights and policy table, tool catalog per stage, approvals, activity, Stop all, untrusted data, limits, diagnostics, out of scope, Windows notes (fork features are Windows-only, DEC-121). Leave out progress, dates and the implementation order (AGENTS.md: no progress in guides).
   2. docs/fork-ai-agent.md: in section 4's first paragraph replace the sentence saying the local MCP server is not exposed to the AI app while T-490 stands with: 'Since DEC-107 (2026-12-15) the same tool layer is offered to outside AI apps through a local MCP server; see [fork-mcp-server.md](fork-mcp-server.md). Zephium's own AI apps still run as plain models (section 2).' Change nothing else.
   3. Check the links resolve (relative paths).
 - accept: docs/fork-mcp-server.md exists with the stable design; fork-ai-agent.md section 4 points to it; no other doc changed.
@@ -20324,8 +20324,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Antigravity: connect with Set up for me; cmd /c agy mcp list; one agy -p call to tabs_list and mail_list (limit 3) works.
   8. Disconnect Claude Code -> its next call fails (unknown app), and the remove command ran (claude mcp list no longer shows zephium).
   9. Log check: open the Zephium log file (where write_diagnostic writes) and confirm the mcp: lines contain only codes and numbers, never mail text, URLs, ids or keys.
-  10. Record every step's result with todo note; any check failing twice for the same reason: stop and report in plain words (LES-019 step 8). macOS: not run.
-- accept: All checklist steps pass on the installed Zephium Custom on Windows, or each failure is recorded with its log lines; macOS is reported as not run.
+  10. Record every step's result with todo note; any check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
+- accept: All checklist steps pass on the installed Zephium Custom on Windows, or each failure is recorded with its log lines.
 - verify: cmd /c claude mcp list; cmd /c agy mcp list
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; CLAUDE.md (section 5 and 6)
@@ -20556,7 +20556,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Calendar: calendar_create a test event tomorrow 10:00-10:30 titled 'Zephium MCP test' in a writable calendar; calendar_update it to 11:00; Undo the create from the activity list (event gone); create it again; calendar_delete -> the approval card appears: press Deny -> still there; ask again -> Approve -> gone; ask a third time on a new test event and do not answer -> after 2 minutes 'No answer' and the event stays (delete it by hand afterwards).
   7. With Read only on Mail: mail_archive is refused (changes not allowed).
   8. While an approval is pending press Stop all on the card -> the call fails, the switch is off.
-  9. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8). Report macOS as not run.
+  9. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
 - accept: Every step behaves as written on Windows, or each failure is recorded with its log lines; test items are cleaned up.
 - verify: cmd /c claude mcp list
 - note (2026-12-15, reynan-claude): added
@@ -20706,7 +20706,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Second send -> Deny -> not sent; third send -> no answer for 2 minutes -> not sent; the activity list shows denied and no answer.
   8. Invitations: only if a test invitation from the person's own address exists in the inbox, calendar_respond accept -> approval card -> Approve; otherwise skip and note 'no own test invitation'.
   9. Delete the test drafts and test mails by hand afterwards.
-  10. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8). Report macOS as not run.
+  10. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
 - accept: Exactly one approved email arrived at the person's own address; the denied and unanswered sends did not go out; drafts work without approval; results recorded.
 - verify: cmd /c claude mcp list
 - note (2026-12-15, reynan-claude): added
@@ -20875,7 +20875,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. browse_open a page with a password field (e.g. a public login page) and ask to type into the password field -> refused; do not sign in.
   6. Press Stop on the tab badge -> the next browse call fails; the tab stays open for the person.
   7. Private window in front -> browse calls refused.
-  8. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8). Report macOS as not run.
+  8. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
 - accept: The test form flow behaves as written; password typing is refused; Stop and private windows refuse; nothing signed in or bought.
 - verify: cmd /c claude mcp list
 - note (2026-12-15, reynan-claude): added
@@ -20943,7 +20943,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. pnpm build:custom in the background; meanwhile write the checklist into a todo note. Install target/release/bundle/nsis/Zephium Custom_<version>_x64-setup.exe; check the PC is unlocked (foreground window) before keyboard steps.
   4. Give Claude Code Read and change on Work. Via claude -p start a harmless research task (e.g. 'collect the opening hours of the city library into a note'); follow it with work_status until done; when Work shows a confirm card, the person decides in Zephium, never the AI app.
   5. Stop all during a running task stops it.
-  6. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8). Report macOS as not run.
+  6. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
 - accept: The task runs and finishes or stops as written; confirm cards only answerable in Zephium.
 - verify: cmd /c claude mcp list
 - note (2026-12-15, reynan-claude): added
@@ -21581,6 +21581,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P3 · difficulty: 1 · type: chore · area: float-card
 - why: Batch 26 live check: x click logged 'float card: closed escape'. Left over from T-1127, whose worker fixed only the empty-window part.
 - summary: The QR card's x button is logged as an Escape close; give it its own reason so the log tells them apart.
+- depends: T-1133
 - files: frame/src/app/float/FloatApp.svelte, desktop/src/float_card.rs, frame/src/app/float/tests/FloatApp.component.test.ts
 - accept: Clicking x logs 'float card: closed button'; Escape still logs 'closed escape'.
 - note (2026-12-17, reynan-claude): added
@@ -21622,8 +21623,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, phase): done — verify passed again after give-back
 
 ### T-1131 · Flaky component test: SitePanel 'with extensions, they join the blocking in its group' failed once in the full src/app/browser run
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1131-antigravity
+- claimed: 2026-12-17T13:41+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - why: A flaky test costs a 13-minute rerun of the browser component step in every TEST phase
 - summary: Batch 27 TEST run 5: expected [] to deeply equal ['details'] at SitePanel.component.test.ts:245; passed in runs 3 and 4 and 3 of 3 alone. Find the timing it depends on (likely a missing waitFor) and make it deterministic.
@@ -21631,26 +21633,34 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): added
 
 ### T-1132 · Screenshot Save still never opens a dialog: the save_screenshot command is never reached (no 'dialog opening' line), Save stays pending
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1132-claude
+- claimed: 2026-12-17T13:39+01:00
+- session: 50dae188-518f-4de1-ab0d-2872b3b7b0ab
 - priority: P1 · difficulty: 2 · type: bug · area: desktop
 - why: Second live failure of the same check (batch 26 T-1126, batch 27): screenshots cannot be saved to a file
 - summary: Live check 2026-12-17 on build 795803c0 (pid 11680): page menu > Screenshot > drag area > Save. Save button stays dimmed (pending) for over a minute, no #32770 dialog, and the diagnostics log shows no 'screenshot: dialog opening', 'save busy' or 'rejected' line although the installed exe contains that text; no panic in zephium.log. So the IPC invoke of save_screenshot (arg: a ~320 KB PNG data URL from the frame) never reaches the Rust command. First find where it stops: log at the very top of the command, try a tiny PNG, check whether large invoke bodies reach other commands from the main frame, and check the Windows IPC path for request size handling. Escape closes the editor; Copy not tried.
 - files: desktop/src/screenshot.rs, frame/src/app/browser/Shell.svelte, frame/src/features/screenshot/components/ScreenshotOverlay.svelte
 - note (2026-12-17, reynan-claude): added
+- note (2026-12-17, reynan-claude): Orchestrator probe 2026-12-17: DevTools cannot attach to the installed build (the app passes its own WebView2 args, the env var is ignored). Code before the first log line (authorize, try_acquire, decode) cannot block or stay silent, so the invoke is lost before the command body: suspect the 320 KB JSON string body. Do: (1) one diagnostics line as the very first statement of save_screenshot ('screenshot: save request'), (2) send the PNG as a raw binary IPC body (Uint8Array from canvas.toBlob -> arrayBuffer; command takes tauri::ipc::Request and reads InvokeBody::Raw, bounded by MAX_SCREENSHOT_PNG_BYTES), keeping the PNG magic check, (3) a frame-side timeout so Save never stays pending forever (settle as failed after e.g. 2 minutes, with a notice), (4) tests for raw body accept/reject. Windows only (DEC-121); keep the macOS branch compiling as is.
 
 ### T-1133 · Float card: the empty card window still comes back after minimise and restore (hide_if_idle runs, Windows shows the owned popup again)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1133-antigravity
 - priority: P2 · difficulty: 2 · type: bug · area: desktop
 - why: Second live failure of the same check (batch 26, batch 27 T-1127): an empty dark box sits over the page after restoring Zephium
 - summary: Live check 2026-12-17 build 795803c0: Show QR Code, minimise (ShowWindow 6), restore (9): log 'float card: closed owner-minimised', then four 'float card: hid a stray window' lines, yet the 296x348 float window is visible afterwards with an empty dark card. Windows re-shows owned popups that it hid with SW_PARENTCLOSING when the owner opens again (SW_PARENTOPENING), after our hide. Likely fix: hide the float window explicitly (SW_HIDE) when the card closes on owner minimise so Windows no longer counts it as hidden-by-owner, or refuse WM_SHOWWINDOW with SW_PARENTOPENING in the float window while no card is named. Show QR Code again gives a normal card; page right-click works with the ghost present.
 - files: desktop/src/float_card.rs
+- commit: 122ec88e8eef8b42174543ab14bf012429e05f3e
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
+- note (2026-12-17, phase-T-1133-antigravity): done — Hide stray idle float window on float focus and owner restore settle
 
 ### T-1134 · Booster: a boosted download does not survive closing Zephium; its staging folder is deleted at shutdown and restore fails (missing_file)
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1134-claude
+- claimed: 2026-12-17T13:39+01:00
+- session: 765bb88a-ebb8-4d52-bc15-f68ca0d60a13
 - priority: P1 · difficulty: 2 · type: bug · area: engine
 - why: T-986 promises boosted downloads continue after a restart; live check shows they always fail after one
 - summary: Live check 2026-12-17 build 795803c0: a boosted download paused, and another still receiving, are both lost when Zephium closes. The .zephium-download-<id> staging folder exists while receiving and is gone right after shutdown; on the next start the log says 'downloads: boost restore failed (missing_file)' and the row shows Couldn't finish. The staging Destination has cleanup_on_drop=true (download_files_windows.rs), so dropping active transfers at stop deletes it. A boosted transfer with a saved journal must keep its staging at shutdown (Destination::abandon or equivalent), and restore must then find it. Pause/resume within one session works (same hash).
@@ -21667,8 +21677,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): added
 
 ### T-1136 · Downloads: a file address typed into the address bar never downloads (no site question, page shows 'Can't open'), only links on a page do
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1136-antigravity
+- claimed: 2026-12-17T13:40+01:00
 - priority: P2 · difficulty: 2 · type: bug · area: engine
 - why: Typing or pasting a direct file link is a normal way to download; it silently fails
 - summary: Live check 2026-12-17: typing https://.../100MB.bin or https://proof.ovh.net/files/1Mb.dat and Enter shows 'Can't open <host> — Something stopped the page from loading' or a row 'download — Couldn't finish' named 'download', with no diagnostics line at all. Clicking a link on a page to the same file asks 'Allow downloads from <host>?' and works. The DownloadStarting handler refuses with Unavailable when surface_intent is false (code unchanged this cycle, so probably older). Make an address-bar navigation count as the person's intent, and give every refusal one diagnostics line.
@@ -21676,8 +21687,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): added
 
 ### T-1137 · Save video: no button on a video file opened directly (a bare .mp4 address)
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1137-claude
+- claimed: 2026-12-17T13:40+01:00
+- session: 0413d407-203e-4ece-91e2-77510ae5ffff
 - priority: P2 · difficulty: 2 · type: bug · area: engine
 - why: Opening a video file link is a common way to watch a single-file video; DEC-106 wants the button there too
 - summary: Live check 2026-12-17 build 795803c0: test-videos.co.uk Big_Buck_Bunny_1080_10s_30MB.mp4 opened directly plays in the built-in media page, but hovering shows no Save video button (twice, also after reload), and no 'save video' log line. The watch starts from the title observation in navigation.rs; a media document has no <title>, so the watch probably never starts, or the script misses the media document's video. Make the watch start for every committed http(s) document and give a skipped watch one diagnostics line.
@@ -21690,16 +21703,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P3 · difficulty: 1 · type: bug · area: engine
 - why: The decline reason in the log is how live checks tell why a download was not boosted
 - summary: Live check 2026-12-17: GitHub Download ZIP (754 KB) logged 'downloads: boost declined (scheme)'. boost_policy::candidate returns None both for non-http schemes and for files under MIN_BOOST_BYTES, and admit() maps every None to DeclineReason::Scheme. Return the reason from candidate() (Small vs Scheme) and log it; add a test. Behaviour is fine: the download falls back and the zip is valid.
+- depends: T-1136
 - files: crates/zephium-engine/src/host/downloads/boost_policy.rs
 - note (2026-12-17, reynan-claude): added
 
 ### T-1139 · Settings sidebar: 'Colours' stays English when the interface language is German
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1139-claude
+- claimed: 2026-12-17T13:41+01:00
+- session: d702510f-16e9-49c0-bc6f-a90b2777abc2
 - priority: P3 · difficulty: 1 · type: bug · area: frame
 - why: Every Settings label should follow the interface language
 - summary: Live check 2026-12-17: with Deutsch chosen, every Settings sidebar item is German except 'Colours'. Find the hard-coded label (or the missing message key) and translate it in all 13 languages.
 - note (2026-12-17, reynan-claude): added
+
+### T-1140 · Settings and Colours labels stay English in German (and other languages): the Protection page strings and about 170 other keys have no translation
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- why: Every Settings label should follow the interface language; T-1139 fixed the sidebar sections and the Colours page only
+- summary: Live check 2026-12-17 and a catalog check: frame/messages/de.json lacks 172 keys (183 in ja and the other ten catalogs) that en.json has. The Settings ones are settings_protection_*, settings_material_* (17 keys, the Protection page). The rest are pdf_*, reader_*, search_*, native_*, boost_*, tab_*, privacy_*, webext_*, blocker_*, command_*, calendar_menu_* and a few others. Each missing key falls back to English at runtime (frame/i18n-locales.ts). Translate them in all 12 catalogs; keep placeholders; the sidebar test in frame/src/features/settings/tests/sidebar-labels.test.ts shows the pattern.
+- note (2026-12-17, phase-T-1139-claude): added
 
 ## Done
 

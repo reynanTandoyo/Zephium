@@ -148,6 +148,10 @@ broader "reproduce the CI jobs" wording above):
 3. When tests fail, list every failure, fix them all, then rerun only the
    tests that failed.
 
+Windows only (DEC-121): fork-only features are built and checked on Windows
+only; they get no new macOS code and no macOS steps. The both-platform rules
+above still apply to upstream code. Never delete or rewrite macOS code.
+
 <!-- phase:begin -->
 ## Delivery cycle (phase)
 
