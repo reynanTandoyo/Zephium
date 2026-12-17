@@ -55,3 +55,39 @@ export function displayDirectory(path: string): string {
   if (/^\\\\\?\\[A-Za-z]:\\/.test(path)) return path.slice(4);
   return path;
 }
+
+export type LaterChoice = { key: "hour" | "tonight" | "morning"; at: string };
+
+function unixSeconds(ms: number): string {
+  return String(Math.floor(ms / 1000));
+}
+
+/**
+ * The 'download later' times offered from `now`, in menu order: an hour on,
+ * the next 01:00 after now, and 08:00 on the calendar day after today.
+ * Times are local, as the person reads them; `at` is unix seconds.
+ */
+export function laterChoices(now: Date): LaterChoice[] {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  let tonight = new Date(year, month, day, 1);
+  if (tonight.getTime() <= now.getTime()) tonight = new Date(year, month, day + 1, 1);
+  const morning = new Date(year, month, day + 1, 8);
+  return [
+    { key: "hour", at: unixSeconds(now.getTime() + 3_600_000) },
+    { key: "tonight", at: unixSeconds(tonight.getTime()) },
+    { key: "morning", at: unixSeconds(morning.getTime()) },
+  ];
+}
+
+/** Whether the download runs as a boosted transfer over parallel connections. */
+export function isBoosted(entry: DownloadView): boolean {
+  return entry.connections > 0;
+}
+
+/**
+ * The speed limits the person can pick for a boosted download, in KiB/s.
+ * Mirrors zephium_core::downloads::SPEED_LIMIT_CHOICES_KIB; keep both in step.
+ */
+export const SPEED_LIMIT_CHOICES_KIB = [512, 1024, 2048, 5120, 10240] as const;
