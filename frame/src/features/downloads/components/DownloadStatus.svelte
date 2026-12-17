@@ -80,10 +80,7 @@
     if (!current) return "";
     switch (current.state) {
       case "receiving":
-        return withConnections(
-          current,
-          transferLine(current, rate) || m.download_receiving(),
-        );
+        return withConnections(current, transferLine(current, rate) || m.download_receiving());
       case "pending":
         return m.download_pending();
       case "cancelling":
