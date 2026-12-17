@@ -294,6 +294,21 @@ pub enum DownloadCall {
     SetAskDestination {
         enabled: bool,
     },
+    /// Fork (T-986): turns faster (boosted) downloads on or off.
+    SetBooster {
+        enabled: bool,
+    },
+    /// Fork (T-986): the speed limit of boosted downloads in KiB/s, one of
+    /// `SPEED_LIMIT_CHOICES_KIB`; `None` removes it.
+    SetSpeedLimit {
+        kib_per_second: Option<u32>,
+    },
+    /// Fork (T-986): pauses a boosted download and starts it again at `at`,
+    /// unix seconds as a decimal string.
+    Later {
+        id: String,
+        at: String,
+    },
 }
 impl DownloadCall {
     pub fn validate(&self) -> bool {
@@ -312,6 +327,12 @@ impl DownloadCall {
             | Self::Reveal { id }
             | Self::Forget { id } => canonical_id(id),
             Self::ClearSince { since } => *since > 0,
+            Self::SetSpeedLimit { kib_per_second } => {
+                kib_per_second.is_none_or(|value| SPEED_LIMIT_CHOICES_KIB.contains(&value))
+            }
+            Self::Later { id, at } => {
+                canonical_id(id) && at.parse::<i64>().is_ok_and(|value| value > 0)
+            }
             _ => true,
         }
     }
@@ -794,6 +815,56 @@ fn sanitize_filename(suggested: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn boost_calls_validate_speed_limit_and_start_time() {
+        let id = DownloadId::generate().to_string();
+        assert!(!DownloadCall::SetSpeedLimit {
+            kib_per_second: Some(999)
+        }
+        .validate());
+        assert!(!DownloadCall::SetSpeedLimit {
+            kib_per_second: Some(0)
+        }
+        .validate());
+        for kib in SPEED_LIMIT_CHOICES_KIB {
+            assert!(DownloadCall::SetSpeedLimit {
+                kib_per_second: Some(kib)
+            }
+            .validate());
+        }
+        assert!(DownloadCall::SetSpeedLimit {
+            kib_per_second: Some(512)
+        }
+        .validate());
+        assert!(DownloadCall::SetSpeedLimit {
+            kib_per_second: None
+        }
+        .validate());
+        assert!(DownloadCall::SetBooster { enabled: false }.validate());
+        assert!(DownloadCall::Later {
+            id: id.clone(),
+            at: "1900000000".into()
+        }
+        .validate());
+        for (bad_id, at) in [
+            ("abc", "1900000000"),
+            (id.as_str(), "x"),
+            (id.as_str(), "-5"),
+            (id.as_str(), "0"),
+            (id.as_str(), ""),
+            (id.as_str(), "1.5"),
+            (id.as_str(), "99999999999999999999"),
+        ] {
+            assert!(
+                !DownloadCall::Later {
+                    id: bad_id.into(),
+                    at: at.into()
+                }
+                .validate(),
+                "{bad_id} {at}"
+            );
+        }
+    }
     #[test]
     fn filenames_cannot_carry_paths_devices_streams_or_bidi_controls() {
         for (input, expected) in [

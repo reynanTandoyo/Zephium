@@ -408,6 +408,288 @@ impl Downloads {
                 }
             }
         }
+        self.boost_start_due(unix_now());
+    }
+
+    /// Downloads whose 'download later' time has come start again.
+    fn boost_start_due(self: &Rc<Self>, now: i64) {
+        let due: Vec<_> = self
+            .active
+            .borrow()
+            .iter()
+            .filter(|(_, transfer)| {
+                transfer.record.state == DownloadState::Paused
+                    && !transfer.cancelling
+                    && transfer
+                        .boost
+                        .as_ref()
+                        .and_then(|boost| boost.scheduled_at)
+                        .is_some_and(|at| at <= now)
+            })
+            .map(|(id, transfer)| (*id, transfer.partition))
+            .collect();
+        for (id, partition) in due {
+            match self.start_boost_job(partition, id) {
+                Ok(()) => {
+                    crate::diagnostics::note(format_args!("downloads: boost started as scheduled"))
+                }
+                // Too much work at the moment: the next tick tries again.
+                Err(DownloadError::Capacity) => {}
+                Err(error) => {
+                    crate::diagnostics::note(format_args!(
+                        "downloads: boost scheduled start failed ({})",
+                        error_name(error)
+                    ));
+                    self.clear_schedule(id);
+                }
+            }
+        }
+    }
+
+    /// Forgets the start time of a download that could not be started at it.
+    fn clear_schedule(&self, id: DownloadId) {
+        let saved = {
+            let mut active = self.active.borrow_mut();
+            let Some(transfer) = active.get_mut(&id) else {
+                return;
+            };
+            let partition = transfer.partition;
+            let Some(boost) = transfer.boost.as_mut() else {
+                return;
+            };
+            boost.scheduled_at = None;
+            transfer.record.revision += 1;
+            let json = boost
+                .current_journal()
+                .and_then(|journal| journal.to_json());
+            (partition, json)
+        };
+        let (partition, json) = saved;
+        if let Some(json) = json {
+            self.save_boost(partition, id, json);
+        }
+        self.changed(partition.profile());
+    }
+
+    /// The booster runs (or probes) this download of `partition`.
+    pub(super) fn is_boosted(&self, partition: Partition, id: DownloadId) -> bool {
+        self.active
+            .borrow()
+            .get(&id)
+            .is_some_and(|transfer| transfer.partition == partition && transfer.boost.is_some())
+    }
+
+    /// The person pauses a boosted download: its job stops and reports
+    /// `Paused(User)`, which settles the state.
+    pub(super) fn boost_pause(
+        &self,
+        partition: Partition,
+        id: DownloadId,
+    ) -> Result<(), DownloadError> {
+        let mut active = self.active.borrow_mut();
+        let transfer = active
+            .get_mut(&id)
+            .filter(|transfer| {
+                transfer.partition == partition
+                    && transfer.record.state == DownloadState::Receiving
+                    && !transfer.cancelling
+                    && !transfer.persisting_terminal
+            })
+            .ok_or(DownloadError::Invalid)?;
+        let boost = transfer
+            .boost
+            .as_mut()
+            .filter(|boost| boost.probe_started.is_none())
+            .ok_or(DownloadError::Invalid)?;
+        let jobs = self.boost_jobs.borrow();
+        let job = jobs.get(&id).ok_or(DownloadError::Invalid)?;
+        job.pause();
+        boost.user_paused = true;
+        Ok(())
+    }
+
+    /// The person continues a paused boosted download.
+    pub(super) fn boost_resume(
+        self: &Rc<Self>,
+        partition: Partition,
+        id: DownloadId,
+    ) -> Result<(), DownloadError> {
+        self.start_boost_job(partition, id)?;
+        crate::diagnostics::note(format_args!("downloads: boost resumed"));
+        Ok(())
+    }
+
+    /// Starts a new job for a paused boosted download from its journal. The
+    /// cookies of the takeover are used again: the page's view is not kept
+    /// after the hand-over. A server that no longer accepts them pauses the
+    /// job again with an authentication error.
+    fn start_boost_job(
+        self: &Rc<Self>,
+        partition: Partition,
+        id: DownloadId,
+    ) -> Result<(), DownloadError> {
+        if self.work.get() >= MAX_BACKGROUND_WORK {
+            return Err(DownloadError::Capacity);
+        }
+        if self.boost_jobs.borrow().contains_key(&id) {
+            return Err(DownloadError::Invalid);
+        }
+        let now = Instant::now();
+        // Checked first: nothing changes when the booster cannot start.
+        let ready = self.active.borrow().get(&id).is_some_and(|transfer| {
+            transfer.partition == partition
+                && transfer.record.state == DownloadState::Paused
+                && !transfer.cancelling
+                && !transfer.persisting_terminal
+                && !transfer.deadline.expired(now)
+                && transfer.destination.is_some()
+                && transfer
+                    .boost
+                    .as_ref()
+                    .is_some_and(|boost| boost.probe_started.is_none() && boost.journal.is_some())
+        });
+        if !ready {
+            return Err(DownloadError::Invalid);
+        }
+        if !self.ensure_booster() {
+            return Err(DownloadError::Unavailable);
+        }
+        let (request, payload, journal, json) = {
+            let mut active = self.active.borrow_mut();
+            let transfer = active.get_mut(&id).ok_or(DownloadError::Invalid)?;
+            let payload = transfer
+                .destination
+                .as_ref()
+                .map(Destination::payload)
+                .ok_or(DownloadError::Invalid)?;
+            let boost = transfer.boost.as_mut().ok_or(DownloadError::Invalid)?;
+            let mut journal = boost.journal.clone().ok_or(DownloadError::Invalid)?;
+            boost.user_paused = false;
+            boost.scheduled_at = None;
+            boost.journal_saved = now;
+            journal.user_paused = false;
+            journal.scheduled_at = None;
+            boost.journal = Some(journal.clone());
+            let request = boost.request.clone();
+            let json = journal.to_json();
+            transfer.record.state = DownloadState::Receiving;
+            transfer.record.error = None;
+            transfer.record.revision += 1;
+            (request, payload, journal, json)
+        };
+        let kib = if matches!(partition, Partition::Ephemeral(_)) {
+            None
+        } else {
+            self.preferences
+                .borrow()
+                .get(&partition.profile())
+                .and_then(|preferences| preferences.speed_limit_kib)
+        };
+        let limit = self.boost_limit(partition.profile(), kib);
+        let sender = self.sender.clone();
+        let job = self.booster.borrow().as_ref().map(|booster| {
+            booster.run(
+                request,
+                payload,
+                journal,
+                limit,
+                Box::new(move |event| {
+                    let _ = sender.send(Message::Boost(id, event));
+                }),
+            )
+        });
+        match job {
+            Some(job) => {
+                self.boost_jobs.borrow_mut().insert(id, job);
+            }
+            // Cannot happen after `ensure_booster`; nothing could run it.
+            None => {
+                self.cancel(id, Some(DownloadError::Unavailable));
+                return Err(DownloadError::Unavailable);
+            }
+        }
+        self.persist(id);
+        if let Some(json) = json {
+            self.save_boost(partition, id, json);
+        }
+        self.ensure_timer();
+        self.changed(partition.profile());
+        Ok(())
+    }
+
+    /// 'Download later': a boosted download stops now and starts again at
+    /// `at` (unix seconds). A running download is paused first.
+    pub(super) fn boost_later(
+        self: &Rc<Self>,
+        partition: Partition,
+        id: DownloadId,
+        at: i64,
+    ) -> Result<(), DownloadError> {
+        if !later_allowed(at, unix_now()) {
+            return Err(DownloadError::Invalid);
+        }
+        let (paused_now, json) = {
+            let mut active = self.active.borrow_mut();
+            let transfer = active
+                .get_mut(&id)
+                .filter(|transfer| {
+                    transfer.partition == partition
+                        && matches!(
+                            transfer.record.state,
+                            DownloadState::Receiving | DownloadState::Paused
+                        )
+                        && !transfer.cancelling
+                        && !transfer.persisting_terminal
+                })
+                .ok_or(DownloadError::Invalid)?;
+            let paused_now = transfer.record.state == DownloadState::Paused;
+            let boost = transfer
+                .boost
+                .as_mut()
+                .filter(|boost| boost.probe_started.is_none() && boost.journal.is_some())
+                .ok_or(DownloadError::Invalid)?;
+            if !paused_now {
+                let jobs = self.boost_jobs.borrow();
+                jobs.get(&id).ok_or(DownloadError::Invalid)?.pause();
+            }
+            boost.scheduled_at = Some(at);
+            boost.user_paused = true;
+            let json = boost
+                .current_journal()
+                .and_then(|journal| journal.to_json());
+            if paused_now {
+                // A schedule is the person's wish: the pause no longer
+                // times out like an interruption.
+                transfer.deadline =
+                    DecisionDeadline::new(DecisionPhase::UserPaused, Instant::now());
+                transfer.record.error = None;
+            }
+            transfer.record.revision += 1;
+            (paused_now, json)
+        };
+        if paused_now {
+            self.persist(id);
+        }
+        if let Some(json) = json {
+            self.save_boost(partition, id, json);
+        }
+        self.changed(partition.profile());
+        Ok(())
+    }
+
+    /// The download as the frame sees it, with the booster's connections
+    /// and start time when it runs the download.
+    pub(super) fn view_of(&self, record: &DownloadRecord) -> DownloadView {
+        let mut view = record.view();
+        if let Some(transfer) = self.active.borrow().get(&record.id) {
+            apply_boost(&mut view, transfer.boost.as_ref());
+        }
+        view
+    }
+
+    /// A changed speed limit reaches the running jobs of the profile at once.
+    pub(super) fn boost_limit_changed(&self, profile: ProfileId, kib_per_second: Option<u32>) {
+        follow_limit(&mut self.boost_limits.borrow_mut(), profile, kib_per_second);
     }
 
     pub(super) fn boost_event(self: &Rc<Self>, id: DownloadId, event: JobEvent) {
@@ -484,10 +766,14 @@ impl Downloads {
                     let Some(transfer) = active.get_mut(&id) else {
                         return;
                     };
+                    let scheduled = transfer
+                        .boost
+                        .as_ref()
+                        .is_some_and(|boost| boost.scheduled_at.is_some());
                     transfer.record.state = state;
                     transfer.record.error = error;
                     transfer.deadline = DecisionDeadline::new(
-                        if reason == PauseReason::User {
+                        if reason == PauseReason::User || scheduled {
                             DecisionPhase::UserPaused
                         } else {
                             DecisionPhase::ResumableInterruption
@@ -619,6 +905,49 @@ impl Downloads {
             DownloadStoreCall::ClearBoost(id),
             Box::new(|_| {}),
         );
+    }
+}
+
+impl Transfer {
+    /// The download as the frame sees it.
+    pub(super) fn view(&self) -> DownloadView {
+        let mut view = self.record.view();
+        apply_boost(&mut view, self.boost.as_ref());
+        view
+    }
+}
+
+/// How far ahead a download may be scheduled.
+const LATER_WINDOW_SECS: i64 = 7 * 24 * 60 * 60;
+
+/// A start time is allowed from now up to seven days ahead (unix seconds).
+fn later_allowed(at: i64, now: i64) -> bool {
+    at >= now && at <= now.saturating_add(LATER_WINDOW_SECS)
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs() as i64)
+}
+
+/// The booster's connections and start time, on the frame's view.
+fn apply_boost(view: &mut DownloadView, boost: Option<&BoostState>) {
+    if let Some(boost) = boost {
+        view.connections = boost.connections;
+        view.scheduled_at = boost.scheduled_at.map(|at| at.to_string());
+    }
+}
+
+/// Gives a profile's running jobs a new speed limit; a profile without a
+/// shared limit yet gets its current preference when its first job starts.
+fn follow_limit(
+    limits: &mut HashMap<ProfileId, RateLimit>,
+    profile: ProfileId,
+    kib_per_second: Option<u32>,
+) {
+    if let Some(limit) = limits.get(&profile) {
+        limit.set(kib_per_second);
     }
 }
 
@@ -828,6 +1157,101 @@ mod tests {
         assert!(current.user_paused);
         assert_eq!(current.scheduled_at, Some(1_700_000_000));
         assert!(current.to_json().is_some());
+    }
+
+    #[test]
+    fn boost_later_allows_now_up_to_seven_days() {
+        let now = 1_800_000_000;
+        let day = 24 * 60 * 60;
+        assert!(!later_allowed(now - 1, now));
+        assert!(!later_allowed(0, now));
+        assert!(later_allowed(now, now));
+        assert!(later_allowed(now + day, now));
+        assert!(later_allowed(now + 7 * day, now));
+        assert!(!later_allowed(now + 7 * day + 1, now));
+        assert!(!later_allowed(now + 8 * day, now));
+        assert!(!later_allowed(i64::MAX, now));
+        assert!(later_allowed(i64::MAX, i64::MAX));
+    }
+
+    fn sample_state(connections: u8, scheduled_at: Option<i64>) -> BoostState {
+        BoostState {
+            request: BoostRequest {
+                url: url::Url::parse("https://example.test/big.iso").unwrap(),
+                cookie: None,
+                user_agent: None,
+                referer: None,
+                proxy: None,
+                expected_total: None,
+                expected_mime: None,
+            },
+            journal: None,
+            connections,
+            journal_saved: Instant::now(),
+            probe_started: None,
+            user_paused: false,
+            scheduled_at,
+        }
+    }
+
+    fn sample_record() -> DownloadRecord {
+        DownloadRecord {
+            id: DownloadId::generate(),
+            session: DownloadId::generate(),
+            revision: 1,
+            created_at: 1,
+            filename: "big.iso".into(),
+            source: "https://example.test".into(),
+            source_is_context: false,
+            state: DownloadState::Receiving,
+            received: 0,
+            total: Some(10),
+            error: None,
+            destination: None,
+            staging: None,
+            staging_identity: None,
+            identity: None,
+            writer: None,
+            writer_released: false,
+            insecure: false,
+        }
+    }
+
+    #[test]
+    fn boost_view_shows_connections_and_start_time() {
+        let record = sample_record();
+        let mut view = record.view();
+        apply_boost(&mut view, None);
+        assert_eq!((view.connections, view.scheduled_at.clone()), (0, None));
+        apply_boost(&mut view, Some(&sample_state(6, Some(1_800_000_000))));
+        assert_eq!(view.connections, 6);
+        assert_eq!(view.scheduled_at.as_deref(), Some("1800000000"));
+        let mut view = record.view();
+        apply_boost(&mut view, Some(&sample_state(0, None)));
+        assert_eq!((view.connections, view.scheduled_at), (0, None));
+    }
+
+    #[test]
+    fn boost_speed_limit_change_reaches_running_jobs_at_once() {
+        let profile = ProfileId::generate();
+        let other = ProfileId::generate();
+        let now = Instant::now();
+        let mut limits = HashMap::new();
+        let job = RateLimit::new(Some(512));
+        let other_job = RateLimit::new(Some(512));
+        limits.insert(profile, job.clone());
+        limits.insert(other, other_job.clone());
+        let ten_mib = 10 * 1024 * 1024;
+        assert!(job.take(ten_mib, now) > Duration::ZERO);
+        follow_limit(&mut limits, profile, None);
+        // The job that already runs is no longer limited; another profile's is.
+        assert_eq!(job.take(ten_mib, now), Duration::ZERO);
+        assert!(other_job.take(ten_mib, now) > Duration::ZERO);
+        follow_limit(&mut limits, profile, Some(512));
+        assert!(job.take(ten_mib, now) > Duration::ZERO);
+        // A profile without a shared limit is left alone.
+        follow_limit(&mut limits, ProfileId::generate(), None);
+        assert_eq!(limits.len(), 2);
     }
 
     #[test]

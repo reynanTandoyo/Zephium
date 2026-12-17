@@ -35,7 +35,7 @@ impl Downloads {
                     .borrow()
                     .values()
                     .filter(|transfer| transfer.partition.profile() == partition.profile())
-                    .map(|transfer| transfer.record.view()),
+                    .map(Transfer::view),
             );
             let removed = self
                 .forgotten
@@ -89,7 +89,12 @@ impl Downloads {
         }
         if let DownloadCall::Pause { id } = &call {
             let id = DownloadId::parse(id).expect("validated download id");
-            let result = self.user_pause(partition, id);
+            // Fork (T-986): the booster pauses its own downloads.
+            let result = if self.is_boosted(partition, id) {
+                self.boost_pause(partition, id)
+            } else {
+                self.user_pause(partition, id)
+            };
             done.finish(match result {
                 Ok(()) => DownloadResponse::Accepted,
                 Err(error) => DownloadResponse::Error { error },
@@ -98,8 +103,21 @@ impl Downloads {
         }
         if let DownloadCall::Resume { id } = &call {
             let id = DownloadId::parse(id).expect("validated download id");
-            let result = self.resume(partition, id);
+            let result = if self.is_boosted(partition, id) {
+                self.boost_resume(partition, id)
+            } else {
+                self.resume(partition, id)
+            };
             done.finish(match result {
+                Ok(()) => DownloadResponse::Accepted,
+                Err(error) => DownloadResponse::Error { error },
+            });
+            return;
+        }
+        if let DownloadCall::Later { id, at } = &call {
+            let id = DownloadId::parse(id).expect("validated download id");
+            let at = at.parse::<i64>().expect("validated start time");
+            done.finish(match self.boost_later(partition, id, at) {
                 Ok(()) => DownloadResponse::Accepted,
                 Err(error) => DownloadResponse::Error { error },
             });
@@ -171,6 +189,28 @@ impl Downloads {
                     );
                 }
             }
+            // Fork (T-986): the booster switch and its speed limit are saved
+            // like the ask-destination switch. The reply carries the saved
+            // preferences, which also reach the cache and the running jobs.
+            DownloadCall::SetBooster { .. } | DownloadCall::SetSpeedLimit { .. } => {
+                if let Some(request) = self.calls.borrow_mut().get_mut(&token) {
+                    request.call = DownloadCall::Preferences;
+                }
+                if private {
+                    self.ui_reply(token, DownloadStoreReply::Error(DownloadError::Unsupported));
+                } else {
+                    let change = match call {
+                        DownloadCall::SetBooster { enabled } => {
+                            DownloadPreferenceChange::Booster(enabled)
+                        }
+                        DownloadCall::SetSpeedLimit { kib_per_second } => {
+                            DownloadPreferenceChange::SpeedLimit(kib_per_second)
+                        }
+                        _ => unreachable!(),
+                    };
+                    self.ui_store(token, partition, DownloadStoreCall::SetPreferences(change));
+                }
+            }
             DownloadCall::Preferences | DownloadCall::ChooseDirectory => {
                 let cached = self.preferences.borrow().get(&partition.profile()).cloned();
                 if private {
@@ -227,6 +267,7 @@ impl Downloads {
             DownloadCall::Cancel { .. }
             | DownloadCall::Pause { .. }
             | DownloadCall::Resume { .. }
+            | DownloadCall::Later { .. }
             | DownloadCall::Keep { .. }
             | DownloadCall::Discard { .. }
             | DownloadCall::Updates
@@ -298,13 +339,18 @@ impl Downloads {
                     None
                 };
                 done.finish(DownloadResponse::Page {
-                    entries: records.iter().map(DownloadRecord::view).collect(),
+                    entries: records.iter().map(|record| self.view_of(record)).collect(),
                     next,
                     supported: true,
                     cleanup: self.cleanup_status(partition.profile()),
                 });
             }
             (DownloadCall::Preferences, DownloadStoreReply::Preferences(preferences)) => {
+                // Fork (T-986): a changed speed limit reaches the running
+                // jobs at once; a private window never changes the profile's.
+                if !matches!(partition, Partition::Ephemeral(_)) {
+                    self.boost_limit_changed(partition.profile(), preferences.speed_limit_kib);
+                }
                 self.preferences
                     .borrow_mut()
                     .insert(partition.profile(), preferences.clone());
