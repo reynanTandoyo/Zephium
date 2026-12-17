@@ -29,6 +29,8 @@ test("resuming after a pause starts a fresh time-left estimate", async () => {
     total: "10000",
     error: null,
     insecure: false,
+    connections: 0,
+    scheduled_at: null,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) => ({
     kind: call.kind === "list" ? "page" : "updates",
@@ -95,6 +97,8 @@ test("retrying a live error while loading more reconciles the loaded history", a
     total: "100",
     error: null,
     insecure: false,
+    connections: 0,
+    scheduled_at: null,
   };
   const latest = { ...history, id: "00000000000000000000000003", filename: "latest.zip" };
   const olderPage: DownloadResponse = {
@@ -152,6 +156,8 @@ test("native completion replaces cancellation with ID-scoped open and reveal act
     total: "100",
     error: null,
     insecure: false,
+    connections: 0,
+    scheduled_at: null,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) => {
     if (call.kind === "list")
@@ -216,6 +222,8 @@ test("a folder the system refused says so once and offers another folder", async
     total: null,
     error: "permission",
     insecure: false,
+    connections: 0,
+    scheduled_at: null,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) => {
     if (call.kind === "list")
@@ -266,6 +274,8 @@ test.each<[DownloadError, string]>([
       total: "100",
       error,
       insecure: false,
+      connections: 0,
+      scheduled_at: null,
     };
     native.call.mockImplementation(async (_profile: string, call: DownloadCall) =>
       call.kind === "list"
@@ -309,6 +319,8 @@ test("retry resumes a retained interrupted transfer by ID and keeps cancellation
     total: "100",
     error: "connection_lost",
     insecure: false,
+    connections: 0,
+    scheduled_at: null,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) => {
     if (call.kind === "resume") {
@@ -358,6 +370,8 @@ test("a resumable short response explains retry without presenting a finished co
     total: "100",
     error: "integrity",
     insecure: false,
+    connections: 0,
+    scheduled_at: null,
   };
   native.call.mockImplementation(async (_profile: string, call: DownloadCall) =>
     call.kind === "list"
@@ -429,6 +443,8 @@ const base: DownloadView = {
   total: "100",
   error: null,
   insecure: false,
+  connections: 0,
+  scheduled_at: null,
 };
 
 test("a receiving download can be paused and then resumed, and a pause is not shown as a problem", async () => {

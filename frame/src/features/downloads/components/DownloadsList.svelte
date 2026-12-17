@@ -523,7 +523,7 @@
 
   li:hover .actions,
   li:focus-within .actions,
-  li:has(.later-trigger[data-state="open"]) .actions,
+  li:has(:global(.later-trigger[data-state="open"])) .actions,
   li[data-state="receiving"] .actions,
   li[data-state="pending"] .actions {
     opacity: 1;

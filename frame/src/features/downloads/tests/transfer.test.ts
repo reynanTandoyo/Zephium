@@ -15,6 +15,8 @@ const entry = (received: number, total: number | null): DownloadView => ({
   total: total === null ? null : String(total),
   error: null,
   insecure: false,
+  connections: 0,
+  scheduled_at: null,
 });
 
 test("the rate settles across readings and starts over when a transfer restarts", () => {

@@ -39,6 +39,8 @@ const entry: DownloadView = {
   total: "100",
   error: null,
   insecure: false,
+  connections: 0,
+  scheduled_at: null,
 };
 
 function serving(initial: DownloadView, next: (call: DownloadCall) => DownloadView | null) {

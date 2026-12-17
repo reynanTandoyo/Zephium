@@ -2390,9 +2390,9 @@ export type DownloadView = {
 	/**  The file came over a connection that is not encrypted. */
 	insecure: boolean,
 	/**  Fork (T-986): parallel connections of a boosted download; 0 for a normal one. */
-	connections?: number,
+	connections: number,
 	/**  Fork (T-986): unix seconds a 'download later' starts at. */
-	scheduled_at?: string | null,
+	scheduled_at: string | null,
 };
 
 export type DownloadsChanged = {

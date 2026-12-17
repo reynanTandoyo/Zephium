@@ -38,6 +38,8 @@ const entry: DownloadView = {
   total: "100",
   error: null,
   insecure: false,
+  connections: 0,
+  scheduled_at: null,
 };
 
 test("a retry that fails again is announced after the first card was dismissed", async () => {

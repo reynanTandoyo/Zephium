@@ -25,6 +25,8 @@ const receiving = {
   total: "120000000",
   error: null,
   insecure: false,
+  connections: 0,
+  scheduled_at: null,
 };
 
 vi.mock("$shared/ipc/bindings", async () => {

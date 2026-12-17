@@ -201,10 +201,8 @@ pub struct DownloadView {
     /// The file came over a connection that is not encrypted.
     pub insecure: bool,
     /// Fork (T-986): parallel connections of a boosted download; 0 for a normal one.
-    #[serde(default)]
     pub connections: u8,
     /// Fork (T-986): unix seconds a 'download later' starts at.
-    #[serde(default)]
     pub scheduled_at: Option<String>,
 }
 
