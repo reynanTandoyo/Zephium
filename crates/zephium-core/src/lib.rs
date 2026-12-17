@@ -52,6 +52,8 @@ pub mod tracking;
 // Fork (T-958): mouse gestures.
 pub mod gestures;
 pub mod userscripts;
+/// Fork (T-987, DEC-106): which page videos get a Save video button.
+pub mod video_save;
 pub mod webkitgtk;
 pub mod webview2;
 pub mod windows;

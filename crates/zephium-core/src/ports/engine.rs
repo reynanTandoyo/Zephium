@@ -832,6 +832,8 @@ pub trait Engine {
     fn set_focus_gate(&self, _gate: Option<crate::time::FocusGate>) {}
     /// Holds a view's audio and video still while it is covered for focus.
     fn set_media_suspended(&self, _id: ItemId, _suspended: bool) {}
+    /// Fork (T-987): the Save video button's text in the interface language.
+    fn set_video_save_label(&self, _label: String) {}
     fn set_blocker_statistics(
         &self,
         _profile: ProfileId,
