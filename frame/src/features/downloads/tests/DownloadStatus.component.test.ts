@@ -214,3 +214,16 @@ test("a held decision stays in the card while a newer download runs", async () =
   await expect.element(page.getByRole("button", { name: "Keep", exact: true })).toBeVisible();
   await expect.element(page.getByText("+1 more", { exact: true })).toBeVisible();
 });
+
+test("the card names the connections of a boosted download and only of that", async () => {
+  serving({ ...entry, connections: 4, scheduled_at: null }, () => null);
+  const boosted = await render(DownloadStatus, { props: { profile, onopen: () => {} } });
+  await expect.element(page.getByText(/· 4 connections$/)).toBeVisible();
+  await boosted.unmount();
+
+  serving({ ...entry, connections: 0, scheduled_at: null }, () => null);
+  const plain = await render(DownloadStatus, { props: { profile, onopen: () => {} } });
+  await expect.element(page.getByText("setup.exe", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("10 B of 100 B")).toBeVisible();
+  expect(plain.container.textContent).not.toContain("connections");
+});

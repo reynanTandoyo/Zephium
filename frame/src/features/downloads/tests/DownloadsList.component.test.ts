@@ -501,3 +501,81 @@ test("deleting a held download sends the discard and no keep", async () => {
   await expect.element(page.getByText("Cancelled · example.com")).toBeVisible();
   await screen.unmount();
 });
+
+const boosted: DownloadView = { ...base, filename: "big.iso", connections: 4, scheduled_at: null };
+
+test("a boosted receiving download says how many connections carry it, a normal one says nothing", async () => {
+  const profile = "00000000000000000000000001";
+  serving(boosted, () => null);
+  const screen = await render(DownloadsList, { profile });
+  await expect.element(page.getByText(/· 4 connections$/)).toBeVisible();
+  await screen.unmount();
+
+  serving({ ...base, filename: "plain.iso", connections: 0, scheduled_at: null }, () => null);
+  const plain = await render(DownloadsList, { profile });
+  await expect.element(page.getByText("plain.iso", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("10 B of 100 B")).toBeVisible();
+  expect(plain.container.textContent).not.toContain("connections");
+  await plain.unmount();
+});
+
+test("download later offers three times and sends the chosen one for that download", async () => {
+  const profile = "00000000000000000000000001";
+  const now = new Date(2026, 11, 17, 10, 0, 0);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  try {
+    serving(boosted, () => null);
+    const screen = await render(DownloadsList, { profile });
+
+    await page.getByRole("button", { name: "Download later", exact: true }).click();
+    await expect.element(page.getByRole("menuitem", { name: "In an hour" })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: "Tonight at 1:00" })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: "Tomorrow at 8:00" })).toBeVisible();
+
+    await page.getByRole("menuitem", { name: "Tomorrow at 8:00" }).click();
+    expect(native.call).toHaveBeenCalledWith(profile, {
+      kind: "later",
+      id: boosted.id,
+      at: String(Math.floor(new Date(2026, 11, 18, 8).getTime() / 1000)),
+    });
+    await screen.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a normal download has no download later button", async () => {
+  const profile = "00000000000000000000000001";
+  serving({ ...base, connections: 0, scheduled_at: null }, () => null);
+  const screen = await render(DownloadsList, { profile });
+  await expect.element(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Download later", exact: true }))
+    .not.toBeInTheDocument();
+  await screen.unmount();
+});
+
+test("a scheduled download shows when it starts, and Resume starts it at once", async () => {
+  const profile = "00000000000000000000000001";
+  const at = String(Math.floor(new Date(2026, 11, 18, 8).getTime() / 1000));
+  const scheduled: DownloadView = {
+    ...boosted,
+    revision: "00000002",
+    state: "paused",
+    scheduled_at: at,
+  };
+  serving(scheduled, (call) =>
+    call.kind === "resume"
+      ? { ...boosted, revision: "00000003", connections: 4, scheduled_at: null }
+      : null,
+  );
+  const screen = await render(DownloadsList, { profile });
+
+  await expect.element(page.getByText(/^Starts /)).toBeVisible();
+  expect(screen.container.textContent).not.toContain("Paused");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  expect(native.call).toHaveBeenCalledWith(profile, { kind: "resume", id: boosted.id });
+  await expect.element(page.getByText(/^Starts /)).not.toBeInTheDocument();
+  await screen.unmount();
+});

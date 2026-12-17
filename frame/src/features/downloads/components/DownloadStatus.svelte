@@ -71,11 +71,19 @@
       ? rates.observe(current.id, Number(current.received))
       : null;
   });
+  /** A boosted download says how many connections carry it, on the same line. */
+  const withConnections = (entry: DownloadView, text: string) =>
+    entry.connections > 1
+      ? `${text} · ${m.download_connections({ count: entry.connections })}`
+      : text;
   let line = $derived.by(() => {
     if (!current) return "";
     switch (current.state) {
       case "receiving":
-        return transferLine(current, rate) || m.download_receiving();
+        return withConnections(
+          current,
+          transferLine(current, rate) || m.download_receiving(),
+        );
       case "pending":
         return m.download_pending();
       case "cancelling":

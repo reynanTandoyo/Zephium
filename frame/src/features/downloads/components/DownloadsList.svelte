@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import {
     Cancel01Icon,
+    Clock01Icon,
     Delete02Icon,
     Download04Icon,
     FolderOpenIcon,
@@ -13,6 +14,8 @@
     filenameParts,
     finished,
     formatDownloadBytes,
+    isBoosted,
+    laterChoices,
   } from "$domain/downloads";
   import { dateLocale } from "$domain/time";
   import type { DownloadError, DownloadState, DownloadView } from "$shared/ipc/bindings";
@@ -21,6 +24,7 @@
   import EmptyState from "$shared/ui/EmptyState";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
+  import Menu, { type MenuEntry } from "$shared/ui/Menu";
   import * as m from "$shared/i18n/messages";
   import FileGlyph from "./FileGlyph.svelte";
   import { TransferRate, transferLine } from "../lib/transfer";
@@ -58,6 +62,31 @@
   // The day first or the month first, as the date format says (T-738).
   const day = $derived(new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }));
 
+  // The hour and minute a scheduled download starts, in the date format's locale.
+  const clock = $derived(
+    new Intl.DateTimeFormat(dateLocale(), { hour: "numeric", minute: "2-digit" }),
+  );
+
+  const laterLabels = {
+    hour: m.download_later_hour,
+    tonight: m.download_later_tonight,
+    morning: m.download_later_morning,
+  };
+  const laterEntries = (): MenuEntry[] =>
+    laterChoices(new Date()).map((choice) => ({
+      kind: "item",
+      id: choice.key,
+      label: laterLabels[choice.key](),
+      disabled: session.busy,
+    }));
+  /** The times are worked out as the choice is made, not when the menu was drawn. */
+  function later(entry: DownloadView, key: string) {
+    const choice = laterChoices(new Date()).find((candidate) => candidate.key === key);
+    if (choice) void session.perform({ kind: "later", id: entry.id, at: choice.at });
+  }
+  const canLater = (entry: DownloadView) =>
+    isBoosted(entry) && (entry.state === "receiving" || entry.state === "paused");
+
   function dayOf(entry: DownloadView) {
     const at = new Date(Number(entry.created_at) * 1000);
     const today = new Date();
@@ -91,9 +120,16 @@
   }
 
   function line(entry: DownloadView) {
+    if (entry.scheduled_at && (entry.state === "paused" || entry.state === "receiving")) {
+      const at = Number(entry.scheduled_at) * 1000;
+      if (Number.isFinite(at)) return m.download_scheduled({ time: clock.format(new Date(at)) });
+    }
     if (entry.state === "receiving") {
       const rate = rates.observe(entry.id, Number(entry.received));
-      return transferLine(entry, rate) || labels.receiving();
+      const transfer = transferLine(entry, rate) || labels.receiving();
+      return entry.connections > 1
+        ? `${transfer} · ${m.download_connections({ count: entry.connections })}`
+        : transfer;
     }
     if (entry.state === "paused" && !entry.error) return m.download_user_paused();
     if (entry.state === "held")
@@ -240,6 +276,16 @@
                 disabled={session.busy}
                 onclick={() => void session.perform({ kind: "pause", id: entry.id })}
               />{/if}
+            {#if canLater(entry)}<span class="later-slot" style:--icon-button-size="26px"
+                ><Menu
+                  label={m.download_later()}
+                  entries={laterEntries()}
+                  align="end"
+                  triggerClass="later-trigger"
+                  onselect={(key) => later(entry, key)}
+                  >{#snippet trigger()}<Icon icon={Clock01Icon} size={14} />{/snippet}</Menu
+                ></span
+              >{/if}
             {#if entry.state === "paused"}<Button
                 size="compact"
                 variant="secondary"
@@ -477,9 +523,47 @@
 
   li:hover .actions,
   li:focus-within .actions,
+  li:has(.later-trigger[data-state="open"]) .actions,
   li[data-state="receiving"] .actions,
   li[data-state="pending"] .actions {
     opacity: 1;
+  }
+
+  /* The clock button's place is reserved for a boosted row, so the buttons
+     beside it never shift when the menu opens or the row changes state. */
+  .later-slot {
+    display: inline-flex;
+    flex: none;
+    inline-size: 26px;
+    block-size: 26px;
+  }
+
+  .later-slot :global(.later-trigger) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 26px;
+    block-size: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control-compact);
+    background: transparent;
+    color: var(--color-muted);
+    cursor: default;
+    transition:
+      color var(--motion-instant) var(--ease-smooth),
+      background-color var(--motion-instant) var(--ease-smooth);
+  }
+
+  .later-slot :global(.later-trigger:hover),
+  .later-slot :global(.later-trigger[data-state="open"]) {
+    background: var(--color-fill-hover);
+    color: var(--color-text);
+  }
+
+  .later-slot :global(.later-trigger:focus-visible) {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
   }
 
   @keyframes sweep {
@@ -495,6 +579,7 @@
   @media (prefers-reduced-motion: reduce) {
     li,
     .actions,
+    .later-slot :global(.later-trigger),
     .track i {
       transition: none;
     }
