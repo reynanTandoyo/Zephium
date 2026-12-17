@@ -596,32 +596,23 @@ impl Downloads {
         };
         self.active.borrow_mut().insert(
             id,
-            Transfer {
+            Transfer::admitted(
                 partition,
                 record,
-                native: Native {
-                    operation: operation.clone(),
-                    permit,
-                },
-                _delegate: Delegate { operation, token },
-                source: Some(source),
-                destination_reply: Some(reply),
-                destination: None,
-                panel: None,
-                panel_lease: None,
-                picker_preferences: None,
-                on_started: initial
+                (
+                    Native {
+                        operation: operation.clone(),
+                        permit,
+                    },
+                    Delegate { operation, token },
+                ),
+                source,
+                Some(reply),
+                initial
                     .as_mut()
                     .and_then(|context| context.on_started.take()),
-                authorized: false,
-                cancelling: false,
-                persisting_terminal: false,
-                kept: false,
-                user_pausing: false,
                 site,
-                confirmed: false,
-                deadline: DecisionDeadline::new(DecisionPhase::Admission, Instant::now()),
-            },
+            ),
         );
         self.changed(partition.profile());
         self.ensure_recovery(partition);
@@ -801,17 +792,21 @@ impl Downloads {
             self.terminal(id, DownloadState::Cancelled, None);
             return;
         }
+        let Some(native) = entry.0 else {
+            // No native operation (the booster runs it): nothing to stop here.
+            self.terminal(id, DownloadState::Cancelled, None);
+            return;
+        };
         unsafe {
-            let _ = entry.0.operation.Cancel();
+            let _ = native.operation.Cancel();
         }
         let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
         let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
         if unsafe {
-            entry
-                .0
+            native
                 .operation
                 .State(&mut state)
-                .and_then(|_| entry.0.operation.InterruptReason(&mut reason))
+                .and_then(|_| native.operation.InterruptReason(&mut reason))
         }
         .is_ok()
             && state == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED
@@ -843,11 +838,17 @@ impl Downloads {
                             transfer.persisting_terminal,
                             transfer.destination.is_some(),
                         )
-                        && retry_source_alive(&transfer.native.permit)
                 })
                 .ok_or(DownloadError::Invalid)?;
+            // Only a native operation can be paused; a boosted one is paused
+            // by the booster, not here.
+            let native = transfer.native.as_ref().ok_or(DownloadError::Unsupported)?;
+            if !retry_source_alive(&native.permit) {
+                return Err(DownloadError::Invalid);
+            }
+            let operation = native.operation.clone();
             transfer.user_pausing = true;
-            transfer.native.operation.clone()
+            operation
         };
         // No RefCell borrow crosses a COM call.
         if unsafe { operation.Pause() }.is_err() {
@@ -892,20 +893,26 @@ impl Downloads {
         if self.work.get() >= MAX_BACKGROUND_WORK {
             return Err(DownloadError::Capacity);
         }
-        let operation = self
-            .active
-            .borrow()
-            .get(&id)
-            .filter(|transfer| {
-                transfer.partition == partition
-                    && transfer.record.state == DownloadState::Paused
-                    && !transfer.deadline.expired(Instant::now())
-                    && retry_source_alive(&transfer.native.permit)
-                    && !transfer.cancelling
-                    && transfer.destination.is_some()
-            })
-            .map(|transfer| transfer.native.operation.clone())
-            .ok_or(DownloadError::Invalid)?;
+        let operation = {
+            let active = self.active.borrow();
+            let transfer = active
+                .get(&id)
+                .filter(|transfer| {
+                    transfer.partition == partition
+                        && transfer.record.state == DownloadState::Paused
+                        && !transfer.deadline.expired(Instant::now())
+                        && !transfer.cancelling
+                        && transfer.destination.is_some()
+                })
+                .ok_or(DownloadError::Invalid)?;
+            // Only a native operation can be resumed here; a boosted one is
+            // resumed by the booster.
+            let native = transfer.native.as_ref().ok_or(DownloadError::Unsupported)?;
+            if !retry_source_alive(&native.permit) {
+                return Err(DownloadError::Invalid);
+            }
+            native.operation.clone()
+        };
         let mut can_resume = windows::core::BOOL::default();
         let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
         let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
@@ -929,7 +936,10 @@ impl Downloads {
             transfer.record.state == DownloadState::Paused
                 && !transfer.cancelling
                 && !transfer.deadline.expired(Instant::now())
-                && retry_source_alive(&transfer.native.permit)
+                && transfer
+                    .native
+                    .as_ref()
+                    .is_some_and(|native| retry_source_alive(&native.permit))
         }) {
             transfer.record.state = DownloadState::Receiving;
             transfer.record.error = None;
@@ -1028,7 +1038,10 @@ impl Downloads {
             .iter()
             .filter(|(_, transfer)| {
                 transfer.record.state == DownloadState::Paused
-                    && transfer.native.permit.same_generation(&view.event_permit)
+                    && transfer
+                        .native
+                        .as_ref()
+                        .is_some_and(|native| native.permit.same_generation(&view.event_permit))
             })
             .map(|(id, transfer)| {
                 (
@@ -1044,7 +1057,10 @@ impl Downloads {
             || !self.active.borrow().values().any(|transfer| {
                 transfer.authorized
                     && !transfer.record.writer_released
-                    && transfer.native.permit.same_generation(&view.event_permit)
+                    && transfer
+                        .native
+                        .as_ref()
+                        .is_some_and(|native| native.permit.same_generation(&view.event_permit))
             })
         {
             return Some(view);
@@ -1082,7 +1098,7 @@ impl Downloads {
             .borrow()
             .values()
             .filter(|transfer| !transfer.record.writer_released)
-            .map(|transfer| transfer.native.permit.clone())
+            .filter_map(|transfer| transfer.native.as_ref().map(|native| native.permit.clone()))
             .collect();
         let removed = {
             let mut retained = self.retained_views.borrow_mut();

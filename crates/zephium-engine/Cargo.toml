@@ -100,6 +100,7 @@ required-features = ["native-agentic-semantic-probe"]
 [dependencies]
 zephium-agentic = { workspace = true, optional = true }
 zephium-core.workspace = true
+zephium-download-booster.workspace = true
 wry = { workspace = true, features = ["devtools"] }
 dirs = "7"
 serde_json.workspace = true

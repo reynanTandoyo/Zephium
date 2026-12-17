@@ -8041,6 +8041,7 @@ dependencies = [
  "zephium-agentic",
  "zephium-blocker",
  "zephium-core",
+ "zephium-download-booster",
  "zephium-webext",
  "zephium-webext-macos",
  "zeroize",

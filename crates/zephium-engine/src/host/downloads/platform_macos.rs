@@ -138,10 +138,12 @@ impl Downloads {
                         && transfer.destination.is_some()
                 })
                 .ok_or(DownloadError::Invalid)?;
+            // A boosted download has no WebKit transfer to continue.
+            let native = transfer.native.as_ref().ok_or(DownloadError::Unsupported)?;
             let data = transfer.resume.clone().ok_or(DownloadError::Unavailable)?;
             // The page the download started from is its only way back in;
             // when it is gone, so is the chance to continue.
-            let view = unsafe { transfer.native.webView() }.ok_or(DownloadError::Unavailable)?;
+            let view = unsafe { native.webView() }.ok_or(DownloadError::Unavailable)?;
             transfer.resuming = true;
             (data, view)
         };
@@ -175,8 +177,8 @@ impl Downloads {
             };
             let delegate = DownloadDelegate::new(mtm, Rc::downgrade(self), id);
             unsafe { download.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
-            transfer.native = download;
-            transfer._delegate = delegate;
+            transfer.native = Some(download);
+            transfer._delegate = Some(delegate);
             transfer.resume = None;
             transfer.record.state = DownloadState::Receiving;
             transfer.record.error = None;
@@ -209,8 +211,10 @@ impl Downloads {
                         )
                 })
                 .ok_or(DownloadError::Invalid)?;
+            // Only a WebKit download can be stopped to pause it.
+            let native = transfer.native.clone().ok_or(DownloadError::Unsupported)?;
             transfer.user_pausing = true;
-            transfer.native.clone()
+            native
         };
         let weak = Rc::downgrade(self);
         let stopped = RcBlock::new(move |data: *mut NSData| {
@@ -491,32 +495,17 @@ impl Downloads {
         };
         self.active.borrow_mut().insert(
             id,
-            Transfer {
+            Transfer::admitted(
                 partition,
                 record,
-                native: native.into(),
-                _delegate: delegate.clone(),
-                source: Some(source),
-                destination_reply: None,
-                destination: None,
-                panel: None,
-                panel_lease: None,
-                picker_preferences: None,
-                on_started: initial
+                (native.into(), delegate.clone()),
+                source,
+                None,
+                initial
                     .as_mut()
                     .and_then(|context| context.on_started.take()),
-                authorized: false,
-                cancelling: false,
-                persisting_terminal: false,
-                kept: false,
-                user_pausing: false,
-                name: None,
-                resume: None,
-                resuming: false,
                 site,
-                confirmed: false,
-                deadline: DecisionDeadline::new(DecisionPhase::Admission, Instant::now()),
-            },
+            ),
         );
         unsafe { native.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
         self.ensure_recovery(partition);
@@ -686,12 +675,10 @@ impl Downloads {
                             transfer.record.filename.clone(),
                             transfer.record.source.clone(),
                             transfer.confirmed
-                                || unsafe {
-                                    transfer
-                                        .native
-                                        .respondsToSelector(objc2::sel!(isUserInitiated))
-                                        && transfer.native.isUserInitiated()
-                                },
+                                || transfer.native.as_ref().is_some_and(|native| unsafe {
+                                    native.respondsToSelector(objc2::sel!(isUserInitiated))
+                                        && native.isUserInitiated()
+                                }),
                         )
                     })
                 })
@@ -832,11 +819,17 @@ impl Downloads {
             reply.finish(None);
         }
         let sender = self.sender.clone();
+        let Some(download) = native.0 else {
+            // No WebKit download (the booster runs it): nothing to stop, so
+            // the cancellation settles at once.
+            let _ = sender.send(Message::Cancelled(id));
+            return;
+        };
         let cancelled = RcBlock::new(move |_resume: *mut NSData| {
             let _ = sender.send(Message::Cancelled(id));
         });
         unsafe {
-            native.0.cancel(Some(&cancelled));
+            download.cancel(Some(&cancelled));
         }
     }
     pub(super) fn choose_directory(

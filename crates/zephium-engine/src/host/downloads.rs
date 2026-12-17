@@ -1,6 +1,9 @@
 //! Main-thread native download coordinator. Native operations own transport;
 //! the Store owns durable metadata; bounded workers own blocking filesystem IO.
 
+// Fork (T-986): boost admission rules; first used by T-1009 and T-1010.
+#[allow(dead_code)]
+mod boost_policy;
 mod lifecycle;
 #[cfg(target_os = "macos")]
 #[path = "downloads/platform_macos.rs"]
@@ -38,20 +41,56 @@ use crate::navigation_epoch::{NavigationActivity, NavigationEpochTracker};
 type SharedStore = Arc<dyn Store + Send + Sync>;
 type Notify = Arc<dyn Fn(ProfileId) + Send + Sync>;
 type Watch = Box<dyn Fn(ProfileId)>;
-struct DestinationReply(Option<Box<dyn FnOnce(Option<PathBuf>)>>);
+struct DestinationReply {
+    done: Option<Box<dyn FnOnce(Option<PathBuf>)>>,
+    /// Fork (T-986): runs instead of `done` when the booster takes the
+    /// download over and the native transfer is let go silently.
+    boosted: Option<Box<dyn FnOnce()>>,
+}
 impl DestinationReply {
     fn new(done: impl FnOnce(Option<PathBuf>) + 'static) -> Self {
-        Self(Some(Box::new(done)))
+        Self {
+            done: Some(Box::new(done)),
+            boosted: None,
+        }
+    }
+    // Fork (T-986): first used by the platform hand-over code (T-1009, T-1010).
+    #[allow(dead_code)]
+    fn with_boost(
+        done: impl FnOnce(Option<PathBuf>) + 'static,
+        boosted: impl FnOnce() + 'static,
+    ) -> Self {
+        Self {
+            done: Some(Box::new(done)),
+            boosted: Some(Box::new(boosted)),
+        }
     }
     fn finish(mut self, path: Option<PathBuf>) {
-        if let Some(done) = self.0.take() {
+        if let Some(done) = self.done.take() {
             done(path);
+        }
+    }
+    /// The booster owns the download now: only `boosted` runs and `done` is
+    /// dropped unanswered. Without a boosted closure this is a refusal, like
+    /// `finish(None)`.
+    #[allow(dead_code)]
+    fn finish_boosted(mut self) {
+        match self.boosted.take() {
+            Some(boosted) => {
+                drop(self.done.take());
+                boosted();
+            }
+            None => {
+                if let Some(done) = self.done.take() {
+                    done(None);
+                }
+            }
         }
     }
 }
 impl Drop for DestinationReply {
     fn drop(&mut self) {
-        if let Some(done) = self.0.take() {
+        if let Some(done) = self.done.take() {
             done(None);
         }
     }
@@ -162,8 +201,10 @@ impl Drop for InitialDownload {
 struct Transfer {
     partition: Partition,
     record: DownloadRecord,
-    native: Native,
-    _delegate: Delegate,
+    /// The native operation; none for a download the booster runs or one
+    /// restored after a restart, which has no native transfer to ask.
+    native: Option<Native>,
+    _delegate: Option<Delegate>,
     source: Option<Source>,
     destination_reply: Option<DestinationReply>,
     destination: Option<Destination>,
@@ -195,6 +236,56 @@ struct Transfer {
     /// their click.
     confirmed: bool,
     deadline: DecisionDeadline,
+    /// Fork (T-986): what the booster could take over, if anything.
+    #[allow(dead_code)]
+    boost_candidate: Option<boost_policy::BoostCandidate>,
+    /// The booster runs this download, not a native operation.
+    #[allow(dead_code)]
+    boosting: bool,
+}
+
+impl Transfer {
+    /// A transfer the platform has just admitted, still waiting for its
+    /// destination: every other field starts at its default.
+    fn admitted(
+        partition: Partition,
+        record: DownloadRecord,
+        (native, delegate): (Native, Delegate),
+        source: Source,
+        destination_reply: Option<DestinationReply>,
+        on_started: Option<Box<dyn FnOnce()>>,
+        site: Option<site::SiteHold>,
+    ) -> Self {
+        Self {
+            partition,
+            record,
+            native: Some(native),
+            _delegate: Some(delegate),
+            source: Some(source),
+            destination_reply,
+            destination: None,
+            panel: None,
+            panel_lease: None,
+            picker_preferences: None,
+            on_started,
+            authorized: false,
+            cancelling: false,
+            persisting_terminal: false,
+            kept: false,
+            user_pausing: false,
+            #[cfg(target_os = "macos")]
+            name: None,
+            #[cfg(target_os = "macos")]
+            resume: None,
+            #[cfg(target_os = "macos")]
+            resuming: false,
+            site,
+            confirmed: false,
+            deadline: DecisionDeadline::new(DecisionPhase::Admission, Instant::now()),
+            boost_candidate: None,
+            boosting: false,
+        }
+    }
 }
 
 enum Message {
@@ -517,9 +608,11 @@ impl Downloads {
         };
         // Native getters can pump callbacks. Finalizing is set before this
         // call, so a reentrant completion cannot start another publication.
-        let expected_bytes = match platform::completion_bytes(&native) {
-            Ok(bytes) => bytes,
-            Err(error) => {
+        // A download without a native transfer has no byte count to ask for.
+        let expected_bytes = match native.as_ref().map(platform::completion_bytes) {
+            None => None,
+            Some(Ok(bytes)) => bytes,
+            Some(Err(error)) => {
                 self.cleanup(destination);
                 self.terminal(id, DownloadState::Failed, Some(error));
                 return;
@@ -557,7 +650,10 @@ impl Downloads {
                     && !transfer.cancelling
                     && !transfer.persisting_terminal
                     && transfer.destination.is_some()
-                    && retry_source_alive(&transfer.native.permit)
+                    && transfer
+                        .native
+                        .as_ref()
+                        .is_some_and(|native| retry_source_alive(&native.permit))
             }) else {
                 return false;
             };
@@ -744,7 +840,7 @@ impl Downloads {
             .borrow()
             .iter()
             .filter(|(_, transfer)| transfer.record.state == DownloadState::Receiving)
-            .map(|(id, transfer)| (*id, transfer.native.clone()))
+            .filter_map(|(id, transfer)| Some((*id, transfer.native.clone()?)))
             .collect();
         for (id, native) in samples {
             let Some((received, total)) = platform::progress(&native) else {
@@ -772,7 +868,10 @@ impl Downloads {
                 cancel.push((*id, DownloadError::Unavailable));
             } else if transfer.record.state == DownloadState::Paused {
                 #[cfg(target_os = "macos")]
-                let source_available = unsafe { transfer.native.webView() }.is_some();
+                let source_available = transfer
+                    .native
+                    .as_ref()
+                    .is_none_or(|native| unsafe { native.webView() }.is_some());
                 #[cfg(target_os = "windows")]
                 let source_available = true;
                 if transfer
@@ -1267,6 +1366,52 @@ mod state_tests {
         })
         .finish(Some(PathBuf::from("selected")));
         assert_eq!(replies.get(), 2);
+    }
+
+    #[test]
+    fn boost_policy_finish_boosted_calls_only_the_boosted_closure() {
+        let done_calls = Rc::new(Cell::new(0));
+        let boosted_calls = Rc::new(Cell::new(0));
+        let (done, boosted) = (done_calls.clone(), boosted_calls.clone());
+        DestinationReply::with_boost(
+            move |_| done.set(done.get() + 1),
+            move || boosted.set(boosted.get() + 1),
+        )
+        .finish_boosted();
+        assert_eq!((done_calls.get(), boosted_calls.get()), (0, 1));
+
+        // finish() and a plain drop still answer `done` and never `boosted`.
+        let (done, boosted) = (done_calls.clone(), boosted_calls.clone());
+        DestinationReply::with_boost(
+            move |path| {
+                assert!(path.is_some());
+                done.set(done.get() + 1);
+            },
+            move || boosted.set(boosted.get() + 1),
+        )
+        .finish(Some(PathBuf::from("selected")));
+        assert_eq!((done_calls.get(), boosted_calls.get()), (1, 1));
+        let (done, boosted) = (done_calls.clone(), boosted_calls.clone());
+        drop(DestinationReply::with_boost(
+            move |path| {
+                assert!(path.is_none());
+                done.set(done.get() + 1);
+            },
+            move || boosted.set(boosted.get() + 1),
+        ));
+        assert_eq!((done_calls.get(), boosted_calls.get()), (2, 1));
+    }
+
+    #[test]
+    fn boost_policy_finish_boosted_without_a_boosted_closure_refuses_like_finish_none() {
+        let calls = Rc::new(Cell::new(0));
+        let count = calls.clone();
+        DestinationReply::new(move |path| {
+            assert!(path.is_none());
+            count.set(count.get() + 1);
+        })
+        .finish_boosted();
+        assert_eq!(calls.get(), 1);
     }
 
     #[test]
