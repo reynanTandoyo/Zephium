@@ -282,6 +282,12 @@ impl Hub {
                         preferences.directory = Some(path);
                         preferences.directory_identity = Some(identity);
                     }
+                    DownloadPreferenceChange::Booster(enabled) => {
+                        preferences.booster_off = !enabled
+                    }
+                    DownloadPreferenceChange::SpeedLimit(limit) => {
+                        preferences.speed_limit_kib = limit
+                    }
                 }
                 if !preferences.validate() {
                     return Ok(DownloadStoreReply::Error(DownloadError::Invalid));
@@ -290,6 +296,14 @@ impl Hub {
                     .map_err(|_| invalid_data("invalid download preferences"))?;
                 conn.execute("INSERT INTO download_preferences(id,payload) VALUES(1,?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", [payload])?;
                 Ok(DownloadStoreReply::Preferences(preferences))
+            }
+            // Fork (T-1006): the booster journals are not stored yet; T-1007
+            // replaces these arms with the download_boosts table.
+            DownloadStoreCall::SaveBoost { .. }
+            | DownloadStoreCall::ClearBoost(_)
+            | DownloadStoreCall::BoostJournals
+            | DownloadStoreCall::AdoptBoost { .. } => {
+                Ok(DownloadStoreReply::Error(DownloadError::Unsupported))
             }
         }
     }
