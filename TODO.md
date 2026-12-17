@@ -21779,6 +21779,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Batch 28 TEST run 1 (full src/features/work dir, 795 s, busy machine): SemanticMedia.component.test.ts:140 expected status 'fetch', got 'unavailable'; passed 3 of 3 alone. Batch 26 already made its fixture cheaper (fa63278e2). Find the time budget the observed-image fetch races against and make the test deterministic (fake timer or a larger budget in the test only, without changing the production bound).
 - files: frame/src/features/work/tests/SemanticMedia.component.test.ts
 - note (2026-12-17, reynan-claude): added
+- note (2026-12-17, reynan-claude): Orchestrator 2026-12-17: page script retries the M1 call up to 3 times, test timeout 30 s; failed twice in the full work run before. Close after the next full-folder run passes.
 
 ## Done
 

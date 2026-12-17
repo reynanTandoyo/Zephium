@@ -124,7 +124,7 @@ test(
         if(result.s==="fetch") {const raw=Uint8Array.from(atob(result.bytes),c=>c.charCodeAt(0));bytes=raw.length;const picture=await createImageBitmap(new Blob([raw],{type:"image/png"}));width=picture.width;height=picture.height;picture.close();}
         const replacement=URL.createObjectURL(blob);image.src=replacement;await image.decode();
         const stale=JSON.parse(await api.invoke("M1:"+JSON.stringify({i:2,g:2,k:media.k,n:heading.k})));
-        URL.revokeObjectURL(url);URL.revokeObjectURL(replacement);document.documentElement.dataset.result=JSON.stringify({source:blob.size,status:result.s,stale:stale.s,bytes,width,height});
+        URL.revokeObjectURL(url);URL.revokeObjectURL(replacement);document.documentElement.dataset.result=JSON.stringify({source:blob.size,status:result.s,reason:result.r,stage:result.f,stale:stale.s,bytes,width,height});
       }catch(error){document.documentElement.dataset.result=JSON.stringify({error:String(error)});}
     });</script>`;
     document.body.append(frame);
@@ -143,7 +143,7 @@ test(
       expect(result.error).toBeUndefined();
       expect(result.source).toBeGreaterThan(65536);
       expect(result.source).toBeLessThanOrEqual(524288);
-      expect(result.status).toBe("fetch");
+      expect(result.status, `refusal ${result.reason} at ${result.stage}`).toBe("fetch");
       expect(result.stale).toBe("unavailable");
       expect(result.bytes).toBeGreaterThan(0);
       expect(result.bytes).toBeLessThanOrEqual(65536);
