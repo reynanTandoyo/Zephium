@@ -61,6 +61,23 @@ fn should_watch(partition_private: bool, page_url: &str, glance: bool, label_emp
         && (page_url.starts_with("https://") || page_url.starts_with("http://"))
 }
 
+/// Whether the address names a video file itself (an mp4, webm or m4v path
+/// on http or https), so the document the browser shows for it is a media
+/// document. Such a document may never report the finished-navigation signal
+/// the watch normally starts from, so the watch also starts at commit.
+pub(crate) fn is_direct_video_address(address: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(address) else {
+        return false;
+    };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false;
+    }
+    let path = parsed.path().to_ascii_lowercase();
+    [".mp4", ".webm", ".m4v"]
+        .iter()
+        .any(|extension| path.ends_with(extension))
+}
+
 /// What a finished document does with a watch that may already be running.
 #[derive(Debug, PartialEq, Eq)]
 enum WatchAction {
@@ -368,6 +385,43 @@ mod tests {
         assert!(!should_watch(false, "file:///c:/a.html", false, false));
         assert!(!should_watch(false, "zephium://newtab", false, false));
         assert!(!should_watch(false, "", false, false));
+    }
+
+    #[test]
+    fn video_save_direct_video_address_is_a_web_address_of_a_video_file() {
+        assert!(is_direct_video_address(
+            "https://test-videos.co.uk/vids/Big_Buck_Bunny_1080_10s_30MB.mp4"
+        ));
+        assert!(is_direct_video_address("http://example.com/a/b.WEBM"));
+        assert!(is_direct_video_address(
+            "https://example.com/clip.m4v?x=1#t=2"
+        ));
+        // A page, a query that merely names a file, other schemes and junk.
+        assert!(!is_direct_video_address("https://example.com/watch"));
+        assert!(!is_direct_video_address(
+            "https://example.com/watch?v=a.mp4"
+        ));
+        assert!(!is_direct_video_address("https://example.com/a.mp4/page"));
+        assert!(!is_direct_video_address("file:///c:/a.mp4"));
+        assert!(!is_direct_video_address("blob:https://example.com/a.mp4"));
+        assert!(!is_direct_video_address("zephium://newtab"));
+        assert!(!is_direct_video_address(""));
+    }
+
+    #[test]
+    fn video_save_watch_starts_at_commit_for_a_direct_video_address() {
+        // The watch of a media document must not depend on the finished
+        // signal alone: the observation that runs at commit starts it too.
+        let navigation = include_str!("navigation.rs");
+        let observation = navigation
+            .split("fn emit_navigation_observation(")
+            .nth(1)
+            .expect("navigation observation")
+            .split("fn navigation_is_attributed(")
+            .next()
+            .expect("bounded navigation observation");
+        assert!(observation.contains("is_direct_video_address"));
+        assert!(observation.contains("watch_video_save"));
     }
 
     #[test]

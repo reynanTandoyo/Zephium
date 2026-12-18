@@ -205,7 +205,19 @@ impl EngineHost {
         source_navigation: &NavigationEpochTracker,
         epoch: NavigationEpoch,
     ) {
+        // Fork (T-1145): one closed-word line per outcome for a video file
+        // opened directly, so a live try shows where its finish stops.
+        let direct_video = self
+            .views
+            .get(&id)
+            .and_then(|view| view.navigation.committed_snapshot())
+            .is_some_and(|(_, url)| super::video_save::is_direct_video_address(&url));
         if !self.navigation_is_attributed(id, source_permit, source_navigation, epoch) {
+            if direct_video {
+                crate::diagnostics::note(format_args!(
+                    "engine: media document finish skipped (not attributed)"
+                ));
+            }
             return;
         }
         // Every desktop backend reads the current native document title in
@@ -228,7 +240,15 @@ impl EngineHost {
             epoch,
         ) || view.navigation.current_committed() != Some(epoch)
         {
+            if direct_video {
+                crate::diagnostics::note(format_args!(
+                    "engine: media document finish skipped (stale)"
+                ));
+            }
             return;
+        }
+        if direct_video {
+            crate::diagnostics::note(format_args!("engine: media document finished"));
         }
         view.title_ready = Some(epoch);
         if let Some(title) = title {
@@ -437,6 +457,13 @@ impl EngineHost {
             .is_some_and(|view| view.navigation.current_committed() == Some(epoch))
         {
             self.watch_capture(id);
+        }
+        // Fork (T-1145): a video file opened directly is a media document;
+        // its finished signal did not start the Save video watch in live
+        // use, so the committed document is watched from here too. A watch
+        // already running for this document is kept, never doubled.
+        if super::video_save::is_direct_video_address(&url) {
+            self.watch_video_save(id);
         }
         self.navigation_snapshots
             .get(&id)
