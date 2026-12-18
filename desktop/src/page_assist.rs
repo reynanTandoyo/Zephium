@@ -96,6 +96,20 @@ mod product {
         ENGINE.get().cloned()
     }
 
+    /// A fresh read of one normal tab through the same page port the Ask
+    /// service reads with (T-1058, outside AI apps). `None` when there is no
+    /// engine, the tab is unknown or private, or the read failed.
+    pub(crate) async fn read_tab_text(tab: &str) -> Option<Readout> {
+        let page = DesktopPage {
+            engine: ENGINE.get().cloned()?,
+        };
+        let facts = page.facts(tab)?;
+        if facts.private {
+            return None;
+        }
+        page.read(tab, facts.epoch).await.ok()
+    }
+
     pub(crate) fn tab_epoch_and_meta(tab: &str) -> Option<(u64, String, Option<String>)> {
         with_tabs(|tabs| {
             tabs.get(tab)
@@ -1585,7 +1599,7 @@ mod product {
 
 #[cfg(feature = "work-product")]
 pub(crate) use product::{
-    all_tabs, install, observe_items, observe_tab, preference_changed, TabInfo,
+    all_tabs, install, observe_items, observe_tab, preference_changed, read_tab_text, TabInfo,
 };
 
 #[cfg(not(feature = "work-product"))]
