@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.8.0 -->
+<!-- todo-tool: 1.8.1 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -19845,6 +19845,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A todo note states for Claude Code and for agy whether the GUI-subsystem program answered (pong) or the exact failure; both registrations are removed again.
 - verify: cmd /c claude mcp list; cmd /c agy mcp list
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, reynan-claude): Probe done 2026-12-18 (during batch 30 TEST): a #![windows_subsystem = "windows"] stdio program answers MCP. Claude Code 2.1.352: mcp list 'Connected', claude -p called ping -> pong. agy 1.6.0: mcp add/list ok, agy -p called ping -> pong. Both registrations removed, probe folder deleted. No console sidecar needed.
 
 ### T-1048 · zephium-mcp: server feature, strong per-app keys and the bridge handshake
 - status: open
@@ -20976,14 +20977,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-16, reynan-claude): dropped — Merged into T-1109 (screenshot messages, all 13 languages)
 
 ### T-1102 · Frame tests: fix component failures already present on main (ViewsAndMenusSweep, Settings unhandled rejections, flaky SemanticMedia)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1102-claude
 - priority: P2 · difficulty: 2
+- commit: 225d2f6d8db027e4fbc1d3c06561a7d1630473ff
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, reynan-claude): added
 - note (2026-12-16, reynan-claude): Seen in batch 25 TEST and reproduced on origin/main 9a00591f3 (separate worktree, same Windows host): (1) src/app/browser/tests/ViewsAndMenusSweep.component.test.ts: 'browser chrome buttons, AI panel menus...' waits for '[aria-label="Zephium AI"], .assist-panel, [data-tool="ai"]' (the panel is now named Ask Zephium) and on main also 'all mode views ... open cleanly'; another app/browser test logs 'Unmocked native command: siteBoostGet' (SiteBoost inside SiteDetailsBody). (2) src/features/settings: all 337 tests pass but Vitest catches 48 unhandled rejections 'Cannot read properties of null (reading status)' from MailAddressBook.load via callNative (a mock answers null), first seen in InterfaceScale 'every Settings page holds at every interface size'. (3) src/features/work/tests/SemanticMedia.component.test.ts 'a larger observed image is sanitized...' passes alone and on main, fails some full runs (timing). Fix the mocks/selectors; do not loosen assertions.
 - note (2026-12-16, reynan-claude): SemanticMedia 'a larger observed image is sanitized...' fails only under the full Work folder load: first the result poll timed out (now 10 s), then the page's media fetch hit its built-in 1500 ms abort (q max 1500, semantic-record-media-v1.js) and answered unavailable. Passes alone 3/3 and in 2 of 4 folder runs. Not loosened; needs a test that does not depend on machine load (e.g. a smaller source image or running the file outside the parallel pool).
 - note (2026-12-16, reynan-claude): Fixed in batch 25: AI panel sweep selector/wait, siteBoostGet answers (SitePanel, SpacesLook), settings mail mocks, WorkCanvasEdges pointer. Still open: SemanticMedia fails under the full Work folder load (see earlier note).
 - note (2026-12-17, reynan-claude): Batch 26 TEST: SemanticMedia 'larger observed image' failed (unavailable) inside the full work folder run because the 640x480 noise fixture took ~2.1 s against the runtime's 1.5 s media budget; fixture reduced to 400x300 (still > 64 KiB, still downscaled), 3/3 isolated passes. VoiceLook screenshot timeout (311 ms) seen once under load, passes alone.
+- note (2026-12-18, phase-T-1102-claude): done — All three items were already fixed by commits 32f898111, 54035ba08, fa63278e2 (T-1102) and df084ed7f, b0d280c7c, 0cc4625bb (T-1143); no further code change found. Not re-verified in CODE; the batch TEST run covers it.
+- note (2026-12-18, reynan-claude): TEST batch 30: browser (ViewsAndMenusSweep) and settings component folders passed; mail folder hit the known Chromium-connection flake (FND-043) twice, passed on rerun.
 
 ### T-1103 · Page right-click menu: shortcuts of Zephium's items show a tab arrow glued to the name ('Save Page As...⇥Ctrl+S') instead of right-aligned like Refresh Ctrl+R
 - status: done
@@ -21867,75 +21872,148 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): Live PASS (batch 29): typed go.dev zip boosted (parts=8), hash ok.
 
 ### T-1147 · Mail send / save draft / schedule send hang when the message is over 64 KiB (any attachment over about 45 KB, or a long HTML body)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1147-claude
 - priority: P1 · difficulty: 2 · type: bug · area: mail
 - why: mail_send, mail_save_draft and mail_schedule_send carry MailDraftV1 with data_base64 attachments (frame allows 15 MiB each, 20 MiB total); the vendored wry drops the command, so Send never settles
 - summary: Found by the T-1142 audit. Send attachments in pieces (like save_screenshot, 59b4c306: a staging command that assembles bounded pieces, then mail_send references the staged id) or refuse with a clear message in the frame. Use frame/src/shared/ipc/payload-limit.ts (ipcPayloadBytes, ipcTextPieces) for the measuring.
 - files: frame/src/domain/mail/compose.svelte.ts, frame/src/domain/mail/compose.ts, desktop/src/mail.rs
+- commit: 880467e45959aeac3af5bcd61402c3e25f7be9ac
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, phase-T-1142-claude): added
+- note (2026-12-18, phase-T-1147-claude): done — Frame refuses a draft over the 64 KiB command budget (save, send, schedule) with the too_large problem instead of hanging; chunked upload not done (needs new commands/bindings, outside listed files). Not tested in CODE.
+- note (2026-12-18, reynan-claude): Live PASS (batch 30): 200 KB attachment -> Send refused at once 'The attachments are too large together.', no hang; draft discarded (delete_draft ok). Real sending: T-1154.
 
 ### T-1148 · Calendar invitation parse (calendar_invitation_parse bytesB64, up to about 1 MiB) and other large single-string commands hang over 64 KiB
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1148-claude
 - priority: P2 · difficulty: 2 · type: bug · area: calendar
 - why: calendar_invitation_parse accepts 1 MiB base64 on the Rust side but the host drops any command body over 64 KiB, so a big invitation attachment never settles
 - summary: Found by the T-1142 audit. Same family, smaller: userscripts_save source, work_save_calendar text, work_edit_draft body, mail_crypto_import_text text, calendar_create_event/update draft (description), work_save_connection draft, work_operation input, mail_set_rules. For each: refuse with a clear message in the frame when ipcPayloadBytes(args) is over IPC_SAFE_BODY_BYTES, or send in pieces. Helper: frame/src/shared/ipc/payload-limit.ts.
-- files: frame/src/domain/calendar, frame/src/domain/mail, frame/src/domain/userscripts
+- files: frame/src/domain/calendar/, frame/src/domain/mail/, frame/src/domain/userscripts/, frame/src/domain/mail-invitation/, frame/src/features/userscripts/
+- commit: 8edfc3c4ebde6962712ba1eb2ea55961ff88dd4e
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, phase-T-1142-claude): added
+- note (2026-12-18, phase-T-1148-claude): done — Over-limit calendar_invitation_parse and userscripts_save bodies are refused at once (fitsIpcLimit) instead of hanging; tests added, not run in CODE
+- note (2026-12-18, reynan-claude): No live run (component tests for invitation and user scripts passed in TEST).
 
 ### T-1149 · vendored wry: answer an over-limit IPC command with an error instead of dropping it (webview2/mod.rs, custom protocol handler)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1149-claude
 - priority: P2 · difficulty: 3 · type: bug · area: engine
 - why: The 64 KiB limit stays, but a dropped command leaves the invoke promise pending forever; the host should answer the request with a 413 and the error callback
 - summary: Found by the T-1142 audit. webview2/mod.rs prepare_web_request returns CustomProtocolRequestTooLarge and take_pwstr_bounded returns early (postMessage path) with no reply. Tauri __TAURI_INTERNALS__.invoke is a non-writable property, so the frame cannot wrap it; the answer has to come from the host. Needs a fork-patch entry (FORK.toml / UPSTREAM_FILES) and a probe against the real engine first.
 - files: vendor/wry/src/webview2/mod.rs, vendor/wry/src/native_bounds.rs
+- commit: 7f3103be188dc9e5a9b6ff058a1af7d864ce475c
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, phase-T-1142-claude): added
+- note (2026-12-18, phase-T-1149-claude): done — Over-limit custom-protocol requests now get a CORS-readable 413 text/plain answer, so the invoke rejects instead of hanging; unit tests added in webview2/mod.rs (run in TEST)
+- note (2026-12-18, reynan-claude): Unit tests compile; wry lib test exe cannot start on Windows (STATUS_ENTRYPOINT_NOT_FOUND, all wry tests, see T-1157). No live path reached: the frame refuses oversized mail before wry.
 
 ### T-1150 · Booster: Resume of a download restored after a restart does nothing until a web page is open, and the sidebar card has no Resume button
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1150-claude
 - priority: P2 · difficulty: 2 · type: bug
 - summary: After a restart the paused boosted download shows as Paused. Clicking Resume in the Downloads panel looks dead while only the New Tab page is open; it starts only once a website is opened. The sidebar card shows only x, no Resume.
-- files: crates/zephium-engine/src/host/downloads/boost.rs, frame/src/features/downloads
+- files: crates/zephium-engine/src/host/downloads/boost.rs, frame/src/features/downloads/components/DownloadStatus.svelte, frame/src/features/downloads/tests/DownloadStatus.component.test.ts
 - problem: Restore waits for page headers from a web page view; the New Tab page is not one, so the resume silently waits. The sidebar card for a restored paused row offers no Resume control.
 - fix: Resume a restored boost without page headers (or with the saved ones) when no web page view exists, or show a visible 'waiting' state; add Resume to the sidebar card for paused rows.
 - accept: After quit+restart with only New Tab open, Resume on the restored row starts receiving within seconds (log 'boost resumed after restart'); the sidebar card shows Resume for a paused row.
+- commit: d3dacde6ad26553e007463325a375b4ba215a6af
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, phase-T-1150-claude): done — Resume pressed while a restored boost waits for a page view now ends the wait (starts without cookies); sidebar card shows Resume for paused rows. Not run: tests (CODE phase).
+- note (2026-12-18, reynan-claude): Live PASS (batch 30): after quit+restart with only New Tab open, the card shows Resume; click -> 'boost resumed', receiving at once.
 
 ### T-1151 · Booster: 'boost journal not saved' is logged at every pause and quit although the restore works
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1151-claude
 - priority: P2 · difficulty: 2 · type: bug
 - summary: The diagnostics log shows 'boost journal not saved' each time a boosted download is paused and at quit, yet the download is kept and restored correctly. Either the journal write really fails each time or the line is wrong.
 - files: crates/zephium-engine/src/host/downloads/boost.rs
 - problem: Misleading or real failure line in boost.rs journal saving; found in the batch 29 live check (T-1144).
 - fix: Find why the journal save reports failure (log the reason kind, no paths); fix the save or the outcome line.
 - accept: Pause and quit of a boosted download log a journal-saved line, no 'not saved', and restore still works.
+- commit: abace080f4fa997d051cc05f5565ecb58a7d2cbd
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, phase-T-1151-claude): forced claim (files held by T-1150, T-1152)
+- note (2026-12-18, phase-T-1151-claude): done — At quit, a journal the store already holds is not rewritten (no false 'not saved'); real failures now log place and store error name. Root cause of the store refusal at quit not proven statically; not compiled or run in CODE.
+- note (2026-12-18, reynan-claude): Live PASS (batch 30): pause and quit logged no 'boost journal not saved'; 'boost kept for restart' and 'boost restored paused' as before.
 
 ### T-1152 · Booster: Hetzner 100MB.bin is still declined (network) after the T-1135 User-Agent fix; find the real cause
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1152-claude
 - priority: P2 · difficulty: 2 · type: bug
 - summary: Live check of T-1135 failed: the probe now sends a User-Agent, retries without page headers, and still ends with 'boost declined (network)'. The download falls back to the normal one. curl and WebView2 work. Second live failure of this host, so the User-Agent theory is wrong.
 - files: crates/zephium-download-booster/src/client.rs, crates/zephium-engine/src/host/downloads/boost.rs
 - problem: Real cause unknown. The decline log carries no error kind.
 - fix: First log the reqwest/rustls error kind for a network decline (no URL), run a 10-minute probe against ash-speed.hetzner.com with the booster client (TLS versions, ALPN h2 vs http/1.1, SNI), then fix.
 - accept: A link to https://ash-speed.hetzner.com/100MB.bin logs 'boost took over' and the file finishes.
+- commit: 73fbde508e93d702f4677d47a18f0fc32151091d
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, phase-T-1152-claude): forced claim (files held by T-1150)
+- note (2026-12-18, phase-T-1152-claude): done — Real cause found by a scratch reqwest 0.13.4 probe against ash-speed.hetzner.com 100MB.bin: Hetzner closes TLS (peer closed without close_notify) for any browser User-Agent (Mozilla, Chrome, Edge, Firefox) sent without a same-host referer; the booster fallback UA, a curl UA, or a browser UA plus same-host referer get 206. The T-1146 bare retry kept the page UA, so it failed too. Fix: bare_request in boost.rs also drops the user agent so the booster's own UA is sent; client.rs doc records the cause. Not run in CODE: cargo test/clippy (test boost_bare_request_drops_cookie_referer_and_user_agent_once). Follow-up: fetch.rs probe still logs no error kind (outside this task's files).
+- note (2026-12-18, reynan-claude): Live PASS (batch 30): Hetzner 100MB.bin from the link -> 'boost took over (parts=8)', 'boost finished'.
 
 ### T-1153 · Typing ash-speed.hetzner.com/100MB.bin into the address bar shows 'Can't open ash-speed.hetzner.com'
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1153-claude
 - priority: P2 · difficulty: 2 · type: bug
 - summary: A file address typed into the address bar fails with 'Can't open ...' twice and the log says 'view-create: native failure or presentation retirement'. The same file from a page link downloads, and curl gets the file.
-- files: crates/zephium-engine/src/host
+- files: crates/zephium-engine/src/host/construction.rs, crates/zephium-engine/src/host/construction/tests.rs
 - problem: Typed address of a binary download on this host fails to create the view; seen in the batch 29 live check.
 - fix: Find why view creation fails for this typed address (log the failure kind) and let it start the download as typed go.dev addresses do.
 - accept: Typing the address starts the download (Allow downloads prompt as for other typed addresses), no 'Can't open'.
+- commit: 1269f32838f0e692fb74cc121fb70086e32c66ad
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, reynan-claude): forced set (owner was phase-T-1153-claude)
+- note (2026-12-18, phase-T-1153-claude): done — Hypothesis fix: a first-load view is kept (like a cancelled load) when the navigation ended after a download was admitted for it; failed_navigation_end() with unit test; diagnostics lines 'navigation: failure reported kind=' and 'navigation: load ended phase=...' so a live try shows the cause if it still fails. Tests not run (CODE phase). Root cause not proven live.
+- note (2026-12-18, reynan-claude): Live: typed address still shows 'Can't open' (navigation failure kind=Other), and Chrome shows ERR_EMPTY_RESPONSE for the same typed address: the server refuses it (ASM-023 holds). Not a Zephium bug; the view-keeping change is harmless.
+
+### T-1154 · Mail: send, save draft and schedule send of a message over 64 KiB (attachment over about 45 KB or long HTML body) must work: chunked upload commands
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug
+- summary: Since T-1147 Zephium refuses such a message at once instead of hanging, but it still cannot send it. Most real mail with an attachment is larger than this.
+- files: desktop/src/mail.rs, frame/src/domain/mail, frame/src/shared/ipc/bindings.ts (generated), frame/messages
+- problem: The vendored wry IPC drops frame commands over 64 KiB; compose sends the whole draft in one command. T-1147 only measures and refuses (too_large). The too_large text also says 'attachments too large together' for a long body.
+- fix: Add begin/append/commit upload commands in desktop mail for draft bodies and attachments (each chunk under the limit, bounded total, per-session id), regenerate bindings, use them from frame/src/domain/mail/compose; fix the too_large wording; add tests incl. refusal paths.
+- accept: A mail to reynan's own address with a 2 MB attachment sends and arrives intact; a draft with a long body saves.
+- note (2026-12-18, reynan-claude): added
+
+### T-1155 · Booster: log the error kind of a network decline (fetch.rs), no URL
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore
+- summary: 'boost declined (network)' says nothing about why, which cost two live rounds on Hetzner (T-1135, T-1152).
+- files: crates/zephium-download-booster/src/fetch.rs, crates/zephium-engine/src/host/downloads/boost.rs
+- fix: In crates/zephium-download-booster fetch path, map the reqwest error to a short kind (connect, tls, timeout, status, body) and log it with the decline line.
+- accept: A forced network decline logs e.g. 'boost declined (network: tls)'.
+- note (2026-12-18, reynan-claude): added
+
+### T-1156 · Mail invitation card: parse a large invitation (over about 45 KB) in the backend by message and part instead of sending its bytes back from the frame
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug
+- summary: Since T-1148 an invitation part too big for one frame command shows 'could not be read' at once instead of hanging. Large Outlook invitations with long descriptions could hit this.
+- files: desktop/src/mail.rs, frame/src/domain/mail-invitation, frame/src/shared/ipc/bindings.ts (generated)
+- fix: Add a desktop command that parses the invitation from the stored message part (account, message id, part index) so no bytes travel frame->host; use it in frame/src/domain/mail-invitation.
+- accept: An invitation mail with a 200 KB .ics shows the invitation card with Accept/Decline.
+- note (2026-12-18, reynan-claude): added
+
+### T-1157 · phase-test.ps1: run the unit tests of a changed vendored fork (vendor/<name>) with its own manifest and lockfile
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore
+- summary: Batch 30 changed vendor/wry (T-1149) and its two new unit tests were not in the TEST plan: the script maps only crates/ and desktop/ to test steps.
+- files: scripts/fork/phase-test.ps1
+- fix: In scripts/fork/phase-test.ps1 map vendor/<name>/ changes to steps 'test:vendor-<name>' (cargo test --locked --manifest-path vendor/<name>/Cargo.toml) and clippy where the fork's CI does; keep the pass memory keyed on vendor/<name>.
+- accept: phase-test.ps1 -List with a vendor/wry change shows a wry test step.
+- note (2026-12-18, reynan-claude): added
+- note (2026-12-18, reynan-claude): Batch 30: cargo test --locked --manifest-path vendor/wry/Cargo.toml --lib builds, but the test exe fails to start on Windows with STATUS_ENTRYPOINT_NOT_FOUND (0xc0000139; every wry lib test, not just T-1149's two). Likely needs a comctl32 v6 manifest for test binaries. The step must first make the wry test exe start (or run them in a way the fork's CI accepts).
 
 ## Done
 
