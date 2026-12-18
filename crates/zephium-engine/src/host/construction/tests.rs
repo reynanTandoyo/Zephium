@@ -494,3 +494,43 @@ fn notification_grant_source_exists_only_for_windows_human_views() {
         .page()
         .is_none());
 }
+
+#[test]
+fn navigation_a_download_took_over_is_not_a_failed_first_load() {
+    use super::super::navigation::FailedNavigationEnd;
+    use wry::NavigationEventPhase as Phase;
+
+    // A native cancel is a stop or a download conversion.
+    assert_eq!(
+        failed_navigation_end(Phase::Cancelled, false, false),
+        FailedNavigationEnd::Cancelled
+    );
+    // A navigation that ended after a download was admitted keeps its view
+    // whatever phase WebView2 reported (T-1153).
+    assert_eq!(
+        failed_navigation_end(Phase::Failed, false, true),
+        FailedNavigationEnd::Cancelled
+    );
+    assert_eq!(
+        failed_navigation_end(Phase::Finished, false, true),
+        FailedNavigationEnd::Cancelled
+    );
+    // A real failure with no download still closes a first load.
+    assert_eq!(
+        failed_navigation_end(Phase::Failed, false, false),
+        FailedNavigationEnd::Failed
+    );
+    assert_eq!(
+        failed_navigation_end(Phase::Finished, false, false),
+        FailedNavigationEnd::Failed
+    );
+    // WebView2's error page replacing the shown page is its own ending.
+    assert_eq!(
+        failed_navigation_end(Phase::Failed, true, true),
+        FailedNavigationEnd::PageReplaced
+    );
+    assert_eq!(
+        failed_navigation_end(Phase::Failed, true, false),
+        FailedNavigationEnd::PageReplaced
+    );
+}

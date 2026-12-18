@@ -648,6 +648,12 @@ impl EngineHost {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let initial_download_deadline =
             std::time::Instant::now() + std::time::Duration::from_secs(30);
+        // A download this view's main-frame navigation turned into (T-1153).
+        // Its navigation then ends without a commit; that end is the download
+        // taking over, not a failed first load, so the view must stay (a
+        // closed view revokes the download's prompt and destination).
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let navigation_became_download = Rc::new(Cell::new(false));
         #[cfg(target_os = "macos")]
         let initial_download_window = popup_opener
             .as_ref()
@@ -1724,12 +1730,14 @@ impl EngineHost {
                 let download_intent = download_surface_intent.clone();
                 let download_navigation = navigation.clone();
                 let initial_download = initial_download.clone();
+                let download_became = navigation_became_download.clone();
                 let download_item = id.clone();
                 let download_sink = self.sink.clone();
                 builder = builder
                     .with_download_policy(DownloadPolicy::UseHandlers)
                     .with_native_download_handler(move |controller, event| {
                         if let Some(manager) = downloads.upgrade() {
+                            download_became.set(true);
                             let initial = initial_download.replace(false)
                                 && std::time::Instant::now() <= initial_download_deadline;
                             let started = initial.then(|| {
@@ -2018,6 +2026,10 @@ impl EngineHost {
             builder =
                 builder.with_navigation_failure_handler(move |navigation, reason, document| {
                     let reason = failure_reason(reason);
+                    // The category only, never the address (T-1153).
+                    crate::diagnostics::note(format_args!(
+                        "navigation: failure reported kind={reason:?}"
+                    ));
                     // WebKit's content rules refused the page the view was
                     // navigating to; chrome explains it as the lists' own
                     // refusals are, under the refused address the error
@@ -2078,6 +2090,8 @@ impl EngineHost {
                 true,
             );
         }
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        let load_became_download = navigation_became_download.clone();
         builder = builder.with_navigation_event_handler(move |event| {
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             if event.phase == wry::NavigationEventPhase::Committed && event.url != "about:blank" {
@@ -2095,6 +2109,8 @@ impl EngineHost {
             };
             match transition {
                 NavigationTransition::Started(epoch) => {
+                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    load_became_download.set(false);
                     #[cfg(target_os = "macos")]
                     if let Some(broker) = load_file_uploads.upgrade() {
                         broker.cancel();
@@ -2195,17 +2211,26 @@ impl EngineHost {
                     // the still-visible previous committed document.
                     page_load.set(None);
                     load_permit.emit(&on_load, EngineEvent::LoadingChanged { id, loading: false });
+                    let had_request = request.is_some();
                     if let Some(request) = request {
                         load_permit.emit(&on_load, EngineEvent::NavigationFailed { id, request });
                     }
                     let replaced = replaced_navigation.take() == Some(event.id);
-                    let ending = if event.phase == wry::NavigationEventPhase::Cancelled {
-                        super::navigation::FailedNavigationEnd::Cancelled
-                    } else if replaced {
-                        super::navigation::FailedNavigationEnd::PageReplaced
-                    } else {
-                        super::navigation::FailedNavigationEnd::Failed
-                    };
+                    #[cfg(any(target_os = "macos", target_os = "windows"))]
+                    let became_download = load_became_download.get();
+                    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+                    let became_download = false;
+                    let ending = failed_navigation_end(event.phase, replaced, became_download);
+                    // One line per outcome, kinds only (never an address), so
+                    // a live try shows why a first load was closed (T-1153).
+                    crate::diagnostics::note(format_args!(
+                        "navigation: load ended phase={:?} download={} replaced={} restored={} request={}",
+                        event.phase,
+                        became_download,
+                        replaced,
+                        restored.is_some(),
+                        had_request,
+                    ));
                     queue_navigation_failure(
                         id,
                         &load_permit,
@@ -3595,8 +3620,23 @@ pub(super) fn raw_content_permission_on(
     }
 }
 
-#[cfg(test)]
-mod tests;
+/// How a main-frame navigation that did not commit ended. A native cancel and
+/// a navigation a download took over (T-1153) both leave the uncommitted view
+/// reusable: closing it would revoke the download's prompt and destination.
+fn failed_navigation_end(
+    phase: wry::NavigationEventPhase,
+    replaced: bool,
+    became_download: bool,
+) -> super::navigation::FailedNavigationEnd {
+    use super::navigation::FailedNavigationEnd;
+    if phase == wry::NavigationEventPhase::Cancelled || (became_download && !replaced) {
+        FailedNavigationEnd::Cancelled
+    } else if replaced {
+        FailedNavigationEnd::PageReplaced
+    } else {
+        FailedNavigationEnd::Failed
+    }
+}
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn failure_reason(failure: wry::NavigationFailure) -> NavigationFailureReason {
@@ -3622,3 +3662,6 @@ fn failure_reason(failure: wry::NavigationFailure) -> NavigationFailureReason {
         wry::NavigationFailure::Other => NavigationFailureReason::Other,
     }
 }
+
+#[cfg(test)]
+mod tests;
