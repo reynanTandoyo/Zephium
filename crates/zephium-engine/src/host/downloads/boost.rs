@@ -359,6 +359,16 @@ impl Downloads {
             self.boost_fallback(id, DeclineReason::Busy);
             return;
         }
+        // Fork (T-1146): one line of the request's shape, never an address.
+        crate::diagnostics::note(format_args!(
+            "downloads: boost probe request ({})",
+            request_shape(&request)
+        ));
+        self.send_probe(id, request);
+    }
+
+    /// Sends the booster's probe; the answer comes back as `BoostProbed`.
+    fn send_probe(&self, id: DownloadId, request: BoostRequest) {
         // The booster answers exactly once, also when it stops first.
         self.work.set(self.work.get() + 1);
         let sender = self.sender.clone();
@@ -367,6 +377,35 @@ impl Downloads {
                 let _ = sender.send(Message::BoostProbed(id, verdict));
             });
         }
+    }
+
+    /// Fork (T-1146): a probe that failed on the network is tried once more
+    /// without the page's cookie and referer, which a typed address can carry
+    /// in a form a server or the request builder refuses. False when there
+    /// was nothing to leave out, so the retry never repeats.
+    fn probe_again_bare(self: &Rc<Self>, id: DownloadId) -> bool {
+        if self.booster.borrow().is_none() {
+            return false;
+        }
+        let request = {
+            let mut active = self.active.borrow_mut();
+            let Some(boost) = active
+                .get_mut(&id)
+                .and_then(|transfer| transfer.boost.as_mut())
+            else {
+                return false;
+            };
+            let Some(bare) = bare_request(&boost.request) else {
+                return false;
+            };
+            boost.request = bare.clone();
+            bare
+        };
+        crate::diagnostics::note(format_args!(
+            "downloads: boost probe retried without page headers"
+        ));
+        self.send_probe(id, request);
+        true
     }
 
     pub(super) fn boost_probed(self: &Rc<Self>, id: DownloadId, verdict: ProbeVerdict) {
@@ -381,6 +420,9 @@ impl Downloads {
         let (total, validator) = match verdict {
             ProbeVerdict::Boost { total, validator } => (total, validator),
             ProbeVerdict::Decline(reason) => {
+                if matches!(reason, DeclineReason::Network) && self.probe_again_bare(id) {
+                    return;
+                }
                 self.boost_fallback(id, reason);
                 return;
             }
@@ -2143,6 +2185,39 @@ fn referer_origin(page: &str) -> Option<String> {
     Some(url.origin().ascii_serialization())
 }
 
+/// The request without the page's cookie and referer; none when it had
+/// neither. The user agent and address stay.
+fn bare_request(request: &BoostRequest) -> Option<BoostRequest> {
+    if request.cookie.is_none() && request.referer.is_none() {
+        return None;
+    }
+    let mut bare = request.clone();
+    bare.cookie = None;
+    bare.referer = None;
+    Some(bare)
+}
+
+/// What a probe request carries, as closed words and sizes, for diagnostics.
+/// Never an address, a cookie or a referer.
+fn request_shape(request: &BoostRequest) -> String {
+    let referer_site = request.referer.as_deref().and_then(|referer| {
+        let referer = url::Url::parse(referer).ok()?;
+        Some(referer.host_str() == request.url.host_str())
+    });
+    format!(
+        "scheme={} cookie_bytes={} user_agent={} referer={}",
+        request.url.scheme(),
+        request.cookie.as_ref().map_or(0, String::len),
+        request.user_agent.is_some(),
+        match referer_site {
+            Some(true) => "same_host",
+            Some(false) => "other_host",
+            None if request.referer.is_some() => "unreadable",
+            None => "none",
+        },
+    )
+}
+
 /// A download error as a closed snake_case word, for diagnostics.
 pub(super) fn error_name(error: DownloadError) -> String {
     let mut name = String::new();
@@ -2162,6 +2237,48 @@ pub(super) fn error_name(error: DownloadError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn probe_request(cookie: Option<&str>, referer: Option<&str>) -> BoostRequest {
+        BoostRequest {
+            url: url::Url::parse("https://files.example.test/big.iso?token=SECRETTOKEN").unwrap(),
+            cookie: cookie.map(str::to_owned),
+            user_agent: Some("Agent/1".into()),
+            referer: referer.map(str::to_owned),
+            proxy: None,
+            expected_total: None,
+            expected_mime: None,
+        }
+    }
+
+    #[test]
+    fn boost_bare_request_drops_cookie_and_referer_once() {
+        let full = probe_request(Some("a=b"), Some("https://other.example.test"));
+        let bare = bare_request(&full).expect("something to leave out");
+        assert_eq!(bare.cookie, None);
+        assert_eq!(bare.referer, None);
+        assert_eq!(bare.user_agent.as_deref(), Some("Agent/1"));
+        assert_eq!(bare.url, full.url);
+        // The retry never repeats: nothing is left to leave out.
+        assert!(bare_request(&bare).is_none());
+        assert!(bare_request(&probe_request(Some("a=b"), None)).is_some());
+        assert!(bare_request(&probe_request(None, Some("https://x.test"))).is_some());
+    }
+
+    #[test]
+    fn boost_request_shape_names_sizes_and_words_never_addresses() {
+        let shape = request_shape(&probe_request(Some("a=b"), Some("https://other.test")));
+        assert_eq!(
+            shape,
+            "scheme=https cookie_bytes=3 user_agent=true referer=other_host"
+        );
+        let same = request_shape(&probe_request(None, Some("https://files.example.test")));
+        assert!(same.ends_with("referer=same_host"), "{same}");
+        assert!(request_shape(&probe_request(None, None)).ends_with("referer=none"));
+        assert!(request_shape(&probe_request(None, Some("not a url"))).ends_with("unreadable"));
+        for text in [&shape, &same] {
+            assert!(!text.contains("SECRETTOKEN") && !text.contains("example"));
+        }
+    }
 
     #[test]
     fn boost_journal_save_is_due_every_two_seconds() {

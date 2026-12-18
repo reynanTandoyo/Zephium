@@ -204,11 +204,21 @@ const MAX_BOOST_COOKIES: u32 = 128;
 /// Longest `Cookie` header value the booster repeats.
 const MAX_COOKIE_HEADER: usize = 8 * 1024;
 
+/// Whether `text` is plain visible ASCII (or space or tab), which any HTTP
+/// client accepts in a header value.
+fn header_text_ok(text: &str) -> bool {
+    text.bytes()
+        .all(|byte| byte == b'\t' || (0x20..0x7f).contains(&byte))
+}
+
 /// Joins cookie pairs into one `Cookie` header value. A pair with an empty
 /// name, or a name or value that could break the header (`;`, CR, LF, NUL),
 /// is skipped. `None` when nothing remains or the result is over 8 KiB.
 fn join_cookies(pairs: &[(String, String)]) -> Option<String> {
-    let unsafe_text = |text: &str| text.contains([';', '\r', '\n', '\0']);
+    // Fork (T-1146): also anything the HTTP client refuses in a header value
+    // (control characters, DEL, non-ASCII). One such cookie fails the whole
+    // probe request as a network error.
+    let unsafe_text = |text: &str| !header_text_ok(text) || text.contains(';');
     let mut header = String::new();
     for (name, value) in pairs {
         if name.is_empty() || unsafe_text(name) || unsafe_text(value) {
@@ -291,7 +301,9 @@ pub(super) fn boost_headers(
             reply.finish(
                 Some(super::boost_policy::BoostHeaders {
                     cookie: join_cookies(&pairs),
-                    user_agent: Some(user_agent),
+                    // A user agent the client would refuse leaves the
+                    // booster's own.
+                    user_agent: Some(user_agent).filter(|agent| header_text_ok(agent)),
                 }),
                 pairs.len(),
             );
@@ -1419,6 +1431,25 @@ mod tests {
         );
         assert_eq!(join_cookies(&[]), None);
         assert_eq!(join_cookies(&[pair("", "x"), pair("a;", "x")]), None);
+    }
+
+    #[test]
+    fn boost_join_cookies_skips_values_a_header_cannot_carry() {
+        let pair = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        assert_eq!(
+            join_cookies(&[
+                pair("a", "1"),
+                pair("b", "caf\u{e9}"),
+                pair("c\u{7f}", "x"),
+                pair("d", "x\u{1}y"),
+                pair("e", "two words"),
+                pair("f", "t\tab"),
+            ]),
+            Some("a=1; e=two words; f=t\tab".to_owned())
+        );
+        assert!(header_text_ok("Mozilla/5.0 (Windows NT 10.0) Edg/1"));
+        assert!(!header_text_ok("Agent\u{e9}"));
+        assert!(!header_text_ok("Agent\r\n"));
     }
 
     #[test]
