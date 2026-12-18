@@ -3675,6 +3675,183 @@ pub(crate) mod ask_tools {
         outcome.map_err(Into::into)
     }
 
+    /// Most folders one `ask_folders` call returns.
+    const MAX_ASK_FOLDERS: usize = 200;
+    /// Most headers one `ask_recent` call returns.
+    const MAX_ASK_RECENT: usize = 50;
+
+    /// One folder as an outside app sees it: its path, what it is for and its
+    /// unread count. No name, delimiter or total.
+    // T-1054: used by T-1057; until then only the tests use it.
+    #[allow(dead_code)]
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub(crate) struct AskFolder {
+        pub(crate) path: String,
+        /// `inbox`, `sent`, `drafts`, `trash`, `archive`, `junk`, else `None`.
+        pub(crate) role: Option<&'static str>,
+        pub(crate) unread: Option<u32>,
+    }
+
+    fn ask_role(text: &str) -> Option<&'static str> {
+        match FolderRole::parse(text) {
+            FolderRole::Other => None,
+            role => Some(role.as_str()),
+        }
+    }
+
+    /// The admission with a stated private/enabled state, then the short,
+    /// non-waiting permit of `gate` (the tests state both).
+    fn permit_with(
+        private: bool,
+        on: bool,
+    ) -> Result<tokio::sync::SemaphorePermit<'static>, MailErrorV1> {
+        admission(private, on)?;
+        ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)
+    }
+
+    /// The accounts: id and address, in the person's order. No display name
+    /// and no secret. Same source as the `mail_accounts` command.
+    #[allow(dead_code)] // T-1054: used by T-1057; until then only the tests use it.
+    pub(crate) async fn ask_accounts() -> Result<Vec<(String, String)>, MailErrorV1> {
+        live_admission()?;
+        let outcome = async {
+            let records = db(|cache| cache.accounts()).await?;
+            let accounts: Vec<Account> = records
+                .into_iter()
+                .filter_map(account_from_record)
+                .collect();
+            Ok::<_, MailError>(
+                apply_order(accounts, &account_order(), |account| &account.id)
+                    .into_iter()
+                    .map(|account| (account.id, account.email))
+                    .collect(),
+            )
+        }
+        .await;
+        log("ask_accounts", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    /// The saved folder list of one account (at most 200 selectable folders):
+    /// no network, so an account never opened yet answers an empty list.
+    #[allow(dead_code)] // T-1054: used by T-1057; until then only the tests use it.
+    pub(crate) async fn ask_folders(account: &str) -> Result<Vec<AskFolder>, MailErrorV1> {
+        ask_folders_with(
+            crate::private_window::private_in_front(),
+            enabled(),
+            account,
+        )
+        .await
+    }
+
+    async fn ask_folders_with(
+        private: bool,
+        on: bool,
+        account: &str,
+    ) -> Result<Vec<AskFolder>, MailErrorV1> {
+        let _permit = permit_with(private, on)?;
+        let outcome = async {
+            if !mail::id_ok(account) {
+                return Err(MailError::InvalidInput);
+            }
+            let account = load_account(account).await?;
+            let id = account.id;
+            let cached = db(move |cache| cache.folders(&id)).await?;
+            Ok::<_, MailError>(
+                cached
+                    .iter()
+                    .filter(|record| record.selectable)
+                    .take(MAX_ASK_FOLDERS)
+                    .map(|record| AskFolder {
+                        path: record.path.clone(),
+                        role: ask_role(&record.role),
+                        unread: Some(record.unread),
+                    })
+                    .collect(),
+            )
+        }
+        .await;
+        log("ask_folders", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    /// The account, folder and page size of `ask_recent`, checked before the
+    /// cache is read. The size is clamped to 1..=50.
+    fn recent_args(account: &str, folder: &str, limit: usize) -> Result<u32, MailError> {
+        if !mail::id_ok(account) {
+            return Err(MailError::InvalidInput);
+        }
+        folder_path_input(folder)?;
+        Ok(limit.clamp(1, MAX_ASK_RECENT) as u32)
+    }
+
+    /// The newest saved headers of one folder, newest first (no network).
+    /// `before_uid` pages back, as `mail_cached_messages` does; `unread_only`
+    /// keeps messages without the seen flag.
+    #[allow(dead_code)] // T-1054: used by T-1057; until then only the tests use it.
+    pub(crate) async fn ask_recent(
+        account: &str,
+        folder: &str,
+        before_uid: Option<u32>,
+        limit: usize,
+        unread_only: bool,
+    ) -> Result<Vec<AskHeader>, MailErrorV1> {
+        ask_recent_with(
+            crate::private_window::private_in_front(),
+            enabled(),
+            (account, folder),
+            before_uid,
+            limit,
+            unread_only,
+        )
+        .await
+    }
+
+    async fn ask_recent_with(
+        private: bool,
+        on: bool,
+        (account, folder): (&str, &str),
+        before_uid: Option<u32>,
+        limit: usize,
+        unread_only: bool,
+    ) -> Result<Vec<AskHeader>, MailErrorV1> {
+        let _permit = permit_with(private, on)?;
+        let outcome = async {
+            let limit = recent_args(account, folder, limit)?;
+            let account = load_account(account).await?;
+            let scan = if unread_only {
+                limit.saturating_mul(5).min(MAX_SEARCH_SCAN as u32)
+            } else {
+                limit
+            };
+            let (id, path) = (account.id.clone(), folder.to_owned());
+            let rows = db(move |cache| cache.cached_headers(&id, &path, before_uid, scan))
+                .await
+                .unwrap_or_default();
+            Ok::<_, MailError>(
+                rows.iter()
+                    .filter(|row| !unread_only || row.flags & FLAG_SEEN == 0)
+                    .take(limit as usize)
+                    .map(|row| {
+                        let header = header_from_record(row);
+                        AskHeader {
+                            account: account.id.clone(),
+                            folder: folder.to_owned(),
+                            uid: row.uid,
+                            from: ask::ask_header(&header).from,
+                            subject: header.subject,
+                            date: header.date,
+                            unread: row.flags & FLAG_SEEN == 0,
+                        }
+                    })
+                    .collect(),
+            )
+        }
+        .await;
+        log("ask_recent", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
     /// The name an account shows (its display name, else its address).
     pub(crate) async fn ask_account_label(id: &str) -> Result<String, MailErrorV1> {
         live_admission()?;
@@ -3971,6 +4148,102 @@ pub(crate) mod ask_tools {
         }
         log("ask_compose", shown);
         shown
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn recent_arguments_are_checked_and_the_page_size_is_clamped() {
+            assert_eq!(recent_args("m01", "INBOX", 0), Ok(1));
+            assert_eq!(recent_args("m01", "INBOX", 1), Ok(1));
+            assert_eq!(recent_args("m01", "INBOX", 25), Ok(25));
+            assert_eq!(recent_args("m01", "INBOX", 50), Ok(50));
+            assert_eq!(recent_args("m01", "INBOX", 500), Ok(50));
+            assert_eq!(recent_args("m01", "INBOX", usize::MAX), Ok(50));
+            for (account, folder) in [
+                ("bad id", "INBOX"),
+                ("", "INBOX"),
+                ("m01", ""),
+                ("m01", "IN\nBOX"),
+                ("m01", "IN\0BOX"),
+            ] {
+                assert_eq!(
+                    recent_args(account, folder, 10),
+                    Err(MailError::InvalidInput),
+                    "{account:?} {folder:?}"
+                );
+            }
+            let long = "f".repeat(zephium_mail::limits::MAX_FOLDER_NAME_BYTES + 1);
+            assert_eq!(recent_args("m01", &long, 10), Err(MailError::InvalidInput));
+        }
+
+        #[test]
+        fn folder_roles_are_named_and_other_has_no_name() {
+            for (text, role) in [
+                ("inbox", Some("inbox")),
+                ("sent", Some("sent")),
+                ("drafts", Some("drafts")),
+                ("trash", Some("trash")),
+                ("archive", Some("archive")),
+                ("junk", Some("junk")),
+                ("other", None),
+                ("", None),
+                ("something else", None),
+            ] {
+                assert_eq!(ask_role(text), role, "{text:?}");
+            }
+        }
+
+        #[tokio::test]
+        async fn a_private_window_or_disabled_mail_refuses_before_any_read() {
+            assert_eq!(
+                ask_folders_with(true, true, "m01").await,
+                Err(MailErrorV1::Private)
+            );
+            assert_eq!(
+                ask_folders_with(false, false, "m01").await,
+                Err(MailErrorV1::Disabled)
+            );
+            assert_eq!(
+                ask_recent_with(true, true, ("m01", "INBOX"), None, 10, false).await,
+                Err(MailErrorV1::Private)
+            );
+            assert_eq!(
+                ask_recent_with(true, false, ("m01", "INBOX"), None, 10, true).await,
+                Err(MailErrorV1::Private)
+            );
+            assert_eq!(
+                ask_recent_with(false, false, ("m01", "INBOX"), None, 10, false).await,
+                Err(MailErrorV1::Disabled)
+            );
+            assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        }
+
+        #[tokio::test]
+        async fn bad_arguments_are_refused_without_touching_the_cache() {
+            for account in ["bad id", "", "m 01", "m01/../x"] {
+                assert_eq!(
+                    ask_folders_with(false, true, account).await,
+                    Err(MailErrorV1::InvalidInput),
+                    "{account:?}"
+                );
+            }
+            for (account, folder, limit) in [
+                ("bad id", "INBOX", 10),
+                ("m01", "", 10),
+                ("m01", "IN\nBOX", 10),
+                ("m01", "IN\nBOX", 0),
+                ("m01", "IN\nBOX", 500),
+            ] {
+                assert_eq!(
+                    ask_recent_with(false, true, (account, folder), Some(5), limit, false).await,
+                    Err(MailErrorV1::InvalidInput),
+                    "{account:?} {folder:?} {limit}"
+                );
+            }
+        }
     }
 }
 // ask_tools ends here
