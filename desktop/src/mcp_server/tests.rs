@@ -1376,7 +1376,8 @@ mod refusals {
         // A refused handshake adds a line too, never a row.
         let wrong = AppKey::generate().expect("random");
         server.shared.switch.set(true);
-        shake(&server, APP, &wrong).await;
+        let (bridge, _) = shake(&server, APP, &wrong).await;
+        assert_eq!(bridge, Err("bad_key".to_owned()));
         assert_eq!(server.shared.records.rows().len(), 5);
         let lines = server.shared.lines();
         assert_eq!(lines.len(), 7, "{lines:?}");
