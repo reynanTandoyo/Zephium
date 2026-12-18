@@ -21597,6 +21597,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): done — Landed by the orchestrator at c862ac598 after phase land refused OUT_OF_SCOPE with files of T-1134/T-1136 that landed after the --again dispatch (branch diff vs main is only the task's 5 files). Win32 ShowWindow(SW_HIDE) after tao hide in hide_if_idle and hide_window; float_card_close(button: Option<bool>) logs 'closed button'. bindings.ts to regenerate in TEST.
 - note (2026-12-17, reynan-claude): reopened — Re-close under the dispatched worker name for the phase gate (phase #21)
 - note (2026-12-17, phase-T-1128-claude): done — Work by phase-T-1128-claude (commit c862ac598); closed by the orchestrator for it because phase land refused with a stale scope base (phase #21).
+- note (2026-12-18, reynan-claude): Passed live in batch 28 (2026-12-18), see FND-229.
 
 ### T-1129 · Apply the Windows-only decision: fork rules text and drop macOS-only parts of open plans
 - status: done
@@ -21649,6 +21650,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1131-antigravity): done — Wait for SitePanel opening scale animation to settle and poll bounding-rect alignment in the extensions test
 - note (2026-12-17, reynan-claude): Orchestrator follow-up 2026-12-17: the assertion that actually failed (ruled dividers == ['details'], line 245) was not polled by 94acc034; now polled too.
+- note (2026-12-18, reynan-claude): Passed live in batch 28 (2026-12-18), see FND-229.
+- note (2026-12-18, reynan-claude): Correction: T-1131 is a test-only change; it passed in TEST (src/app/browser component run), there is nothing to check live.
 
 ### T-1132 · Screenshot Save still never opens a dialog: the save_screenshot command is never reached (no 'dialog opening' line), Save stays pending
 - status: done
@@ -21662,6 +21665,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, reynan-claude): Orchestrator probe 2026-12-17: DevTools cannot attach to the installed build (the app passes its own WebView2 args, the env var is ignored). Code before the first log line (authorize, try_acquire, decode) cannot block or stay silent, so the invoke is lost before the command body: suspect the 320 KB JSON string body. Do: (1) one diagnostics line as the very first statement of save_screenshot ('screenshot: save request'), (2) send the PNG as a raw binary IPC body (Uint8Array from canvas.toBlob -> arrayBuffer; command takes tauri::ipc::Request and reads InvokeBody::Raw, bounded by MAX_SCREENSHOT_PNG_BYTES), keeping the PNG magic check, (3) a frame-side timeout so Save never stays pending forever (settle as failed after e.g. 2 minutes, with a notice), (4) tests for raw body accept/reject. Windows only (DEC-121); keep the macOS branch compiling as is.
 - note (2026-12-17, phase-T-1132-claude): done — Cause found by code reading: the wry fork refuses command messages above 64 KiB without answering, so the 320 KB PNG never reached save_screenshot. The PNG now crosses as 32 KiB pieces through the same command (zsc1 pieces assembled in order in screenshot.rs, unit tests added). Not run in CODE; needs phase run test (cargo test -p zephium-desktop screenshot, clippy, frame typecheck) and a live Save check.
+- note (2026-12-18, reynan-claude): Passed live in batch 28 (2026-12-18), see FND-229.
 
 ### T-1133 · Float card: the empty card window still comes back after minimise and restore (hide_if_idle runs, Windows shows the owned popup again)
 - status: done
@@ -21674,6 +21678,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1133-antigravity): done — Hide stray idle float window on float focus and owner restore settle
+- note (2026-12-18, reynan-claude): Passed live in batch 28 (2026-12-18), see FND-229.
 
 ### T-1134 · Booster: a boosted download does not survive closing Zephium; its staging folder is deleted at shutdown and restore fails (missing_file)
 - status: done
@@ -21686,6 +21691,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1134-claude): done — At quit (Windows) boosted downloads with a journal are kept: job stopped, journal saved, staging abandoned instead of cancelled. Added keeps_for_restart unit test; not compiled or run in CODE. macOS not changed (Destination has no abandon there).
+- note (2026-12-18, reynan-claude): Failed live in batch 28 (2026-12-18): paused boosted ISO logged 'boost not kept at quit', then 'boost restore failed (missing_file)'. Cause: keeps_for_restart needs transfer.destination, never set for a live Windows download. Follow-up T-1144 (FND-226).
 
 ### T-1135 · Booster: Hetzner speed-test hosts close the TLS connection for reqwest+rustls, so the booster declines (network) where curl and WebView2 work
 - status: open
@@ -21707,6 +21713,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1136-antigravity): done — Admit in-flight shell navigation requests in Windows download admission even when surface_intent is false
+- note (2026-12-18, reynan-claude): Passed live in batch 28: typed zip address asks 'Allow downloads from dl.google.com?' and downloads (75.5 MB). It is not boosted (probe declines 'network'): T-1146.
 
 ### T-1137 · Save video: no button on a video file opened directly (a bare .mp4 address)
 - status: done
@@ -21719,6 +21726,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1137-claude): done — Save video watch now replaces a stale watch left from an earlier document (new epoch), so a directly opened video file gets watched; diagnostics lines added. Root cause inferred from code, not reproduced; unit test for the decision added, not run (CODE phase).
+- note (2026-12-18, reynan-claude): Failed live in batch 28 (2026-12-18): bare .mp4 address shows no button and logs no watch line at all (title stays the host). Follow-up T-1145 (FND-227).
 
 ### T-1138 · Booster log: a download below the size floor is reported as 'boost declined (scheme)' instead of 'small'
 - status: done
@@ -21732,6 +21740,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1138-claude): done — Known-size downloads below the 4 MiB floor now report 'small' (admit declines Small; candidate keeps the size) instead of 'scheme'; unit tests updated in boost_policy.rs; rustfmt --check clean (edition 2021); tests not run in CODE
+- note (2026-12-18, reynan-claude): Passed live in batch 28 (2026-12-18), see FND-229.
 
 ### T-1139 · Settings sidebar: 'Colours' stays English when the interface language is German
 - status: done
@@ -21743,6 +21752,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, phase-T-1139-claude): done — Added the 67 missing Settings sidebar and Colours page keys to all 12 non-English catalogs (sidebar Colours item now translated); added unit test frame/src/features/settings/tests/sidebar-labels.test.ts; ~170 other untranslated keys filed as T-1140.
+- note (2026-12-18, reynan-claude): Passed live in batch 28 (2026-12-18), see FND-229.
 
 ### T-1140 · Settings and Colours labels stay English in German (and other languages): the Protection page strings and about 170 other keys have no translation
 - status: open
@@ -21782,6 +21792,42 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): Orchestrator 2026-12-17: page script retries the M1 call up to 3 times, test timeout 30 s; failed twice in the full work run before. Close after the next full-folder run passes.
 - note (2026-12-17, reynan-claude): Batch 28: refusal 9 at stage 8 (semantic-pixel-privacy-v1.js proof.c false: pending mutation records, running animations or viewport size) in every phase run, never in direct runs. Next: log which clear=false branch hits (test-only copy of the probe) and compare the phase-started browser (window size/visibility).
 - note (2026-12-18, reynan-claude): 2026-12-18: same phase-test.ps1 step passes when started from a terminal (528 passed, 690s) and fails only under phase run test, which starts commands with CREATE_NO_WINDOW and stdin null. Batch 28 got its test stamp because the script remembered the terminal pass. Next: start vitest the way phase does (CREATE_NO_WINDOW) and log which clear=false branch hits.
+
+### T-1144 · Booster: a boosted download is still never kept at quit; keeps_for_restart needs transfer.destination, which a live Windows download never has
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug
+- summary: Pausing a boosted download and closing Zephium still loses it: the row says Couldn't finish after the next start.
+- files: crates/zephium-engine/src/host/downloads/boost.rs
+- problem: Batch 28 live (2026-12-18): Ubuntu live-server ISO (3.1 GB, boosted parts=8), paused, Zephium closed. Log: 'boost paused (user)', 'downloads: boost not kept at quit'; next start: 'boost restore failed (missing_file)', row Couldn't finish. keeps_for_restart (boost.rs ~1914) requires destination=true, but transfer.destination is only ever Some on the restore path (boost.rs ~1879); platform_windows.rs:785 creates it None and nothing sets it. The T-1134 unit test passes destination=true, which a real download never has. Second live failure of the same check (batch 27, batch 28).
+- fix: Decide what keeps_for_restart really needs on Windows (the staging folder and journal, not the restore-only destination object); drop or replace the destination condition; log which condition refused ('boost not kept at quit (<reason>)'); add a test built from a transfer as platform_windows creates it.
+- accept: Live: a paused boosted download and one quit while receiving are both Paused after the next start, Resume finishes, SHA-256 equals the published one; log has no 'not kept' or 'missing_file'.
+- verify: cargo test -p zephium-engine --locked boost
+- note (2026-12-18, reynan-claude): added
+
+### T-1145 · Save video: still no button on a video file opened directly (.mp4 address); the watch never starts there
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug
+- summary: Opening a bare .mp4 address still shows no Save video button; on a normal page with a video it works.
+- files: crates/zephium-engine/src/host/navigation.rs, crates/zephium-engine/src/host/video_save.rs
+- problem: Batch 28 live (2026-12-18): test-videos.co.uk Big_Buck_Bunny_1080_10s_30MB.mp4 typed into the address bar plays, but hover shows no button and the log has no 'save video watch' line at all for it; the tab title stays the host name. w3schools HTML Video logs 'watch started' and shows the button. The watch starts only from complete_title_attribution (navigation.rs:238) after the navigation Finished event; for a media document that path is apparently not reached (no title either). T-1137's stale-watch fix does not cover this. Second live failure (batch 27 and 28).
+- fix: Log at complete_title_attribution entry/exit for media documents to see which check returns early; start the watch for a committed media document too (or on the document's load/finished signal), keeping the epoch check.
+- accept: Live: the bare .mp4 address shows Save video on hover; the saved file's hash equals a curl copy; w3schools still works.
+- verify: cargo test -p zephium-engine --locked video_save
+- note (2026-12-18, reynan-claude): added
+
+### T-1146 · Booster: a file address typed into the address bar is never boosted (probe declines 'network'); the same file from a page link is boosted
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug
+- summary: Downloads started by typing the file address work but always go at normal speed; from a link the booster takes over.
+- files: crates/zephium-engine/src/host/downloads/boost.rs, crates/zephium-engine/src/host/downloads/platform_windows.rs
+- problem: Batch 28 live (2026-12-18): typed go.dev/dl/go1.27.5.windows-amd64.zip: 'boost headers ready (cookies=20)' then 'boost declined (network)' (ProbeVerdict::Decline(Network) after headers, boost.rs ~380), finished natively. The link on go.dev/dl: 'boost took over (parts=8)'. The probe request differs between the two paths (likely the candidate URL before/after the redirect or the referer from page_address of a new-tab view).
+- fix: Log the probe's decline cause (status class, redirect, missing range) without the address; compare the BoostRequest built for a typed navigation with the link one and make the typed path send the same request.
+- accept: Live: the typed address logs 'boost took over (parts=N)' and the file's SHA-256 matches go.dev's.
+- verify: cargo test -p zephium-engine --locked boost
+- note (2026-12-18, reynan-claude): added
 
 ## Done
 
