@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 mod archive;
+mod mcp_server;
 mod media_devices;
 pub mod page_assist;
 mod reading_list;
@@ -14,6 +15,7 @@ pub mod work;
 mod zoom;
 
 pub use archive::*;
+pub use mcp_server::*;
 pub use media_devices::*;
 pub use reading_list::*;
 pub use time::*;
