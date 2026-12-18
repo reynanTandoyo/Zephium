@@ -22181,47 +22181,58 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): added
 
 ### T-1160 · MCP server: end an in-flight call when its session ends (Stop all)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1160-claude
 - priority: P2 · difficulty: 2 · type: bug · area: desktop
 - milestone: T-990
 - files: desktop/src/mcp_server/handler.rs
 - problem: Found writing T-1068: Handler::call_tool in desktop/src/mcp_server/handler.rs ignores RequestContext::ct, and rmcp runs each call in a detached task. After Stop all, a private window or Disconnect the session closes, but a call already inside an Ask tool (for example a slow mail search) keeps running until it ends or hits the 90 s deadline, then writes its activity row. Pending approvals do end (the broker revokes them).
 - fix: Race calls::call against context.ct in call_tool and record the call as revoked when the session ended. T-1068 tests only assert that the session closes and no answer is sent.
+- commit: c2161ea583cb5366bebcb479385d80bc52e61193
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, phase-T-1068-claude): added
+- note (2026-12-19, phase-T-1160-claude): done — handler.rs: call_tool races the call against RequestContext::ct; an ended session drops the call, frees its slot and records it as revoked; two unit tests added. Not run in CODE (tests run in TEST).
 
 ### T-1161 · Zephium Custom: --qa-control start flag opens the WebView2 debugging port for live QA only (DEC-124)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1161-claude
 - priority: P1 · difficulty: 2 · type: feature · area: desktop
 - why: Live QA by pixel clicking takes 20-40 min per batch and misclicks (FND-242); WebView2 environment overrides are refused by the upstream security floor (FND-243), which must stay.
 - summary: Started with --qa-control, Zephium Custom lets the live-check script drive it through Playwright; a normal start never opens the port.
-- files: desktop/src/qa_control.rs, desktop/src/main.rs, desktop/src/lib.rs, crates/zephium-engine/src/network.rs, frame/src/app/, frame/messages/
-- fix: Parse --qa-control in desktop startup (Windows only, cfg(windows)); pick a random free port; add '--remote-debugging-port=<port> --remote-debugging-address=127.0.0.1' to the additional browser arguments of the privileged frame and page WebView2 environments (keep the existing arguments); write the port to a QA file in the profile directory for the script (deleted at exit); show a visible 'QA control on' sign in the window chrome; one diagnostics line 'qa: control on port=<n>' (no URLs); never active without the flag; the upstream environment-override refusal stays unchanged. Messages in all 13 catalogs. Unit tests: flag parsing, refusal without flag, argument merge.
+- files: desktop/src/qa_control.rs, desktop/src/main.rs, desktop/src/lib.rs, desktop/src/float_card.rs, desktop/src/mail_window.rs, desktop/src/mini.rs, crates/zephium-engine/src/network.rs, crates/zephium-engine/src/lib.rs
+- fix: Windows only (cfg(windows)), fork-only code in desktop/src/qa_control.rs. Parse --qa-control in desktop startup. Pick two different free ports on 127.0.0.1 (frame_port for the privileged frame environment, page_port for the normal-profile page environment; private windows never). Privileged args: build once (OnceLock<String>, &'static str) = PRIVILEGED_WEBVIEW2_BROWSER_ARGS plus ' --remote-debugging-port=<frame_port> --remote-debugging-address=127.0.0.1' only with the flag; use it at every place that now passes the const (lib.rs, float_card.rs, mail_window.rs, mini.rs). Engine: add a set_qa_debug_port(Option<u16>) beside the proxy in crates/zephium-engine/src/network.rs; browser_arguments() appends the page port arguments when set. Visible sign without new IPC (no bindings change this batch): the main window title becomes 'Zephium (QA control on)' when the flag is on. Write <profile dir>/qa-control.json = {"frame_port":N,"page_port":M,"pid":P} after start (owner-only file), delete it at exit. One diagnostics line 'qa: control on frame_port=<n> page_port=<m>' (no URLs). Never active without the flag; the upstream WebView2 environment-override refusal stays unchanged. Unit tests: flag parsing; without flag the privileged args equal the const exactly (existing test stays); with flag the port argument appears once with address 127.0.0.1; engine browser_arguments with and without the QA port.
 - accept: Normal start: no port listening (netstat). With --qa-control: port on 127.0.0.1 only, sign visible, log line present; Playwright connectOverCDP lists the frame target.
+- commit: 56675760b8163dbfbe4f8e30ac3af5adcf776759
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
 - note (2026-12-18, reynan-claude): Plan (batch 32): privileged args are the const PRIVILEGED_WEBVIEW2_BROWSER_ARGS (desktop/src/lib.rs:326, used in lib.rs, float_card.rs, mail_window.rs, mini.rs) and page args come from crates/zephium-engine/src/network.rs browser_arguments(). Build the privileged string once at start (OnceLock<String>, &'static str) = the const plus, only with --qa-control, ' --remote-debugging-port=<frame_port> --remote-debugging-address=127.0.0.1'; the engine gets a set_qa_debug_port(Option<u16>) next to the proxy and browser_arguments() appends its own page_port. Two different free ports (each browser process binds its own). Private windows never get a port. QA file contract (T-1162 reads it): <profile dir>/qa-control.json = {frame_port, page_port, pid}, written after start, deleted at exit. Keep the existing args test (the const stays unchanged) and add tests: no flag -> args equal the const; flag -> port arg appended once, address 127.0.0.1.
+- note (2026-12-19, phase-T-1161-claude): done — Added desktop/src/qa_control.rs (flag parsing, two loopback ports, privileged args once, title sign, qa-control.json, diagnostics line), engine set_qa_debug_port in network.rs. Not compiled or tested in CODE; only cargo fmt --check passed. Tests added in qa_control.rs and network.rs.
 
 ### T-1162 · Live QA runner: scripts/fork/live (start with --qa-control, attach Playwright, element helpers, log checks, close)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1162-claude
 - priority: P1 · difficulty: 2 · type: chore · area: qa
 - summary: Turns a batch live checklist into a script: click and read Zephium's interface by element name, check diagnostics lines, keep pixel helpers only for native dialogs.
-- depends: T-1161
 - files: scripts/fork/live/, scripts/fork/phase-live-check.ps1, docs/fork-live-qa.md
 - fix: Node script using the frame's playwright (connectOverCDP to the port from the QA file): helpers ui.click/fill/text/expect by role and name for the frame target and page targets, log.expect(pattern)/log.clean() over this session's diagnostics lines (no URLs or secrets printed), screenshots only on failure; a runner that takes a checklist module per batch and prints pass/fail per check with duration; closes Zephium at the end. phase live-check can call it. Document usage in docs/fork-live-qa.md.
 - accept: A sample checklist (open Settings, read a heading, toggle a harmless view, check the log is clean) runs end to end on the installed Zephium Custom in under 2 minutes.
+- commit: 1324c21d35801eca78d3d0ac3318ccdebdd13984
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
 - note (2026-12-18, reynan-claude): Plan (batch 32): read APPDATA/app.zephium.custom/qa-control.json ({frame_port, page_port, pid}) written by T-1161; connectOverCDP to http://127.0.0.1:<frame_port> for the Zephium interface and <page_port> for web pages. Written in parallel with T-1161 against this contract; the end-to-end run happens in LIVE_TEST.
+- note (2026-12-19, phase-T-1162-claude): done — Live QA runner added: scripts/fork/live (run.mjs, lib, sample checklist), phase-live-check.ps1 calls a scripted checklist, docs/fork-live-qa.md. Offline tests written, not run in CODE; end-to-end run is in LIVE_TEST against T-1161.
 
 ### T-1163 · phase-test.ps1: quick checks first and fail fast, durations per step, rerun only failed Vitest files
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1163-claude
 - priority: P1 · difficulty: 2 · type: chore · area: qa
 - summary: A TEST run spends 1-2 h before it shows a clippy or type error (FND-242). Order: fmt, every clippy step, bindings-drift and frame-check first; stop before any cargo test or Vitest step when one fails. Print each step's duration. When a component folder fails, the next run repeats only its failed files (from Vitest's JSON report), then the whole folder once they pass.
 - files: scripts/fork/phase-test.ps1
 - accept: phase-test.ps1 -List shows the quick steps first; a planted clippy error stops the run within a few minutes; a run prints each step's time.
+- commit: c78ec000dde31c6a7292c1941c855daaa1835b65
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-19, phase-T-1163-claude): done — phase-test.ps1: quick tier (fmt, frame-check, clippy) first and stops slow tests on failure (-KeepGoing overrides); per-step duration table; failed Vitest files recorded and rerun alone (-Full overrides). Checked by parse and -List only, not run (CODE).
 
 ### T-1164 · Mail search 'All folders' lists messages already deleted on the server; opening one says 'not found on the server'
 - status: open
@@ -22256,6 +22267,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: frame/src/domain/mail-invitation/,frame/src/features/mail/components/InvitationCard.svelte
 - accept: A REPLY without DTSTART renders the card without a When line; component test covers it.
 - note (2026-12-18, reynan-claude): added
+
+### T-1168 · QA control: private-window page environments must not take the QA debugging port
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: engine
+- summary: T-1161 adds the page port to crate::network::browser_arguments(), which every page environment uses, private ones included (construction.rs build_view_inner and ensure_windows_profile_environment_impl). Normally the normal profile's browser binds first so a private browser fails to bind, but nothing excludes it. DEC-124 says private windows never.
+- files: crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/network.rs
+- fix: Give browser_arguments() a flag (or a second function) so Partition::Ephemeral / expect_private_browser environments never get the QA arguments, and keep the profile's page and work-profile environments identical.
+- accept: Unit test: private partition arguments carry no remote-debugging switch with the QA port set.
+- note (2026-12-19, reynan-claude): added
+
+### T-1169 · Live runner: fix the sample checklist names and the node --test command in docs/fork-live-qa.md
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: qa
+- summary: Batch 32 live run: the sample checklist guesses 'button:Settings' and 'heading:Settings', which do not exist; the mode switches (Browse, Mail, ...) are role radio named by title, and the profile menu's Settings items are hidden menuitems until the menu opens. Also 'node --test scripts/fork/live/lib' fails on Windows; 'node --test scripts/fork/live/lib/*.test.mjs' passes 8/8.
+- files: scripts/fork/live/checklists/sample.mjs,docs/fork-live-qa.md
+- fix: Rewrite the sample with names that exist (radio:Mail -> waitFor text All inboxes -> back to Browse through the Mail rail), add a short 'find names' tip (list buttons with role and title through ui.raw()), and fix the test command in the doc.
+- accept: node scripts/fork/live/run.mjs scripts/fork/live/checklists/sample.mjs passes end to end on Zephium Custom.
+- note (2026-12-19, reynan-claude): added
 
 ## Done
 
