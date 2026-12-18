@@ -63,7 +63,13 @@ pub(crate) async fn probe(request: &BoostRequest) -> ProbeVerdict {
         Ok(Err(error)) if error.is_redirect() => {
             return ProbeVerdict::Decline(DeclineReason::Refused)
         }
-        Ok(Err(_)) => return ProbeVerdict::Decline(DeclineReason::Network),
+        Ok(Err(error)) => {
+            crate::diagnostics::note(format_args!(
+                "downloads: booster probe network decline ({})",
+                error_kind(&error)
+            ));
+            return ProbeVerdict::Decline(DeclineReason::Network);
+        }
         Ok(Ok(response)) => response,
     };
     let headers: Vec<(String, String)> = response
@@ -127,6 +133,44 @@ pub(crate) fn storage_error(error: &io::Error) -> DownloadError {
         io::ErrorKind::StorageFull => DownloadError::DiskFull,
         io::ErrorKind::PermissionDenied => DownloadError::Permission,
         _ => DownloadError::Storage,
+    }
+}
+
+/// A network error as closed words for diagnostics: the reqwest kind and, when
+/// the source chain holds one, the io kind. Never the error text, which can
+/// carry the address.
+pub(crate) fn error_kind(error: &reqwest::Error) -> String {
+    let kind = if error.is_timeout() {
+        "timeout"
+    } else if error.is_connect() {
+        "connect"
+    } else if error.is_request() {
+        "request"
+    } else if error.is_body() {
+        "body"
+    } else if error.is_decode() {
+        "decode"
+    } else if error.is_builder() {
+        "builder"
+    } else if error.is_redirect() {
+        "redirect"
+    } else if error.is_status() {
+        "status"
+    } else {
+        "other"
+    };
+    let mut io_kind = None;
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(error);
+    while let Some(current) = cause {
+        if let Some(io_error) = current.downcast_ref::<io::Error>() {
+            io_kind = Some(io_error.kind());
+            break;
+        }
+        cause = current.source();
+    }
+    match io_kind {
+        Some(io_kind) => format!("kind={kind} io={io_kind:?}"),
+        None => format!("kind={kind}"),
     }
 }
 
@@ -417,5 +461,13 @@ mod tests {
         assert_eq!(allowed.load(Ordering::SeqCst), 1);
         assert!(!lower_allowed(&allowed));
         assert_eq!(allowed.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn booster_error_kind_is_closed_words_and_never_the_address() {
+        let built = reqwest::Client::new().get("not a url SECRETTOKEN").build();
+        let error = built.err().expect("an invalid address must not build");
+        assert!(error.is_builder());
+        assert_eq!(error_kind(&error), "kind=builder");
     }
 }

@@ -68,6 +68,11 @@ impl JournalKept {
     }
 }
 
+/// The booster's closed facts go to the app's diagnostics log.
+fn note_booster_fact(fact: std::fmt::Arguments<'_>) {
+    crate::diagnostics::note(fact);
+}
+
 /// One diagnostics line for a journal the store did not keep. `place` names
 /// the step; the cause is the store's error name, never the journal itself
 /// (it holds the download address).
@@ -230,6 +235,7 @@ impl Downloads {
         if self.booster.borrow().is_some() {
             return true;
         }
+        zephium_download_booster::set_diagnostics_sink(note_booster_fact);
         match Booster::start() {
             Ok(booster) => {
                 *self.booster.borrow_mut() = Some(booster);
