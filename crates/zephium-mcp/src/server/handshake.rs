@@ -579,7 +579,7 @@ mod tests {
 
     impl Read for Scripted {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            self.input.read(buf)
+            std::io::Read::read(&mut self.input, buf)
         }
     }
 
