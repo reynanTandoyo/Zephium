@@ -9,7 +9,8 @@
 //! private window and right. A call that runs goes to the Ask tool layer
 //! under `CALL_DEADLINE`; a call that asks waits for the person through the
 //! approval broker (until the approval card exists, every ask times out,
-//! which counts as No).
+//! which counts as No). A call still running when its session ends (Stop all,
+//! a private window, Disconnect) is dropped and recorded as `revoked`.
 //!
 //! Every call, refusals too, leaves one activity row and one diagnostics line
 //! with closed codes only: never the arguments, the result or the name an
@@ -69,9 +70,11 @@ impl ServerHandler for Handler {
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        Ok(self.call(request).await.into())
+        // rmcp cancels `ct` when the session ends (Stop all, a private window,
+        // Disconnect) or the app cancels the request: the call ends with it.
+        Ok(self.call(request, context.ct.cancelled()).await.into())
     }
 }
 
@@ -90,7 +93,11 @@ impl Handler {
         }
     }
 
-    async fn call(&self, request: CallToolRequestParams) -> CallToolResult {
+    async fn call(
+        &self,
+        request: CallToolRequestParams,
+        ended: impl std::future::Future<Output = ()>,
+    ) -> CallToolResult {
         let Some(state) = super::STATE.get() else {
             return CallToolResult::error(vec![ContentBlock::text(UNKNOWN_TOOL)]);
         };
@@ -115,7 +122,7 @@ impl Handler {
             app_id: &self.app_id,
             profile: self.profile,
         };
-        calls::call(&gate, &caller, &request.name, request.arguments).await
+        calls::call_until(&gate, &caller, &request.name, request.arguments, ended).await
     }
 }
 
@@ -126,7 +133,11 @@ impl Handler {
         Vec::new()
     }
 
-    async fn call(&self, _request: CallToolRequestParams) -> CallToolResult {
+    async fn call(
+        &self,
+        _request: CallToolRequestParams,
+        _ended: impl std::future::Future<Output = ()>,
+    ) -> CallToolResult {
         crate::write_diagnostic(format_args!(
             "mcp: call tool=unknown area=unknown risk=unknown verdict=refused:unknown_tool \
              result=refused:unknown_tool ms=0"
@@ -165,6 +176,7 @@ pub(super) mod calls {
     const REVOKED: &str = "The request was ended before it ran.";
     const FAILED: &str = "The approval did not match this call, so the action did not run.";
     const TOO_SLOW: &str = "The call took too long and was stopped.";
+    const SESSION_ENDED: &str = "The session ended, so the call was stopped.";
 
     /// The two store calls of the call path.
     pub(in crate::mcp_server) trait Records: Sync {
@@ -295,12 +307,28 @@ pub(super) mod calls {
         )
     }
 
-    /// One call of `name` with `arguments`, from start to the answer.
+    /// One call of `name` with `arguments`, from start to the answer, for a
+    /// session that does not end.
+    #[cfg(test)]
     pub(in crate::mcp_server) async fn call(
         gate: &Gate<'_>,
         caller: &Caller<'_>,
         name: &str,
         arguments: Option<JsonObject>,
+    ) -> CallToolResult {
+        call_until(gate, caller, name, arguments, std::future::pending()).await
+    }
+
+    /// One call of `name` with `arguments`, from start to the answer. When
+    /// `ended` completes first (the session ended: Stop all, a private window,
+    /// Disconnect, or the app cancelled the request), the call is dropped at
+    /// once, its slot is freed and it is recorded as `revoked`.
+    pub(in crate::mcp_server) async fn call_until(
+        gate: &Gate<'_>,
+        caller: &Caller<'_>,
+        name: &str,
+        arguments: Option<JsonObject>,
+        ended: impl std::future::Future<Output = ()>,
     ) -> CallToolResult {
         let started = Instant::now();
         let specs = gate.tools.specs();
@@ -313,7 +341,11 @@ pub(super) mod calls {
                 entry.name,
                 entry.area.as_str(),
                 risk.as_str(),
-                checked(gate, caller, entry, risk, arguments).await,
+                tokio::select! {
+                    biased;
+                    () = ended => Outcome::failed("revoked", "revoked", SESSION_ENDED),
+                    outcome = checked(gate, caller, entry, risk, arguments) => outcome,
+                },
             ),
             None => (
                 "unknown",
@@ -522,6 +554,8 @@ pub(super) mod calls {
             output: String,
             ran: Mutex<Vec<String>>,
             previewed: Mutex<Vec<String>>,
+            /// `run` never answers, like a slow mail search.
+            hang: bool,
         }
 
         impl FakeTools {
@@ -531,7 +565,13 @@ pub(super) mod calls {
                     output: output.to_owned(),
                     ran: Mutex::new(Vec::new()),
                     previewed: Mutex::new(Vec::new()),
+                    hang: false,
                 }
+            }
+
+            fn hanging(mut self) -> Self {
+                self.hang = true;
+                self
             }
 
             /// The tools of the stage-1 rows, as the adapters declare them: the
@@ -595,7 +635,13 @@ pub(super) mod calls {
             ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
                 self.ran.lock().unwrap().push(request.name.clone());
                 let content = self.output.clone();
-                Box::pin(async move { Ok(ToolOutput { content }) })
+                let hang = self.hang;
+                Box::pin(async move {
+                    if hang {
+                        std::future::pending::<()>().await;
+                    }
+                    Ok(ToolOutput { content })
+                })
             }
         }
 
@@ -679,6 +725,16 @@ pub(super) mod calls {
             }
 
             async fn call(&self, name: &str, args: Value) -> CallToolResult {
+                self.call_ended(name, args, std::future::pending()).await
+            }
+
+            /// A call of a session that ends when `ended` completes.
+            async fn call_ended(
+                &self,
+                name: &str,
+                args: Value,
+                ended: impl std::future::Future<Output = ()>,
+            ) -> CallToolResult {
                 let live = || *self.live.lock().unwrap();
                 let log = |line: &str| self.lines.lock().unwrap().push(line.to_owned());
                 let gate = Gate {
@@ -700,7 +756,7 @@ pub(super) mod calls {
                     Value::Object(map) => Some(map),
                     _ => None,
                 };
-                call(&gate, &caller, name, arguments).await
+                call_until(&gate, &caller, name, arguments, ended).await
             }
 
             fn lines(&self) -> Vec<String> {
@@ -901,6 +957,48 @@ pub(super) mod calls {
                 line.contains("verdict=refused:off result=refused:off"),
                 "{line}"
             );
+        }
+
+        #[tokio::test]
+        async fn a_call_in_flight_ends_with_its_session_and_is_recorded_as_revoked() {
+            let rig = Rig::new(
+                Some(all(McpRight::Read)),
+                FakeTools::stage_one("data").hanging(),
+            );
+            let (end, ended) = tokio::sync::oneshot::channel::<()>();
+            let call = rig.call_ended("mail_read", json!({}), async {
+                let _ = ended.await;
+            });
+            let end_soon = async {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                let _ = end.send(());
+            };
+            let (result, ()) = tokio::time::timeout(Duration::from_secs(2), async {
+                tokio::join!(call, end_soon)
+            })
+            .await
+            .expect("the call ended with the session, not at its deadline");
+            assert!(failed(&result));
+            assert_eq!(text(&result), SESSION_ENDED);
+            assert_eq!(rig.tools.ran(), ["mail_read"], "it was inside the tool");
+            assert_eq!(rig.last_result(), "revoked");
+            assert_eq!(rig.records.rows().len(), 1);
+            let line = rig.lines().pop().expect("line");
+            assert!(line.contains("verdict=revoked result=revoked"), "{line}");
+            // The slot is free again.
+            let held: Vec<_> = (0..MAX_IN_FLIGHT_PER_APP)
+                .map(|_| rig.in_flight.enter(APP).expect("slot"))
+                .collect();
+            drop(held);
+        }
+
+        #[tokio::test]
+        async fn a_call_of_an_already_ended_session_never_reaches_the_tool() {
+            let rig = Rig::new(Some(all(McpRight::Read)), FakeTools::stage_one("data"));
+            let result = rig.call_ended("mail_read", json!({}), async {}).await;
+            assert_eq!(text(&result), SESSION_ENDED);
+            assert!(rig.tools.ran().is_empty());
+            assert_eq!(rig.last_result(), "revoked");
         }
 
         #[tokio::test]
