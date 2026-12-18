@@ -41,12 +41,47 @@ pub(super) struct BoostState {
     pub(super) journal: Option<Journal>,
     pub(super) connections: u8,
     pub(super) journal_saved: Instant,
+    /// The journal the store was last asked to keep (T-1151).
+    pub(super) journal_kept: JournalKept,
     /// Some while the probe runs.
     pub(super) probe_started: Option<Instant>,
     pub(super) user_paused: bool,
     pub(super) scheduled_at: Option<i64>,
     /// Some while a job is about to start and fresh headers are awaited.
     pub(super) wait: Option<HeaderWait>,
+}
+
+/// Fork (T-1151): the journal text the store was last asked to keep for a
+/// download, and whether the store refused it. At quit a journal the store
+/// already holds is not written again (and not reported as unsaved).
+#[derive(Default)]
+pub(super) struct JournalKept {
+    json: Option<String>,
+    refused: Arc<AtomicBool>,
+}
+
+impl JournalKept {
+    /// True when `json` is what the store was last asked to keep and it did
+    /// not refuse it.
+    fn holds(&self, json: &str) -> bool {
+        self.json.as_deref() == Some(json) && !self.refused.load(Ordering::Relaxed)
+    }
+}
+
+/// One diagnostics line for a journal the store did not keep. `place` names
+/// the step; the cause is the store's error name, never the journal itself
+/// (it holds the download address).
+fn note_journal_unsaved(place: &str, reply: &DownloadStoreReply) {
+    match reply {
+        DownloadStoreReply::Saved => {}
+        DownloadStoreReply::Error(error) => crate::diagnostics::note(format_args!(
+            "downloads: boost journal not saved ({place}, store {})",
+            error_name(*error)
+        )),
+        _ => crate::diagnostics::note(format_args!(
+            "downloads: boost journal not saved ({place}, store answer unexpected)"
+        )),
+    }
 }
 
 /// Why a paused boosted download is started again.
@@ -314,6 +349,7 @@ impl Downloads {
                 journal: None,
                 connections: 0,
                 journal_saved: now,
+                journal_kept: JournalKept::default(),
                 probe_started: Some(now),
                 user_paused: false,
                 scheduled_at: None,
@@ -1319,7 +1355,7 @@ impl Downloads {
     /// True when the download was kept; false leaves it to the normal cancel.
     #[cfg(target_os = "windows")]
     pub(super) fn boost_keep_for_restart(&self, id: DownloadId) -> bool {
-        let (profile, json) = {
+        let (profile, json, kept) = {
             let active = self.active.borrow();
             let Some(transfer) = active.get(&id).filter(|transfer| transfer.boost.is_some()) else {
                 // Not a boosted download: nothing to keep.
@@ -1356,7 +1392,13 @@ impl Downloads {
                 ));
                 return false;
             };
-            (transfer.partition.profile(), json)
+            // Fork (T-1151): a journal the store already holds (saved at the
+            // pause or by the last periodic save) is not written again.
+            let kept = transfer
+                .boost
+                .as_ref()
+                .is_some_and(|boost| boost.journal_kept.holds(&json));
+            (transfer.partition.profile(), json, kept)
         };
         self.release_site(id);
         let Some(mut transfer) = self.active.borrow_mut().remove(&id) else {
@@ -1370,20 +1412,22 @@ impl Downloads {
         }
         // The newest journal is written before the store closes: quitting
         // waits for this reply.
-        self.work.set(self.work.get() + 1);
-        let sender = self.sender.clone();
-        if !self.store.download_call(
-            profile,
-            DownloadStoreCall::SaveBoost { id, journal: json },
-            Box::new(move |reply| {
-                if !matches!(reply, DownloadStoreReply::Saved) {
-                    crate::diagnostics::note(format_args!("downloads: boost journal not saved"));
-                }
-                let _ = sender.send(Message::Cleaned);
-            }),
-        ) {
-            self.work.set(self.work.get() - 1);
-            crate::diagnostics::note(format_args!("downloads: boost journal not saved"));
+        if !kept {
+            self.work.set(self.work.get() + 1);
+            let sender = self.sender.clone();
+            if !self.store.download_call(
+                profile,
+                DownloadStoreCall::SaveBoost { id, journal: json },
+                Box::new(move |reply| {
+                    note_journal_unsaved("quit", &reply);
+                    let _ = sender.send(Message::Cleaned);
+                }),
+            ) {
+                self.work.set(self.work.get() - 1);
+                crate::diagnostics::note(format_args!(
+                    "downloads: boost journal not saved (quit, store queue refused)"
+                ));
+            }
         }
         // The job stops writing; the staging folder is left behind on
         // purpose, so dropping its destination deletes nothing.
@@ -1424,17 +1468,36 @@ impl Downloads {
         if matches!(partition, Partition::Ephemeral(_)) {
             return;
         }
+        let refused = Arc::new(AtomicBool::new(false));
+        let reply_refused = refused.clone();
+        let text = journal.clone();
         let sent = self.store.download_call(
             partition.profile(),
             DownloadStoreCall::SaveBoost { id, journal },
-            Box::new(|reply| {
+            Box::new(move |reply| {
                 if !matches!(reply, DownloadStoreReply::Saved) {
-                    crate::diagnostics::note(format_args!("downloads: boost journal not saved"));
+                    reply_refused.store(true, Ordering::Relaxed);
+                    note_journal_unsaved("save", &reply);
                 }
             }),
         );
         if !sent {
-            crate::diagnostics::note(format_args!("downloads: boost journal not saved"));
+            crate::diagnostics::note(format_args!(
+                "downloads: boost journal not saved (save, store queue refused)"
+            ));
+            return;
+        }
+        // Remember what the store holds, so quitting does not write it again.
+        if let Ok(mut active) = self.active.try_borrow_mut() {
+            if let Some(boost) = active
+                .get_mut(&id)
+                .and_then(|transfer| transfer.boost.as_mut())
+            {
+                boost.journal_kept = JournalKept {
+                    json: Some(text),
+                    refused,
+                };
+            }
         }
     }
 
@@ -1508,6 +1571,7 @@ impl Downloads {
             journal: Some(journal),
             connections: 0,
             journal_saved: now,
+            journal_kept: JournalKept::default(),
             probe_started: None,
             user_paused,
             scheduled_at,
@@ -1710,6 +1774,7 @@ impl Downloads {
             journal: None,
             connections: 0,
             journal_saved: Instant::now(),
+            journal_kept: JournalKept::default(),
             probe_started: None,
             user_paused: false,
             scheduled_at: None,
@@ -2275,6 +2340,17 @@ mod tests {
     }
 
     #[test]
+    fn boost_kept_journal_is_not_written_again_unless_refused_or_changed() {
+        let mut kept = JournalKept::default();
+        assert!(!kept.holds("{\"a\":1}"));
+        kept.json = Some("{\"a\":1}".into());
+        assert!(kept.holds("{\"a\":1}"));
+        assert!(!kept.holds("{\"a\":2}"));
+        kept.refused.store(true, Ordering::Relaxed);
+        assert!(!kept.holds("{\"a\":1}"));
+    }
+
+    #[test]
     fn boost_bare_request_drops_cookie_and_referer_once() {
         let full = probe_request(Some("a=b"), Some("https://other.example.test"));
         let bare = bare_request(&full).expect("something to leave out");
@@ -2413,6 +2489,7 @@ mod tests {
             journal: None,
             connections: 0,
             journal_saved: Instant::now(),
+            journal_kept: JournalKept::default(),
             probe_started: Some(Instant::now()),
             user_paused: true,
             scheduled_at: Some(1_700_000_000),
@@ -2455,6 +2532,7 @@ mod tests {
             journal: None,
             connections,
             journal_saved: Instant::now(),
+            journal_kept: JournalKept::default(),
             probe_started: None,
             user_paused: false,
             scheduled_at,
