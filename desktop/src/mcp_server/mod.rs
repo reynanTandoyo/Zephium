@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::AppHandle;
-use tokio::io::{AsyncRead, AsyncWrite, BufReader};
+use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, BufReader};
 use tokio::sync::watch;
 use zephium_core::mcp_server::{McpActivity, McpApp};
 use zephium_core::ports::store::Store as _;
@@ -35,7 +35,7 @@ use zephium_mcp::server::keys::AppKey;
 use zephium_mcp::server::limits::{
     CappedLines, InFlight, RateLimiter, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
 };
-use zephium_mcp::server::rmcp::{Peer, RoleServer, ServiceExt as _};
+use zephium_mcp::server::rmcp::{Peer, RoleServer, ServerHandler, ServiceExt};
 use zephium_store::SqliteStore;
 
 use handler::Handler;
@@ -307,15 +307,81 @@ pub(super) fn admit(
     Ok(())
 }
 
-fn admit_now(state: &State, app_id: Option<&str>) -> Result<(), HandshakeRefusal> {
-    let (total, per_app) = state.sessions.counts(app_id);
-    admit(
-        state.switch.enabled(),
-        state.switch.stopped(),
-        crate::private_window::private_in_front(),
-        total,
-        per_app,
-    )
+/// What a handshake looks at, apart from the server `State`, so tests can
+/// give their own switch, sessions, app rows and keys.
+struct Door<'a> {
+    switch: &'a Switch,
+    sessions: &'a Sessions,
+    /// Whether a private window is in front.
+    private: &'a (dyn Fn() -> bool + Sync),
+    /// The app row; the outer `None` means the store could not be read.
+    find: &'a (dyn Fn(&str) -> Option<Option<McpApp>> + Sync),
+    /// The stored key of an app, if there is one.
+    key: &'a (dyn Fn(&str) -> Option<AppKey> + Sync),
+    /// Writes one diagnostics line.
+    log: &'a (dyn Fn(&str) + Sync),
+}
+
+impl Door<'_> {
+    fn admit(&self, app_id: Option<&str>) -> Result<(), HandshakeRefusal> {
+        let (total, per_app) = self.sessions.counts(app_id);
+        admit(
+            self.switch.enabled(),
+            self.switch.stopped(),
+            (self.private)(),
+            total,
+            per_app,
+        )
+    }
+
+    fn lookup(&self, app_id: &str) -> Result<(McpApp, AppKey), HandshakeRefusal> {
+        // The per-app session limit needs the app id, which the first `admit`
+        // has not seen.
+        self.admit(Some(app_id))?;
+        let app = match (self.find)(app_id) {
+            Some(Some(app)) => app,
+            Some(None) => return Err(HandshakeRefusal::UnknownApp),
+            None => return Err(HandshakeRefusal::Busy),
+        };
+        let key = checked_key((self.key)(app_id), &app.key_check)?;
+        Ok((app, key))
+    }
+
+    /// The server side of the handshake on one connection, with its one
+    /// diagnostics line. The app that proved its key, or the refusal.
+    async fn handshake<R, W>(
+        &self,
+        reader: &mut R,
+        writer: &mut W,
+    ) -> Result<McpApp, HandshakeRefusal>
+    where
+        R: AsyncBufRead + Unpin,
+        W: AsyncWrite + Unpin,
+    {
+        let mut found: Option<McpApp> = None;
+        let handshake = server_handshake(
+            reader,
+            writer,
+            || self.admit(None),
+            |app_id| {
+                let (app, key) = self.lookup(app_id)?;
+                found = Some(app);
+                Ok(key)
+            },
+        )
+        .await;
+        let kind = found.as_ref().map_or("unknown", |app| app.kind.as_str());
+        let result = handshake
+            .as_ref()
+            .err()
+            .map_or("ok", |refusal| refusal.code());
+        (self.log)(&format!("mcp: handshake kind={kind} result={result}"));
+        match (handshake, found) {
+            (Ok(_), Some(app)) => Ok(app),
+            (Err(refusal), _) => Err(refusal),
+            (Ok(_), None) => Err(HandshakeRefusal::Malformed),
+        }
+    }
 }
 
 /// The stored key, if it is the one the app row was made with. A missing or
@@ -325,21 +391,6 @@ fn checked_key(key: Option<AppKey>, key_check: &str) -> Result<AppKey, Handshake
         Some(key) if key.check() == key_check => Ok(key),
         _ => Err(HandshakeRefusal::UnknownApp),
     }
-}
-
-fn lookup(state: &State, app_id: &str) -> Result<(McpApp, AppKey), HandshakeRefusal> {
-    // The per-app session limit needs the app id, which `admit` has not seen.
-    admit_now(state, Some(app_id))?;
-    let app = match state.store.find_mcp_app(app_id.to_owned()) {
-        Some(Some(app)) => app,
-        Some(None) => return Err(HandshakeRefusal::UnknownApp),
-        None => return Err(HandshakeRefusal::Busy),
-    };
-    let key = checked_key(
-        credentials::read_key(&state.identity, app_id),
-        &app.key_check,
-    )?;
-    Ok((app, key))
 }
 
 async fn stop_requested(stop: &mut watch::Receiver<bool>) {
@@ -452,27 +503,21 @@ where
     // The same buffered reader carries on after the handshake, so no MCP
     // bytes that arrived with the last handshake line are lost.
     let mut reader = BufReader::new(reader);
-    let mut found: Option<McpApp> = None;
-    let handshake = server_handshake(
-        &mut reader,
-        &mut writer,
-        || admit_now(state, None),
-        |app_id| {
-            let (app, key) = lookup(state, app_id)?;
-            found = Some(app);
-            Ok(key)
-        },
-    )
-    .await;
-    let kind = found.as_ref().map_or("unknown", |app| app.kind.as_str());
-    let result = handshake
-        .as_ref()
-        .err()
-        .map_or("ok", |refusal| refusal.code());
-    line(format_args!("mcp: handshake kind={kind} result={result}"));
-    let (Ok(_), Some(app)) = (handshake, found) else {
+    let find = |app_id: &str| state.store.find_mcp_app(app_id.to_owned());
+    let key = |app_id: &str| credentials::read_key(&state.identity, app_id);
+    let log = |text: &str| line(format_args!("{text}"));
+    let door = Door {
+        switch: &state.switch,
+        sessions: &state.sessions,
+        private: &crate::private_window::private_in_front,
+        find: &find,
+        key: &key,
+        log: &log,
+    };
+    let Ok(app) = door.handshake(&mut reader, &mut writer).await else {
         return;
     };
+    let kind = app.kind.as_str();
     let mut ticket: Ticket<'static> = match state.sessions.register(&app.id) {
         Ok(ticket) => ticket,
         Err(refusal) => {
@@ -489,151 +534,41 @@ where
         app_id: app.id.clone(),
         profile: app.profile,
     };
+    run_session(handler, reader, writer, &mut ticket, &state.peers, &app.id).await;
+    drop(ticket);
+    line(format_args!("mcp: session kind={kind} result=closed"));
+    changed();
+}
+
+/// Serves MCP to `handler` over the stream of a session that passed the
+/// handshake, until the app leaves or the session is ended. The line cap is
+/// on the reading side. Ending the session closes the stream.
+async fn run_session<H, R, W>(
+    handler: H,
+    reader: R,
+    writer: W,
+    ticket: &mut Ticket<'_>,
+    peers: &Peers,
+    app_id: &str,
+) where
+    H: ServerHandler + ServiceExt<RoleServer>,
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+{
     let transport = (CappedLines::new(reader), writer);
     let running = tokio::select! {
-        served = handler.serve(transport) => served.ok(),
+        served = ServiceExt::<RoleServer>::serve(handler, transport) => served.ok(),
         () = ticket.ended() => None,
     };
     if let Some(running) = running {
-        let _peer = state.peers.add(&app.id, running.peer().clone());
+        let _peer = peers.add(app_id, running.peer().clone());
         // Dropping the running service cancels it and closes the pipe.
         tokio::select! {
             _ = running.waiting() => {}
             () = ticket.ended() => {}
         }
     }
-    drop(ticket);
-    line(format_args!("mcp: session kind={kind} result=closed"));
-    changed();
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    use std::time::Instant;
-    use zephium_mcp::server::approvals::Preview;
-
-    const A: &str = "0123456789abcdef01234567";
-    const B: &str = "fedcba987654321012345678";
-
-    #[test]
-    fn admit_follows_the_rules_in_order() {
-        use HandshakeRefusal::{Busy, Off, PrivateWindow};
-        let max_total = MAX_SESSIONS_TOTAL;
-        let max_app = MAX_SESSIONS_PER_APP;
-        // (enabled, stopped, private, total, per_app) -> verdict
-        let table = [
-            ((true, false, false, 0, 0), Ok(())),
-            ((true, false, false, max_total - 1, max_app - 1), Ok(())),
-            ((false, false, false, 0, 0), Err(Off)),
-            ((true, true, false, 0, 0), Err(Off)),
-            ((false, true, true, max_total, max_app), Err(Off)),
-            ((true, false, true, 0, 0), Err(PrivateWindow)),
-            ((true, false, true, max_total, max_app), Err(PrivateWindow)),
-            ((true, false, false, max_total, 0), Err(Busy)),
-            ((true, false, false, 0, max_app), Err(Busy)),
-            ((true, false, false, max_total + 5, max_app + 5), Err(Busy)),
-        ];
-        for ((enabled, stopped, private, total, per_app), expected) in table {
-            assert_eq!(
-                admit(enabled, stopped, private, total, per_app),
-                expected,
-                "enabled={enabled} stopped={stopped} private={private} total={total} per_app={per_app}"
-            );
-        }
-    }
-
-    #[test]
-    fn switch_on_clears_stop_all() {
-        let switch = Switch::default();
-        assert!(!switch.enabled());
-        switch.set(true);
-        assert!(switch.enabled() && !switch.stopped());
-        switch.stop();
-        assert!(!switch.enabled() && switch.stopped());
-        switch.set(false);
-        assert!(switch.stopped(), "switching off keeps Stop all in force");
-        switch.set(true);
-        assert!(switch.enabled() && !switch.stopped());
-    }
-
-    fn pending(broker: &Broker, app: &str) {
-        let preview = Preview {
-            label: "Send".to_owned(),
-            rows: Vec::new(),
-            body: None,
-        };
-        broker
-            .request(
-                app,
-                "mail_send",
-                &json!({"to": "me"}),
-                preview,
-                Instant::now(),
-            )
-            .expect("queued");
-    }
-
-    #[tokio::test]
-    async fn stop_all_ends_every_session_denies_approvals_and_switches_off() {
-        let switch = Switch::default();
-        switch.set(true);
-        let sessions = Sessions::default();
-        let broker = Broker::new();
-        let mut first = sessions.register(A).expect("first");
-        let mut second = sessions.register(B).expect("second");
-        pending(&broker, A);
-        assert_eq!(stop_all_parts(&switch, &sessions, &broker), (2, 1));
-        assert_eq!(sessions.counts(None), (0, 0));
-        first.ended().await;
-        second.ended().await;
-        assert_eq!(
-            admit(switch.enabled(), switch.stopped(), false, 0, 0),
-            Err(HandshakeRefusal::Off)
-        );
-        // A second Stop all finds nothing left.
-        assert_eq!(stop_all_parts(&switch, &sessions, &broker), (0, 0));
-    }
-
-    #[tokio::test]
-    async fn private_window_ends_sessions_but_keeps_the_switch_on() {
-        let switch = Switch::default();
-        switch.set(true);
-        let sessions = Sessions::default();
-        let broker = Broker::new();
-        let mut ticket = sessions.register(A).expect("ticket");
-        pending(&broker, B);
-        assert_eq!(end_everything(&sessions, &broker), (1, 1));
-        ticket.ended().await;
-        assert_eq!(sessions.counts(Some(A)), (0, 0));
-        assert!(switch.enabled() && !switch.stopped());
-        // While it stays in front, new handshakes are refused.
-        assert_eq!(
-            admit(switch.enabled(), switch.stopped(), true, 0, 0),
-            Err(HandshakeRefusal::PrivateWindow)
-        );
-    }
-
-    #[test]
-    fn checked_key_refuses_a_missing_or_stale_credential() {
-        let key = AppKey::generate().expect("random");
-        let check = key.check();
-        assert!(checked_key(Some(key.clone()), &check).is_ok());
-        assert_eq!(
-            checked_key(None, &check).err(),
-            Some(HandshakeRefusal::UnknownApp)
-        );
-        let other = AppKey::generate().expect("random");
-        assert_eq!(
-            checked_key(Some(other), &check).err(),
-            Some(HandshakeRefusal::UnknownApp)
-        );
-    }
-
-    #[test]
-    fn instructions_say_results_are_data() {
-        assert!(handler::INSTRUCTIONS.starts_with("Zephium gives you"));
-        assert_eq!(handler::UNKNOWN_TOOL, "Unknown tool.");
-    }
-}
+mod tests;
