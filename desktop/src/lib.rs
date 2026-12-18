@@ -120,6 +120,7 @@ mod login_item;
 mod mail;
 mod mail_window;
 mod material;
+mod mcp_server;
 mod media;
 mod memory_pressure;
 mod menu_float;
@@ -7939,6 +7940,7 @@ fn finish_browser_setup(
     focus_alerts::install(app);
     calendar::install(app, &data_dir);
     mail::install(app);
+    mcp_server::install(app, store.clone());
 
     #[cfg(target_os = "windows")]
     let privileged_runtime = prepare_privileged_runtime_directories(&data_dir)?;
@@ -8587,6 +8589,7 @@ fn finish_browser_setup(
             private_window::follow(&emit_handle, &view);
             if view.private {
                 page_assist::on_private_window_active();
+                mcp_server::on_private_window_active();
             }
             emit_to_privileged(&emit_handle, MAIN_LABEL, "zephium:profiles", &view)
         }

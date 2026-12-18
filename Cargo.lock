@@ -7980,6 +7980,7 @@ dependencies = [
  "zephium-import",
  "zephium-ipc",
  "zephium-mail",
+ "zephium-mcp",
  "zephium-notes",
  "zephium-oauth",
  "zephium-sandbox",
