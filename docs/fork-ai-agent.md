@@ -227,11 +227,10 @@ frame projects it.
 
 Under the decision in section 2 the tools stay **inside Zephium**: they are
 `LeadToolSet` implementations the lead loop (and Ask) calls after admission.
-There is one declaration of every tool, and it carries its risk class. A local
-MCP server over the same declarations is **not exposed to the AI app** while
-T-490 stands; it is specified here so that it can be added without redesign
-and so that the requirements are binding if the person ever changes the
-decision (section 5).
+There is one declaration of every tool, and it carries its risk class. Since
+DEC-107 (2026-12-15) the same tool layer is offered to outside AI apps through a
+local MCP server; see [fork-mcp-server.md](fork-mcp-server.md). Zephium's own AI
+apps still run as plain models (section 2).
 
 ### 4.1 One declaration, four risk classes
 
