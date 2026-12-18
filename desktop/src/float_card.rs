@@ -893,7 +893,7 @@ fn build(app: &tauri::AppHandle) -> bool {
         match builder.parent(&main) {
             Ok(builder) => builder
                 .data_directory(controller.runtime.clone())
-                .additional_browser_args(crate::PRIVILEGED_WEBVIEW2_BROWSER_ARGS),
+                .additional_browser_args(crate::qa_control::privileged_browser_args()),
             Err(error) => {
                 crate::write_diagnostic(format_args!("float card: build error: {error}"));
                 return false;

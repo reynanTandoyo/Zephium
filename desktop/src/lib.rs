@@ -145,6 +145,9 @@ mod private_window;
 #[cfg(target_os = "windows")]
 mod privileged_runtime_windows;
 mod profiles;
+// Fork (T-1161, DEC-124): the `--qa-control` start flag for live QA.
+#[cfg(target_os = "windows")]
+mod qa_control;
 mod reader;
 mod recently_closed;
 mod relaunch;
@@ -7790,6 +7793,8 @@ fn build_profile_menu(
 fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
     if matches!(event, tauri::RunEvent::Exit) {
         page_assist::shutdown_sessions();
+        #[cfg(target_os = "windows")]
+        qa_control::withdraw();
     }
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     if matches!(event, tauri::RunEvent::Exit)
@@ -8010,7 +8015,13 @@ fn finish_browser_setup(
         // Supplying any explicit value replaces Wry's default, which
         // also disables msSmartScreenProtection. Keep only the
         // feature suppressions privileged chrome needs.
-        .additional_browser_args(PRIVILEGED_WEBVIEW2_BROWSER_ARGS);
+        .additional_browser_args(qa_control::privileged_browser_args());
+    // Fork (T-1161): the visible sign that the debugging port is open.
+    #[cfg(target_os = "windows")]
+    let main_builder = match qa_control::main_window_title() {
+        Some(title) => main_builder.title(title),
+        None => main_builder,
+    };
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     let main_builder = main_builder.on_download(|_, _| false);
     #[cfg(feature = "file-workflows-qa")]
@@ -8083,6 +8094,9 @@ fn finish_browser_setup(
             }
         })
         .build()?;
+    // Fork (T-1161): tells the live-QA runner which ports are open.
+    #[cfg(target_os = "windows")]
+    qa_control::publish(&data_dir);
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     window_frame::install(
         &window,
@@ -9093,7 +9107,7 @@ fn finish_browser_setup(
         #[cfg(target_os = "windows")]
         let panel_builder = panel_builder
             .data_directory(privileged_runtime.panel.clone())
-            .additional_browser_args(PRIVILEGED_WEBVIEW2_BROWSER_ARGS);
+            .additional_browser_args(qa_control::privileged_browser_args());
         #[cfg(not(all(unix, not(target_os = "macos"))))]
         let panel_builder = panel_builder.on_download(|_, _| false);
         #[cfg(target_os = "windows")]
@@ -9344,6 +9358,10 @@ pub fn run() {
     if zephium_credentials::set_windows_identity(&context.config().identifier).is_err() {
         diagnostic!("security: could not initialize the Windows credential namespace");
     }
+    // Fork (T-1161, DEC-124): before any window or page view exists, so the
+    // engine knows its page port; does nothing without `--qa-control`.
+    #[cfg(target_os = "windows")]
+    qa_control::start();
     #[cfg(target_os = "macos")]
     let runtime_security_advisories = match platform::imp::enforce_runtime_security_floor() {
         Ok(advisory) => advisory,

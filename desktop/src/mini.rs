@@ -374,7 +374,7 @@ fn build(app: &tauri::AppHandle, opened: MiniOpenedView) -> bool {
         .decorations(false)
         .shadow(true)
         .data_directory(factory.runtime.clone())
-        .additional_browser_args(crate::PRIVILEGED_WEBVIEW2_BROWSER_ARGS);
+        .additional_browser_args(crate::qa_control::privileged_browser_args());
     let window = match builder.build() {
         Ok(window) => window,
         Err(error) => {

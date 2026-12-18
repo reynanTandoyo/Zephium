@@ -68,6 +68,8 @@ pub use platform::windows::{gesture_pointer_moved, record_gesture_button, set_ge
 pub use platform::windows::set_pdf_diagnostics;
 // Fork (T-995): where the engine's closed facts go on every platform.
 pub use diagnostics::set_engine_diagnostics;
+// Fork (T-1161): the live-QA debugging port, set only by `--qa-control`.
+pub use network::set_qa_debug_port;
 // Fork (T-948): what a Glance page reports when Escape is pressed in it.
 #[cfg(target_os = "windows")]
 pub use platform::windows::GLANCE_ESCAPE;
