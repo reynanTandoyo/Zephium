@@ -34,3 +34,14 @@ describe("settings sidebar labels", () => {
     }
   });
 });
+
+describe("message catalogs", () => {
+  it.each(locales)("%s has every English key with the same placeholders", (locale) => {
+    const strings = catalog(locale);
+    const missing = Object.keys(english).filter((key) => !(key in strings));
+    expect(missing).toEqual([]);
+    for (const [key, text] of Object.entries(english)) {
+      expect(placeholders(strings[key] ?? ""), key).toEqual(placeholders(text));
+    }
+  });
+});
