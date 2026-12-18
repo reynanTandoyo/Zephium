@@ -795,3 +795,4 @@
 {"time":"2026-12-18T09:58:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-227","event":"created","detail":"approved"}
 {"time":"2026-12-18T09:58:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-228","event":"created","detail":"approved"}
 {"time":"2026-12-18T09:58:27+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-229","event":"created","detail":"approved"}
+{"time":"2026-12-18T10:33:56+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-225","event":"changed","detail":"section Cause"}

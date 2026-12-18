@@ -13,6 +13,7 @@
 - history: 2026-12-17T17:27:31+01:00 reynan via reynan-claude: created
 - history: 2026-12-17T17:27:31+01:00 reynan via reynan-claude: approved
 - history: 2026-12-18T09:29:42+01:00 reynan via reynan-claude: changed — section Cause
+- history: 2026-12-18T10:33:56+01:00 reynan via reynan-claude: changed — section Cause
 
 ## Observation
 
@@ -24,4 +25,4 @@ target/plan28/test-run1..5.log; work-dir.log (528 passed); single file 10/10 pas
 
 ## Cause
 
-The difference is how the steps are started: phase runs test_cmd through cmd /D /S /C with CREATE_NO_WINDOW and stdin set to null (phase src/runner.rs shell_command). The same command, pwsh scripts/fork/phase-test.ps1 -Only frame-component:src/features/work, started from a terminal passed (528 passed, 690 s, 2026-12-18); under phase it failed 4 of 4 times. Why a console-less start leaves the privacy proof unclear (animations, pending mutations or viewport) is not yet known; T-1143 keeps the follow-up.
+Not the console-less start: a probe (2026-12-18) ran the whole Work folder through cmd /D /S /C with CREATE_NO_WINDOW and stdin null, as phase does, and SemanticMedia passed; under the load of four worker builds a different test failed instead (ModelPickerLook 'the effort at every level, from the slider's keys': locator.screenshot timeout 360 ms, element not stable). The Work folder has load-sensitive tests; the phase-only failures of SemanticMedia are not explained by how phase starts the command.

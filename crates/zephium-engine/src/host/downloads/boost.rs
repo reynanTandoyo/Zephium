@@ -2506,15 +2506,7 @@ mod tests {
             None
         );
         assert_eq!(
-            keep_refusal(
-                true,
-                DownloadState::Paused,
-                false,
-                false,
-                true,
-                false,
-                true
-            ),
+            keep_refusal(true, DownloadState::Paused, false, false, true, false, true),
             None
         );
         // A private download, a native or undecided one, one already ending,

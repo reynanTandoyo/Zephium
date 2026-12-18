@@ -21694,13 +21694,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): Failed live in batch 28 (2026-12-18): paused boosted ISO logged 'boost not kept at quit', then 'boost restore failed (missing_file)'. Cause: keeps_for_restart needs transfer.destination, never set for a live Windows download. Follow-up T-1144 (FND-226).
 
 ### T-1135 · Booster: Hetzner speed-test hosts close the TLS connection for reqwest+rustls, so the booster declines (network) where curl and WebView2 work
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1135-claude
 - priority: P3 · difficulty: 2 · type: bug · area: booster
 - why: Some servers refuse the booster's TLS client; downloads still finish through the normal path but are not boosted
 - summary: Live check 2026-12-17: ash-speed/nbg1-speed.hetzner.com and speed.hetzner.de answer reqwest 0.13.4 (rustls) with 'peer closed connection without sending TLS close_notify' while curl (schannel) gets 206; go.dev/dl.google.com, kernel.org, OVH and test-videos.co.uk work with rustls. The engine logs 'boost declined (network)' and falls back correctly (hash identical). Find the cause (cipher suites, TLS 1.3 only, ALPN, SNI) and decide: native-tls/schannel on Windows (DEC-121 Windows-only) or a rustls config the servers accept. Scratch probe: target/plan27/probe.
 - files: crates/zephium-download-booster/src/client.rs, crates/zephium-download-booster/Cargo.toml
+- commit: 70a34bb2ea2b63cc54e548a55db0e33a9b7316e9
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
+- note (2026-12-18, phase-T-1135-claude): done — Cause: Hetzner closes the connection to a request without a User-Agent header (reproduced with curl; reqwest sends none). Client now sets a fallback User-Agent; the page's own agent still replaces it. Added a unit test; not run in CODE.
 
 ### T-1136 · Downloads: a file address typed into the address bar never downloads (no site question, page shows 'Can't open'), only links on a page do
 - status: done
@@ -21755,12 +21758,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): Passed live in batch 28 (2026-12-18), see FND-229.
 
 ### T-1140 · Settings and Colours labels stay English in German (and other languages): the Protection page strings and about 170 other keys have no translation
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1140-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - why: Every Settings label should follow the interface language; T-1139 fixed the sidebar sections and the Colours page only
 - summary: Live check 2026-12-17 and a catalog check: frame/messages/de.json lacks 172 keys (183 in ja and the other ten catalogs) that en.json has. The Settings ones are settings_protection_*, settings_material_* (17 keys, the Protection page). The rest are pdf_*, reader_*, search_*, native_*, boost_*, tab_*, privacy_*, webext_*, blocker_*, command_*, calendar_menu_* and a few others. Each missing key falls back to English at runtime (frame/i18n-locales.ts). Translate them in all 12 catalogs; keep placeholders; the sidebar test in frame/src/features/settings/tests/sidebar-labels.test.ts shows the pattern.
+- commit: 5c73aea3a315c5e65570b41a1b069fe645b5e7a4
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, phase-T-1139-claude): added
+- note (2026-12-18, phase-T-1140-claude): done — Added the 172 (de) / 183 (11 other languages) missing catalog keys with translations; unit test checks every locale has every English key and placeholders. Not run in CODE; tests run in phase test.
 
 ### T-1141 · Float card: hide a stray idle window with Win32 ShowWindow(SW_HIDE); tao's hide() is a no-op once its own visible flag is false
 - status: dropped
@@ -21773,29 +21779,37 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): dropped — Folded into T-1128 (same file, in batch 28 scope)
 
 ### T-1142 · Audit frame commands that can send more than 64 KiB (vendored wry drops them silently and the call hangs)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1142-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - why: The 64 KiB IPC body limit in vendor/wry made screenshot Save hang forever; other commands with big arguments hang the same way
 - summary: List every command in frame/src/shared/ipc/bindings.ts whose arguments can exceed 64 KiB (base64 bytes, data URLs, drafts with attachments, calendar_invitation_parse bytesB64, mail send/draft bodies, notes, imports). For each, either bound the input with a clear refusal in the frame or send it in pieces like save_screenshot (59b4c306). Also make an over-limit body answer with an error instead of no answer, if that can be done in the fork's wry patch set without weakening the limit.
-- files: frame/src/shared/ipc, vendor/wry/src/native_bounds.rs (read)
+- files: frame/src/shared/ipc/payload-limit.ts, frame/src/shared/ipc/payload-limit.test.ts
+- read: vendor/wry/src/native_bounds.rs
+- commit: 340bc320cb6ecef6d1ad0fe72b3c51a3cbfe02f7
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
+- note (2026-12-18, phase-T-1142-claude): done — Audit done: mail send/draft/schedule (attachments up to 20 MiB) and calendar_invitation_parse (1 MiB) hang over 64 KiB; added shared/ipc/payload-limit.ts helper + tests; follow-ups T-1147..T-1149
 
 ### T-1143 · Flaky component test: SemanticMedia 'a larger observed image is sanitized...' gets 'unavailable' instead of 'fetch' under load
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1143-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - why: A flaky test makes phase TEST fail for unrelated batches
 - summary: Batch 28 TEST run 1 (full src/features/work dir, 795 s, busy machine): SemanticMedia.component.test.ts:140 expected status 'fetch', got 'unavailable'; passed 3 of 3 alone. Batch 26 already made its fixture cheaper (fa63278e2). Find the time budget the observed-image fetch races against and make the test deterministic (fake timer or a larger budget in the test only, without changing the production bound).
-- files: frame/src/features/work/tests/SemanticMedia.component.test.ts
+- files: frame/src/features/work/tests/SemanticMedia.component.test.ts, frame/src/features/work/tests/ModelPickerLook.component.test.ts
+- commit: 0cc4625bbf6e14ed773f419a3be893bf8efac861
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, reynan-claude): Orchestrator 2026-12-17: page script retries the M1 call up to 3 times, test timeout 30 s; failed twice in the full work run before. Close after the next full-folder run passes.
 - note (2026-12-17, reynan-claude): Batch 28: refusal 9 at stage 8 (semantic-pixel-privacy-v1.js proof.c false: pending mutation records, running animations or viewport size) in every phase run, never in direct runs. Next: log which clear=false branch hits (test-only copy of the probe) and compare the phase-started browser (window size/visibility).
 - note (2026-12-18, reynan-claude): 2026-12-18: same phase-test.ps1 step passes when started from a terminal (528 passed, 690s) and fails only under phase run test, which starts commands with CREATE_NO_WINDOW and stdin null. Batch 28 got its test stamp because the script remembered the terminal pass. Next: start vitest the way phase does (CREATE_NO_WINDOW) and log which clear=false branch hits.
+- note (2026-12-18, reynan-claude): Probe 2026-12-18 (target/plan29/probe.py, probe-nowindow.log): whole Work folder started like phase (CREATE_NO_WINDOW, stdin null) under load of 4 worker builds: SemanticMedia passed, ModelPickerLook 'the effort at every level, from the slider's keys' failed (locator.screenshot timeout 360 ms, element not stable). So not the console-less start; the folder has load-sensitive tests. Scope: make both tests settle deterministically before they assert/screenshot, without widening production budgets or weakening what they check.
+- note (2026-12-18, phase-T-1143-claude): done — ModelPickerLook: explicit 90 s timeout and settle() waits for finite animations; SemanticMedia already carried retry+settle from earlier commits. Not run in CODE (tests run in phase TEST).
 
 ### T-1144 · Booster: a boosted download is still never kept at quit; keeps_for_restart needs transfer.destination, which a live Windows download never has
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1144-claude
 - priority: P1 · difficulty: 2 · type: bug
 - summary: Pausing a boosted download and closing Zephium still loses it: the row says Couldn't finish after the next start.
 - files: crates/zephium-engine/src/host/downloads/boost.rs
@@ -21803,11 +21817,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Decide what keeps_for_restart really needs on Windows (the staging folder and journal, not the restore-only destination object); drop or replace the destination condition; log which condition refused ('boost not kept at quit (<reason>)'); add a test built from a transfer as platform_windows creates it.
 - accept: Live: a paused boosted download and one quit while receiving are both Paused after the next start, Resume finishes, SHA-256 equals the published one; log has no 'not kept' or 'missing_file'.
 - verify: cargo test -p zephium-engine --locked boost
+- verified: 2026-12-18
+- commit: 0cd9db12a1b484dbf979f0675f6c9d7785263130
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, phase-T-1144-claude): verify deferred
+- note (2026-12-18, phase-T-1144-claude): done — keep_refusal: profile-owned = not Ephemeral (live downloads are Partition::Default); staging from destination or record; refusal reason logged; tests added (not run in CODE)
 
 ### T-1145 · Save video: still no button on a video file opened directly (.mp4 address); the watch never starts there
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1145-claude
 - priority: P2 · difficulty: 2 · type: bug
 - summary: Opening a bare .mp4 address still shows no Save video button; on a normal page with a video it works.
 - files: crates/zephium-engine/src/host/navigation.rs, crates/zephium-engine/src/host/video_save.rs
@@ -21815,11 +21834,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Log at complete_title_attribution entry/exit for media documents to see which check returns early; start the watch for a committed media document too (or on the document's load/finished signal), keeping the epoch check.
 - accept: Live: the bare .mp4 address shows Save video on hover; the saved file's hash equals a curl copy; w3schools still works.
 - verify: cargo test -p zephium-engine --locked video_save
+- verified: 2026-12-18
+- commit: ea31947b972aec6e5886028b98c7567fad789c96
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, phase-T-1145-claude): verify deferred
+- note (2026-12-18, phase-T-1145-claude): done — Media document: Save video watch now also starts at commit for a direct .mp4/.webm/.m4v address (kept, never doubled, when the finish signal arrives); closed-word diagnostics for the media finish path. Unit tests added (address helper, commit-start wiring); not run in CODE. Live check still needed.
 
 ### T-1146 · Booster: a file address typed into the address bar is never boosted (probe declines 'network'); the same file from a page link is boosted
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1146-claude
 - priority: P3 · difficulty: 2 · type: bug
 - summary: Downloads started by typing the file address work but always go at normal speed; from a link the booster takes over.
 - files: crates/zephium-engine/src/host/downloads/boost.rs, crates/zephium-engine/src/host/downloads/platform_windows.rs
@@ -21827,7 +21851,39 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Log the probe's decline cause (status class, redirect, missing range) without the address; compare the BoostRequest built for a typed navigation with the link one and make the typed path send the same request.
 - accept: Live: the typed address logs 'boost took over (parts=N)' and the file's SHA-256 matches go.dev's.
 - verify: cargo test -p zephium-engine --locked boost
+- verified: 2026-12-18
+- commit: 6fa4a5f6d6b7e79b5977b37ec822bf1c7c8b57f2
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, phase-T-1146-claude): verify deferred
+- note (2026-12-18, phase-T-1146-claude): done — Probe request headers made safe (non-ASCII/control cookies and UA dropped), one bare retry after a network decline, request-shape diagnostics line; tests added, run in TEST
+
+### T-1147 · Mail send / save draft / schedule send hang when the message is over 64 KiB (any attachment over about 45 KB, or a long HTML body)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: mail
+- why: mail_send, mail_save_draft and mail_schedule_send carry MailDraftV1 with data_base64 attachments (frame allows 15 MiB each, 20 MiB total); the vendored wry drops the command, so Send never settles
+- summary: Found by the T-1142 audit. Send attachments in pieces (like save_screenshot, 59b4c306: a staging command that assembles bounded pieces, then mail_send references the staged id) or refuse with a clear message in the frame. Use frame/src/shared/ipc/payload-limit.ts (ipcPayloadBytes, ipcTextPieces) for the measuring.
+- files: frame/src/domain/mail/compose.svelte.ts, frame/src/domain/mail/compose.ts, desktop/src/mail.rs
+- note (2026-12-18, phase-T-1142-claude): added
+
+### T-1148 · Calendar invitation parse (calendar_invitation_parse bytesB64, up to about 1 MiB) and other large single-string commands hang over 64 KiB
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: calendar
+- why: calendar_invitation_parse accepts 1 MiB base64 on the Rust side but the host drops any command body over 64 KiB, so a big invitation attachment never settles
+- summary: Found by the T-1142 audit. Same family, smaller: userscripts_save source, work_save_calendar text, work_edit_draft body, mail_crypto_import_text text, calendar_create_event/update draft (description), work_save_connection draft, work_operation input, mail_set_rules. For each: refuse with a clear message in the frame when ipcPayloadBytes(args) is over IPC_SAFE_BODY_BYTES, or send in pieces. Helper: frame/src/shared/ipc/payload-limit.ts.
+- files: frame/src/domain/calendar, frame/src/domain/mail, frame/src/domain/userscripts
+- note (2026-12-18, phase-T-1142-claude): added
+
+### T-1149 · vendored wry: answer an over-limit IPC command with an error instead of dropping it (webview2/mod.rs, custom protocol handler)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: engine
+- why: The 64 KiB limit stays, but a dropped command leaves the invoke promise pending forever; the host should answer the request with a 413 and the error callback
+- summary: Found by the T-1142 audit. webview2/mod.rs prepare_web_request returns CustomProtocolRequestTooLarge and take_pwstr_bounded returns early (postMessage path) with no reply. Tauri __TAURI_INTERNALS__.invoke is a non-writable property, so the frame cannot wrap it; the answer has to come from the host. Needs a fork-patch entry (FORK.toml / UPSTREAM_FILES) and a probe against the real engine first.
+- files: vendor/wry/src/webview2/mod.rs, vendor/wry/src/native_bounds.rs
+- note (2026-12-18, phase-T-1142-claude): added
 
 ## Done
 
