@@ -59,5 +59,23 @@ Write-Output "live-check: session lines $($lines.Count), panics $($panics.Count)
 if (-not $alive) { Write-Output "live-check: FAILED - the app exited during startup"; exit 1 }
 if ($panics.Count -gt 0) { Write-Output "live-check: FAILED - panic logged"; exit 1 }
 if ($urls.Count -gt 0) { Write-Output "live-check: FAILED - a log line contains an address"; exit 1 }
-Write-Output "live-check: ok - Zephium Custom pid $appId is running; continue with the batch checklist."
+Write-Output "live-check: ok - Zephium Custom pid $appId is running."
+
+# Optional scripted batch checklist (T-1162, docs/fork-live-qa.md): the module
+# named by LIVE_CHECKLIST, else scripts\fork\live\checklists\current.mjs when it
+# exists. The runner closes this smoke-test instance, starts Zephium with
+# --qa-control, drives the interface through Playwright and closes it again.
+$checklist = $env:LIVE_CHECKLIST
+if (-not $checklist) {
+  $current = Join-Path $root "scripts\fork\live\checklists\current.mjs"
+  if (Test-Path $current) { $checklist = $current }
+}
+if ($checklist) {
+  Write-Output "live-check: running the scripted checklist"
+  & node (Join-Path $root "scripts\fork\live\run.mjs") $checklist
+  if ($LASTEXITCODE -ne 0) { Write-Output "live-check: FAILED - the scripted checklist failed (exit $LASTEXITCODE)"; exit 1 }
+  Write-Output "live-check: ok - the scripted checklist passed; do the hands-on steps by hand."
+} else {
+  Write-Output "live-check: no scripted checklist (set LIVE_CHECKLIST or add checklists\current.mjs); continue with the batch checklist."
+}
 exit 0
