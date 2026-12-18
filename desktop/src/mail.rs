@@ -40,6 +40,8 @@ pub(crate) mod dkim;
 pub(crate) mod scheduled;
 #[path = "mail_snooze.rs"]
 pub(crate) mod snooze;
+#[path = "mail_upload.rs"]
+pub(crate) mod upload;
 
 const EVENT: &str = "zephium:mail-changed";
 const SETTING_ENABLED: &str = "mail.enabled";
@@ -5222,18 +5224,21 @@ pub(crate) async fn mail_send(
     draft: MailDraftV1,
 ) -> Reply<MailSendOutcomeV1> {
     let _permit = gate(&caller, "mail_send")?;
-    let outcome = async {
-        let account = load_account(&account).await?;
-        let draft = draft_in(&draft).map_err(|_| MailError::InvalidInput)?;
-        let sent = runtime().engine.send(&account, &draft).await?;
-        Ok::<_, MailError>(MailSendOutcomeV1 {
-            sent: true,
-            saved_copy: sent.saved_copy,
-        })
-    }
-    .await;
+    let outcome = send_draft(&account, &draft).await;
     log("send", outcome.is_ok());
     outcome.map_err(Into::into)
+}
+
+/// What `mail_send` does, for a draft the frame delivered whole or in pieces
+/// (`mail_send_staged`, T-1154).
+async fn send_draft(account: &str, draft: &MailDraftV1) -> Result<MailSendOutcomeV1, MailError> {
+    let account = load_account(account).await?;
+    let draft = draft_in(draft).map_err(|_| MailError::InvalidInput)?;
+    let sent = runtime().engine.send(&account, &draft).await?;
+    Ok(MailSendOutcomeV1 {
+        sent: true,
+        saved_copy: sent.saved_copy,
+    })
 }
 
 /// Stores a draft in the Drafts folder and returns its Message-ID; with
@@ -5247,17 +5252,23 @@ pub(crate) async fn mail_save_draft(
     replaces: Option<String>,
 ) -> Reply<String> {
     let _permit = gate(&caller, "mail_save_draft")?;
-    let outcome = async {
-        let account = load_account(&account).await?;
-        let draft = draft_in(&draft).map_err(|_| MailError::InvalidInput)?;
-        runtime()
-            .engine
-            .save_draft(&account, &draft, replaces.as_deref())
-            .await
-    }
-    .await;
+    let outcome = save_draft_as(&account, &draft, replaces.as_deref()).await;
     log("save_draft", outcome.is_ok());
     outcome.map_err(Into::into)
+}
+
+/// What `mail_save_draft` does (`mail_save_draft_staged`, T-1154).
+async fn save_draft_as(
+    account: &str,
+    draft: &MailDraftV1,
+    replaces: Option<&str>,
+) -> Result<String, MailError> {
+    let account = load_account(account).await?;
+    let draft = draft_in(draft).map_err(|_| MailError::InvalidInput)?;
+    runtime()
+        .engine
+        .save_draft(&account, &draft, replaces)
+        .await
 }
 
 /// Removes a stored draft by the Message-ID `mail_save_draft` returned, after

@@ -7,11 +7,11 @@ import type {
   MailProtectionV1,
   MailWindowComposeV1,
 } from "$shared/ipc/bindings";
-import { callMail, READ_TIMEOUT, SLOW_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
+import { callMail, READ_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
 import {
   buildDraft,
   bytesToBase64,
-  draftFitsWire,
+  draftCanTravel,
   MAX_ATTACHMENT_BYTES,
   MAX_TOTAL_ATTACHMENT_BYTES,
   safeFilename,
@@ -20,6 +20,7 @@ import {
   type ComposeFields,
   type DraftCheck,
 } from "./compose";
+import { saveDraft, scheduleDraft, sendDraft } from "./upload";
 
 /**
  * Where a message stands. `sent` is set only when the server accepted it; a
@@ -327,7 +328,7 @@ export class ComposeSession {
     const checked = this.check(false);
     if (!checked.ok) return quiet ? false : this.refuse(checked);
     const wire = this.outgoing(checked.draft);
-    if (!draftFitsWire(wire)) {
+    if (!draftCanTravel(wire)) {
       if (quiet) this.autosaveFailed = true;
       return quiet ? false : this.refuseOversize();
     }
@@ -339,10 +340,11 @@ export class ComposeSession {
     const generation = this.generation;
     const replaces = this.draftId;
     const account = this.account;
-    const outcome = await callMail(
-      // A draft set to encrypt is stored encrypted to the sender (T-751).
-      () => commands.mailSaveDraft(account, wire, replaces),
-      WRITE_TIMEOUT,
+    // A draft set to encrypt is stored encrypted to the sender (T-751).
+    const outcome = await saveDraft(
+      account,
+      wire,
+      replaces,
       quiet ? undefined : this.lifetime.signal,
     );
     if (outcome.ok === "aborted") return false;
@@ -374,7 +376,7 @@ export class ComposeSession {
     if (this.busy || this.done) return false;
     const checked = this.check(true);
     if (!checked.ok) return this.refuse(checked);
-    if (!draftFitsWire(this.outgoing(checked.draft))) return this.refuseOversize();
+    if (!draftCanTravel(this.outgoing(checked.draft))) return this.refuseOversize();
     const wait = Math.min(Math.max(Math.floor(undoSeconds), 0), MAX_UNDO_SECONDS);
     if (wait === 0) return this.dispatch();
     this.state = "waiting";
@@ -429,17 +431,13 @@ export class ComposeSession {
     if (!checked.ok) return this.refuse(checked);
     if (checked.draft.calendar) return false;
     const wire = this.outgoing(checked.draft);
-    if (!draftFitsWire(wire)) return this.refuseOversize();
+    if (!draftCanTravel(wire)) return this.refuseOversize();
     this.state = "sending";
     this.failure = null;
     this.problem = null;
     const generation = this.generation;
     const sendAt = Math.floor(at.getTime() / 1000);
-    const outcome = await callMail(
-      () => commands.mailScheduleSend(this.account, wire, sendAt),
-      WRITE_TIMEOUT,
-      this.lifetime.signal,
-    );
+    const outcome = await scheduleDraft(this.account, wire, sendAt, this.lifetime.signal);
     if (generation !== this.generation || outcome.ok === "aborted") return false;
     if (!outcome.ok) {
       this.state = "failed";
@@ -470,17 +468,13 @@ export class ComposeSession {
     const checked = this.check(true);
     if (!checked.ok) return this.refuse(checked);
     const wire = this.outgoing(checked.draft);
-    if (!draftFitsWire(wire)) return this.refuseOversize();
+    if (!draftCanTravel(wire)) return this.refuseOversize();
     this.state = "sending";
     this.failure = null;
     this.problem = null;
     this.unknownOutcome = false;
     const generation = this.generation;
-    const outcome = await callMail(
-      () => commands.mailSend(this.account, wire),
-      SLOW_TIMEOUT,
-      this.lifetime.signal,
-    );
+    const outcome = await sendDraft(this.account, wire, this.lifetime.signal);
     if (generation !== this.generation || outcome.ok === "aborted") return false;
     if (!outcome.ok) {
       this.state = "failed";
@@ -537,9 +531,9 @@ export class ComposeSession {
   }
 
   /**
-   * The message is too big for one host command (T-1147): the host would drop
-   * it and the call would never settle, so nothing is sent and the person is
-   * told. Attachments and a long body share the same 64 KiB bound.
+   * The message cannot cross to the host even in pieces (T-1147, T-1154): it is
+   * past the host's size bound, has too many attachments, or its recipients and
+   * subject alone overflow a command. Nothing is sent and the person is told.
    */
   private refuseOversize() {
     this.problem = "too_large";

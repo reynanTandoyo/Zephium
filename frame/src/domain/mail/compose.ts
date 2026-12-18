@@ -41,6 +41,40 @@ export function draftFitsWire(draft: MailDraftV1): boolean {
   return fitsIpcLimit(draft, MAIL_WIRE_BUDGET_BYTES);
 }
 
+/** Attachments one message may carry through the staging commands (T-1154). */
+const MAX_STAGED_ATTACHMENTS = 64;
+/** The most text, HTML and attachment base64 the host accepts for one message. */
+const MAX_STAGED_CHARACTERS = 48 * 1024 * 1024;
+
+/**
+ * The draft as it crosses in the last command of a staged upload (T-1154): the
+ * large strings (text, HTML, each attachment's data) are emptied, because they
+ * travel in pieces before it and the host joins them back.
+ */
+export function stagedSkeleton(draft: MailDraftV1): MailDraftV1 {
+  return {
+    ...draft,
+    text: "",
+    html: draft.html ? "" : draft.html,
+    attachments: draft.attachments.map((attachment) => ({ ...attachment, data_base64: "" })),
+  };
+}
+
+/**
+ * True when the host can take `draft`: whole in one command, or in pieces with
+ * the rest of it in one last command. False for a message past the host's size
+ * bound, too many attachments, or recipients and subject that alone overflow a
+ * command. (T-1154: this replaces the 64 KiB refusal of T-1147.)
+ */
+export function draftCanTravel(draft: MailDraftV1): boolean {
+  if (draftFitsWire(draft)) return true;
+  if (draft.attachments.length > MAX_STAGED_ATTACHMENTS) return false;
+  let characters = draft.text.length + (draft.html?.length ?? 0);
+  for (const attachment of draft.attachments) characters += attachment.data_base64.length;
+  if (characters > MAX_STAGED_CHARACTERS) return false;
+  return fitsIpcLimit(stagedSkeleton(draft), MAIL_WIRE_BUDGET_BYTES);
+}
+
 export type ComposeFields = {
   account: string;
   to: string;

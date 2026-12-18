@@ -470,6 +470,24 @@ export const commands = {
 	 *  at this moment cannot be stopped and answers `busy`.
 	 */
 	mailCancelScheduled: (id: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_cancel_scheduled", { id })),
+	/**  Opens a staging area and returns its id. At most four are open at once. */
+	mailUploadBegin: () => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_upload_begin")),
+	/**
+	 *  Adds the next piece of one large string to a staging area. `slot` is 0 for
+	 *  the text body, 1 for the HTML body and 2 plus the attachment's position for
+	 *  an attachment's base64 text. `seq` counts the pieces of the whole upload
+	 *  from 0, so a lost or repeated piece is refused instead of corrupting the
+	 *  message. A refused piece drops the staging area.
+	 */
+	mailUploadPiece: (upload: string, slot: number, seq: number, piece: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_upload_piece", { upload, slot, seq, piece })),
+	/**  Drops a staging area the frame no longer needs. An unknown id is fine. */
+	mailUploadCancel: (upload: string) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_upload_cancel", { upload })),
+	/**  `mail_send` for a draft whose large strings were staged under `upload`. */
+	mailSendStaged: (account: string, upload: string, draft: MailDraftV1) => typedError<MailSendOutcomeV1, MailErrorV1>(__TAURI_INVOKE("mail_send_staged", { account, upload, draft })),
+	/**  `mail_save_draft` for a draft whose large strings were staged under `upload`. */
+	mailSaveDraftStaged: (account: string, upload: string, draft: MailDraftV1, replaces: string | null) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_save_draft_staged", { account, upload, draft, replaces })),
+	/**  `mail_schedule_send` for a draft whose large strings were staged under `upload`. */
+	mailScheduleSendStaged: (account: string, upload: string, draft: MailDraftV1, sendAt: number) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_schedule_send_staged", { account, upload, draft, sendAt })),
 	/**
 	 *  Snoozes messages of one folder until `until` (Unix seconds): they move to
 	 *  the Snoozed folder, made when missing, and come back to the Inbox then.
