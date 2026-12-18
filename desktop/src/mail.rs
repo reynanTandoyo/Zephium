@@ -3684,8 +3684,6 @@ pub(crate) mod ask_tools {
 
     /// One folder as an outside app sees it: its path, what it is for and its
     /// unread count. No name, delimiter or total.
-    // T-1054: used by T-1057; until then only the tests use it.
-    #[allow(dead_code)]
     #[derive(Clone, Debug, Eq, PartialEq)]
     pub(crate) struct AskFolder {
         pub(crate) path: String,
@@ -3713,7 +3711,6 @@ pub(crate) mod ask_tools {
 
     /// The accounts: id and address, in the person's order. No display name
     /// and no secret. Same source as the `mail_accounts` command.
-    #[allow(dead_code)] // T-1054: used by T-1057; until then only the tests use it.
     pub(crate) async fn ask_accounts() -> Result<Vec<(String, String)>, MailErrorV1> {
         live_admission()?;
         let outcome = async {
@@ -3736,7 +3733,6 @@ pub(crate) mod ask_tools {
 
     /// The saved folder list of one account (at most 200 selectable folders):
     /// no network, so an account never opened yet answers an empty list.
-    #[allow(dead_code)] // T-1054: used by T-1057; until then only the tests use it.
     pub(crate) async fn ask_folders(account: &str) -> Result<Vec<AskFolder>, MailErrorV1> {
         ask_folders_with(
             crate::private_window::private_in_front(),
@@ -3790,7 +3786,6 @@ pub(crate) mod ask_tools {
     /// The newest saved headers of one folder, newest first (no network).
     /// `before_uid` pages back, as `mail_cached_messages` does; `unread_only`
     /// keeps messages without the seen flag.
-    #[allow(dead_code)] // T-1054: used by T-1057; until then only the tests use it.
     pub(crate) async fn ask_recent(
         account: &str,
         folder: &str,

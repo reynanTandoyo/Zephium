@@ -6,8 +6,6 @@
 //! field (password, card, one-time code) is named but its value is never
 //! written; no field value is written at all.
 #![cfg(feature = "work-product")]
-// T-1060 registers `McpBrowseTools` in the catalog; until then nothing builds it.
-#![allow(dead_code)]
 
 use serde_json::{json, Value};
 use zephium_core::work::model::WorkModelTool;
@@ -29,16 +27,9 @@ const PREVIEW_TITLE_CHARS: usize = 80;
 /// The last line of a readout that did not fit.
 const CUT: &str = "[cut]";
 
-/// The page-reading tool of the outside-app catalog.
-pub(crate) struct McpBrowseTools {
-    app: tauri::AppHandle,
-}
-
-impl McpBrowseTools {
-    pub(crate) fn new(app: tauri::AppHandle) -> Self {
-        Self { app }
-    }
-}
+/// The page-reading tool of the outside-app catalog. It needs no app handle:
+/// the tab list and the page read come from the page port.
+pub(crate) struct McpBrowseTools;
 
 /// Text that came from a page, on one line: every control character and every
 /// run of white space becomes one space, and at most `max_chars` stay.

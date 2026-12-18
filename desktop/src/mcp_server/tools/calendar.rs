@@ -5,8 +5,6 @@
 //! a private window is in front.
 
 #![cfg(feature = "work-product")]
-// T-1060 registers `McpCalendarTools` in the catalog; until then only the tests use it.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use serde_json::{json, Value};
 use zephium_calendar::api::CalendarV1;

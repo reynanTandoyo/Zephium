@@ -6,8 +6,6 @@
 use zephium_mcp::server::keys::AppKey;
 
 /// Stores the key of `app_id`; `false` when it could not be stored.
-// T-1061 (Connect) calls it; until then nothing does.
-#[allow(dead_code)]
 #[cfg(windows)]
 pub(super) fn write_key(identity: &str, app_id: &str, key: &AppKey) -> bool {
     let Some(target) = zephium_mcp::server::keys::credential_target(identity, app_id) else {
@@ -31,8 +29,6 @@ pub(super) fn read_key(identity: &str, app_id: &str) -> Option<AppKey> {
 }
 
 /// Deletes the key of `app_id`; a missing key counts as deleted.
-// T-1061 (Disconnect) calls it; until then nothing does.
-#[allow(dead_code)]
 #[cfg(windows)]
 pub(super) fn delete_key(identity: &str, app_id: &str) -> bool {
     let Some(target) = zephium_mcp::server::keys::credential_target(identity, app_id) else {
@@ -47,8 +43,6 @@ pub(super) fn delete_key(identity: &str, app_id: &str) -> bool {
     )
 }
 
-// T-1061 (Connect) calls it; until then nothing does.
-#[allow(dead_code)]
 #[cfg(not(windows))]
 pub(super) fn write_key(_identity: &str, _app_id: &str, _key: &AppKey) -> bool {
     false
@@ -59,8 +53,6 @@ pub(super) fn read_key(_identity: &str, _app_id: &str) -> Option<AppKey> {
     None
 }
 
-// T-1061 (Disconnect) calls it; until then nothing does.
-#[allow(dead_code)]
 #[cfg(not(windows))]
 pub(super) fn delete_key(_identity: &str, _app_id: &str) -> bool {
     false

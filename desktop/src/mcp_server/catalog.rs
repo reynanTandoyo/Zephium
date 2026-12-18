@@ -20,6 +20,8 @@ use zephium_work_composition::page_assist::app_tools::{self, AppTools, ToolSpec}
 
 use crate::assist_tools::Composite;
 
+use super::tools::{browse::McpBrowseTools, calendar::McpCalendarTools, mail::McpMailTools};
+
 /// One tool the server offers.
 #[derive(Debug)]
 pub(super) struct Entry {
@@ -65,6 +67,37 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Calendar,
         risk: Risk::ReadPrivate,
     },
+    // The MCP-only adapters of `tools/*`: the MCP name is the inner name.
+    Entry {
+        name: "mail_accounts",
+        inner: "mail_accounts",
+        area: Area::Mail,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "mail_folders",
+        inner: "mail_folders",
+        area: Area::Mail,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "mail_list",
+        inner: "mail_list",
+        area: Area::Mail,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "page_read",
+        inner: "page_read",
+        area: Area::Browse,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "calendar_calendars",
+        inner: "calendar_calendars",
+        area: Area::Calendar,
+        risk: Risk::ReadPrivate,
+    },
 ];
 
 /// The row of the MCP tool `name`, if the server offers it.
@@ -73,9 +106,14 @@ pub(super) fn entry(name: &str) -> Option<&'static Entry> {
 }
 
 /// The tools the rows run on, built once at startup: the Ask tools, then the
-/// MCP-only adapters of `tools/*` as the stage children add them.
+/// MCP-only adapters of `tools/*`.
 pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
-    let members: Vec<Arc<dyn AppTools>> = vec![Arc::new(crate::assist_tools::build(app, store))];
+    let members: Vec<Arc<dyn AppTools>> = vec![
+        Arc::new(crate::assist_tools::build(app, store)),
+        Arc::new(McpMailTools),
+        Arc::new(McpBrowseTools),
+        Arc::new(McpCalendarTools::new(app.clone())),
+    ];
     Composite::new(members)
 }
 
@@ -151,26 +189,35 @@ mod tests {
     use zephium_core::work::model::WorkModelTool;
     use zephium_work_composition::page_assist::app_tools::Source;
 
-    /// The Ask tools the stage-1 rows run on.
+    /// The Ask tools and the MCP-only tools the stage-1 rows run on.
     const INNER: &[&str] = &[
         "list_all_tabs",
         "mail_search",
         "mail_read",
         "calendar_list",
         "calendar_free_slots",
+        "mail_accounts",
+        "mail_folders",
+        "mail_list",
+        "page_read",
+        "calendar_calendars",
     ];
 
     /// The adapter files that declare those tools, read as source: building
-    /// the real adapters needs a running app.
+    /// the real browse and calendar adapters needs a running app. The mail
+    /// adapter needs none, so `declared_anywhere` asks it for its specs.
     const SOURCES: &[&str] = &[
         include_str!("../assist_tools/browser.rs"),
         include_str!("../assist_tools/mail_read.rs"),
         include_str!("../assist_tools/calendar_read.rs"),
+        include_str!("tools/browse.rs"),
+        include_str!("tools/calendar.rs"),
     ];
 
     /// The risk class an adapter file declares for the tool `name`: the
-    /// `const X: &str = "name";` line, then the first `Risk::` after
-    /// `spec(X,` in the code above the tests.
+    /// `const X: &str = "name";` line, then the first `Risk::` after `spec(X,`
+    /// (an Ask adapter) or after `name: X.` (an MCP-only spec literal) in the
+    /// code above the tests.
     fn declared(source: &str, name: &str) -> Option<Risk> {
         let code = source.split("#[cfg(test)]").next()?;
         let value = format!("\"{name}\";");
@@ -180,10 +227,12 @@ mod tests {
             (literal == value).then_some(ident)
         })?;
         let call = format!("{constant},");
+        let field = format!("name: {constant}.");
         let at = code
             .match_indices("spec(")
             .map(|(at, _)| at + "spec(".len())
-            .find(|at| code[*at..].trim_start().starts_with(&call))?;
+            .find(|at| code[*at..].trim_start().starts_with(&call))
+            .or_else(|| code.find(&field).map(|at| at + field.len()))?;
         let rest = &code[at..];
         let risk = rest[rest.find("Risk::")? + "Risk::".len()..]
             .split(|c: char| !c.is_ascii_alphanumeric())
@@ -198,8 +247,19 @@ mod tests {
         }
     }
 
+    /// The risk the adapters declare for `name`: the first source file that
+    /// declares it, else the mail adapter's own specs.
     fn declared_anywhere(name: &str) -> Option<Risk> {
-        SOURCES.iter().find_map(|source| declared(source, name))
+        SOURCES
+            .iter()
+            .find_map(|source| declared(source, name))
+            .or_else(|| {
+                McpMailTools
+                    .specs()
+                    .into_iter()
+                    .find(|tool| tool.def.name == name)
+                    .map(|tool| risk_of(tool.risk))
+            })
     }
 
     fn spec(name: &str, risk: app_tools::Risk, schema: Value) -> ToolSpec {
@@ -231,7 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn every_row_runs_on_a_tool_the_ask_adapters_declare() {
+    fn every_row_runs_on_a_tool_an_adapter_declares() {
         let inner: Vec<&str> = CATALOG.iter().map(|entry| entry.inner).collect();
         assert_eq!(inner, INNER);
         for name in INNER {

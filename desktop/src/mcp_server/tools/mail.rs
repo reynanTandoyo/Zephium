@@ -35,9 +35,7 @@ const FROM_CHARS: usize = 100;
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: u64 = 50;
 
-/// The mail list tools of the AI apps server. T-1060 puts it in the catalog.
-// T-1057: constructed by T-1060 (the catalog); until then nothing builds it.
-#[allow(dead_code)]
+/// The mail list tools of the AI apps server, registered in the catalog.
 pub(crate) struct McpMailTools;
 
 // -- arguments ---------------------------------------------------------------

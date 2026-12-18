@@ -533,7 +533,8 @@ pub(super) mod calls {
                 }
             }
 
-            /// The Ask tools of the stage-1 rows, as the adapters declare them.
+            /// The tools of the stage-1 rows, as the adapters declare them: the
+            /// Ask tools and the MCP-only tools.
             fn stage_one(output: &str) -> Self {
                 Self::new(
                     &[
@@ -542,6 +543,11 @@ pub(super) mod calls {
                         ("mail_read", app_tools::Risk::ReadPrivate),
                         ("calendar_list", app_tools::Risk::ReadPrivate),
                         ("calendar_free_slots", app_tools::Risk::ReadPrivate),
+                        ("mail_accounts", app_tools::Risk::ReadPrivate),
+                        ("mail_folders", app_tools::Risk::ReadPrivate),
+                        ("mail_list", app_tools::Risk::ReadPrivate),
+                        ("page_read", app_tools::Risk::ReadPrivate),
+                        ("calendar_calendars", app_tools::Risk::ReadPrivate),
                     ],
                     output,
                 )
@@ -977,11 +983,23 @@ pub(super) mod calls {
             assert!(names(&all(McpRight::Off)).is_empty());
             assert_eq!(
                 names(&app(McpRight::Read, McpRight::Off, McpRight::Off)),
-                ["mail_search", "mail_read"]
+                [
+                    "mail_search",
+                    "mail_read",
+                    "mail_accounts",
+                    "mail_folders",
+                    "mail_list"
+                ]
             );
             assert_eq!(
                 names(&app(McpRight::Off, McpRight::Change, McpRight::Read)),
-                ["tabs_list", "calendar_list", "calendar_free_slots"]
+                [
+                    "tabs_list",
+                    "calendar_list",
+                    "calendar_free_slots",
+                    "page_read",
+                    "calendar_calendars"
+                ]
             );
             assert_eq!(names(&all(McpRight::Read)).len(), catalog::CATALOG.len());
             for tool in offered(&all(McpRight::Read), &specs) {
