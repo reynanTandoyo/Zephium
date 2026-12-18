@@ -896,6 +896,57 @@ pub trait Store {
     fn remove_reading_list_item(&self, _profile: ProfileId, _id: i64) -> Option<bool> {
         None
     }
+    /// Fork (T-989): lists the outside AI apps connected to `profile`, or None when they cannot be read.
+    fn list_mcp_apps(&self, _profile: ProfileId) -> Option<Vec<crate::mcp_server::McpApp>> {
+        None
+    }
+    /// Fork (T-989): finds one connected app by id; the outer None means it could not be read.
+    fn find_mcp_app(&self, _id: String) -> Option<Option<crate::mcp_server::McpApp>> {
+        None
+    }
+    /// Fork (T-989): adds a connected app; false when it is not stored, including when the profile is full.
+    fn put_mcp_app(&self, _app: crate::mcp_server::McpApp) -> Option<bool> {
+        None
+    }
+    /// Fork (T-989): sets one connected app's mail, calendar and browse rights for `profile`.
+    fn set_mcp_app_rights(
+        &self,
+        _profile: ProfileId,
+        _id: String,
+        _mail: crate::mcp_server::McpRight,
+        _calendar: crate::mcp_server::McpRight,
+        _browse: crate::mcp_server::McpRight,
+    ) -> Option<bool> {
+        None
+    }
+    /// Fork (T-989): records the Unix ms time of a connected app's last call.
+    fn touch_mcp_app(&self, _profile: ProfileId, _id: String, _at: i64) -> Option<bool> {
+        None
+    }
+    /// Fork (T-989): removes one connected app by id for `profile`.
+    fn remove_mcp_app(&self, _profile: ProfileId, _id: String) -> Option<bool> {
+        None
+    }
+    /// Fork (T-989): appends one activity entry, dropping the oldest past `MAX_MCP_ACTIVITY_PER_PROFILE`. Returns the new row id.
+    fn add_mcp_activity(&self, _entry: crate::mcp_server::McpActivity) -> Option<i64> {
+        None
+    }
+    /// Fork (T-989): lists activity for `profile`, newest first, at most `limit` entries.
+    fn list_mcp_activity(
+        &self,
+        _profile: ProfileId,
+        _limit: usize,
+    ) -> Option<Vec<crate::mcp_server::McpActivity>> {
+        None
+    }
+    /// Fork (T-989): takes the internal undo of one activity entry, removing it so it runs once. The outer None means it could not be read.
+    fn take_mcp_undo(&self, _profile: ProfileId, _id: i64) -> Option<Option<String>> {
+        None
+    }
+    /// Fork (T-989): clears the activity log for `profile`.
+    fn clear_mcp_activity(&self, _profile: ProfileId) -> Option<bool> {
+        None
+    }
     /// The sites `profile` lets open a kind of application link without
     /// asking, as (site, scheme), or None when they cannot be read.
     fn app_link_sites(

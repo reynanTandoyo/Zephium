@@ -65,6 +65,8 @@ pub mod zoom;
 pub mod preferences;
 /// Fork (T-953): reading list (save for later).
 pub mod reading_list;
+/// Fork (T-989): connected outside AI apps and their activity log.
+pub mod mcp_server;
 /// Fork (T-936): small UI choices remembered across restarts.
 pub mod remembered;
 /// Colour themes and the window ground native derives from them.
