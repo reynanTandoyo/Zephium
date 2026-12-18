@@ -1,11 +1,14 @@
-//! Zephium as an MCP server for outside AI apps (T-989, T-1055): the private
-//! pipe listener, the bridge handshake, the open sessions, Stop all and the
-//! private-window rule. The design is in docs/fork-mcp-server.md. Windows only
+//! Zephium as an MCP server for outside AI apps (T-989, T-1055, T-1056): the
+//! private pipe listener, the bridge handshake, the open sessions, Stop all,
+//! the private-window rule, and the tool catalog and call path (`catalog`,
+//! `handler`). The design is in docs/fork-mcp-server.md. Windows only
 //! (DEC-121): elsewhere the endpoint never binds and nothing listens.
 //!
 //! Diagnostics lines name outcomes only, never keys, ids, tool arguments,
 //! text or URLs.
 
+#[cfg(feature = "work-product")]
+mod catalog;
 pub(crate) mod commands;
 mod credentials;
 mod handler;
@@ -13,6 +16,7 @@ mod sessions;
 mod snippets;
 mod tools;
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -29,7 +33,7 @@ use zephium_mcp::server::keys::AppKey;
 use zephium_mcp::server::limits::{
     CappedLines, InFlight, RateLimiter, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
 };
-use zephium_mcp::server::rmcp::ServiceExt as _;
+use zephium_mcp::server::rmcp::{Peer, RoleServer, ServiceExt as _};
 use zephium_store::SqliteStore;
 
 use handler::Handler;
@@ -82,16 +86,64 @@ struct State {
     switch: Switch,
     broker: Broker,
     rate: RateLimiter,
-    // T-1056 takes an in-flight slot for each call; until then nothing reads it.
-    #[allow(dead_code)]
+    // Without the Ask tool layer no call gets this far.
+    #[cfg_attr(not(feature = "work-product"), allow(dead_code))]
     in_flight: InFlight,
+    /// The tools the catalog runs on, built once.
+    #[cfg(feature = "work-product")]
+    tools: crate::assist_tools::Composite,
     sessions: Sessions,
+    peers: Peers,
     /// The running listener: its generation and its stop signal.
     listener: Mutex<Option<(u64, watch::Sender<bool>)>>,
     generation: AtomicU64,
 }
 
 static STATE: OnceLock<State> = OnceLock::new();
+
+#[derive(Default)]
+struct PeersInner {
+    next: u64,
+    entries: HashMap<u64, (String, Peer<RoleServer>)>,
+}
+
+/// The MCP peers of the running sessions, so an app can be told that its
+/// tool list changed.
+#[derive(Default)]
+struct Peers {
+    inner: Mutex<PeersInner>,
+}
+
+/// One registered peer. Dropping it removes the peer.
+struct PeerSlot<'a> {
+    peers: &'a Peers,
+    id: u64,
+}
+
+impl Drop for PeerSlot<'_> {
+    fn drop(&mut self) {
+        lock(&self.peers.inner).entries.remove(&self.id);
+    }
+}
+
+impl Peers {
+    fn add(&self, app_id: &str, peer: Peer<RoleServer>) -> PeerSlot<'_> {
+        let mut inner = lock(&self.inner);
+        inner.next += 1;
+        let id = inner.next;
+        inner.entries.insert(id, (app_id.to_owned(), peer));
+        PeerSlot { peers: self, id }
+    }
+
+    fn of(&self, app_id: &str) -> Vec<Peer<RoleServer>> {
+        lock(&self.inner)
+            .entries
+            .values()
+            .filter(|(owner, _)| owner == app_id)
+            .map(|(_, peer)| peer.clone())
+            .collect()
+    }
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -116,6 +168,8 @@ pub(crate) fn install(app: &AppHandle, store: Arc<SqliteStore>) {
     let identity = app.config().identifier.clone();
     let state = STATE.get_or_init(|| State {
         app: app.clone(),
+        #[cfg(feature = "work-product")]
+        tools: catalog::tools(app, Arc::clone(&store)),
         identity,
         store,
         switch: Switch::default(),
@@ -123,6 +177,7 @@ pub(crate) fn install(app: &AppHandle, store: Arc<SqliteStore>) {
         rate: RateLimiter::new(),
         in_flight: InFlight::new(),
         sessions: Sessions::default(),
+        peers: Peers::default(),
         listener: Mutex::new(None),
         generation: AtomicU64::new(0),
     });
@@ -172,6 +227,27 @@ pub(crate) fn stop_all(_app: &AppHandle) -> (usize, usize) {
     (sessions, approvals)
 }
 
+/// A right of `app_id` changed: each of its open sessions is told to fetch
+/// the tool list again, so the change shows before the next call. Returns how
+/// many sessions were told.
+pub(crate) fn notify_rights_changed(app_id: &str) -> usize {
+    let Some(state) = STATE.get() else {
+        return 0;
+    };
+    let peers = state.peers.of(app_id);
+    let count = peers.len();
+    if count > 0 {
+        tauri::async_runtime::spawn(async move {
+            for peer in peers {
+                // A session that just closed cannot be told; nothing to do.
+                let _ = peer.notify_tool_list_changed().await;
+            }
+        });
+    }
+    line(format_args!("mcp: tools_changed sessions={count}"));
+    count
+}
+
 /// A private window came to the front: every session ends and every pending
 /// approval is denied. The listener keeps running; new handshakes are refused
 /// while the private window stays in front.
@@ -197,10 +273,6 @@ fn changed() {
         commands::emit_changed(&state.app);
     }
 }
-
-/// A right of `app_id` changed. T-1056 sends `tool_list_changed` to that
-/// app's live sessions from here; until then the tool list is not offered.
-pub(crate) fn notify_rights_changed(_app_id: &str) {}
 
 fn end_everything(sessions: &Sessions, broker: &Broker) -> (usize, usize) {
     (sessions.end_all(), broker.revoke_all())
@@ -414,7 +486,6 @@ where
     let handler = Handler {
         app_id: app.id.clone(),
         profile: app.profile,
-        kind: app.kind,
     };
     let transport = (CappedLines::new(reader), writer);
     let running = tokio::select! {
@@ -422,6 +493,7 @@ where
         () = ticket.ended() => None,
     };
     if let Some(running) = running {
+        let _peer = state.peers.add(&app.id, running.peer().clone());
         // Dropping the running service cancels it and closes the pipe.
         tokio::select! {
             _ = running.waiting() => {}

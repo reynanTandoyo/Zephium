@@ -1,0 +1,321 @@
+//! The tools outside AI apps may call (T-1056): one exhaustive table. A tool
+//! is offered only if it is a row of [`CATALOG`]; any other name is refused
+//! as unknown, even when the Ask tool layer has a tool of that name. Each
+//! stage child adds its rows here, and its MCP-only adapters (`tools/*`) to
+//! [`tools`].
+//!
+//! A row names the MCP tool, the Ask tool it runs on (`assist_tools`), the
+//! area whose right it needs and its risk class. A row's risk is never lower
+//! than the risk its Ask tool declares; if an Ask tool ever declares a higher
+//! one, the higher of the two counts ([`risk`]).
+
+use std::sync::Arc;
+
+use serde_json::Value;
+use tauri::AppHandle;
+use zephium_mcp::server::policy::{Area, Risk};
+use zephium_mcp::server::rmcp::model::{Tool, ToolAnnotations};
+use zephium_store::SqliteStore;
+use zephium_work_composition::page_assist::app_tools::{self, AppTools, ToolSpec};
+
+use crate::assist_tools::Composite;
+
+/// One tool the server offers.
+#[derive(Debug)]
+pub(super) struct Entry {
+    /// The name the outside app sees and calls.
+    pub(super) name: &'static str,
+    /// The tool of the Ask tool layer that does the work.
+    pub(super) inner: &'static str,
+    /// The area whose right the app needs.
+    pub(super) area: Area,
+    pub(super) risk: Risk,
+}
+
+/// Everything the server offers. Stage 1: reading only.
+pub(super) const CATALOG: &[Entry] = &[
+    // Tab titles and addresses are private, although the Ask spec says Read.
+    Entry {
+        name: "tabs_list",
+        inner: "list_all_tabs",
+        area: Area::Browse,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "mail_search",
+        inner: "mail_search",
+        area: Area::Mail,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "mail_read",
+        inner: "mail_read",
+        area: Area::Mail,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "calendar_list",
+        inner: "calendar_list",
+        area: Area::Calendar,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "calendar_free_slots",
+        inner: "calendar_free_slots",
+        area: Area::Calendar,
+        risk: Risk::ReadPrivate,
+    },
+];
+
+/// The row of the MCP tool `name`, if the server offers it.
+pub(super) fn entry(name: &str) -> Option<&'static Entry> {
+    CATALOG.iter().find(|entry| entry.name == name)
+}
+
+/// The tools the rows run on, built once at startup: the Ask tools, then the
+/// MCP-only adapters of `tools/*` as the stage children add them.
+pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
+    let members: Vec<Arc<dyn AppTools>> = vec![Arc::new(crate::assist_tools::build(app, store))];
+    Composite::new(members)
+}
+
+/// The spec of the tool `entry` runs on, if `specs` has it.
+pub(super) fn inner_spec<'a>(entry: &Entry, specs: &'a [ToolSpec]) -> Option<&'a ToolSpec> {
+    specs.iter().find(|spec| spec.def.name == entry.inner)
+}
+
+/// The access-rule class of an Ask risk class.
+pub(super) fn risk_of(risk: app_tools::Risk) -> Risk {
+    match risk {
+        app_tools::Risk::Read => Risk::Read,
+        app_tools::Risk::ReadPrivate => Risk::ReadPrivate,
+        app_tools::Risk::Change => Risk::Change,
+        app_tools::Risk::Destructive => Risk::Destructive,
+        app_tools::Risk::Outward => Risk::Outward,
+    }
+}
+
+/// Orders the classes from harmless to most far-reaching.
+pub(super) fn rank(risk: Risk) -> u8 {
+    match risk {
+        Risk::Read => 0,
+        Risk::ReadPrivate => 1,
+        Risk::Change => 2,
+        Risk::Destructive => 3,
+        Risk::Outward => 4,
+    }
+}
+
+/// The class a call of `entry` counts with: the row's, or its Ask tool's
+/// when that one is higher.
+pub(super) fn risk(entry: &Entry, spec: &ToolSpec) -> Risk {
+    let inner = risk_of(spec.risk);
+    if rank(inner) > rank(entry.risk) {
+        inner
+    } else {
+        entry.risk
+    }
+}
+
+/// The hints an app sees for a class. Zephium never relies on them: the
+/// access rules decide every call.
+pub(super) fn annotations(risk: Risk) -> ToolAnnotations {
+    ToolAnnotations::new()
+        .read_only(matches!(risk, Risk::Read | Risk::ReadPrivate))
+        .destructive(risk == Risk::Destructive)
+        .open_world(risk == Risk::Outward)
+}
+
+/// The MCP tool of `entry`: the Ask tool's schema and description under the
+/// row's name, with the hints of its class. `None`, with one diagnostics
+/// line, when the Ask tool is missing or its schema is not an object.
+pub(super) fn spec_for(entry: &Entry, specs: &[ToolSpec]) -> Option<Tool> {
+    let Some(spec) = inner_spec(entry, specs) else {
+        crate::write_diagnostic(format_args!("mcp: catalog missing tool={}", entry.name));
+        return None;
+    };
+    let Value::Object(schema) = &spec.def.schema else {
+        crate::write_diagnostic(format_args!("mcp: catalog bad_schema tool={}", entry.name));
+        return None;
+    };
+    let tool = Tool::new(entry.name, spec.def.description.clone(), schema.clone())
+        .with_annotations(annotations(risk(entry, spec)));
+    Some(tool)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::collections::HashSet;
+    use zephium_core::work::model::WorkModelTool;
+    use zephium_work_composition::page_assist::app_tools::Source;
+
+    /// The Ask tools the stage-1 rows run on.
+    const INNER: &[&str] = &[
+        "list_all_tabs",
+        "mail_search",
+        "mail_read",
+        "calendar_list",
+        "calendar_free_slots",
+    ];
+
+    /// The adapter files that declare those tools, read as source: building
+    /// the real adapters needs a running app.
+    const SOURCES: &[&str] = &[
+        include_str!("../assist_tools/browser.rs"),
+        include_str!("../assist_tools/mail_read.rs"),
+        include_str!("../assist_tools/calendar_read.rs"),
+    ];
+
+    /// The risk class an adapter file declares for the tool `name`: the
+    /// `const X: &str = "name";` line, then the first `Risk::` after
+    /// `spec(X,` in the code above the tests.
+    fn declared(source: &str, name: &str) -> Option<Risk> {
+        let code = source.split("#[cfg(test)]").next()?;
+        let value = format!("\"{name}\";");
+        let constant = code.lines().find_map(|line| {
+            let rest = line.trim().strip_prefix("const ")?;
+            let (ident, literal) = rest.split_once(": &str = ")?;
+            (literal == value).then_some(ident)
+        })?;
+        let call = format!("{constant},");
+        let at = code
+            .match_indices("spec(")
+            .map(|(at, _)| at + "spec(".len())
+            .find(|at| code[*at..].trim_start().starts_with(&call))?;
+        let rest = &code[at..];
+        let risk = rest[rest.find("Risk::")? + "Risk::".len()..]
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .next()?;
+        match risk {
+            "Read" => Some(Risk::Read),
+            "ReadPrivate" => Some(Risk::ReadPrivate),
+            "Change" => Some(Risk::Change),
+            "Destructive" => Some(Risk::Destructive),
+            "Outward" => Some(Risk::Outward),
+            _ => None,
+        }
+    }
+
+    fn declared_anywhere(name: &str) -> Option<Risk> {
+        SOURCES.iter().find_map(|source| declared(source, name))
+    }
+
+    fn spec(name: &str, risk: app_tools::Risk, schema: Value) -> ToolSpec {
+        ToolSpec {
+            def: WorkModelTool {
+                name: name.to_owned(),
+                description: format!("{name} description"),
+                schema,
+                strict: false,
+            },
+            source: Source::Mail,
+            risk,
+        }
+    }
+
+    #[test]
+    fn names_are_unique_and_well_formed() {
+        let mut seen = HashSet::new();
+        for row in CATALOG {
+            let name = row.name;
+            assert!((3..=40).contains(&name.len()), "{name}");
+            assert!(
+                name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
+                "{name}"
+            );
+            assert!(seen.insert(name), "{name} is offered twice");
+            assert_eq!(entry(name).map(|e| e.inner), Some(row.inner));
+        }
+    }
+
+    #[test]
+    fn every_row_runs_on_a_tool_the_ask_adapters_declare() {
+        let inner: Vec<&str> = CATALOG.iter().map(|entry| entry.inner).collect();
+        assert_eq!(inner, INNER);
+        for name in INNER {
+            assert!(
+                declared_anywhere(name).is_some(),
+                "no adapter declares {name}"
+            );
+        }
+        assert_eq!(declared_anywhere("list_all_tabs"), Some(Risk::Read));
+        assert_eq!(declared_anywhere("close_tab"), Some(Risk::Change));
+        assert_eq!(declared_anywhere("no_such_tool"), None);
+    }
+
+    #[test]
+    fn no_row_is_less_risky_than_its_ask_tool() {
+        for row in CATALOG {
+            let inner = declared_anywhere(row.inner).expect("declared");
+            assert!(
+                rank(row.risk) >= rank(inner),
+                "{} is {:?} but {} is {:?}",
+                row.name,
+                row.risk,
+                row.inner,
+                inner
+            );
+        }
+        let tabs = entry("tabs_list").expect("row");
+        assert_eq!(tabs.risk, Risk::ReadPrivate, "tab titles are private");
+    }
+
+    #[test]
+    fn the_higher_risk_counts() {
+        let row = entry("mail_read").expect("row");
+        let lower = spec("mail_read", app_tools::Risk::Read, json!({}));
+        assert_eq!(risk(row, &lower), Risk::ReadPrivate);
+        let higher = spec("mail_read", app_tools::Risk::Outward, json!({}));
+        assert_eq!(risk(row, &higher), Risk::Outward);
+        let ranks: Vec<u8> = [
+            Risk::Read,
+            Risk::ReadPrivate,
+            Risk::Change,
+            Risk::Destructive,
+            Risk::Outward,
+        ]
+        .into_iter()
+        .map(rank)
+        .collect();
+        assert_eq!(ranks, [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn annotations_follow_the_class() {
+        let read = annotations(Risk::ReadPrivate);
+        assert_eq!(read.read_only_hint, Some(true));
+        assert_eq!(read.destructive_hint, Some(false));
+        assert_eq!(read.open_world_hint, Some(false));
+        let destructive = annotations(Risk::Destructive);
+        assert_eq!(destructive.read_only_hint, Some(false));
+        assert_eq!(destructive.destructive_hint, Some(true));
+        let outward = annotations(Risk::Outward);
+        assert_eq!(outward.read_only_hint, Some(false));
+        assert_eq!(outward.open_world_hint, Some(true));
+        let change = annotations(Risk::Change);
+        assert_eq!(change.read_only_hint, Some(false));
+        assert_eq!(change.destructive_hint, Some(false));
+        assert_eq!(change.open_world_hint, Some(false));
+    }
+
+    #[test]
+    fn spec_for_renames_the_ask_tool_and_skips_a_missing_one() {
+        let schema = json!({"type": "object", "properties": {}, "additionalProperties": false});
+        let specs = vec![spec("list_all_tabs", app_tools::Risk::Read, schema.clone())];
+        let row = entry("tabs_list").expect("row");
+        let tool = spec_for(row, &specs).expect("tool");
+        assert_eq!(tool.name, "tabs_list");
+        assert_eq!(
+            tool.description.as_deref(),
+            Some("list_all_tabs description")
+        );
+        assert_eq!(Value::Object((*tool.input_schema).clone()), schema);
+        let hints = tool.annotations.expect("hints");
+        assert_eq!(hints.read_only_hint, Some(true));
+        assert!(spec_for(entry("mail_read").expect("row"), &specs).is_none());
+        let bad = vec![spec("list_all_tabs", app_tools::Risk::Read, json!("x"))];
+        assert!(spec_for(row, &bad).is_none());
+    }
+}
