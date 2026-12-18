@@ -2409,6 +2409,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mcp_server::commands::mcp_server_snippet,
             mcp_server::commands::mcp_server_set_rights,
             mcp_server::commands::mcp_server_disconnect,
+            mcp_server::commands::mcp_server_set_up,
             mcp_server::commands::mcp_server_activity,
             mcp_server::commands::mcp_server_clear_activity,
             mcp_server::commands::mcp_server_stop_all,

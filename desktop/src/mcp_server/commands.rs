@@ -21,7 +21,7 @@ use zephium_ipc::{
 use zephium_mcp::server::keys::{app_id_ok, new_app_id, AppKey};
 use zephium_mcp::server::limits::MAX_APPS_PER_PROFILE;
 
-use super::{credentials, line, lock, now_ms, snippets, State, STATE};
+use super::{credentials, line, lock, now_ms, setup_apps, snippets, State, STATE};
 use crate::{authorize, shutdown_started, CallerPolicy, Handle, MAIN_LABEL};
 
 const EVENT: &str = "zephium:mcp-server-changed";
@@ -322,7 +322,13 @@ fn connect_now(
     ))
 }
 
-fn disconnect_now(state: &State, profile: ProfileId, app_id: &str) -> Result<(), McpServerErrorV1> {
+/// Removes the app and its key; returns the kind it was, so the caller can
+/// take Zephium out of that AI app's own list.
+fn disconnect_now(
+    state: &State,
+    profile: ProfileId,
+    app_id: &str,
+) -> Result<McpAppKind, McpServerErrorV1> {
     let app = find_app(state, profile, app_id)?;
     let sessions = state.sessions.end_app(&app.id);
     let approvals = state.broker.revoke_app(&app.id);
@@ -340,7 +346,7 @@ fn disconnect_now(state: &State, profile: ProfileId, app_id: &str) -> Result<(),
         "mcp: disconnect_app kind={} sessions={sessions} approvals={approvals} key_deleted={key_deleted}",
         app.kind.as_str()
     ));
-    Ok(())
+    Ok(app.kind)
 }
 
 fn set_rights_now(
@@ -475,8 +481,32 @@ pub(crate) async fn mcp_server_disconnect(
     app_id: String,
 ) -> Result<McpServerStateV1, McpServerErrorV1> {
     let admitted = admit(&caller, &app, "mcp_server_disconnect").await?;
-    blocking(move || disconnect_now(admitted.state, admitted.profile, &app_id)).await??;
+    let kind =
+        blocking(move || disconnect_now(admitted.state, admitted.profile, &app_id)).await??;
+    // Best effort and in the background: it never delays or fails the disconnect.
+    setup_apps::remove_in_background(kind);
     Ok(answer(&app).await)
+}
+
+/// "Set up for me": opens a visible terminal that runs the AI app's own
+/// `mcp add` command for this connected app. `Invalid` for a kind without a
+/// command, `Unavailable` when the AI app is not installed.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mcp_server_set_up(
+    caller: WebviewWindow,
+    app: AppHandle,
+    app_id: String,
+) -> Result<(), McpServerErrorV1> {
+    let admitted = admit(&caller, &app, "mcp_server_set_up").await?;
+    let exe = std::env::current_exe().map_err(|_| McpServerErrorV1::Unavailable)?;
+    let row = blocking(move || find_app(admitted.state, admitted.profile, &app_id)).await??;
+    setup_apps::set_up(row.kind, &exe, &admitted.state.identity, &row.id)
+        .await
+        .map_err(|fault| match fault {
+            setup_apps::SetupFault::Invalid => McpServerErrorV1::Invalid,
+            setup_apps::SetupFault::Unavailable => McpServerErrorV1::Unavailable,
+        })
 }
 
 #[tauri::command]

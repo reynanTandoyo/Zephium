@@ -14,6 +14,7 @@ pub(crate) mod commands;
 mod credentials;
 mod handler;
 mod sessions;
+mod setup_apps;
 mod snippets;
 mod tools;
 
