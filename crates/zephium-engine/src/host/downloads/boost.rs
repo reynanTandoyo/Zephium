@@ -1259,25 +1259,35 @@ impl Downloads {
                 // Not a boosted download: nothing to keep.
                 return false;
             };
-            let kept = transfer.boost.as_ref().is_some_and(|boost| {
-                keeps_for_restart(
-                    matches!(transfer.partition, Partition::Persistent(_)),
+            let refusal = transfer.boost.as_ref().and_then(|boost| {
+                keep_refusal(
+                    profile_owned(transfer.partition),
                     transfer.record.state,
                     transfer.native.is_some() || transfer.destination_reply.is_some(),
                     transfer.cancelling || transfer.persisting_terminal,
-                    transfer.destination.is_some(),
+                    // The staging folder is what the next start continues
+                    // from: the open destination while it lives, otherwise
+                    // the folder its record names.
+                    transfer.destination.is_some() || transfer.record.staging.is_some(),
                     boost.probe_started.is_some(),
                     boost.journal.is_some(),
                 )
             });
+            if let Some(reason) = refusal {
+                crate::diagnostics::note(format_args!(
+                    "downloads: boost not kept at quit ({reason})"
+                ));
+                return false;
+            }
             let json = transfer
                 .boost
                 .as_ref()
-                .filter(|_| kept)
                 .and_then(|boost| boost.current_journal())
                 .and_then(|journal| journal.to_json());
             let Some(json) = json else {
-                crate::diagnostics::note(format_args!("downloads: boost not kept at quit"));
+                crate::diagnostics::note(format_args!(
+                    "downloads: boost not kept at quit (journal_json)"
+                ));
                 return false;
             };
             (transfer.partition.profile(), json)
@@ -1905,28 +1915,46 @@ impl Transfer {
     }
 }
 
-/// Whether a boosted download can wait for the next start when Zephium quits:
-/// a profile's own download (a private one is never kept), running or
-/// paused, that the booster runs itself (no native transfer, no open
-/// destination decision), not already ending, with its staging folder open,
-/// past the probe and with a journal to continue from.
+/// A profile's own download, whichever way its window names the storage
+/// (`Default` or `Persistent`); only a private one (`Ephemeral`) is not.
 #[cfg(any(target_os = "windows", test))]
-fn keeps_for_restart(
-    persistent: bool,
+fn profile_owned(partition: Partition) -> bool {
+    !matches!(partition, Partition::Ephemeral(_))
+}
+
+/// Why a boosted download cannot wait for the next start when Zephium quits,
+/// or `None` when it can: a profile's own download (a private one is never
+/// kept), running or paused, that the booster runs itself (no native
+/// transfer, no open destination decision), not already ending, with its
+/// staging folder known, past the probe and with a journal to continue from.
+/// The name is logged, so one live try shows which condition refused.
+#[cfg(any(target_os = "windows", test))]
+fn keep_refusal(
+    profile_owned: bool,
     state: DownloadState,
     native: bool,
     ending: bool,
-    destination: bool,
+    staging: bool,
     probing: bool,
     journal: bool,
-) -> bool {
-    persistent
-        && matches!(state, DownloadState::Receiving | DownloadState::Paused)
-        && !native
-        && !ending
-        && destination
-        && !probing
-        && journal
+) -> Option<&'static str> {
+    if !profile_owned {
+        Some("private")
+    } else if !matches!(state, DownloadState::Receiving | DownloadState::Paused) {
+        Some("state")
+    } else if native {
+        Some("native")
+    } else if ending {
+        Some("ending")
+    } else if !staging {
+        Some("staging")
+    } else if probing {
+        Some("probing")
+    } else if !journal {
+        Some("journal")
+    } else {
+        None
+    }
 }
 
 /// The same owner: a profile's downloads belong to the profile, whichever
@@ -2356,39 +2384,50 @@ mod tests {
     #[test]
     fn boost_is_kept_for_restart_only_when_it_can_continue() {
         let state = DownloadState::Receiving;
-        assert!(keeps_for_restart(
-            true, state, false, false, true, false, true
-        ));
-        assert!(keeps_for_restart(
-            true,
-            DownloadState::Paused,
-            false,
-            false,
-            true,
-            false,
-            true
-        ));
+        assert_eq!(
+            keep_refusal(true, state, false, false, true, false, true),
+            None
+        );
+        assert_eq!(
+            keep_refusal(
+                true,
+                DownloadState::Paused,
+                false,
+                false,
+                true,
+                false,
+                true
+            ),
+            None
+        );
         // A private download, a native or undecided one, one already ending,
         // one without its staging folder, one still probing, one without a
-        // journal, and one in any other state are cancelled as before.
-        assert!(!keeps_for_restart(
-            false, state, false, false, true, false, true
-        ));
-        assert!(!keeps_for_restart(
-            true, state, true, false, true, false, true
-        ));
-        assert!(!keeps_for_restart(
-            true, state, false, true, true, false, true
-        ));
-        assert!(!keeps_for_restart(
-            true, state, false, false, false, false, true
-        ));
-        assert!(!keeps_for_restart(
-            true, state, false, false, true, true, true
-        ));
-        assert!(!keeps_for_restart(
-            true, state, false, false, true, false, false
-        ));
+        // journal, and one in any other state are cancelled as before, and
+        // each says which condition refused.
+        assert_eq!(
+            keep_refusal(false, state, false, false, true, false, true),
+            Some("private")
+        );
+        assert_eq!(
+            keep_refusal(true, state, true, false, true, false, true),
+            Some("native")
+        );
+        assert_eq!(
+            keep_refusal(true, state, false, true, true, false, true),
+            Some("ending")
+        );
+        assert_eq!(
+            keep_refusal(true, state, false, false, false, false, true),
+            Some("staging")
+        );
+        assert_eq!(
+            keep_refusal(true, state, false, false, true, true, true),
+            Some("probing")
+        );
+        assert_eq!(
+            keep_refusal(true, state, false, false, true, false, false),
+            Some("journal")
+        );
         for other in [
             DownloadState::Pending,
             DownloadState::Held,
@@ -2396,10 +2435,51 @@ mod tests {
             DownloadState::Finalizing,
             DownloadState::Interrupted,
         ] {
-            assert!(!keeps_for_restart(
-                true, other, false, false, true, false, true
-            ));
+            assert_eq!(
+                keep_refusal(true, other, false, false, true, false, true),
+                Some("state")
+            );
         }
+    }
+
+    /// T-1144: a live Windows download of a normal window is `Default`, not
+    /// `Persistent`; only a private one is refused. A paused boosted download
+    /// as the live path leaves it (booster-run, no native transfer, no held
+    /// reply, destination open, probe answered, journal kept) is kept.
+    #[test]
+    fn a_live_boosted_download_of_the_default_storage_is_kept_for_restart() {
+        let profile = ProfileId::generate();
+        assert!(profile_owned(Partition::Default(profile)));
+        assert!(profile_owned(Partition::Persistent(profile)));
+        assert!(!profile_owned(Partition::Ephemeral(profile)));
+        for partition in [Partition::Default(profile), Partition::Persistent(profile)] {
+            for state in [DownloadState::Receiving, DownloadState::Paused] {
+                assert_eq!(
+                    keep_refusal(
+                        profile_owned(partition),
+                        state,
+                        false,
+                        false,
+                        true,
+                        false,
+                        true
+                    ),
+                    None
+                );
+            }
+        }
+        assert_eq!(
+            keep_refusal(
+                profile_owned(Partition::Ephemeral(profile)),
+                DownloadState::Paused,
+                false,
+                false,
+                true,
+                false,
+                true
+            ),
+            Some("private")
+        );
     }
 
     fn sample_journal(user_paused: bool, scheduled_at: Option<i64>) -> Journal {
