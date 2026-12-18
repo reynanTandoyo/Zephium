@@ -160,13 +160,13 @@ $steps = [System.Collections.Generic.List[object]]::new()
 function Add-Step([string]$name, [string]$command) { $steps.Add([pscustomobject]@{ Name = $name; Command = $command }) }
 
 if ($rustChanged) { Add-Step "fmt" "cargo fmt --all -- --check" }
-# CI runs clippy on the whole workspace, so a crate is linted with the features
-# other workspace members turn on for it; without them shared code looks unused.
-$workspaceFeatures = @{ "zephium-engine" = "agentic-browser" }
+# CI runs clippy on the whole workspace, so a crate is linted and tested with the
+# features other workspace members turn on for it; without them shared code looks unused.
+$workspaceFeatures = @{ "zephium-engine" = "agentic-browser"; "zephium-mcp" = "server" }
 foreach ($crate in $crates) {
   $features = if ($workspaceFeatures.ContainsKey($crate)) { " --features $($workspaceFeatures[$crate])" } else { "" }
   Add-Step "clippy:$crate" "cargo clippy -p $crate$features --all-targets --locked -- -D warnings"
-  Add-Step "test:$crate" "cargo test -p $crate --locked"
+  Add-Step "test:$crate" "cargo test -p $crate$features --locked"
 }
 if ($crates.Contains("zephium-desktop")) {
   # cargo test -p zephium-desktop regenerates the bindings; a drift means they were not committed.
@@ -262,7 +262,7 @@ function Get-StepKey($step) {
     return "$($step.Name)|$frameKey|$($step.Command)"
   }
   if (-not $rustKey) { return $null }
-  return "$($step.Name)|$rustKey"
+  return "$($step.Name)|$rustKey|$($step.Command)"
 }
 
 if ($List) {
