@@ -11,6 +11,12 @@ use zephium_core::proxy::ProxyKind;
 use crate::probe::DeclineReason;
 use crate::runtime::BoostRequest;
 
+/// User agent sent when the page supplied none. Some servers (Hetzner's
+/// speed-test hosts) close the connection without a response to a request
+/// that has no `User-Agent` header, and reqwest sends none by default. A
+/// page's own user agent, added by [`decorate`], replaces it.
+pub(crate) const FALLBACK_USER_AGENT: &str = "Zephium-DownloadBooster";
+
 /// Redirect hops followed before a request is refused.
 pub(crate) const MAX_REDIRECT_HOPS: usize = 5;
 
@@ -33,6 +39,7 @@ pub(crate) fn client(request: &BoostRequest) -> Result<Client, DeclineReason> {
     defaults.insert(ACCEPT, HeaderValue::from_static("*/*"));
     defaults.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
     let mut builder = Client::builder()
+        .user_agent(FALLBACK_USER_AGENT)
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
         .default_headers(defaults)
@@ -114,6 +121,12 @@ mod tests {
         assert!(!allowed_redirect("http", "http", 6));
         assert!(!allowed_redirect("https", "ftp", 1));
         assert!(!allowed_redirect("http", "file", 1));
+    }
+
+    #[test]
+    fn booster_fallback_user_agent_is_a_valid_header_value() {
+        assert!(!FALLBACK_USER_AGENT.is_empty());
+        assert!(HeaderValue::from_str(FALLBACK_USER_AGENT).is_ok());
     }
 
     #[test]
