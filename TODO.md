@@ -19844,6 +19844,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Record the result with todo note <this id> --agent <you>: 'GUI-subsystem stdio works with claude X.Y and agy X.Y' or the exact error text. If it fails, say so plainly: the plan then needs the console sidecar fallback.
 - accept: A todo note states for Claude Code and for agy whether the GUI-subsystem program answered (pong) or the exact failure; both registrations are removed again.
 - verify: cmd /c claude mcp list; cmd /c agy mcp list
+- verified: 2026-12-18
 - commit: ffd98c7b0
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -19877,6 +19878,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. Tests in keys.rs and handshake.rs (#[cfg(test)]): proof verifies; wrong key, wrong nonce, wrong app, malformed hex and an empty proof fail; Debug of AppKey never contains to_hex(); credential_target refuses a bad identity or app id; a full handshake over tokio::io::duplex succeeds with the right key; the same with a wrong key gives BadKey; admit returning PrivateWindow gives PrivateWindow and the client sees PrivateWindow; a 600-byte hello gives Malformed; a server that never answers makes the client fail within the deadline (use a short test deadline via a cfg(test) constant if needed).
 - accept: zephium-mcp builds with and without --features server; keys come from getrandom; the handshake never sends the key and refuses wrong keys, unknown apps, oversized lines and late answers with closed codes; all new tests pass.
 - verify: cargo test -p zephium-mcp --locked --features server server::; cargo test -p zephium-mcp --locked local_server; cargo clippy -p zephium-mcp --all-targets --locked --features server -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 89f79425d08c5a26565d3ca8cd2c566f5dbf3b79
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -19903,6 +19905,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests (Windows, run here): a listener and a client in the same test process connect and exchange one line both ways (peer check passes because both ends are the test binary); a second listener on the same name returns Squatted; connect with no listener returns NotRunning; pipe_name refuses a bad identity.
 - accept: On Windows a pipe server and client in one process exchange data, a second server on the same name is refused as squatted, no server gives not_running.
 - verify: cargo test -p zephium-mcp --locked --features server server::endpoint; cargo clippy -p zephium-mcp --all-targets --locked --features server -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 71bb1da34ec74d77501316e1ea4f6e2c1400bc09
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -19927,6 +19930,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: an exhaustive test over every (enabled, stopped, private, right, risk) combination checks decide() against a hand table; visible() table; approval for tool A cannot be consumed for tool B or for A with other args; a second consume fails AlreadyUsed; consume after 121 s fails Expired; revoke_all makes a waiting wait() return Revoked; wait() with no decision returns Timeout (use a short deadline); a third pending request of one app returns Busy; RateLimiter refuses the 21st immediate call and allows again after refill; InFlight refuses the 5th; CappedLines passes 1000 short lines and fails on one 300 KiB line.
 - accept: decide(), visible(), the broker and the limits behave exactly as the plan's tables say, proved by exhaustive and refusal-path unit tests; no I/O in these modules except the getrandom id.
 - verify: cargo test -p zephium-mcp --locked --features server server::policy server::approvals server::limits; cargo clippy -p zephium-mcp --all-targets --locked --features server -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 0807e4db06292a34e074c1a04fe683cc944298af
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -19955,6 +19959,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. Tests in mcp_server.rs: as_str/parse round trip for every McpRight and McpAppKind; parse of unknown text is None; app_id_ok accepts 24 hex and refuses 23, 25, uppercase and non-hex; code_ok refuses empty, too long, uppercase and space; label_ok refuses a newline.
 - accept: zephium-core compiles with the new module and trait methods (all default None, so no implementor breaks); the unit tests pass.
 - verify: cargo test -p zephium-core --locked mcp_server; cargo clippy -p zephium-core --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: e3f3769dedbfdd7ecd94bebafe2300a06c398f07
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -19981,6 +19986,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests in hub/mcp_server.rs (in-memory fork database as the reading list tests do): put/list/find/rights/touch/remove round trip; the 11th new app is refused; activity keeps only the newest 2000 (insert 2005, count 2000, oldest gone); take_mcp_undo returns the text once then None; invalid app id, label with a newline and an oversized undo are refused; profile purge removes both tables' rows of that profile only.
 - accept: Migration applies on a fresh and on a v15 fork database; all caps and validations hold; fingerprints test passes; profile deletion purges the rows.
 - verify: cargo test -p zephium-store --locked mcp_server; cargo test -p zephium-store --locked fork_migrations; cargo clippy -p zephium-store --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: afbde7e8898b1d9a9626d9c60079abcbd68b8406
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20006,6 +20012,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: each validate refuses empty, too long, control chars and uppercase hex, and accepts a good value; serde refuses an unknown field for McpServerDecisionV1; McpServerRightV1 serialises as "change".
 - accept: zephium-ipc compiles with the new public types and the validation tests pass; no other crate changes.
 - verify: cargo test -p zephium-ipc --locked mcp_server; cargo clippy -p zephium-ipc --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 9f95076be4a3f5c5c885f489850cf60d263d6bb5
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20029,6 +20036,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests (in the existing test module of mail.rs or a new #[cfg(test)] mod inside ask_tools): argument refusals without touching the cache (bad account id, folder with a control char, limit 0 becomes 1, limit 500 becomes 50) and the private-window refusal path through admission(true, true) returning MailErrorV1::Private. Do not open real accounts in tests.
 - accept: Three new pub(crate) helpers exist inside ask_tools, use the same admission and private-window refusal as ask_search, read only the local cache, and their argument tests pass.
 - verify: cargo test -p zephium-desktop --locked ask_tools; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 7ff2298cf4625900ea861d0ffa56f4347ec8a111
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20059,6 +20067,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With the setting off nothing listens; with it on the pipe exists, a connected app with the right key gets an MCP session, a wrong key, unknown app, off switch or private window is refused with its code and a diagnostics line, and Stop all or a private window ends every session.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - attempts: 1
+- verified: 2026-12-18
 - commit: c3b8cf6927f06f2ccafdf7ea9ca3a0e4064b2e8a
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20090,6 +20099,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests: CATALOG names are unique and match ^[a-z_]{3,40}$; every entry's inner tool exists in assist_tools::build's specs (build with a test AppHandle is heavy: instead keep a const list of the inner names the adapters declare and assert equality with the constants in assist_tools files by name); no catalog entry has a risk lower than its inner spec's risk; tools not in CATALOG (mail_send, close_tab, focus_tab, sandbox, notes_*, settings_*) are refused as unknown; with a fake AppTools: a Read call runs and its text starts with the data line and is fenced; an Ask call with no decision returns denied after the (test-shortened) TTL; activity rows and diagnostics contain no argument text (capture write_diagnostic in tests as other modules do).
 - accept: An app sees only the catalog tools its rights allow; every call goes through rate limit, policy, optional approval and the shared adapters; results are fenced untrusted data; every outcome writes one activity row and one category-only diagnostics line.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 37805d1570e9c3fa432a95fd043c912fbd0be7db
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20114,6 +20124,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: specs have the three names, Mail source and ReadPrivate risk; malformed args (extra key, limit 0, folder with a newline, non-string account) give Invalid in preview; output formatting of a fixed AskHeader list matches the mail_search line format and is cut at the byte limit.
 - accept: McpMailTools offers mail_accounts, mail_folders and mail_list with closed schemas, refuses bad input and private windows, and returns bounded header lines only; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::mail; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: d3f1b5edea61b9e879755ca5e27926b4c600cb71
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20139,6 +20150,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: render of a fixed Readout keeps order, marks headings and never prints the value of Password, Card or OneTimeCode fields; tab id with a control char or 65 chars is Invalid; a tab not in the profile's list is NotFound (use a pure fn that takes the tab list as input).
 - accept: page_read returns bounded plain text of one normal tab of the app's profile, never protected field values, and refuses private windows, unknown tabs and bad ids; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 962ccd28f2d5439382a77292b93ad200b82630ac
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20163,6 +20175,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: formatting of a fixed calendar list (read-only flag, long names cut, control chars removed); extra argument keys are Invalid.
 - accept: calendar_calendars returns bounded id/name/writable lines and refuses private windows and extra arguments; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::calendar; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 013997d0ed384e92a26b8526caff2151d2f934b3
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20185,6 +20198,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Update the catalog test's list of expected inner names with these five.
 - accept: tools/list for an app with Read on all three areas shows exactly: tabs_list, page_read, mail_accounts, mail_folders, mail_list, mail_search, mail_read, calendar_calendars, calendar_list, calendar_free_slots.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 0dc442f1a8b71e76bfdfdfe55b660a918dc00fb8
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20215,6 +20229,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests: snippet JSON parses back and keeps a path with spaces and backslashes intact; the claude command quotes the path; connect refuses a label with a newline (Invalid) and an 11th app (Capacity) using the pure helpers; no command returns or logs the key (search the produced structs' Debug for the key hex).
 - accept: Every settings action has a typed command that refuses bad input and private windows, never exposes the key, emits zephium:mcp-server-changed, and the snippet is valid JSON / a correct command for each app kind.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: c41a4a32e4d54ac57b153b7d202862cf1fed4c8c
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20243,6 +20258,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: zephium-desktop.exe --mcp-bridge --identity <id> --app <app> relays MCP lines between stdio and the running Zephium after a successful handshake, exits 2 with one closed stderr code on every failure, and never starts the browser.
 - verify: cargo test -p zephium-desktop --locked mcp_server::bridge; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
 - attempts: 1
+- verified: 2026-12-18
 - commit: eb5a0fed4aee59c94bd7f9cbade5917b1704111c
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20270,6 +20286,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: the argument vectors for both kinds with a path containing spaces; None for claude_desktop and other.
 - accept: Set up for me opens a visible terminal running exactly the fixed add command for Claude Code or Antigravity; Disconnect runs the remove command; other kinds refuse cleanly.
 - verify: cargo test -p zephium-desktop --locked mcp_server::setup_apps; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
 - commit: 026504d480e4a4d01cf51cfc02a7646677a0b615
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20314,6 +20331,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run cmd /c pnpm --dir frame run i18n and check it ends without errors.
 - accept: All 13 files have the same new keys with translated text and identical placeholders; the i18n compile succeeds.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
+- verified: 2026-12-18
 - commit: 126ab1158acac0d1468cd1faa72addba481727d9
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20365,10 +20383,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 
 ### T-1068 · Tests: refusal paths of the AI apps server
-- status: claimed
+- status: done
 - owner: phase-T-1068-claude
-- claimed: 2026-12-18T16:44+01:00
-- session: aabdf414-2af0-4923-89e8-777908d93a9b
 - priority: P1 · difficulty: 2 · type: test · area: mcp
 - milestone: T-990
 - why: Plan sections 3, 4, 7 and 8; the milestone's safety promises must be tested, not assumed.
@@ -20384,8 +20400,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Activity and diagnostics: every case wrote exactly one activity row with the expected result code; captured diagnostics lines contain no argument text, no mail text and no key hex.
 - accept: All listed refusal and injection tests pass on Windows; any case that cannot be expressed without the real app is listed in the done note for the live check.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tests; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- verified: 2026-12-18
+- commit: d4f56afafe4758fb78b9f5e5b586f304d28a54ff
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/mcp_server/; crates/zephium-mcp/src/server/
+- note (2026-12-18, phase-T-1068-claude): verify deferred
+- note (2026-12-18, phase-T-1068-claude): done — Added refusal-path tests (handshake, calls, untrusted data, activity/diagnostics) in mcp_server/tests.rs; split Door and run_session out of serve_connection in mod.rs. Not compiled or run in CODE: cargo test/clippy deferred to phase run test; rustfmt check clean.
+- note (2026-12-18, phase-T-1068-claude): reopened — Reopen only to land a one-line warning fix (unused Result in tests.rs).
+- note (2026-12-18, phase-T-1068-claude): verify deferred
+- note (2026-12-18, phase-T-1068-claude): done — Added refusal-path tests (handshake, calls, untrusted data, activity/diagnostics) in mcp_server/tests.rs; Door and run_session split out of serve_connection in mod.rs. Compiles (cargo check --all-targets); cargo test and clippy deferred to phase run test. Second commit fixes an unused-Result warning.
 
 ### T-1069 · Docs: design note for AI access
 - status: done
@@ -20402,6 +20426,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Check the links resolve (relative paths).
 - accept: docs/fork-mcp-server.md exists with the stable design; fork-ai-agent.md section 4 points to it; no other doc changed.
 - verify: git diff --stat docs; git diff --check docs
+- verified: 2026-12-18
 - commit: 89245ee579e4133a42ed81fd91bbee34497fea3a
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -22150,6 +22175,38 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: vendor/wry/
 - fix: Find the missing entry point (likely comctl32 v6 TaskDialogIndirect needing an app manifest); embed a test manifest for wry test binaries (build.rs for cfg(test) on Windows, or a dev-dependency like embed-manifest) without changing the library, or run the tests through the zephium-engine harness.
 - accept: cargo test --locked --manifest-path vendor/wry/Cargo.toml --lib custom_protocol runs and passes on Windows.
+- note (2026-12-18, reynan-claude): added
+
+### T-1160 · MCP server: end an in-flight call when its session ends (Stop all)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: desktop
+- milestone: T-990
+- files: desktop/src/mcp_server/handler.rs
+- problem: Found writing T-1068: Handler::call_tool in desktop/src/mcp_server/handler.rs ignores RequestContext::ct, and rmcp runs each call in a detached task. After Stop all, a private window or Disconnect the session closes, but a call already inside an Ask tool (for example a slow mail search) keeps running until it ends or hits the 90 s deadline, then writes its activity row. Pending approvals do end (the broker revokes them).
+- fix: Race calls::call against context.ct in call_tool and record the call as revoked when the session ended. T-1068 tests only assert that the session closes and no answer is sent.
+- note (2026-12-18, phase-T-1068-claude): added
+
+### T-1161 · Zephium Custom: --qa-control start flag opens the WebView2 debugging port for live QA only (DEC-124)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: desktop
+- why: Live QA by pixel clicking takes 20-40 min per batch and misclicks (FND-242); WebView2 environment overrides are refused by the upstream security floor (FND-243), which must stay.
+- summary: Started with --qa-control, Zephium Custom lets the live-check script drive it through Playwright; a normal start never opens the port.
+- files: desktop/src/qa_control.rs, desktop/src/main.rs, desktop/src/lib.rs, crates/zephium-engine/src/network.rs, frame/src/app/, frame/messages/
+- fix: Parse --qa-control in desktop startup (Windows only, cfg(windows)); pick a random free port; add '--remote-debugging-port=<port> --remote-debugging-address=127.0.0.1' to the additional browser arguments of the privileged frame and page WebView2 environments (keep the existing arguments); write the port to a QA file in the profile directory for the script (deleted at exit); show a visible 'QA control on' sign in the window chrome; one diagnostics line 'qa: control on port=<n>' (no URLs); never active without the flag; the upstream environment-override refusal stays unchanged. Messages in all 13 catalogs. Unit tests: flag parsing, refusal without flag, argument merge.
+- accept: Normal start: no port listening (netstat). With --qa-control: port on 127.0.0.1 only, sign visible, log line present; Playwright connectOverCDP lists the frame target.
+- note (2026-12-18, reynan-claude): added
+
+### T-1162 · Live QA runner: scripts/fork/live (start with --qa-control, attach Playwright, element helpers, log checks, close)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: qa
+- summary: Turns a batch live checklist into a script: click and read Zephium's interface by element name, check diagnostics lines, keep pixel helpers only for native dialogs.
+- depends: T-1161
+- files: scripts/fork/live/, scripts/fork/phase-live-check.ps1, docs/fork-live-qa.md
+- fix: Node script using the frame's playwright (connectOverCDP to the port from the QA file): helpers ui.click/fill/text/expect by role and name for the frame target and page targets, log.expect(pattern)/log.clean() over this session's diagnostics lines (no URLs or secrets printed), screenshots only on failure; a runner that takes a checklist module per batch and prints pass/fail per check with duration; closes Zephium at the end. phase live-check can call it. Document usage in docs/fork-live-qa.md.
+- accept: A sample checklist (open Settings, read a heading, toggle a harmless view, check the log is clean) runs end to end on the installed Zephium Custom in under 2 minutes.
 - note (2026-12-18, reynan-claude): added
 
 ## Done
