@@ -1,6 +1,7 @@
-//! Zephium as an MCP server for outside AI apps: per-app keys and the bridge
-//! handshake. The design is in docs/fork-mcp-server.md.
+//! Zephium as an MCP server for outside AI apps: per-app keys, the bridge
+//! handshake and the private local pipe. The design is in docs/fork-mcp-server.md.
 
+pub mod endpoint;
 pub mod handshake;
 pub mod keys;
 
