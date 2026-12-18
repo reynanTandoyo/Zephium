@@ -24,7 +24,7 @@ const MAX_RECIPIENTS = 100;
  * that does not fit is refused here instead. Leaves 2 KiB under the shared
  * safe size for the other arguments (account, replaced draft, send time).
  */
-export const MAIL_WIRE_BUDGET_BYTES = IPC_SAFE_BODY_BYTES - 2 * 1024;
+const MAIL_WIRE_BUDGET_BYTES = IPC_SAFE_BODY_BYTES - 2 * 1024;
 
 /**
  * True when `draft` crosses to the host in one command. Counts characters
