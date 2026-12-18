@@ -192,6 +192,22 @@ test("a part that cannot be read or parsed leaves a failed card", async () => {
   expect(host.accounts).not.toHaveBeenCalled();
 });
 
+test("a part too large for one host message fails the card without a call that never settles", async () => {
+  host.bytes.mockReturnValue(ok("A".repeat(64 * 1024)));
+  const card = new MailInvitation(source());
+  await card.load();
+  expect(card.state).toBe("failed");
+  expect(host.parse).not.toHaveBeenCalled();
+  expect(host.accounts).not.toHaveBeenCalled();
+  host.bytes.mockReturnValue(ok("A".repeat(40 * 1024)));
+  host.parse.mockReturnValue(ok(invitation()));
+  calendars();
+  const small = new MailInvitation(source());
+  await small.load();
+  expect(small.state).toBe("ready");
+  small.dispose();
+});
+
 test("accepting answers in the calendar first, then sends a REPLY alternative from the same account", async () => {
   calendars();
   host.respond.mockReturnValue(ok(itip()));

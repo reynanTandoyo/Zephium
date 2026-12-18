@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import * as m from "$shared/i18n/messages";
   import { tabs } from "$domain/tabs";
+  import { fitsIpcLimit } from "$shared/ipc/payload-limit";
   import {
     commands,
     type UserscriptProblemV1,
@@ -112,6 +113,12 @@
   async function save() {
     if (!open) return;
     const { id, text } = open;
+    // The host drops a command body over 64 KiB and the save would never
+    // settle (T-1142): refuse it at once and keep the editor open.
+    if (!profile || !fitsIpcLimit({ profile: profile.id, id, source: text })) {
+      problem = "too_large";
+      return;
+    }
     if (await change((owner) => commands.userscriptsSave(owner, id, text))) open = null;
   }
   async function remove(script: UserscriptViewV1) {
