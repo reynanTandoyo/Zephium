@@ -49,7 +49,21 @@ vi.mock("$shared/ipc/bindings", async () => {
 });
 
 const shots = "../../../../../target/look/model-picker";
-const settle = (ms = 450) => new Promise((done) => setTimeout(done, ms));
+/**
+ * Waits the menu's own motion out, then every animation that will end by itself,
+ * so a screenshot never races a transition on a busy machine (T-1143: the
+ * locator reported "element not stable" while the folder ran under load).
+ */
+async function settle(ms = 450) {
+  await new Promise((done) => setTimeout(done, ms));
+  const finite = document
+    .getAnimations()
+    .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+  await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)));
+}
+// Each of these takes about fourteen screenshots, 450 ms apart, before any load.
+// The browser default (15 s) is too short once the machine is busy.
+const SHOOTING = { timeout: 90_000 };
 const keyed = (lead: string) =>
   models({
     apps: { claude_code: "ready", antigravity: "ready", open_code: "sign_in_needed" },
@@ -86,7 +100,7 @@ const cardEffort = (provider: string, name: RegExp) =>
 
 test(
   "the chip, the card, a row's star, favourites, search, and the apps that wait on a step",
-  { timeout: 60_000 },
+  SHOOTING,
   async () => {
     await page.viewport(1100, 700);
     native.view = keyed("claude-code/opus");
@@ -118,7 +132,7 @@ test(
   },
 );
 
-test("the effort at every level, from the slider's keys", async () => {
+test("the effort at every level, from the slider's keys", SHOOTING, async () => {
   await page.viewport(1100, 700);
   native.view = { ...keyed("claude-code/sonnet"), effort: "low" };
   const screen = await render(ModelPickerStage, { profile: PROFILE });
@@ -133,7 +147,7 @@ test("the effort at every level, from the slider's keys", async () => {
   await shoot("rest-max");
 });
 
-test("a model with three efforts, and one with none", async () => {
+test("a model with three efforts, and one with none", SHOOTING, async () => {
   await page.viewport(1100, 700);
   native.view = keyed("antigravity/gemini-3-pro");
   const screen = await render(ModelPickerStage, { profile: PROFILE });
@@ -160,7 +174,7 @@ test("a model with three efforts, and one with none", async () => {
   await shoot("no-effort");
 });
 
-test("keyless", async () => {
+test("keyless", SHOOTING, async () => {
   await page.viewport(1100, 700);
   native.view = models({});
   native.ready = false;
