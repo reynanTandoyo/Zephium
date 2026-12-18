@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.8.1 -->
+<!-- todo-tool: 1.9.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -22161,11 +22161,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, phase-T-1157-claude): done — phase-test.ps1: a changed vendor fork with its own Cargo.lock (adblock, tauri, tauri-runtime-wry, wry) gets a vendor-test step: cargo test --locked --manifest-path vendor/<name>/Cargo.toml --lib (adblock with its Windows feature set). Doc-only fork changes run nothing. zephium-mcp is in the workspace features map and crate test steps use the same features as clippy; the Rust step key includes the command. Checked by parse and phase-test -List only; no test step was run here.
 
 ### T-1158 · zephium-mcp: rustfmt server/handshake.rs and server/keys.rs (T-1048 left them unformatted, so cargo fmt --all -- --check fails)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: chore
 - milestone: T-990
+- commit: 5f6eafaaa
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, phase-T-1049-claude): added
+- note (2026-12-18, reynan-claude): done — done in 5f6eafaaa (batch 31 TEST fix: rustfmt of the mcp server files); cargo fmt --all -- --check passed in batch 31 TEST
 
 ### T-1159 · Vendored wry: its lib test program does not start on Windows (STATUS_ENTRYPOINT_NOT_FOUND); make the new phase-test wry step pass
 - status: open
@@ -22197,6 +22200,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Parse --qa-control in desktop startup (Windows only, cfg(windows)); pick a random free port; add '--remote-debugging-port=<port> --remote-debugging-address=127.0.0.1' to the additional browser arguments of the privileged frame and page WebView2 environments (keep the existing arguments); write the port to a QA file in the profile directory for the script (deleted at exit); show a visible 'QA control on' sign in the window chrome; one diagnostics line 'qa: control on port=<n>' (no URLs); never active without the flag; the upstream environment-override refusal stays unchanged. Messages in all 13 catalogs. Unit tests: flag parsing, refusal without flag, argument merge.
 - accept: Normal start: no port listening (netstat). With --qa-control: port on 127.0.0.1 only, sign visible, log line present; Playwright connectOverCDP lists the frame target.
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, reynan-claude): Plan (batch 32): privileged args are the const PRIVILEGED_WEBVIEW2_BROWSER_ARGS (desktop/src/lib.rs:326, used in lib.rs, float_card.rs, mail_window.rs, mini.rs) and page args come from crates/zephium-engine/src/network.rs browser_arguments(). Build the privileged string once at start (OnceLock<String>, &'static str) = the const plus, only with --qa-control, ' --remote-debugging-port=<frame_port> --remote-debugging-address=127.0.0.1'; the engine gets a set_qa_debug_port(Option<u16>) next to the proxy and browser_arguments() appends its own page_port. Two different free ports (each browser process binds its own). Private windows never get a port. QA file contract (T-1162 reads it): <profile dir>/qa-control.json = {frame_port, page_port, pid}, written after start, deleted at exit. Keep the existing args test (the const stays unchanged) and add tests: no flag -> args equal the const; flag -> port arg appended once, address 127.0.0.1.
 
 ### T-1162 · Live QA runner: scripts/fork/live (start with --qa-control, attach Playwright, element helpers, log checks, close)
 - status: open
@@ -22207,6 +22211,50 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: scripts/fork/live/, scripts/fork/phase-live-check.ps1, docs/fork-live-qa.md
 - fix: Node script using the frame's playwright (connectOverCDP to the port from the QA file): helpers ui.click/fill/text/expect by role and name for the frame target and page targets, log.expect(pattern)/log.clean() over this session's diagnostics lines (no URLs or secrets printed), screenshots only on failure; a runner that takes a checklist module per batch and prints pass/fail per check with duration; closes Zephium at the end. phase live-check can call it. Document usage in docs/fork-live-qa.md.
 - accept: A sample checklist (open Settings, read a heading, toggle a harmless view, check the log is clean) runs end to end on the installed Zephium Custom in under 2 minutes.
+- note (2026-12-18, reynan-claude): added
+- note (2026-12-18, reynan-claude): Plan (batch 32): read APPDATA/app.zephium.custom/qa-control.json ({frame_port, page_port, pid}) written by T-1161; connectOverCDP to http://127.0.0.1:<frame_port> for the Zephium interface and <page_port> for web pages. Written in parallel with T-1161 against this contract; the end-to-end run happens in LIVE_TEST.
+
+### T-1163 · phase-test.ps1: quick checks first and fail fast, durations per step, rerun only failed Vitest files
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: qa
+- summary: A TEST run spends 1-2 h before it shows a clippy or type error (FND-242). Order: fmt, every clippy step, bindings-drift and frame-check first; stop before any cargo test or Vitest step when one fails. Print each step's duration. When a component folder fails, the next run repeats only its failed files (from Vitest's JSON report), then the whole folder once they pass.
+- files: scripts/fork/phase-test.ps1
+- accept: phase-test.ps1 -List shows the quick steps first; a planted clippy error stops the run within a few minutes; a run prints each step's time.
+- note (2026-12-18, reynan-claude): added
+
+### T-1164 · Mail search 'All folders' lists messages already deleted on the server; opening one says 'not found on the server'
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: mail
+- summary: Batch 31 live check: searching Invitation across all folders lists two QA test mails deleted days ago; opening them gives 'This message could not be opened: It was not found on the server' (mail: command=message ok=false). The search cache keeps rows of expunged messages.
+- accept: After a folder sync, rows of expunged messages leave the cached search results; opening a stale row drops it from the list.
+- note (2026-12-18, reynan-claude): added
+
+### T-1165 · Mail search: some searches end ok=false without a cause in the log (6 of 48 this session); log the failing account kind and cause
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: mail
+- summary: Batch 31 live check: 'mail: command=search ok=false' 6 times while results still showed (also 13 times in an earlier session). The log has no cause or account kind, so it is unclear which account or step fails. The same start had 'oauth: token_post failed stage=connect cause=received corrupt message of type InvalidContentType'.
+- files: desktop/src/mail.rs
+- accept: Each failed search logs one line with the account kind (imap/gmail/outlook) and a closed cause word, no address; the cause is then fixed or filed.
+- note (2026-12-18, reynan-claude): added
+
+### T-1166 · Mail: compose shows an attachment as 2.0 MB, the reader shows the same file as 2.2 MB
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: mail
+- summary: Batch 31 live check: a 2,119,794-byte file shows 2.0 MB in compose and 2.2 MB in the received mail (saved copy byte-identical). The reader likely estimates from the encoded size or uses a different unit; both should show the same size.
+- accept: Compose and reader show the same size for the same attachment; unit test of the size text.
+- note (2026-12-18, reynan-claude): added
+
+### T-1167 · Mail invitation card: a reply without times shows 'Thursday, 1 January 1970 at 01:00 - 01:00'
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: mail
+- summary: Batch 31 live check: the reply 'Accepted: Zephium QA invite test T-749' (invite.ics, 414 B, METHOD REPLY) shows a 'Reply to an invitation' card whose When line is the Unix epoch. A reply that carries no DTSTART must show no When line (or the time from the matching stored event), never 1970.
+- files: frame/src/domain/mail-invitation/,frame/src/features/mail/components/InvitationCard.svelte
+- accept: A REPLY without DTSTART renders the card without a When line; component test covers it.
 - note (2026-12-18, reynan-claude): added
 
 ## Done
