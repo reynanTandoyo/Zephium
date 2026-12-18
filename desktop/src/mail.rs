@@ -4310,20 +4310,87 @@ pub(crate) async fn mail_invitation_bytes(
 ) -> Reply<String> {
     use base64::Engine as _;
     let _permit = gate(&caller, "mail_invitation_bytes")?;
-    let outcome = async {
-        let account = load_account(&account).await?;
-        let (info, bytes) = runtime()
-            .engine
-            .attachment(&account, &folder, uid, part)
-            .await?;
-        if !info.is_calendar() || bytes.len() > zephium_mail::limits::MAX_INVITATION_BYTES {
-            return Err(MailError::InvalidInput);
-        }
-        Ok::<_, MailError>(base64::engine::general_purpose::STANDARD.encode(bytes))
-    }
-    .await;
+    let outcome = invitation_part(&account, &folder, uid, part)
+        .await
+        .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes));
     log("invitation_bytes", outcome.is_ok());
     outcome.map_err(Into::into)
+}
+
+/// The bytes of one calendar part, read from the stored message. Refuses a
+/// part that is not a calendar part or is over 1 MiB.
+async fn invitation_part(
+    account: &str,
+    folder: &str,
+    uid: u32,
+    part: u32,
+) -> Result<Vec<u8>, MailError> {
+    let account = load_account(account).await?;
+    let (info, bytes) = runtime()
+        .engine
+        .attachment(&account, folder, uid, part)
+        .await?;
+    if !info.is_calendar() || bytes.len() > zephium_mail::limits::MAX_INVITATION_BYTES {
+        return Err(MailError::InvalidInput);
+    }
+    Ok(bytes)
+}
+
+/// How a mail refusal reads to the calendar card (T-1156): the card treats
+/// every refusal as "could not be read", so only the broad kind is kept.
+fn calendar_refusal(error: MailErrorV1) -> zephium_calendar::CalendarError {
+    use zephium_calendar::CalendarError as Calendar;
+    match error {
+        MailErrorV1::InvalidInput => Calendar::InvalidInput,
+        MailErrorV1::NotFound => Calendar::NotFound,
+        MailErrorV1::TooLarge => Calendar::TooLarge,
+        MailErrorV1::Offline
+        | MailErrorV1::Tls
+        | MailErrorV1::Protocol
+        | MailErrorV1::ServerRejected => Calendar::Network,
+        MailErrorV1::Timeout => Calendar::Timeout,
+        MailErrorV1::AuthFailed | MailErrorV1::Credentials => Calendar::Unauthorized,
+        MailErrorV1::Busy => Calendar::Limit,
+        MailErrorV1::Disabled | MailErrorV1::Private | MailErrorV1::Unsupported => {
+            Calendar::Unsupported
+        }
+        _ => Calendar::Server,
+    }
+}
+
+/// Fork (T-1156): reads one calendar part of a stored message and parses it
+/// as `calendar_invitation_parse` does, all in the backend. The host drops a
+/// command body over 64 KiB, so a large invitation (over about 45 KB) cannot
+/// travel back from the frame as base64; the frame names the message and the
+/// part (`message`) instead and gets the same answer. The stored message is the source
+/// of the bytes and of the signature check, so no caller-supplied bytes are
+/// trusted. Nothing is written and nothing is sent.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_invitation_parse(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    message: dkim::CalendarInvitationMessageV1,
+    own_addresses: Vec<String>,
+    from_addresses: Vec<String>,
+) -> Result<zephium_calendar::service::CalendarInvitationV1, zephium_calendar::CalendarError> {
+    use base64::Engine as _;
+    let bytes = {
+        let _permit = gate(&caller, "mail_invitation_parse").map_err(calendar_refusal)?;
+        let outcome =
+            invitation_part(&message.account, &message.folder, message.uid, message.part).await;
+        log("invitation_parse", outcome.is_ok());
+        outcome.map_err(|error| calendar_refusal(error.into()))?
+    };
+    crate::calendar::calendar_invitation_parse(
+        caller,
+        app,
+        base64::engine::general_purpose::STANDARD.encode(bytes),
+        own_addresses,
+        from_addresses,
+        Some(message),
+    )
+    .await
 }
 
 /// Fork (T-704): files the person dropped on the window. The window's native
@@ -5837,6 +5904,35 @@ pub(crate) async fn mail_watch_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mail_refusal_reads_as_a_calendar_refusal() {
+        use zephium_calendar::CalendarError as Calendar;
+        assert!(matches!(
+            calendar_refusal(MailErrorV1::InvalidInput),
+            Calendar::InvalidInput
+        ));
+        assert!(matches!(
+            calendar_refusal(MailErrorV1::TooLarge),
+            Calendar::TooLarge
+        ));
+        assert!(matches!(
+            calendar_refusal(MailErrorV1::Offline),
+            Calendar::Network
+        ));
+        assert!(matches!(
+            calendar_refusal(MailErrorV1::Busy),
+            Calendar::Limit
+        ));
+        assert!(matches!(
+            calendar_refusal(MailErrorV1::Private),
+            Calendar::Unsupported
+        ));
+        assert!(matches!(
+            calendar_refusal(MailErrorV1::Internal),
+            Calendar::Server
+        ));
+    }
 
     #[test]
     fn an_address_is_taken_ignoring_case_and_surrounding_spaces() {

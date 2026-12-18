@@ -1,6 +1,5 @@
 import * as m from "$shared/i18n/messages";
 import { commands } from "$shared/ipc/bindings";
-import { fitsIpcLimit } from "$shared/ipc/payload-limit";
 import type {
   CalendarInvitationActionV1,
   CalendarInvitationV1,
@@ -132,23 +131,14 @@ export class MailInvitation {
   async load() {
     const generation = this.generation;
     const { account, folder, uid, part, own } = this.source;
-    const bytes = await callMail(
-      () => commands.mailInvitationBytes(account, folder, uid, part),
-      READ_TIMEOUT,
-      this.lifetime.signal,
-    );
-    if (generation !== this.generation || bytes.ok === "aborted") return;
-    if (!bytes.ok) return this.fail();
     const ownAddresses = [...own];
     const fromAddresses = this.source.from.map((address) => address.email);
     const message = { account, folder, uid, part };
-    // The host drops a command body over 64 KiB and the call never settles
-    // (T-1142): refuse a part too large for one message at once. The part is
-    // read by the backend, so the frame cannot send it in pieces.
-    if (!fitsIpcLimit({ bytesB64: bytes.value, ownAddresses, fromAddresses, message }))
-      return this.fail();
+    // The backend reads the part from the stored message and parses it, so a
+    // large invitation (over about 45 KB) never crosses the 64 KiB command
+    // limit of the host (T-1156): only the message and part are named here.
     const parsed = await callCalendar(
-      () => commands.calendarInvitationParse(bytes.value, ownAddresses, fromAddresses, message),
+      () => commands.mailInvitationParse(message, ownAddresses, fromAddresses),
       READ_TIMEOUT,
       this.lifetime.signal,
     );

@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from "vitest";
 import { invitation } from "./fixtures";
 
 const host = vi.hoisted(() => ({
-  bytes: vi.fn(),
   parse: vi.fn(),
   accounts: vi.fn(),
   calendars: vi.fn(),
@@ -14,8 +13,7 @@ const host = vi.hoisted(() => ({
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
-    mailInvitationBytes: host.bytes,
-    calendarInvitationParse: host.parse,
+    mailInvitationParse: host.parse,
     calendarAccounts: host.accounts,
     calendarCalendars: host.calendars,
     calendarInvitationRespond: host.respond,
@@ -108,7 +106,6 @@ function calendars(extra: unknown[] = []) {
 }
 
 async function loaded(inv = invitation(), from = source()) {
-  host.bytes.mockReturnValue(ok("QkVHSU4="));
   host.parse.mockReturnValue(ok(inv));
   const card = new MailInvitation(from);
   await card.load();
@@ -161,13 +158,11 @@ test("loading reads the part, parses it with the account's own address and the F
     ]),
   );
   const card = await loaded();
-  expect(host.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 7, 2);
-  expect(host.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"], {
-    account: "acc-1",
-    folder: "INBOX",
-    uid: 7,
-    part: 2,
-  });
+  expect(host.parse).toHaveBeenCalledWith(
+    { account: "acc-1", folder: "INBOX", uid: 7, part: 2 },
+    ["me@example.com"],
+    ["boss@example.com"],
+  );
   expect(card.state).toBe("ready");
   expect(card.calendars.map((c) => c.id)).toEqual(["cal-1", "cal-g", "cal-m"]);
   expect(card.chosen).toBe("cal-1");
@@ -180,32 +175,25 @@ test("loading reads the part, parses it with the account's own address and the F
 });
 
 test("a part that cannot be read or parsed leaves a failed card", async () => {
-  host.bytes.mockReturnValue(err("invalid_input"));
-  const a = new MailInvitation(source());
-  await a.load();
-  expect(a.state).toBe("failed");
-  host.bytes.mockReturnValue(ok("AA=="));
   host.parse.mockReturnValue(err("invalid_input"));
-  const b = new MailInvitation(source());
-  await b.load();
-  expect(b.state).toBe("failed");
-  expect(host.accounts).not.toHaveBeenCalled();
-});
-
-test("a part too large for one host message fails the card without a call that never settles", async () => {
-  host.bytes.mockReturnValue(ok("A".repeat(64 * 1024)));
   const card = new MailInvitation(source());
   await card.load();
   expect(card.state).toBe("failed");
-  expect(host.parse).not.toHaveBeenCalled();
   expect(host.accounts).not.toHaveBeenCalled();
-  host.bytes.mockReturnValue(ok("A".repeat(40 * 1024)));
+});
+
+test("a large invitation is parsed by the backend: only the message and part cross the host, never the bytes", async () => {
   host.parse.mockReturnValue(ok(invitation()));
   calendars();
-  const small = new MailInvitation(source());
-  await small.load();
-  expect(small.state).toBe("ready");
-  small.dispose();
+  const card = new MailInvitation(source({ uid: 4_000_000_000, part: 3 }));
+  await card.load();
+  expect(card.state).toBe("ready");
+  expect(host.parse).toHaveBeenCalledTimes(1);
+  const args = host.parse.mock.calls[0]!;
+  expect(args).toHaveLength(3);
+  expect(args[0]).toEqual({ account: "acc-1", folder: "INBOX", uid: 4_000_000_000, part: 3 });
+  expect(JSON.stringify(args).length).toBeLessThan(1024);
+  card.dispose();
 });
 
 test("accepting answers in the calendar first, then sends a REPLY alternative from the same account", async () => {
@@ -367,7 +355,6 @@ test("the reply's words are one bounded line each and carry the title", () => {
 });
 
 test("a message with two events loads both parts and shows two cards", async () => {
-  host.bytes.mockResolvedValue(ok("QkVHSU4="));
   host.parse
     .mockResolvedValueOnce(ok(invitation({ id: "inv-1", uid: "u1" })))
     .mockResolvedValueOnce(ok(invitation({ id: "inv-2", uid: "u2" })));
@@ -376,13 +363,11 @@ test("a message with two events loads both parts and shows two cards", async () 
   await set.load();
   expect(set.visible).toHaveLength(2);
   expect(set.visible.map((c) => c.invitation?.uid)).toEqual(["u1", "u2"]);
-  expect(host.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 7, 1);
-  expect(host.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 7, 2);
+  expect(host.parse.mock.calls.map((call) => call[0].part)).toEqual([1, 2]);
   set.dispose();
 });
 
 test("the same event in two parts shows one card", async () => {
-  host.bytes.mockResolvedValue(ok("QkVHSU4="));
   host.parse
     .mockResolvedValueOnce(ok(invitation({ id: "inv-1", uid: "u1" })))
     .mockResolvedValueOnce(ok(invitation({ id: "inv-2", uid: "u1" })));
@@ -395,7 +380,7 @@ test("the same event in two parts shows one card", async () => {
 });
 
 test("when every part fails one unreadable card is shown", async () => {
-  host.bytes.mockResolvedValue(err("invalid_input"));
+  host.parse.mockResolvedValue(err("invalid_input"));
   const set = new MailInvitationSet([source({ part: 1 }), source({ part: 2 })]);
   await set.load();
   expect(set.visible).toHaveLength(1);

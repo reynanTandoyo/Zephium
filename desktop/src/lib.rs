@@ -2125,6 +2125,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::mail_set_rules,
             mail::mail_parse_mailto,
             mail::mail_invitation_bytes,
+            mail::mail_invitation_parse,
             mail::mail_attach_dropped,
             mail::mail_saved_contacts,
             mail::mail_set_saved_contacts,
