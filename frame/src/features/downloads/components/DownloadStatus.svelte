@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { Cancel01Icon, FolderOpenIcon, PauseIcon } from "@hugeicons/core-free-icons";
+  import { Cancel01Icon, FolderOpenIcon, PauseIcon, PlayIcon } from "@hugeicons/core-free-icons";
   import { DownloadSession, downloadProgress, formatDownloadBytes } from "$domain/downloads";
   import * as attention from "$session/attention.svelte";
   import type { DownloadState, DownloadView } from "$shared/ipc/bindings";
@@ -192,6 +192,14 @@
           buttonSize={24}
           disabled={session.busy}
           onclick={() => void session.perform({ kind: "pause", id: current.id })}
+        />{/if}
+      {#if current.state === "paused"}<IconButton
+          icon={PlayIcon}
+          label={current.error ? m.download_resume() : m.download_resume_paused()}
+          size={13}
+          buttonSize={24}
+          disabled={session.busy}
+          onclick={() => void session.perform({ kind: "resume", id: current.id })}
         />{/if}
       <IconButton
         icon={Cancel01Icon}

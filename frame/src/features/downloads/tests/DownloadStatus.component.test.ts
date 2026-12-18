@@ -103,6 +103,20 @@ test("a download in flight offers Pause beside Cancel", async () => {
   await expect.element(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
 });
 
+test("a paused download offers Resume beside Cancel, and Resume continues it", async () => {
+  serving({ ...entry, revision: "00000002", state: "paused" }, (call) =>
+    call.kind === "resume" ? { ...entry, revision: "00000003" } : null,
+  );
+  await render(DownloadStatus, { props: { profile, onopen: () => {} } });
+
+  await expect.element(page.getByText("Paused", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+
+  expect(native.call).toHaveBeenCalledWith(profile, { kind: "resume", id: entry.id });
+  await expect.element(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+});
+
 test("the card sits flush with the column's edges, which the window already insets", async () => {
   serving(entry, () => null);
   const screen = await render(DownloadStatus, { props: { profile, onopen: () => {} } });

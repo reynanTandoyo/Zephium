@@ -74,6 +74,9 @@ pub(super) struct HeaderWait {
     since: Instant,
     last_try: Instant,
     in_flight: bool,
+    /// The person pressed Resume while this start waited (T-1150): it then
+    /// goes ahead without a page view's cookies instead of waiting for one.
+    pressed: bool,
 }
 
 impl HeaderWait {
@@ -84,7 +87,22 @@ impl HeaderWait {
             since: now,
             last_try: now.checked_sub(HEADERS_RETRY_EVERY).unwrap_or(now),
             in_flight: false,
+            pressed: false,
         }
+    }
+
+    /// Nobody is watching this start: it waits for a page view to read
+    /// cookies from rather than start without them.
+    fn automatic(&self) -> bool {
+        self.kind.automatic() && !self.pressed
+    }
+
+    /// The person pressed Resume. Returns true when a headers request must
+    /// go out now (none is in flight and the next retry tick is not wanted).
+    fn press(&mut self) -> bool {
+        let first = !self.pressed;
+        self.pressed = true;
+        first && !self.in_flight
     }
 }
 
@@ -728,10 +746,16 @@ impl Downloads {
                 .and_then(|transfer| transfer.boost.as_mut())
                 .ok_or(DownloadError::Invalid)?;
             // A start already waiting for its headers is not started twice.
-            if boost.wait.is_some() {
-                return Ok(());
+            // A restored download waits for a page view; the person's Resume
+            // stops that wait: it asks once more and starts without cookies
+            // when no page view answers.
+            if let Some(wait) = boost.wait.as_mut() {
+                if kind != StartKind::User || !wait.press() {
+                    return Ok(());
+                }
+            } else {
+                boost.wait = Some(HeaderWait::new(kind, now));
             }
-            boost.wait = Some(HeaderWait::new(kind, now));
         }
         self.boost_fetch_headers(id);
         Ok(())
@@ -800,7 +824,7 @@ impl Downloads {
             let choice = header_choice(
                 headers.is_some(),
                 boost.request.cookie.is_some(),
-                wait.kind.automatic(),
+                wait.automatic(),
             );
             match choice {
                 HeaderChoice::Fresh => {
@@ -828,7 +852,7 @@ impl Downloads {
                     .get(&id)
                     .and_then(|transfer| transfer.boost.as_ref())
                     .and_then(|boost| boost.wait.as_ref())
-                    .is_some_and(|wait| wait.kind.automatic()) => {}
+                    .is_some_and(HeaderWait::automatic) => {}
             Err(error) => {
                 crate::diagnostics::note(format_args!(
                     "downloads: boost start failed ({})",
@@ -2662,6 +2686,25 @@ mod tests {
         assert!(!StartKind::User.automatic());
         assert!(StartKind::Scheduled.automatic());
         assert!(StartKind::Restart.automatic());
+    }
+
+    #[test]
+    fn boost_resume_pressed_during_a_restart_wait_stops_waiting_for_a_page() {
+        let start = Instant::now();
+        let mut wait = HeaderWait::new(StartKind::Restart, start);
+        assert!(wait.automatic());
+        // First press with nothing in flight: ask now, and go without cookies.
+        assert!(wait.press());
+        assert!(!wait.automatic());
+        // A second press does not ask again.
+        assert!(!wait.press());
+        // A request in flight answers for itself.
+        let mut busy = HeaderWait::new(StartKind::Restart, start);
+        busy.in_flight = true;
+        assert!(!busy.press());
+        assert!(!busy.automatic());
+        // The person's own start was never automatic.
+        assert!(!HeaderWait::new(StartKind::User, start).automatic());
     }
 
     #[test]
