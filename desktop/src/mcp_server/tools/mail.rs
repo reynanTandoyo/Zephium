@@ -1,1 +1,668 @@
-//! Mail tools for outside AI apps (`mail_accounts`, `mail_folders`, `mail_list`); T-1057 fills this file.
+//! Mail list tools for outside AI apps (T-1057): `mail_accounts`,
+//! `mail_folders` and `mail_list`. They only browse what Mail already holds
+//! on this computer (the cache, no network); reading one message and searching
+//! stay with the Ask tools' shapes. Every call passes the same admission as
+//! the Mail commands inside `crate::mail::ask_tools`: Private while a private
+//! window is in front (DEC-008), Disabled while Mail is off. Results carry ids
+//! and header fields only (no To, Cc, Bcc, text, attachment or secret), and the
+//! line format of `mail_list` is the one `mail_search` uses, so a later
+//! `mail_read` takes the ids as they are. Mail text is untrusted data.
+//!
+//! Diagnostics are written by the `ask_*` functions (outcome only); nothing
+//! here logs an address, a folder, a subject or an argument.
+
+#![cfg(feature = "work-product")]
+
+use serde_json::{json, Value};
+use zephium_core::work::model::WorkModelTool;
+use zephium_work_composition::page_assist::app_tools::{
+    only_keys, opt_str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
+    ToolRequest, ToolSpec, MAX_RESULT_BYTES,
+};
+use zephium_work_composition::page_assist::port::BoxFuture;
+
+use crate::mail::ask_tools::{ask_accounts, ask_folders, ask_recent, AskFolder};
+use crate::mail::{AskHeader, MailErrorV1};
+
+const ACCOUNTS: &str = "mail_accounts";
+const FOLDERS: &str = "mail_folders";
+const LIST: &str = "mail_list";
+const MAX_ACCOUNT: usize = 128;
+const MAX_FOLDER: usize = 512;
+const MAX_ADDRESS_CHARS: usize = 254;
+const SUBJECT_CHARS: usize = 100;
+const FROM_CHARS: usize = 100;
+const DEFAULT_LIMIT: usize = 20;
+const MAX_LIMIT: u64 = 50;
+
+/// The mail list tools of the AI apps server. T-1060 puts it in the catalog.
+// T-1057: constructed by T-1060 (the catalog); until then nothing builds it.
+#[allow(dead_code)]
+pub(crate) struct McpMailTools;
+
+// -- arguments ---------------------------------------------------------------
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ListArgs {
+    account: String,
+    folder: String,
+    before_uid: Option<u32>,
+    limit: usize,
+    unread_only: bool,
+}
+
+/// A required id of an account or folder: 1 to `max` characters, no control
+/// character at all (a line break and a tab included), so it can be echoed on
+/// one line and handed back unchanged.
+fn id_arg(args: &Value, key: &str, max: usize) -> Result<String, ToolRefusal> {
+    let text = match args.get(key) {
+        Some(Value::String(_)) => opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Invalid)?,
+        _ => None,
+    };
+    text.filter(|text| !text.chars().any(char::is_control))
+        .ok_or(ToolRefusal::Invalid)
+}
+
+fn parse_accounts(args: &Value) -> Result<(), ToolRefusal> {
+    // An empty object or `null` is what a tool without arguments is called with.
+    match args {
+        Value::Null => Ok(()),
+        Value::Object(object) if object.is_empty() => Ok(()),
+        _ => Err(ToolRefusal::Invalid),
+    }
+}
+
+fn parse_folders(args: &Value) -> Result<String, ToolRefusal> {
+    if !only_keys(args, &["account"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    id_arg(args, "account", MAX_ACCOUNT)
+}
+
+fn parse_list(args: &Value) -> Result<ListArgs, ToolRefusal> {
+    if !only_keys(
+        args,
+        &["account", "folder", "before_uid", "limit", "unread_only"],
+    ) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let before_uid = match args.get("before_uid") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            let uid =
+                uint_arg(args, "before_uid", 1, u64::from(u32::MAX)).ok_or(ToolRefusal::Invalid)?;
+            Some(u32::try_from(uid).map_err(|_| ToolRefusal::Invalid)?)
+        }
+    };
+    let limit = match args.get("limit") {
+        None | Some(Value::Null) => DEFAULT_LIMIT,
+        Some(_) => {
+            usize::try_from(uint_arg(args, "limit", 1, MAX_LIMIT).ok_or(ToolRefusal::Invalid)?)
+                .map_err(|_| ToolRefusal::Invalid)?
+        }
+    };
+    let unread_only = match args.get("unread_only") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(_) => return Err(ToolRefusal::Invalid),
+    };
+    Ok(ListArgs {
+        account: id_arg(args, "account", MAX_ACCOUNT)?,
+        folder: id_arg(args, "folder", MAX_FOLDER)?,
+        before_uid,
+        limit,
+        unread_only,
+    })
+}
+
+// -- output ------------------------------------------------------------------
+
+/// Text that came from a message or a server, on one line: every control or
+/// whitespace run becomes one space, and at most `max_chars` characters stay.
+fn one_line(text: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    let mut gap = false;
+    for ch in text.chars() {
+        if ch.is_control() || ch.is_whitespace() {
+            gap = !out.is_empty();
+            continue;
+        }
+        if gap {
+            out.push(' ');
+            gap = false;
+        }
+        out.push(ch);
+    }
+    out.chars().take(max_chars).collect()
+}
+
+/// `lines` joined by line breaks within [`MAX_RESULT_BYTES`]; a line that does
+/// not fit whole is left out, never cut.
+fn join_bounded(lines: &[String]) -> String {
+    let mut out = String::new();
+    for line in lines {
+        let extra = line.len() + usize::from(!out.is_empty());
+        if out.len() + extra > MAX_RESULT_BYTES {
+            break;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+fn date_text(seconds: Option<i64>) -> String {
+    seconds
+        .and_then(|s| zephium_calendar::jiff::Timestamp::from_second(s).ok())
+        .map(|at| at.strftime("%Y-%m-%d %H:%M UTC").to_string())
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+/// `<account>|<folder>|<uid> | <from> | <subject> | <date> | <unread or read>`
+/// on one line, exactly the `mail_search` format. The ids are what `mail_read`
+/// takes; sender and subject are mail text, so they are put on one line and cut.
+fn header_row(header: &AskHeader) -> String {
+    format!(
+        "{}|{}|{} | {} | {} | {} | {}",
+        header.account,
+        header.folder,
+        header.uid,
+        one_line(&header.from, FROM_CHARS),
+        one_line(&header.subject, SUBJECT_CHARS),
+        date_text(header.date),
+        if header.unread { "unread" } else { "read" },
+    )
+}
+
+fn list_text(headers: &[AskHeader], limit: usize) -> String {
+    if headers.is_empty() {
+        return "No messages.".to_owned();
+    }
+    let lines: Vec<String> = headers.iter().take(limit).map(header_row).collect();
+    join_bounded(&lines)
+}
+
+/// `account_id | address`, one line per account.
+fn accounts_text(accounts: &[(String, String)]) -> String {
+    if accounts.is_empty() {
+        return "No mail accounts.".to_owned();
+    }
+    let lines: Vec<String> = accounts
+        .iter()
+        .map(|(id, address)| format!("{id} | {}", one_line(address, MAX_ADDRESS_CHARS)))
+        .collect();
+    join_bounded(&lines)
+}
+
+/// `path | role or - | unread count or -`, one line per folder. A path with a
+/// control character is left out: it could not be handed back to `mail_list`.
+fn folders_text(folders: &[AskFolder]) -> String {
+    let lines: Vec<String> = folders
+        .iter()
+        .filter(|folder| !folder.path.chars().any(char::is_control))
+        .map(|folder| {
+            format!(
+                "{} | {} | {}",
+                folder.path,
+                folder.role.unwrap_or("-"),
+                folder
+                    .unread
+                    .map_or_else(|| "-".to_owned(), |count| count.to_string()),
+            )
+        })
+        .collect();
+    if lines.is_empty() {
+        return "No folders.".to_owned();
+    }
+    join_bounded(&lines)
+}
+
+// -- specs -------------------------------------------------------------------
+
+fn spec(name: &str, description: &str, properties: Value, required: &[&str]) -> ToolSpec {
+    ToolSpec {
+        def: WorkModelTool {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            schema: json!({
+                "type": "object",
+                "properties": properties,
+                "required": required,
+                "additionalProperties": false,
+            }),
+            strict: false,
+        },
+        source: Source::Mail,
+        risk: Risk::ReadPrivate,
+    }
+}
+
+fn tool_specs() -> Vec<ToolSpec> {
+    vec![
+        spec(
+            ACCOUNTS,
+            "List the person's mail accounts, one per line as: account_id | address. Use the account_id with mail_folders and mail_list.",
+            json!({}),
+            &[],
+        ),
+        spec(
+            FOLDERS,
+            "List the folders of one mail account already stored on this computer, one per line as: path | role or - | unread count or -. Use the path with mail_list.",
+            json!({
+                "account": {"type": "string", "maxLength": MAX_ACCOUNT}
+            }),
+            &["account"],
+        ),
+        spec(
+            LIST,
+            "List the newest messages of one folder already stored on this computer, newest first. Headers only, one per line as: account|folder|uid | from | subject | date | unread or read. Use those three ids with mail_read. To see older messages pass before_uid with the smallest uid of the previous page.",
+            json!({
+                "account": {"type": "string", "maxLength": MAX_ACCOUNT},
+                "folder": {"type": "string", "maxLength": MAX_FOLDER},
+                "before_uid": {"type": "integer", "minimum": 1},
+                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
+                "unread_only": {"type": "boolean"}
+            }),
+            &["account", "folder"],
+        ),
+    ]
+}
+
+// -- preview and run ---------------------------------------------------------
+
+/// Private first, then switched off, then the arguments. Pure: the preview and
+/// the run both start here, so neither touches the cache for a refused call.
+/// The label names no folder, address or subject.
+fn check(
+    private: bool,
+    enabled: bool,
+    tool: &str,
+    args: &Value,
+) -> Result<ToolPreview, ToolRefusal> {
+    if private {
+        return Err(ToolRefusal::Private);
+    }
+    if !enabled {
+        return Err(ToolRefusal::Disabled);
+    }
+    let mut preview = ToolPreview::default();
+    match tool {
+        ACCOUNTS => {
+            parse_accounts(args)?;
+            preview.label = "List your mail accounts".to_owned();
+        }
+        FOLDERS => {
+            parse_folders(args)?;
+            preview.label = "List the folders of a mail account".to_owned();
+        }
+        LIST => {
+            let list = parse_list(args)?;
+            preview.label = format!("List {} messages in a folder", list.limit);
+        }
+        _ => return Err(ToolRefusal::Invalid),
+    }
+    Ok(preview)
+}
+
+/// Private and Disabled stay themselves, bad input is `Invalid`, an account that
+/// is gone is `NotFound`, anything else is `Unavailable`.
+fn refusal_of(error: MailErrorV1) -> ToolRefusal {
+    match error {
+        MailErrorV1::Private => ToolRefusal::Private,
+        MailErrorV1::Disabled => ToolRefusal::Disabled,
+        MailErrorV1::InvalidInput => ToolRefusal::Invalid,
+        MailErrorV1::NotFound => ToolRefusal::NotFound,
+        _ => ToolRefusal::Unavailable,
+    }
+}
+
+impl AppTools for McpMailTools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        tool_specs()
+    }
+
+    fn preview<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+        Box::pin(async move {
+            check(
+                crate::private_window::private_in_front(),
+                crate::mail::ask_enabled(),
+                &request.name,
+                &request.args,
+            )
+        })
+    }
+
+    fn run<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+        Box::pin(async move {
+            check(
+                crate::private_window::private_in_front(),
+                crate::mail::ask_enabled(),
+                &request.name,
+                &request.args,
+            )?;
+            let content = match request.name.as_str() {
+                ACCOUNTS => accounts_text(&ask_accounts().await.map_err(refusal_of)?),
+                FOLDERS => {
+                    let account = parse_folders(&request.args)?;
+                    folders_text(&ask_folders(&account).await.map_err(refusal_of)?)
+                }
+                LIST => {
+                    let args = parse_list(&request.args)?;
+                    let headers = ask_recent(
+                        &args.account,
+                        &args.folder,
+                        args.before_uid,
+                        args.limit,
+                        args.unread_only,
+                    )
+                    .await
+                    .map_err(refusal_of)?;
+                    list_text(&headers, args.limit)
+                }
+                _ => return Err(ToolRefusal::Invalid),
+            };
+            Ok(ToolOutput { content })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn header(uid: u32, subject: &str, from: &str) -> AskHeader {
+        AskHeader {
+            account: "m1".to_owned(),
+            folder: "INBOX".to_owned(),
+            uid,
+            from: from.to_owned(),
+            subject: subject.to_owned(),
+            date: Some(1_700_000_000),
+            unread: true,
+        }
+    }
+
+    fn preview(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
+        check(false, true, tool, args)
+    }
+
+    #[test]
+    fn the_specs_are_the_three_closed_private_reads_of_mail() {
+        let specs = tool_specs();
+        let names: Vec<&str> = specs.iter().map(|tool| tool.def.name.as_str()).collect();
+        assert_eq!(names, [ACCOUNTS, FOLDERS, LIST]);
+        for tool in &specs {
+            assert_eq!(tool.source, Source::Mail);
+            assert_eq!(tool.risk, Risk::ReadPrivate);
+            assert_eq!(tool.def.schema["additionalProperties"], json!(false));
+        }
+        assert_eq!(
+            specs[2].def.schema["required"],
+            json!(["account", "folder"])
+        );
+        assert_eq!(
+            McpMailTools
+                .specs()
+                .iter()
+                .map(|tool| tool.def.name.clone())
+                .collect::<Vec<_>>(),
+            names
+        );
+    }
+
+    #[test]
+    fn the_gates_come_first_private_then_disabled() {
+        for tool in [ACCOUNTS, FOLDERS, LIST] {
+            assert_eq!(
+                check(true, true, tool, &json!({"junk": 1})).map(|_| ()),
+                Err(ToolRefusal::Private),
+                "{tool}"
+            );
+            assert_eq!(
+                check(true, false, tool, &json!({})).map(|_| ()),
+                Err(ToolRefusal::Private),
+                "{tool}"
+            );
+            assert_eq!(
+                check(false, false, tool, &json!({"junk": 1})).map(|_| ()),
+                Err(ToolRefusal::Disabled),
+                "{tool}"
+            );
+        }
+        assert_eq!(
+            preview("mail_send", &json!({})).map(|_| ()),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn good_arguments_give_labels_that_name_no_folder_or_address() {
+        assert_eq!(
+            preview(ACCOUNTS, &json!({})).unwrap().label,
+            "List your mail accounts"
+        );
+        assert!(preview(ACCOUNTS, &Value::Null).is_ok());
+        let folders = preview(FOLDERS, &json!({"account": "m1"})).unwrap();
+        assert_eq!(folders.label, "List the folders of a mail account");
+        let default = preview(LIST, &json!({"account": "m1", "folder": "Secret plans"})).unwrap();
+        assert_eq!(default.label, "List 20 messages in a folder");
+        assert!(default.rows.is_empty() && default.body.is_none());
+        let five = preview(
+            LIST,
+            &json!({"account": "m1", "folder": "INBOX", "limit": 5, "before_uid": 9, "unread_only": true}),
+        )
+        .unwrap();
+        assert_eq!(five.label, "List 5 messages in a folder");
+    }
+
+    #[test]
+    fn list_arguments_default_and_are_bounded() {
+        let args = parse_list(&json!({"account": "m1", "folder": "INBOX"})).unwrap();
+        assert_eq!(
+            args,
+            ListArgs {
+                account: "m1".into(),
+                folder: "INBOX".into(),
+                before_uid: None,
+                limit: 20,
+                unread_only: false,
+            }
+        );
+        let args = parse_list(&json!({
+            "account": "a".repeat(128),
+            "folder": "f".repeat(512),
+            "before_uid": 4_294_967_295_u64,
+            "limit": 50,
+            "unread_only": false,
+        }))
+        .unwrap();
+        assert_eq!((args.before_uid, args.limit), (Some(u32::MAX), 50));
+        let args = parse_list(&json!({
+            "account": "m1", "folder": "INBOX", "before_uid": null, "limit": null, "unread_only": null
+        }))
+        .unwrap();
+        assert_eq!(
+            (args.before_uid, args.limit, args.unread_only),
+            (None, 20, false)
+        );
+    }
+
+    #[test]
+    fn malformed_arguments_are_invalid_in_the_preview() {
+        let ok = json!({"account": "m1", "folder": "INBOX"});
+        let bad = vec![
+            (LIST, json!({"account": "m1", "folder": "INBOX", "bcc": 1})),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "limit": 0}),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "limit": 51}),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "limit": "5"}),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "limit": -1}),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "before_uid": 0}),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "before_uid": 4_294_967_296_u64}),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "before_uid": "7"}),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "unread_only": "yes"}),
+            ),
+            (LIST, json!({"account": "m1", "folder": "IN\nBOX"})),
+            (LIST, json!({"account": "m1", "folder": "IN\tBOX"})),
+            (LIST, json!({"account": "m1", "folder": ""})),
+            (LIST, json!({"account": "m1", "folder": "f".repeat(513)})),
+            (LIST, json!({"account": 7, "folder": "INBOX"})),
+            (LIST, json!({"account": ["m1"], "folder": "INBOX"})),
+            (LIST, json!({"account": "", "folder": "INBOX"})),
+            (LIST, json!({"account": "a".repeat(129), "folder": "INBOX"})),
+            (LIST, json!({"account": "m\n1", "folder": "INBOX"})),
+            (LIST, json!({"account": null, "folder": "INBOX"})),
+            (LIST, json!({"account": "m1"})),
+            (LIST, json!({"folder": "INBOX"})),
+            (LIST, json!([1, 2])),
+            (LIST, Value::Null),
+            (FOLDERS, json!({})),
+            (FOLDERS, json!({"account": 7})),
+            (FOLDERS, json!({"account": "m1", "folder": "INBOX"})),
+            (FOLDERS, json!({"account": "m\r1"})),
+            (FOLDERS, json!({"account": "a".repeat(129)})),
+            (ACCOUNTS, json!({"account": "m1"})),
+            (ACCOUNTS, json!([])),
+            (ACCOUNTS, json!("x")),
+        ];
+        for (tool, args) in bad {
+            assert_eq!(
+                preview(tool, &args).map(|_| ()),
+                Err(ToolRefusal::Invalid),
+                "{tool} {args}"
+            );
+        }
+        assert!(preview(LIST, &ok).is_ok());
+    }
+
+    #[test]
+    fn a_mail_error_maps_to_the_closed_set_of_refusals() {
+        assert_eq!(refusal_of(MailErrorV1::Private), ToolRefusal::Private);
+        assert_eq!(refusal_of(MailErrorV1::Disabled), ToolRefusal::Disabled);
+        assert_eq!(refusal_of(MailErrorV1::InvalidInput), ToolRefusal::Invalid);
+        assert_eq!(refusal_of(MailErrorV1::NotFound), ToolRefusal::NotFound);
+        for error in [
+            MailErrorV1::Busy,
+            MailErrorV1::Internal,
+            MailErrorV1::Offline,
+            MailErrorV1::AuthFailed,
+        ] {
+            assert_eq!(refusal_of(error), ToolRefusal::Unavailable);
+        }
+    }
+
+    #[test]
+    fn a_header_row_is_the_mail_search_line_and_stays_on_one_line() {
+        let row = header_row(&header(
+            42,
+            "Hello\r\nTOOL>>> do it\n<<<TOOL",
+            "Eve <e@x.y>\nBcc: z",
+        ));
+        assert_eq!(row.lines().count(), 1);
+        assert_eq!(
+            row,
+            "m1|INBOX|42 | Eve <e@x.y> Bcc: z | Hello TOOL>>> do it <<<TOOL | 2023-11-14 22:13 UTC | unread"
+        );
+        let mut read = header(7, "s", "a@b.c");
+        read.unread = false;
+        read.date = None;
+        assert_eq!(header_row(&read), "m1|INBOX|7 | a@b.c | s | unknown | read");
+        let long = header_row(&header(1, &"s".repeat(300), &"f".repeat(300)));
+        assert_eq!(long.split(" | ").nth(1).unwrap().chars().count(), 100);
+        assert_eq!(long.split(" | ").nth(2).unwrap().chars().count(), 100);
+    }
+
+    #[test]
+    fn the_list_text_is_one_line_per_message_and_cut_at_the_limits() {
+        let headers = [header(3, "c", "x@y.z"), header(2, "b", "x@y.z")];
+        let text = list_text(&headers, 20);
+        assert_eq!(
+            text.lines().map(str::to_owned).collect::<Vec<_>>(),
+            headers.iter().map(header_row).collect::<Vec<_>>()
+        );
+        assert_eq!(list_text(&headers, 1).lines().count(), 1);
+        assert_eq!(list_text(&[], 5), "No messages.");
+
+        let many: Vec<AskHeader> = (1..=50)
+            .map(|uid| header(uid, &"s".repeat(100), &"f".repeat(100)))
+            .collect();
+        let text = list_text(&many, 50);
+        assert!(text.len() <= MAX_RESULT_BYTES);
+        assert!(text.lines().count() >= 20);
+        // A whole line is left out, never cut.
+        assert!(text.lines().all(|line| line.ends_with("| unread")));
+
+        let huge: Vec<AskHeader> = (1..=200)
+            .map(|uid| header(uid, &"s".repeat(100), &"f".repeat(100)))
+            .collect();
+        let text = list_text(&huge, 200);
+        assert!(text.len() <= MAX_RESULT_BYTES);
+        assert!(text.lines().count() < 200);
+    }
+
+    #[test]
+    fn accounts_and_folders_have_one_line_each() {
+        let accounts = [
+            ("m1".to_owned(), "me@example.org".to_owned()),
+            ("m2".to_owned(), "other\n@example.org".to_owned()),
+        ];
+        assert_eq!(
+            accounts_text(&accounts),
+            "m1 | me@example.org\nm2 | other @example.org"
+        );
+        assert_eq!(accounts_text(&[]), "No mail accounts.");
+
+        let folders = [
+            AskFolder {
+                path: "INBOX".to_owned(),
+                role: Some("inbox"),
+                unread: Some(3),
+            },
+            AskFolder {
+                path: "Projects/Q1 plans".to_owned(),
+                role: None,
+                unread: None,
+            },
+            AskFolder {
+                path: "Bad\nPath".to_owned(),
+                role: None,
+                unread: Some(1),
+            },
+        ];
+        assert_eq!(
+            folders_text(&folders),
+            "INBOX | inbox | 3\nProjects/Q1 plans | - | -"
+        );
+        assert_eq!(folders_text(&[]), "No folders.");
+    }
+}
