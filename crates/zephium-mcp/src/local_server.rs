@@ -7,9 +7,7 @@
 //! - Refusal when a private window is in front (`private_in_front`)
 //! - Category-only audit log (tool class, risk class, result code, duration)
 
-use std::collections::hash_map::RandomState;
 use std::fmt;
-use std::hash::{BuildHasher, Hasher};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -88,15 +86,12 @@ impl fmt::Debug for SessionToken {
 }
 
 impl SessionToken {
-    /// Generates a fresh 256-bit random token using OS-seeded `RandomState` entropy.
-    pub fn generate() -> Self {
+    /// Generates a fresh 256-bit token from the OS random source; `None` when
+    /// that source is unavailable (the server must then not start).
+    pub fn generate() -> Option<Self> {
         let mut bytes = [0u8; 32];
-        for chunk in bytes.chunks_exact_mut(8) {
-            let mut h = RandomState::new().build_hasher();
-            h.write_u64(0x9e37_79b9_7f4a_7c15);
-            chunk.copy_from_slice(&h.finish().to_le_bytes());
-        }
-        Self { bytes }
+        getrandom::fill(&mut bytes).ok()?;
+        Some(Self { bytes })
     }
 
     pub fn from_bytes(bytes: [u8; 32]) -> Self {
@@ -137,13 +132,14 @@ pub struct LocalServerConfig {
 }
 
 impl LocalServerConfig {
-    pub fn loopback(profile_id: String, private_in_front: Arc<AtomicBool>) -> Self {
-        Self {
+    /// `None` when no random token can be made.
+    pub fn loopback(profile_id: String, private_in_front: Arc<AtomicBool>) -> Option<Self> {
+        Some(Self {
             profile_id,
-            token: SessionToken::generate(),
+            token: SessionToken::generate()?,
             private_in_front,
             bind_ip: IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
-        }
+        })
     }
 }
 
@@ -378,7 +374,7 @@ mod tests {
     async fn refuses_non_loopback_bind_address() {
         let cfg = LocalServerConfig {
             profile_id: "prof-1".into(),
-            token: SessionToken::generate(),
+            token: SessionToken::generate().expect("random"),
             private_in_front: Arc::new(AtomicBool::new(false)),
             bind_ip: IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0)),
         };
@@ -391,10 +387,9 @@ mod tests {
     #[tokio::test]
     async fn refuses_bad_token_bad_host_bad_origin_wrong_profile_and_private_window() {
         let private = Arc::new(AtomicBool::new(false));
-        let server = LocalMcpServer::bind(LocalServerConfig::loopback(
-            "prof-1".into(),
-            private.clone(),
-        ))
+        let server = LocalMcpServer::bind(
+            LocalServerConfig::loopback("prof-1".into(), private.clone()).expect("random"),
+        )
         .await
         .unwrap();
         let port = server.port();
@@ -489,9 +484,11 @@ mod tests {
     #[tokio::test]
     async fn loopback_http_connection_enforces_token_and_origin() {
         let private = Arc::new(AtomicBool::new(false));
-        let server = LocalMcpServer::bind(LocalServerConfig::loopback("prof-1".into(), private))
-            .await
-            .unwrap();
+        let server = LocalMcpServer::bind(
+            LocalServerConfig::loopback("prof-1".into(), private).expect("random"),
+        )
+        .await
+        .unwrap();
         let port = server.port();
         let tok = server.token().to_hex();
 

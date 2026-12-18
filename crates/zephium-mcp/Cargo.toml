@@ -11,6 +11,8 @@ http = ["rmcp/transport-streamable-http-client-reqwest", "rmcp/auth", "dep:reqwe
 keychain = ["http", "dep:security-framework", "dep:security-framework-sys", "dep:core-foundation", "dep:zephium-credentials", "dep:zeroize", "dep:sha2", "dep:ulid"]
 # The `zephium-mcp-fixture` stdio server that tests connect to.
 fixture = ["rmcp/server", "rmcp/transport-io"]
+# Zephium as an MCP server for outside AI apps (T-989): keys and bridge handshake.
+server = ["rmcp/server", "dep:hmac", "dep:sha2", "dep:serde"]
 
 [[bin]]
 name = "zephium-mcp-fixture"
@@ -20,6 +22,9 @@ required-features = ["fixture"]
 [dependencies]
 rmcp = { version = "=3.11.0", default-features = false, features = ["client", "transport-async-rw"] }
 serde_json.workspace = true
+serde = { workspace = true, features = ["derive"], optional = true }
+getrandom = "=0.4.3"
+hmac = { version = "=0.12.1", optional = true }
 tokio = { workspace = true, features = ["process", "io-util", "time", "sync", "net"] }
 reqwest = { version = "=0.13.4", default-features = false, features = ["rustls", "system-proxy"], optional = true }
 url = { workspace = true, optional = true }

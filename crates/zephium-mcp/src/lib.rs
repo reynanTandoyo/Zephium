@@ -20,6 +20,9 @@ pub mod keychain;
 pub mod local_server;
 #[cfg(feature = "http")]
 pub mod oauth;
+/// Fork (T-989): Zephium as an MCP server for outside AI apps.
+#[cfg(feature = "server")]
+pub mod server;
 mod stdio;
 
 pub use stdio::StdioServer;
