@@ -19854,6 +19854,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): reopened — Closed by hand without a phase dispatch record, which the CODE->TEST gate refuses; reopened so phase dispatch records it (result already in FND-237).
 - note (2026-12-18, phase-T-1047-claude): verify deferred
 - note (2026-12-18, phase-T-1047-claude): done
+- note (2026-12-18, reynan-claude): (from phase-T-1047-claude) Probe re-run 2026-12-18: GUI-subsystem stdio works with claude 2.1.352 (mcp list: Connected; claude -p ping returned pong) and agy 1.6.0 (mcp list: enabled; agy -p ping returned pong). Both registrations removed. No console sidecar needed.
 
 ### T-1048 · zephium-mcp: server feature, strong per-app keys and the bridge handshake
 - status: done
