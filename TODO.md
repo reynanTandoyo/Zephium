@@ -21704,6 +21704,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-18, phase-T-1135-claude): done — Cause: Hetzner closes the connection to a request without a User-Agent header (reproduced with curl; reqwest sends none). Client now sets a fallback User-Agent; the page's own agent still replaces it. Added a unit test; not run in CODE.
+- note (2026-12-18, reynan-claude): Live FAIL (batch 29): still 'boost declined (network)' with UA present. Second failure; real cause tracked in T-1152.
 
 ### T-1136 · Downloads: a file address typed into the address bar never downloads (no site question, page shows 'Can't open'), only links on a page do
 - status: done
@@ -21767,6 +21768,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, phase-T-1139-claude): added
 - note (2026-12-18, phase-T-1140-claude): done — Added the 172 (de) / 183 (11 other languages) missing catalog keys with translations; unit test checks every locale has every English key and placeholders. Not run in CODE; tests run in phase test.
+- note (2026-12-18, reynan-claude): Live PASS (batch 29): German Settings/Protection page translated; switched back to system English.
 
 ### T-1141 · Float card: hide a stray idle window with Win32 ShowWindow(SW_HIDE); tao's hide() is a no-op once its own visible flag is false
 - status: dropped
@@ -21790,6 +21792,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-18, phase-T-1142-claude): done — Audit done: mail send/draft/schedule (attachments up to 20 MiB) and calendar_invitation_parse (1 MiB) hang over 64 KiB; added shared/ipc/payload-limit.ts helper + tests; follow-ups T-1147..T-1149
+- note (2026-12-18, reynan-claude): No live part (helper only); unit test 11/11.
 
 ### T-1143 · Flaky component test: SemanticMedia 'a larger observed image is sanitized...' gets 'unavailable' instead of 'fetch' under load
 - status: done
@@ -21806,6 +21809,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): 2026-12-18: same phase-test.ps1 step passes when started from a terminal (528 passed, 690s) and fails only under phase run test, which starts commands with CREATE_NO_WINDOW and stdin null. Batch 28 got its test stamp because the script remembered the terminal pass. Next: start vitest the way phase does (CREATE_NO_WINDOW) and log which clear=false branch hits.
 - note (2026-12-18, reynan-claude): Probe 2026-12-18 (target/plan29/probe.py, probe-nowindow.log): whole Work folder started like phase (CREATE_NO_WINDOW, stdin null) under load of 4 worker builds: SemanticMedia passed, ModelPickerLook 'the effort at every level, from the slider's keys' failed (locator.screenshot timeout 360 ms, element not stable). So not the console-less start; the folder has load-sensitive tests. Scope: make both tests settle deterministically before they assert/screenshot, without widening production budgets or weakening what they check.
 - note (2026-12-18, phase-T-1143-claude): done — ModelPickerLook: explicit 90 s timeout and settle() waits for finite animations; SemanticMedia already carried retry+settle from earlier commits. Not run in CODE (tests run in phase TEST).
+- note (2026-12-18, reynan-claude): Batch 29 TEST: SemanticMedia failed again in the full phase run (Work ran after browser 691s, assist 205s, settings 597s component runs), then passed under phase when Work ran alone (741s). Pattern: fails only after other long component folders in the same run. A follow-up could run the Work folder first or give it its own browser start; not done yet.
+- note (2026-12-18, reynan-claude): No live part; work component folder passed in TEST rerun.
 
 ### T-1144 · Booster: a boosted download is still never kept at quit; keeps_for_restart needs transfer.destination, which a live Windows download never has
 - status: done
@@ -21823,6 +21828,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): added
 - note (2026-12-18, phase-T-1144-claude): verify deferred
 - note (2026-12-18, phase-T-1144-claude): done — keep_refusal: profile-owned = not Ephemeral (live downloads are Partition::Default); staging from destination or record; refusal reason logged; tests added (not run in CODE)
+- note (2026-12-18, reynan-claude): Live PASS (batch 29): kept at quit, restored paused, resumed, hash ok. Follow-ups T-1150, T-1151.
 
 ### T-1145 · Save video: still no button on a video file opened directly (.mp4 address); the watch never starts there
 - status: done
@@ -21840,6 +21846,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): added
 - note (2026-12-18, phase-T-1145-claude): verify deferred
 - note (2026-12-18, phase-T-1145-claude): done — Media document: Save video watch now also starts at commit for a direct .mp4/.webm/.m4v address (kept, never doubled, when the finish signal arrives); closed-word diagnostics for the media finish path. Unit tests added (address helper, commit-start wiring); not run in CODE. Live check still needed.
+- note (2026-12-18, reynan-claude): Live PASS (batch 29): bare mp4 shows Save video, saved file equals reference; w3schools still works.
 
 ### T-1146 · Booster: a file address typed into the address bar is never boosted (probe declines 'network'); the same file from a page link is boosted
 - status: done
@@ -21857,6 +21864,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): added
 - note (2026-12-18, phase-T-1146-claude): verify deferred
 - note (2026-12-18, phase-T-1146-claude): done — Probe request headers made safe (non-ASCII/control cookies and UA dropped), one bare retry after a network decline, request-shape diagnostics line; tests added, run in TEST
+- note (2026-12-18, reynan-claude): Live PASS (batch 29): typed go.dev zip boosted (parts=8), hash ok.
 
 ### T-1147 · Mail send / save draft / schedule send hang when the message is over 64 KiB (any attachment over about 45 KB, or a long HTML body)
 - status: open
@@ -21884,6 +21892,50 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Found by the T-1142 audit. webview2/mod.rs prepare_web_request returns CustomProtocolRequestTooLarge and take_pwstr_bounded returns early (postMessage path) with no reply. Tauri __TAURI_INTERNALS__.invoke is a non-writable property, so the frame cannot wrap it; the answer has to come from the host. Needs a fork-patch entry (FORK.toml / UPSTREAM_FILES) and a probe against the real engine first.
 - files: vendor/wry/src/webview2/mod.rs, vendor/wry/src/native_bounds.rs
 - note (2026-12-18, phase-T-1142-claude): added
+
+### T-1150 · Booster: Resume of a download restored after a restart does nothing until a web page is open, and the sidebar card has no Resume button
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug
+- summary: After a restart the paused boosted download shows as Paused. Clicking Resume in the Downloads panel looks dead while only the New Tab page is open; it starts only once a website is opened. The sidebar card shows only x, no Resume.
+- files: crates/zephium-engine/src/host/downloads/boost.rs, frame/src/features/downloads
+- problem: Restore waits for page headers from a web page view; the New Tab page is not one, so the resume silently waits. The sidebar card for a restored paused row offers no Resume control.
+- fix: Resume a restored boost without page headers (or with the saved ones) when no web page view exists, or show a visible 'waiting' state; add Resume to the sidebar card for paused rows.
+- accept: After quit+restart with only New Tab open, Resume on the restored row starts receiving within seconds (log 'boost resumed after restart'); the sidebar card shows Resume for a paused row.
+- note (2026-12-18, reynan-claude): added
+
+### T-1151 · Booster: 'boost journal not saved' is logged at every pause and quit although the restore works
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug
+- summary: The diagnostics log shows 'boost journal not saved' each time a boosted download is paused and at quit, yet the download is kept and restored correctly. Either the journal write really fails each time or the line is wrong.
+- files: crates/zephium-engine/src/host/downloads/boost.rs
+- problem: Misleading or real failure line in boost.rs journal saving; found in the batch 29 live check (T-1144).
+- fix: Find why the journal save reports failure (log the reason kind, no paths); fix the save or the outcome line.
+- accept: Pause and quit of a boosted download log a journal-saved line, no 'not saved', and restore still works.
+- note (2026-12-18, reynan-claude): added
+
+### T-1152 · Booster: Hetzner 100MB.bin is still declined (network) after the T-1135 User-Agent fix; find the real cause
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug
+- summary: Live check of T-1135 failed: the probe now sends a User-Agent, retries without page headers, and still ends with 'boost declined (network)'. The download falls back to the normal one. curl and WebView2 work. Second live failure of this host, so the User-Agent theory is wrong.
+- files: crates/zephium-download-booster/src/client.rs, crates/zephium-engine/src/host/downloads/boost.rs
+- problem: Real cause unknown. The decline log carries no error kind.
+- fix: First log the reqwest/rustls error kind for a network decline (no URL), run a 10-minute probe against ash-speed.hetzner.com with the booster client (TLS versions, ALPN h2 vs http/1.1, SNI), then fix.
+- accept: A link to https://ash-speed.hetzner.com/100MB.bin logs 'boost took over' and the file finishes.
+- note (2026-12-18, reynan-claude): added
+
+### T-1153 · Typing ash-speed.hetzner.com/100MB.bin into the address bar shows 'Can't open ash-speed.hetzner.com'
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug
+- summary: A file address typed into the address bar fails with 'Can't open ...' twice and the log says 'view-create: native failure or presentation retirement'. The same file from a page link downloads, and curl gets the file.
+- files: crates/zephium-engine/src/host
+- problem: Typed address of a binary download on this host fails to create the view; seen in the batch 29 live check.
+- fix: Find why view creation fails for this typed address (log the failure kind) and let it start the download as typed go.dev addresses do.
+- accept: Typing the address starts the download (Allow downloads prompt as for other typed addresses), no 'Can't open'.
+- note (2026-12-18, reynan-claude): added
 
 ## Done
 
