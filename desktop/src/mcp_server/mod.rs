@@ -7,6 +7,7 @@
 //! Diagnostics lines name outcomes only, never keys, ids, tool arguments,
 //! text or URLs.
 
+pub(crate) mod bridge;
 #[cfg(feature = "work-product")]
 mod catalog;
 pub(crate) mod commands;

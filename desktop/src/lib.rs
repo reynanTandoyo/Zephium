@@ -9300,6 +9300,12 @@ fn finish_browser_setup(
     Ok(())
 }
 
+/// Fork (T-989): the `--mcp-bridge` mode, a stdio relay for outside AI apps.
+/// `main` calls it before any window or Tauri starts.
+pub fn mcp_bridge_main() -> std::process::ExitCode {
+    mcp_server::bridge::run()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if cfg!(all(unix, not(target_os = "macos"))) {

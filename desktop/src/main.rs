@@ -5,6 +5,13 @@
 )]
 
 fn main() -> std::process::ExitCode {
+    // Fork (T-989): stdio bridge for outside AI apps; returns before any window or Tauri starts.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == "--mcp-bridge")
+    {
+        return zephium_desktop_lib::mcp_bridge_main();
+    }
     #[cfg(all(target_os = "macos", feature = "work-product"))]
     zephium_app::work_commands::private_guard_main();
     #[cfg(all(target_os = "macos", feature = "work-integration-qa", debug_assertions))]
