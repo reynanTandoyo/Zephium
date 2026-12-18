@@ -6,6 +6,7 @@ import type {
   MailOutgoingAttachmentV1,
   MailWindowComposeV1,
 } from "$shared/ipc/bindings";
+import { fitsIpcLimit, IPC_SAFE_BODY_BYTES } from "$shared/ipc/payload-limit";
 import { formatAddress, formatAddresses, parseAddresses } from "./address";
 import { formatDateTime } from "$domain/time";
 import { baseSubject } from "./thread";
@@ -16,6 +17,29 @@ export type ComposeMode = "new" | "reply" | "reply_all" | "forward";
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 export const MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MAX_RECIPIENTS = 100;
+
+/**
+ * What the draft itself may weigh as JSON in one command (T-1147). The host
+ * drops any command body over 64 KiB and the call never settles, so a message
+ * that does not fit is refused here instead. Leaves 2 KiB under the shared
+ * safe size for the other arguments (account, replaced draft, send time).
+ */
+export const MAIL_WIRE_BUDGET_BYTES = IPC_SAFE_BODY_BYTES - 2 * 1024;
+
+/**
+ * True when `draft` crosses to the host in one command. Counts characters
+ * first (each is at least one byte), so an attachment of megabytes is refused
+ * without serialising it.
+ */
+export function draftFitsWire(draft: MailDraftV1): boolean {
+  let characters = draft.text.length + (draft.html?.length ?? 0);
+  for (const attachment of draft.attachments) {
+    characters += attachment.data_base64.length;
+    if (characters > MAIL_WIRE_BUDGET_BYTES) return false;
+  }
+  if (characters > MAIL_WIRE_BUDGET_BYTES) return false;
+  return fitsIpcLimit(draft, MAIL_WIRE_BUDGET_BYTES);
+}
 
 export type ComposeFields = {
   account: string;
