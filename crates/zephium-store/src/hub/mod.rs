@@ -21,6 +21,7 @@ mod favicons;
 pub(crate) mod filesystem;
 mod history;
 mod mail;
+mod mcp_server;
 pub mod media;
 mod page_permissions;
 mod popup_sites;

@@ -11,6 +11,7 @@ mod agent_work;
 mod assist_meta;
 mod calendar;
 mod mail;
+mod mcp_server;
 // Fork (T-787): device choices per site.
 mod archived_tabs;
 mod reading_list;
@@ -1765,6 +1766,57 @@ impl Store for SqliteStore {
 
     fn remove_reading_list_item(&self, profile: ProfileId, id: i64) -> Option<bool> {
         self.ask_remove_reading_list_item(profile, id)
+    }
+
+    fn list_mcp_apps(&self, profile: ProfileId) -> Option<Vec<zephium_core::mcp_server::McpApp>> {
+        self.ask_list_mcp_apps(profile)
+    }
+
+    fn find_mcp_app(&self, id: String) -> Option<Option<zephium_core::mcp_server::McpApp>> {
+        self.ask_find_mcp_app(id)
+    }
+
+    fn put_mcp_app(&self, app: zephium_core::mcp_server::McpApp) -> Option<bool> {
+        self.ask_put_mcp_app(app)
+    }
+
+    fn set_mcp_app_rights(
+        &self,
+        profile: ProfileId,
+        id: String,
+        mail: zephium_core::mcp_server::McpRight,
+        calendar: zephium_core::mcp_server::McpRight,
+        browse: zephium_core::mcp_server::McpRight,
+    ) -> Option<bool> {
+        self.ask_set_mcp_app_rights(profile, id, mail, calendar, browse)
+    }
+
+    fn touch_mcp_app(&self, profile: ProfileId, id: String, at: i64) -> Option<bool> {
+        self.ask_touch_mcp_app(profile, id, at)
+    }
+
+    fn remove_mcp_app(&self, profile: ProfileId, id: String) -> Option<bool> {
+        self.ask_remove_mcp_app(profile, id)
+    }
+
+    fn add_mcp_activity(&self, entry: zephium_core::mcp_server::McpActivity) -> Option<i64> {
+        self.ask_add_mcp_activity(entry)
+    }
+
+    fn list_mcp_activity(
+        &self,
+        profile: ProfileId,
+        limit: usize,
+    ) -> Option<Vec<zephium_core::mcp_server::McpActivity>> {
+        self.ask_list_mcp_activity(profile, limit)
+    }
+
+    fn take_mcp_undo(&self, profile: ProfileId, id: i64) -> Option<Option<String>> {
+        self.ask_take_mcp_undo(profile, id)
+    }
+
+    fn clear_mcp_activity(&self, profile: ProfileId) -> Option<bool> {
+        self.ask_clear_mcp_activity(profile)
     }
 
     fn popup_sites(

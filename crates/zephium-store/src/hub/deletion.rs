@@ -385,6 +385,8 @@ impl Hub {
         self.purge_profile_archived_tabs(profile);
         // Fork (T-953): and its reading list.
         self.purge_profile_reading_list(profile);
+        // Fork (T-989): and its connected AI apps and their activity.
+        self.purge_profile_mcp_server(profile);
         let prior_completion = deletion
             .local_unlink_process
             .is_some_and(|generation| generation != self.deletion_process_generation);
