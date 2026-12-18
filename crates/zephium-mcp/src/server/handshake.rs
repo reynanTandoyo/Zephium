@@ -177,7 +177,13 @@ where
     admit()?;
     let key = lookup(&hello.app)?;
     let nonce = new_nonce().ok_or(HandshakeRefusal::Busy)?;
-    write_line(writer, &Challenge { nonce: nonce.clone() }).await?;
+    write_line(
+        writer,
+        &Challenge {
+            nonce: nonce.clone(),
+        },
+    )
+    .await?;
     let proof: Proof = serde_json::from_slice(&read_line(reader).await?)
         .map_err(|_| HandshakeRefusal::Malformed)?;
     if !key.verify(&hello.app, &nonce, &proof.proof) {
@@ -340,8 +346,9 @@ fn client_handshake_within<S: Read + Write>(
         serde_json::from_slice(&line).map_err(|_| HandshakeRefusal::Malformed)?;
     match (outcome.ok, outcome.refused) {
         (true, None) => Ok(()),
-        (false, Some(code)) => Err(HandshakeRefusal::from_code(&code)
-            .unwrap_or(HandshakeRefusal::Malformed)),
+        (false, Some(code)) => {
+            Err(HandshakeRefusal::from_code(&code).unwrap_or(HandshakeRefusal::Malformed))
+        }
         _ => Err(HandshakeRefusal::Malformed),
     }
 }
@@ -366,7 +373,10 @@ mod tests {
         server_key: AppKey,
         client_key: AppKey,
         client_app: &'static str,
-    ) -> (Result<String, HandshakeRefusal>, Result<(), HandshakeRefusal>) {
+    ) -> (
+        Result<String, HandshakeRefusal>,
+        Result<(), HandshakeRefusal>,
+    ) {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let port = listener.local_addr().expect("addr").port();
         let server = tokio::spawn(async move {
@@ -410,8 +420,13 @@ mod tests {
     #[tokio::test]
     async fn private_window_is_seen_by_the_client() {
         let key = key();
-        let (server, client) =
-            pair(|| Err(HandshakeRefusal::PrivateWindow), key.clone(), key, APP).await;
+        let (server, client) = pair(
+            || Err(HandshakeRefusal::PrivateWindow),
+            key.clone(),
+            key,
+            APP,
+        )
+        .await;
         assert_eq!(server, Err(HandshakeRefusal::PrivateWindow));
         assert_eq!(client, Err(HandshakeRefusal::PrivateWindow));
     }
@@ -433,14 +448,9 @@ mod tests {
         let (read, mut write) = split(server_side);
         let mut read = BufReader::new(read);
         test_side.write_all(input).await.expect("write");
-        let result = server_handshake_within(
-            deadline,
-            &mut read,
-            &mut write,
-            || Ok(()),
-            |_| Ok(key()),
-        )
-        .await;
+        let result =
+            server_handshake_within(deadline, &mut read, &mut write, || Ok(()), |_| Ok(key()))
+                .await;
         drop(write);
         drop(read);
         let mut answer = String::new();
@@ -479,11 +489,26 @@ mod tests {
     async fn bad_hellos_are_refused() {
         for (input, expected) in [
             (&b"not json\n"[..], HandshakeRefusal::Malformed),
-            (&b"{\"zephium_mcp\":1,\"app\":\"short\"}\n"[..], HandshakeRefusal::Malformed),
-            (&b"{\"zephium_mcp\":2,\"app\":\"0123456789abcdef01234567\"}\n"[..], HandshakeRefusal::Version),
-            (&b"{\"zephium_mcp\":999,\"app\":\"x\"}\n"[..], HandshakeRefusal::Version),
-            (&b"{\"zephium_mcp\":1,\"app\":\"0123456789abcdef01234567\",\"extra\":1}\n"[..], HandshakeRefusal::Malformed),
-            (&b"{\"zephium_mcp\":1,\"app\":\"0123456789abcdef01234567\"}"[..], HandshakeRefusal::Malformed),
+            (
+                &b"{\"zephium_mcp\":1,\"app\":\"short\"}\n"[..],
+                HandshakeRefusal::Malformed,
+            ),
+            (
+                &b"{\"zephium_mcp\":2,\"app\":\"0123456789abcdef01234567\"}\n"[..],
+                HandshakeRefusal::Version,
+            ),
+            (
+                &b"{\"zephium_mcp\":999,\"app\":\"x\"}\n"[..],
+                HandshakeRefusal::Version,
+            ),
+            (
+                &b"{\"zephium_mcp\":1,\"app\":\"0123456789abcdef01234567\",\"extra\":1}\n"[..],
+                HandshakeRefusal::Malformed,
+            ),
+            (
+                &b"{\"zephium_mcp\":1,\"app\":\"0123456789abcdef01234567\"}"[..],
+                HandshakeRefusal::Malformed,
+            ),
         ] {
             let (result, answer) = raw_server(input, Duration::from_millis(200)).await;
             assert_eq!(result, Err(expected), "{}", String::from_utf8_lossy(input));
@@ -503,8 +528,7 @@ mod tests {
             let mut read = BufReader::new(read);
             let hello = format!("{{\"zephium_mcp\":1,\"app\":\"{APP}\"}}\n{proof}");
             test_side.write_all(hello.as_bytes()).await.expect("write");
-            let result =
-                server_handshake(&mut read, &mut write, || Ok(()), |_| Ok(key())).await;
+            let result = server_handshake(&mut read, &mut write, || Ok(()), |_| Ok(key())).await;
             assert_eq!(result, Err(expected), "{proof}");
         }
     }
@@ -600,10 +624,22 @@ mod tests {
             (String::new(), HandshakeRefusal::Malformed),
             ("garbage\n".to_owned(), HandshakeRefusal::Malformed),
             ("{\"ok\":true}\n".to_owned(), HandshakeRefusal::Malformed),
-            ("{\"ok\":false,\"refused\":\"off\"}\n".to_owned(), HandshakeRefusal::Off),
-            ("{\"ok\":false,\"refused\":\"weird\"}\n".to_owned(), HandshakeRefusal::Malformed),
-            ("{\"nonce\":\"short\"}\n".to_owned(), HandshakeRefusal::Malformed),
-            (format!("{{\"nonce\":\"{nonce}\"}}\n"), HandshakeRefusal::Malformed),
+            (
+                "{\"ok\":false,\"refused\":\"off\"}\n".to_owned(),
+                HandshakeRefusal::Off,
+            ),
+            (
+                "{\"ok\":false,\"refused\":\"weird\"}\n".to_owned(),
+                HandshakeRefusal::Malformed,
+            ),
+            (
+                "{\"nonce\":\"short\"}\n".to_owned(),
+                HandshakeRefusal::Malformed,
+            ),
+            (
+                format!("{{\"nonce\":\"{nonce}\"}}\n"),
+                HandshakeRefusal::Malformed,
+            ),
             ("x".repeat(600), HandshakeRefusal::Malformed),
         ] {
             let mut stream = Scripted {

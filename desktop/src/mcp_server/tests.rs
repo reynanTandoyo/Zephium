@@ -399,7 +399,9 @@ mod refusals {
     impl ServerHandler for TestHandler {
         fn get_info(&self) -> ServerConfig {
             Handler {
+                #[cfg(feature = "work-product")]
                 app_id: self.app_id.clone(),
+                #[cfg(feature = "work-product")]
                 profile: self.profile,
             }
             .get_info()

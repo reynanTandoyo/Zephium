@@ -8,7 +8,6 @@ import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
 
 const native = vi.hoisted(() => ({
-  bytes: vi.fn(),
   parse: vi.fn(),
   accounts: vi.fn(),
   calendars: vi.fn(),
@@ -24,8 +23,7 @@ const native = vi.hoisted(() => ({
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
-    mailInvitationBytes: native.bytes,
-    calendarInvitationParse: native.parse,
+    mailInvitationParse: native.parse,
     calendarAccounts: native.accounts,
     calendarCalendars: native.calendars,
     calendarInvitationRespond: native.respond,
@@ -110,7 +108,6 @@ const itip = {
 };
 
 function setup(inv = invitation(), withCalendars = true, extraAccounts: unknown[] = []) {
-  native.bytes.mockResolvedValue(ok("QkVHSU4="));
   native.parse.mockResolvedValue(ok(inv));
   native.accounts.mockResolvedValue(
     ok([
@@ -171,12 +168,16 @@ test("the card shows what, when, where, who and the state of your own copy", asy
   await expect.element(page.getByText("Ann", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Declined", { exact: true })).toBeVisible();
   await expect.element(page.getByText("(you)")).toBeVisible();
-  expect(native.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"], {
-    account: "acc-1",
-    folder: "INBOX",
-    uid: 7,
-    part: 1,
-  });
+  expect(native.parse).toHaveBeenCalledWith(
+    {
+      account: "acc-1",
+      folder: "INBOX",
+      uid: 7,
+      part: 1,
+    },
+    ["me@example.com"],
+    ["boss@example.com"],
+  );
 });
 
 test("nothing is sent until Accept is pressed; then the calendar is answered and the reply is sent", async () => {
@@ -353,7 +354,7 @@ test("a copy that was cancelled, an older invitation and an unreadable part are 
   await expect.element(page.getByRole("button", { name: "Accept" })).not.toBeInTheDocument();
   await second.unmount();
 
-  native.bytes.mockResolvedValue(failed("invalid_input"));
+  native.parse.mockResolvedValue(failed("invalid_input"));
   render(InvitationList, { sources: [source()] });
   await expect.element(page.getByText("This calendar invitation could not be read.")).toBeVisible();
 });
@@ -375,13 +376,21 @@ test("a message with an invitation part shows the card above its body", async ()
   render(MailPage);
   await page.getByRole("button", { name: /Subject 1/u }).click();
   await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
-  expect(native.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 1, 1);
-  expect(native.parse).toHaveBeenCalledWith("QkVHSU4=", ["me@example.com"], ["boss@example.com"], {
-    account: "acc-1",
-    folder: "INBOX",
-    uid: 1,
-    part: 1,
-  });
+  expect(native.parse).toHaveBeenCalledWith(
+    { account: "acc-1", folder: "INBOX", uid: 1, part: 1 },
+    expect.any(Array),
+    expect.any(Array),
+  );
+  expect(native.parse).toHaveBeenCalledWith(
+    {
+      account: "acc-1",
+      folder: "INBOX",
+      uid: 1,
+      part: 1,
+    },
+    ["me@example.com"],
+    ["boss@example.com"],
+  );
 });
 
 test("a message with two events shows two cards", async () => {
@@ -410,8 +419,16 @@ test("a message with two events shows two cards", async () => {
   await page.getByRole("button", { name: /Subject 1/u }).click();
   await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
   await expect.element(page.getByRole("heading", { name: "Budget review" })).toBeVisible();
-  expect(native.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 1, 1);
-  expect(native.bytes).toHaveBeenCalledWith("acc-1", "INBOX", 1, 2);
+  expect(native.parse).toHaveBeenCalledWith(
+    { account: "acc-1", folder: "INBOX", uid: 1, part: 1 },
+    expect.any(Array),
+    expect.any(Array),
+  );
+  expect(native.parse).toHaveBeenCalledWith(
+    { account: "acc-1", folder: "INBOX", uid: 1, part: 2 },
+    expect.any(Array),
+    expect.any(Array),
+  );
 });
 
 test("the same event as a calendar part and an attachment shows one card", async () => {
@@ -465,9 +482,8 @@ test("an alias is passed as an own address", async () => {
   await page.getByRole("button", { name: /Subject 1/u }).click();
   await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
   expect(native.parse).toHaveBeenCalledWith(
-    "QkVHSU4=",
+    { account: "acc-1", folder: "INBOX", uid: 1, part: 1 },
     ["me@example.com", "team@example.com"],
     ["boss@example.com"],
-    { account: "acc-1", folder: "INBOX", uid: 1, part: 1 },
   );
 });

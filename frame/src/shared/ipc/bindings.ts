@@ -431,6 +431,16 @@ export const commands = {
 	 */
 	mailInvitationBytes: (account: string, folder: string, uid: number, part: number) => typedError<string, MailErrorV1>(__TAURI_INVOKE("mail_invitation_bytes", { account, folder, uid, part })),
 	/**
+	 *  Fork (T-1156): reads one calendar part of a stored message and parses it
+	 *  as `calendar_invitation_parse` does, all in the backend. The host drops a
+	 *  command body over 64 KiB, so a large invitation (over about 45 KB) cannot
+	 *  travel back from the frame as base64; the frame names the message and the
+	 *  part (`message`) instead and gets the same answer. The stored message is the source
+	 *  of the bytes and of the signature check, so no caller-supplied bytes are
+	 *  trusted. Nothing is written and nothing is sent.
+	 */
+	mailInvitationParse: (message: CalendarInvitationMessageV1, ownAddresses: string[], fromAddresses: string[]) => typedError<CalendarInvitationV1, CalendarError>(__TAURI_INVOKE("mail_invitation_parse", { message, ownAddresses, fromAddresses })),
+	/**
 	 *  Reads one file the person just dropped on the window, for a message being
 	 *  written. Any path not in the latest drop is `forbidden`; a folder or a
 	 *  file over 15 MiB is refused.
@@ -1279,6 +1289,22 @@ export const commands = {
 	bookmarkCall: (expectedProfile: string, call: BookmarkCall) => __TAURI_INVOKE<BookmarkResponse>("bookmark_call", { expectedProfile, call }),
 	archiveCall: (expectedProfile: string, call: ArchiveCall) => __TAURI_INVOKE<ArchiveResponse>("archive_call", { expectedProfile, call }),
 	readingListCall: (expectedProfile: string, call: ReadingListCall) => __TAURI_INVOKE<ReadingListResponse>("reading_list_call", { expectedProfile, call }),
+	mcpServerState: () => __TAURI_INVOKE<McpServerStateV1>("mcp_server_state"),
+	mcpServerSetEnabled: (enabled: boolean) => __TAURI_INVOKE<McpServerStateV1>("mcp_server_set_enabled", { enabled }),
+	mcpServerConnect: (request: McpServerConnectV1) => typedError<McpServerSnippetV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_connect", { request })),
+	mcpServerSnippet: (appId: string) => typedError<McpServerSnippetV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_snippet", { appId })),
+	mcpServerSetRights: (request: McpServerRightsV1) => typedError<McpServerStateV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_set_rights", { request })),
+	mcpServerDisconnect: (appId: string) => typedError<McpServerStateV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_disconnect", { appId })),
+	/**
+	 *  "Set up for me": opens a visible terminal that runs the AI app's own
+	 *  `mcp add` command for this connected app. `Invalid` for a kind without a
+	 *  command, `Unavailable` when the AI app is not installed.
+	 */
+	mcpServerSetUp: (appId: string) => typedError<null, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_set_up", { appId })),
+	mcpServerActivity: (limit: number) => __TAURI_INVOKE<McpServerActivityV1[]>("mcp_server_activity", { limit }),
+	mcpServerClearActivity: () => __TAURI_INVOKE<boolean>("mcp_server_clear_activity"),
+	/**  Stop all works in a private window too: ending everything is always safe. */
+	mcpServerStopAll: () => __TAURI_INVOKE<McpServerStateV1>("mcp_server_stop_all"),
 	timeCall: (expectedProfile: string, call: TimeCall) => __TAURI_INVOKE<TimeResponse>("time_call", { expectedProfile, call }),
 	zoomCall: (expectedProfile: string, call: ZoomCall) => __TAURI_INVOKE<ZoomResponse>("zoom_call", { expectedProfile, call }),
 	focusControl: (control: FocusControl) => __TAURI_INVOKE<OperationAdmission>("focus_control", { control }),
@@ -1422,6 +1448,7 @@ export const events = {
 	zephiumMailChanged: makeEvent<MailChanged>("zephium:mail-changed"),
 	zephiumMailCompose: makeEvent<MailComposeRequested>("zephium:mail-compose"),
 	zephiumMailShowInbox: makeEvent<MailShowInbox>("zephium:mail-show-inbox"),
+	zephiumMcpServerChanged: makeEvent<McpServerChanged>("zephium:mcp-server-changed"),
 	zephiumPageAssistChanged: makeEvent<PageAssistChanged>("zephium:page-assist-changed"),
 	zephiumSwipe: makeEvent<SwipeScroll>("zephium:swipe"),
 	zephiumVoiceChanged: makeEvent<VoiceChanged>("zephium:voice-changed"),
@@ -3478,6 +3505,83 @@ export type ManagerChoice = {
 };
 
 export type Material = "none" | "vibrancy" | "liquid_glass" | "acrylic" | "mica" | "mica_alt";
+
+/**  One line of the activity list: a call an outside AI app made. */
+export type McpServerActivityV1 = {
+	id: string,
+	/**  Unix timestamp in milliseconds, as a decimal string. */
+	at: string,
+	app_label: string,
+	area: string,
+	tool: string,
+	risk: string,
+	result: string,
+	can_undo: boolean,
+};
+
+/**  Which kind of AI app connected. `Other` covers any other app that speaks MCP. */
+export type McpServerAppKindV1 = "claude_code" | "claude_desktop" | "antigravity" | "other";
+
+/**  One AI app the person connected, with what it may do in each area. */
+export type McpServerAppV1 = {
+	id: string,
+	kind: McpServerAppKindV1,
+	label: string,
+	mail: McpServerRightV1,
+	calendar: McpServerRightV1,
+	browse: McpServerRightV1,
+	/**  Unix timestamp in milliseconds, as a decimal string. */
+	created_at: string,
+	/**  Unix timestamp in milliseconds, as a decimal string; `None` until the app first calls. */
+	last_used_at: string | null,
+	/**  True while the app holds an open session with Zephium. */
+	live: boolean,
+};
+
+/**  The AI access state changed; read it again. */
+export type McpServerChanged = McpServerStateV1;
+
+/**  A request to connect a new AI app. */
+export type McpServerConnectV1 = {
+	kind: McpServerAppKindV1,
+	label: string,
+};
+
+/**  Why a privileged AI access command was refused. */
+export type McpServerErrorV1 = "invalid" | "capacity" | "private" | "not_found" | "unavailable";
+
+/**  How much an outside AI app may do in one area. */
+export type McpServerRightV1 = "off" | "read" | "change";
+
+/**  What one connected AI app may do in each area. */
+export type McpServerRightsV1 = {
+	app_id: string,
+	mail: McpServerRightV1,
+	calendar: McpServerRightV1,
+	browse: McpServerRightV1,
+};
+
+/**  The setup the person copies into an AI app, or that Zephium writes for them. */
+export type McpServerSnippetV1 = {
+	app_id: string,
+	kind: McpServerAppKindV1,
+	/**  A one-line command, for apps that take one, such as Claude Code. */
+	command_line: string | null,
+	config_json: string,
+	/**  Where `config_json` goes, as a readable place name. */
+	config_place: string,
+	/**  True when Zephium can write the setup for the person itself. */
+	can_set_up: boolean,
+};
+
+/**  The AI access state the settings screen shows. */
+export type McpServerStateV1 = {
+	enabled: boolean,
+	running: boolean,
+	apps: McpServerAppV1[],
+	live_sessions: number,
+	pending_approvals: number,
+};
 
 /**  Outcome of admitting one public image for a subject on the canvas. */
 export type MediaAdmitV1 =

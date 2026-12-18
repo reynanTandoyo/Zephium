@@ -39,9 +39,10 @@ pub(super) const DATA_LINE: &str =
 
 /// One session's handler: the app that proved its key and the profile it is
 /// bound to.
-#[cfg_attr(not(feature = "work-product"), allow(dead_code))]
 pub(super) struct Handler {
+    #[cfg(feature = "work-product")]
     pub(super) app_id: String,
+    #[cfg(feature = "work-product")]
     pub(super) profile: ProfileId,
 }
 
@@ -1032,7 +1033,9 @@ mod tests {
 
     fn handler() -> Handler {
         Handler {
+            #[cfg(feature = "work-product")]
             app_id: "0123456789abcdef01234567".to_owned(),
+            #[cfg(feature = "work-product")]
             profile: ProfileId::generate(),
         }
     }

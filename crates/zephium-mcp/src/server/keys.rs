@@ -143,8 +143,7 @@ pub fn identity_ok(identity: &str) -> bool {
 
 /// The credential-store target of one app's key.
 pub fn credential_target(identity: &str, app_id: &str) -> Option<String> {
-    (identity_ok(identity) && app_id_ok(app_id))
-        .then(|| format!("{identity}.mcp-server.{app_id}"))
+    (identity_ok(identity) && app_id_ok(app_id)).then(|| format!("{identity}.mcp-server.{app_id}"))
 }
 
 /// A fresh handshake nonce: 32 random bytes as 64 lowercase hex characters.

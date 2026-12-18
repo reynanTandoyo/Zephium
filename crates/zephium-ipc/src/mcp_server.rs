@@ -188,8 +188,7 @@ pub enum McpServerErrorV1 {
 }
 
 fn label_ok(label: &str) -> bool {
-    (1..=MAX_MCP_SERVER_LABEL_BYTES).contains(&label.len())
-        && !label.chars().any(char::is_control)
+    (1..=MAX_MCP_SERVER_LABEL_BYTES).contains(&label.len()) && !label.chars().any(char::is_control)
 }
 
 fn app_id_ok(id: &str) -> bool {
@@ -197,7 +196,10 @@ fn app_id_ok(id: &str) -> bool {
 }
 
 fn hex_id_ok(id: &str, len: usize) -> bool {
-    id.len() == len && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    id.len() == len
+        && id
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]
@@ -217,7 +219,12 @@ mod tests {
         assert!(!connect("").validate());
         assert!(!connect(&"a".repeat(MAX_MCP_SERVER_LABEL_BYTES + 1)).validate());
         assert!(!connect(&"é".repeat(33)).validate());
-        for label in ["bad\nlabel", "bad\tlabel", "bad\u{7}label", "bad\u{7f}label"] {
+        for label in [
+            "bad\nlabel",
+            "bad\tlabel",
+            "bad\u{7}label",
+            "bad\u{7f}label",
+        ] {
             assert!(!connect(label).validate(), "{label:?}");
         }
     }

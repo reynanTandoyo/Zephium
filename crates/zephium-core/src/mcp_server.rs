@@ -169,7 +169,10 @@ mod tests {
         assert!(code_ok("refused:denied", MAX_MCP_CODE_BYTES));
         assert!(code_ok("a_b:c0", MAX_MCP_CODE_BYTES));
         assert!(!code_ok("", MAX_MCP_CODE_BYTES));
-        assert!(!code_ok(&"a".repeat(MAX_MCP_CODE_BYTES + 1), MAX_MCP_CODE_BYTES));
+        assert!(!code_ok(
+            &"a".repeat(MAX_MCP_CODE_BYTES + 1),
+            MAX_MCP_CODE_BYTES
+        ));
         assert!(!code_ok("Refused", MAX_MCP_CODE_BYTES));
         assert!(!code_ok("a b", MAX_MCP_CODE_BYTES));
     }

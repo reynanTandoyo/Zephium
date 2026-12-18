@@ -33,7 +33,7 @@ use zephium_mcp::server::endpoint::{EndpointRefusal, PipeListener};
 use zephium_mcp::server::handshake::{server_handshake, HandshakeRefusal};
 use zephium_mcp::server::keys::AppKey;
 use zephium_mcp::server::limits::{
-    CappedLines, InFlight, RateLimiter, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
+    CappedLines, RateLimiter, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
 };
 use zephium_mcp::server::rmcp::{Peer, RoleServer, ServerHandler, ServiceExt};
 use zephium_store::SqliteStore;
@@ -89,8 +89,8 @@ struct State {
     broker: Broker,
     rate: RateLimiter,
     // Without the Ask tool layer no call gets this far.
-    #[cfg_attr(not(feature = "work-product"), allow(dead_code))]
-    in_flight: InFlight,
+    #[cfg(feature = "work-product")]
+    in_flight: zephium_mcp::server::limits::InFlight,
     /// The tools the catalog runs on, built once.
     #[cfg(feature = "work-product")]
     tools: crate::assist_tools::Composite,
@@ -177,7 +177,8 @@ pub(crate) fn install(app: &AppHandle, store: Arc<SqliteStore>) {
         switch: Switch::default(),
         broker: Broker::new(),
         rate: RateLimiter::new(),
-        in_flight: InFlight::new(),
+        #[cfg(feature = "work-product")]
+        in_flight: zephium_mcp::server::limits::InFlight::new(),
         sessions: Sessions::default(),
         peers: Peers::default(),
         listener: Mutex::new(None),
@@ -531,7 +532,9 @@ where
     record_connect(state, &app);
     changed();
     let handler = Handler {
+        #[cfg(feature = "work-product")]
         app_id: app.id.clone(),
+        #[cfg(feature = "work-product")]
         profile: app.profile,
     };
     run_session(handler, reader, writer, &mut ticket, &state.peers, &app.id).await;
