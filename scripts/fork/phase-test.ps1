@@ -3,6 +3,8 @@
 # cargo test; changed frame modules get `frame check` plus the unit and component tests
 # of those modules and of the modules that import them. Every step runs, every
 # failure is listed at the end, and the exit code is 1 if any step failed.
+# A changed vendored fork (vendor/<name>, excluded from the root workspace with
+# its own manifest and lockfile) gets the unit tests of its own manifest.
 # A step that already passed on the same inputs is skipped (DEC-068 rule 3):
 # Rust steps are keyed on the committed Rust sources and lockfile, frame steps
 # on the committed frame tree, so after a fix only what it touched runs again.
@@ -67,6 +69,28 @@ foreach ($file in $changed) {
   }
 }
 $rustChanged = @($changed | Where-Object { $_ -match '\.rs$' -or $_ -match 'Cargo\.(toml|lock)$' }).Count -gt 0
+
+# --- Vendored forks ---------------------------------------------------------
+# A fork under vendor/ is excluded from the root workspace, so `cargo test -p`
+# does not reach it. Its own manifest (--manifest-path, as its FORK.toml and
+# REBASE.md run it) does, so a changed fork is tested from there.
+# A fork without its own Cargo.lock is patched into the root workspace instead
+# and is not run here. Documentation, licences and fork metadata do not build
+# or test anything, so a change to them alone runs nothing.
+$forkNonBuild = '(\.md|\.spdx|\.orig|\.gitattributes|\.gitignore|rustfmt\.toml|/LICENSE[^/]*|/(FORK|UPSTREAM_FILES)\.toml)$'
+$forks = New-Object System.Collections.Generic.SortedSet[string]
+foreach ($file in $changed) {
+  if ($file -match '^vendor/([^/]+)/' -and $file -notmatch $forkNonBuild) {
+    $name = $Matches[1]
+    if ((Test-Path "vendor/$name/Cargo.toml") -and (Test-Path "vendor/$name/Cargo.lock")) { [void]$forks.Add($name) }
+  }
+}
+# Feature sets a fork's unit tests need on Windows (its FORK.toml gate). The
+# adblock defaults turn on upstream's single-thread mode, which no production
+# graph uses.
+$forkFeatures = @{
+  "adblock" = "--no-default-features --features full-regex-handling,css-validation,embedded-domain-resolver"
+}
 
 # --- Frame modules ---------------------------------------------------------
 # A module is the first two levels under frame/src (features/mail, domain/tabs,
@@ -148,6 +172,10 @@ if ($crates.Contains("zephium-desktop")) {
   # cargo test -p zephium-desktop regenerates the bindings; a drift means they were not committed.
   Add-Step "bindings-drift" "git diff --exit-code -- frame/src/shared/ipc/bindings.ts frame/src/shared/ipc/work-constants.ts"
 }
+foreach ($fork in $forks) {
+  $extra = if ($forkFeatures.ContainsKey($fork)) { " $($forkFeatures[$fork])" } else { "" }
+  Add-Step "vendor-test:$fork" "cargo test --locked --manifest-path vendor/$fork/Cargo.toml --lib$extra"
+}
 if ($frameChanged) { Add-Step "frame-check" "pnpm --dir frame run check" }
 if ($unitDirs.Count -gt 0) {
   Add-Step "frame-unit" ("pnpm --dir frame exec vitest run --project unit " + ($unitDirs -join " "))
@@ -223,6 +251,12 @@ function Test-UnchangedSincePass($step) {
 }
 function Get-StepKey($step) {
   if ($step.Name -eq "bindings-drift") { return $null }
+  if ($step.Name -like "vendor-test:*") {
+    # Keyed on the fork's own tree, so a fix in one fork does not rerun the others.
+    $forkKey = Get-InputKey @("vendor/$($step.Name.Substring('vendor-test:'.Length))")
+    if (-not $forkKey) { return $null }
+    return "$($step.Name)|$forkKey"
+  }
   if ($step.Name -like "frame-*") {
     if (-not $frameKey) { return $null }
     return "$($step.Name)|$frameKey|$($step.Command)"
