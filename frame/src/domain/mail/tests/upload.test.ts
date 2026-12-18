@@ -110,9 +110,9 @@ test("a big draft is staged in pieces that each fit one command, then sent with 
   expect(staged.seqs.length).toBeGreaterThan(5);
   expect(staged.slots.get(0)).toBe(wire.text);
   expect(staged.slots.get(1)).toBe(wire.html);
-  expect(staged.slots.get(2)).toBe(wire.attachments[0].data_base64);
-  expect(staged.slots.get(3)).toBe(wire.attachments[1].data_base64);
-  const [account, upload, skeleton] = host.sendStaged.mock.calls[0];
+  expect(staged.slots.get(2)).toBe(wire.attachments[0]?.data_base64);
+  expect(staged.slots.get(3)).toBe(wire.attachments[1]?.data_base64);
+  const [account, upload, skeleton] = host.sendStaged.mock.calls[0] ?? [];
   expect([account, upload]).toEqual(["a1", "u123"]);
   expect(skeleton).toEqual(stagedSkeleton(wire));
   expect(skeleton.text).toBe("");
@@ -127,10 +127,10 @@ test("save draft and schedule send use their own staged commands with their extr
   host.saveStaged.mockReturnValue(ok("id@x"));
   host.scheduleStaged.mockReturnValue(ok("s1"));
   expect(await saveDraft("a1", wire, "old@x")).toEqual({ ok: true, value: "id@x" });
-  expect(host.saveStaged.mock.calls[0].slice(0, 2)).toEqual(["a1", "u123"]);
-  expect(host.saveStaged.mock.calls[0][3]).toBe("old@x");
+  expect(host.saveStaged.mock.calls[0]?.slice(0, 2)).toEqual(["a1", "u123"]);
+  expect(host.saveStaged.mock.calls[0]?.[3]).toBe("old@x");
   expect(await scheduleDraft("a1", wire, 1234)).toEqual({ ok: true, value: "s1" });
-  expect(host.scheduleStaged.mock.calls[0][3]).toBe(1234);
+  expect(host.scheduleStaged.mock.calls[0]?.[3]).toBe(1234);
   expect(host.save).not.toHaveBeenCalled();
   expect(host.schedule).not.toHaveBeenCalled();
 });

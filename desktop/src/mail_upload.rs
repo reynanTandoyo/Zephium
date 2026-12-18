@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn a_piece_out_of_order_or_repeated_is_refused_and_drops_the_upload() {
-        for seq in [1, 0] {
+        for seq in [2, 0] {
             let (mut held, now) = started();
             held.piece("u1", SLOT_TEXT, 0, "a", now).unwrap();
             assert_eq!(

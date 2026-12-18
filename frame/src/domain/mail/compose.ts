@@ -67,8 +67,10 @@ export function stagedSkeleton(draft: MailDraftV1): MailDraftV1 {
  * command. (T-1154: this replaces the 64 KiB refusal of T-1147.)
  */
 export function draftCanTravel(draft: MailDraftV1): boolean {
-  if (draftFitsWire(draft)) return true;
+  // One bound for both ways, so whether a message sends never depends on how
+  // small its attachments happen to be.
   if (draft.attachments.length > MAX_STAGED_ATTACHMENTS) return false;
+  if (draftFitsWire(draft)) return true;
   let characters = draft.text.length + (draft.html?.length ?? 0);
   for (const attachment of draft.attachments) characters += attachment.data_base64.length;
   if (characters > MAX_STAGED_CHARACTERS) return false;

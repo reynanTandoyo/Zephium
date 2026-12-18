@@ -466,7 +466,7 @@ mod tests {
     #[test]
     fn booster_error_kind_is_closed_words_and_never_the_address() {
         let built = reqwest::Client::new().get("not a url SECRETTOKEN").build();
-        let error = built.err().expect("an invalid address must not build");
+        let error = built.expect_err("an invalid address must not build");
         assert!(error.is_builder());
         assert_eq!(error_kind(&error), "kind=builder");
     }

@@ -43,7 +43,7 @@ fn hex_nibble(c: u8) -> Option<u8> {
 /// Decodes lowercase hex; `None` for odd length or any other character.
 pub(crate) fn hex_decode(text: &str) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return None;
     }
     bytes

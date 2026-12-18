@@ -1255,8 +1255,15 @@ mod refusals {
                 &server.shared.broker,
             );
             assert_eq!(ended, (1, 1));
+            // The session may still answer the call before it closes, but
+            // only as an error: the tool never ran.
             let rest = wire.drain().await;
-            assert!(rest.iter().all(|m| m.get("result").is_none()), "{rest:?}");
+            assert!(
+                rest.iter().all(|m| m
+                    .get("result")
+                    .is_none_or(|r| r.get("isError") == Some(&json!(true)))),
+                "{rest:?}"
+            );
         };
         within(async { tokio::join!(served, driven) }).await;
         // The call itself still settles, as revoked, and leaves its one row.

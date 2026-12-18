@@ -177,6 +177,8 @@ impl<R: AsyncRead + Unpin> AsyncRead for CappedLines<R> {
                         line_bytes += 1;
                         if line_bytes > MAX_MESSAGE_BYTES {
                             self.tripped = true;
+                            // An erroring read hands out no bytes.
+                            buf.set_filled(before);
                             return Poll::Ready(Err(too_long()));
                         }
                     }
