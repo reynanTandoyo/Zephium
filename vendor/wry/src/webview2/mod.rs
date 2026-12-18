@@ -49,7 +49,7 @@ use crate::{
     CUSTOM_PROTOCOL_OVERFLOW_STATUS, CUSTOM_PROTOCOL_WAITING_LIMIT,
   },
   native_bounds::{
-    bounded_utf16, CustomProtocolRequestBudget, NativeStringLimit,
+    bounded_utf16, CustomProtocolRequestBudget, NativeStringLimit, CUSTOM_PROTOCOL_BODY_LIMIT,
     CUSTOM_PROTOCOL_HEADER_NAME_LIMIT, CUSTOM_PROTOCOL_HEADER_VALUE_LIMIT,
     CUSTOM_PROTOCOL_METHOD_LIMIT, IPC_PAYLOAD_LIMIT, PAGE_TITLE_LIMIT, PAGE_URL_LIMIT,
   },
@@ -933,6 +933,33 @@ impl Drop for PendingWebResourceResponse {
 fn web_resource_failure_response(status: StatusCode) -> HttpResponse<Cow<'static, [u8]>> {
   let mut response = HttpResponse::new(Cow::Borrowed(&[] as &[u8]));
   *response.status_mut() = status;
+  response
+}
+
+/// Answer for a custom-protocol request refused by a native size bound.
+///
+/// The privileged frame calls the `ipc` scheme cross-origin with `fetch`, so a
+/// bare error status fails the CORS check and the fetch rejects. Tauri then
+/// falls back to `postMessage` for good, where the same oversized message is
+/// dropped and the invoke never settles. A readable 413 instead reaches the
+/// invoke's error callback. The body is a fixed text naming only the refused
+/// part, never request content, so the wildcard origin exposes nothing.
+fn custom_protocol_too_large_response(part: &'static str) -> HttpResponse<Cow<'static, [u8]>> {
+  let message = format!(
+    "request refused: the {part} is over the native size limit (body limit {} KiB)",
+    CUSTOM_PROTOCOL_BODY_LIMIT / 1_024
+  );
+  let mut response = HttpResponse::new(Cow::Owned(message.into_bytes()));
+  *response.status_mut() = StatusCode::PAYLOAD_TOO_LARGE;
+  let headers = response.headers_mut();
+  headers.insert(
+    http::header::CONTENT_TYPE,
+    http::HeaderValue::from_static("text/plain"),
+  );
+  headers.insert(
+    http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
+    http::HeaderValue::from_static("*"),
+  );
   response
 }
 
@@ -2754,6 +2781,18 @@ impl InnerWebView {
           let request =
             match Self::prepare_request(http_or_https, custom_protocol, &webview_request, uri) {
               Ok(req) => req,
+              Err(Error::CustomProtocolRequestTooLarge(part)) => {
+                #[cfg(feature = "tracing")]
+                tracing::warn!(part, "wry::custom_protocol: size refusal answered with 413");
+                let refusal = custom_protocol_too_large_response(part);
+                let err_response = Self::prepare_web_request_response(&env, &refusal)
+                  .or_else(|error| Self::prepare_web_request_err(&env, error))?;
+                match waiting {
+                  Some(waiting) => waiting.complete_with(&err_response),
+                  None => args.SetResponse(&err_response)?,
+                }
+                return Ok(());
+              }
               Err(e) => {
                 let err_response = Self::prepare_web_request_err(&env, e)?;
                 match waiting {
@@ -4149,6 +4188,46 @@ mod tests {
     let response = web_resource_failure_response(CUSTOM_PROTOCOL_OVERFLOW_STATUS);
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(response.body().is_empty());
+  }
+
+  #[test]
+  fn custom_protocol_too_large_response_is_readable_cross_origin() {
+    let response = custom_protocol_too_large_response("body");
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+      response
+        .headers()
+        .get(http::header::ACCESS_CONTROL_ALLOW_ORIGIN)
+        .and_then(|value| value.to_str().ok()),
+      Some("*")
+    );
+    assert_eq!(
+      response
+        .headers()
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok()),
+      Some("text/plain")
+    );
+    // No `Tauri-Response: ok`, so the invoke settles through its error callback.
+    assert!(response.headers().get("Tauri-Response").is_none());
+    let body = std::str::from_utf8(response.body()).expect("text body");
+    assert!(body.contains("body"));
+    assert!(body.contains("64 KiB"));
+  }
+
+  #[test]
+  fn custom_protocol_size_refusal_answers_instead_of_a_bare_error() {
+    let source = include_str!("mod.rs");
+    let start = source
+      .find("let request =\n            match Self::prepare_request(")
+      .expect("custom-protocol request preparation");
+    let handler = &source[start..];
+    let refusal = handler
+      .find("Err(Error::CustomProtocolRequestTooLarge(part)) =>")
+      .expect("size refusal arm");
+    let generic = handler.find("Err(e) =>").expect("generic error arm");
+    assert!(refusal < generic);
+    assert!(handler[refusal..generic].contains("custom_protocol_too_large_response(part)"));
   }
 
   #[test]
