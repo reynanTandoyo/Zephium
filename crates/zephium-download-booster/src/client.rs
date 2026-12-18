@@ -15,6 +15,11 @@ use crate::runtime::BoostRequest;
 /// speed-test hosts) close the connection without a response to a request
 /// that has no `User-Agent` header, and reqwest sends none by default. A
 /// page's own user agent, added by [`decorate`], replaces it.
+///
+/// T-1152: the same hosts also close the connection for a browser user agent
+/// (`Mozilla/5.0 ...`) sent without a same-host referer, so a probe that fails
+/// on the network is retried by the engine without the page's headers, which
+/// leaves exactly this value as the user agent.
 pub(crate) const FALLBACK_USER_AGENT: &str = "Zephium-DownloadBooster";
 
 /// Redirect hops followed before a request is refused.

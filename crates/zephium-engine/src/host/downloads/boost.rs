@@ -2274,15 +2274,19 @@ fn referer_origin(page: &str) -> Option<String> {
     Some(url.origin().ascii_serialization())
 }
 
-/// The request without the page's cookie and referer; none when it had
-/// neither. The user agent and address stay.
+/// The request without the page's cookie, referer and user agent; none when
+/// it had none of them. Only the address stays. Leaving the user agent out
+/// matters (T-1152): Hetzner's speed-test hosts close the TLS connection for
+/// a browser user agent (`Mozilla/5.0 ...`) that comes without a same-host
+/// referer, and answer the booster's own fallback user agent normally.
 fn bare_request(request: &BoostRequest) -> Option<BoostRequest> {
-    if request.cookie.is_none() && request.referer.is_none() {
+    if request.cookie.is_none() && request.referer.is_none() && request.user_agent.is_none() {
         return None;
     }
     let mut bare = request.clone();
     bare.cookie = None;
     bare.referer = None;
+    bare.user_agent = None;
     Some(bare)
 }
 
@@ -2351,17 +2355,23 @@ mod tests {
     }
 
     #[test]
-    fn boost_bare_request_drops_cookie_and_referer_once() {
+    fn boost_bare_request_drops_cookie_referer_and_user_agent_once() {
         let full = probe_request(Some("a=b"), Some("https://other.example.test"));
         let bare = bare_request(&full).expect("something to leave out");
         assert_eq!(bare.cookie, None);
         assert_eq!(bare.referer, None);
-        assert_eq!(bare.user_agent.as_deref(), Some("Agent/1"));
+        // T-1152: the page's browser user agent goes too, so the booster's
+        // own user agent is sent.
+        assert_eq!(bare.user_agent, None);
         assert_eq!(bare.url, full.url);
         // The retry never repeats: nothing is left to leave out.
         assert!(bare_request(&bare).is_none());
         assert!(bare_request(&probe_request(Some("a=b"), None)).is_some());
         assert!(bare_request(&probe_request(None, Some("https://x.test"))).is_some());
+        // A request that only carries the page's user agent still retries.
+        let agent_only = probe_request(None, None);
+        assert!(agent_only.user_agent.is_some());
+        assert!(bare_request(&agent_only).is_some());
     }
 
     #[test]
