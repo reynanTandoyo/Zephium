@@ -19846,6 +19846,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cmd /c claude mcp list; cmd /c agy mcp list
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-18, reynan-claude): Probe done 2026-12-18 (during batch 30 TEST): a #![windows_subsystem = "windows"] stdio program answers MCP. Claude Code 2.1.352: mcp list 'Connected', claude -p called ping -> pong. agy 1.6.0: mcp add/list ok, agy -p called ping -> pong. Both registrations removed, probe folder deleted. No console sidecar needed.
+- note (2026-12-18, phase-T-1047-claude): Probe re-run 2026-12-18: GUI-subsystem stdio works with claude 2.1.352 (mcp list: Connected; claude -p ping returned pong) and agy 1.6.0 (mcp list: enabled; agy -p ping returned pong). Both registrations removed. No console sidecar needed.
 
 ### T-1048 · zephium-mcp: server feature, strong per-app keys and the bridge handshake
 - status: open
