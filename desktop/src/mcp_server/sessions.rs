@@ -97,6 +97,27 @@ impl Sessions {
         }
         ended.len()
     }
+
+    /// Ends every open session of `app_id` and returns how many there were.
+    /// Disconnect uses it (T-1061).
+    pub(super) fn end_app(&self, app_id: &str) -> usize {
+        let ended: Vec<Entry> = {
+            let mut inner = self.lock();
+            let ids: Vec<u64> = inner
+                .entries
+                .iter()
+                .filter(|(_, e)| e.app_id == app_id)
+                .map(|(id, _)| *id)
+                .collect();
+            ids.into_iter()
+                .filter_map(|id| inner.entries.remove(&id))
+                .collect()
+        };
+        for entry in &ended {
+            let _ = entry.stop.send(true);
+        }
+        ended.len()
+    }
 }
 
 #[cfg(test)]
@@ -154,6 +175,25 @@ mod tests {
         drop(first);
         drop(second);
         assert_eq!(sessions.end_all(), 0);
+    }
+
+    #[tokio::test]
+    async fn end_app_ends_only_that_apps_sessions() {
+        let sessions = Sessions::default();
+        let mut first = sessions.register(A).expect("first");
+        let mut second = sessions.register(A).expect("second");
+        let mut other = sessions.register(B).expect("other");
+        assert_eq!(sessions.end_app(A), 2);
+        assert_eq!(sessions.counts(Some(A)), (1, 0));
+        tokio::time::timeout(Duration::from_secs(1), first.ended())
+            .await
+            .expect("first ended");
+        tokio::time::timeout(Duration::from_secs(1), second.ended())
+            .await
+            .expect("second ended");
+        let waited = tokio::time::timeout(Duration::from_millis(50), other.ended()).await;
+        assert!(waited.is_err(), "the other app keeps its session");
+        assert_eq!(sessions.end_app(A), 0);
     }
 
     #[tokio::test]

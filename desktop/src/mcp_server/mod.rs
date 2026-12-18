@@ -6,16 +6,18 @@
 //! Diagnostics lines name outcomes only, never keys, ids, tool arguments,
 //! text or URLs.
 
+pub(crate) mod commands;
 mod credentials;
 mod handler;
 mod sessions;
+mod snippets;
 mod tools;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager as _};
+use tauri::AppHandle;
 use tokio::io::{AsyncRead, AsyncWrite, BufReader};
 use tokio::sync::watch;
 use zephium_core::mcp_server::{McpActivity, McpApp};
@@ -73,14 +75,14 @@ impl Switch {
 }
 
 struct State {
+    /// For the changed event; commands and sessions both send it.
+    app: AppHandle,
     identity: String,
     store: Arc<SqliteStore>,
     switch: Switch,
     broker: Broker,
-    // T-1056 takes a token and an in-flight slot for each call; until then
-    // nothing reads these two.
-    #[allow(dead_code)]
     rate: RateLimiter,
+    // T-1056 takes an in-flight slot for each call; until then nothing reads it.
     #[allow(dead_code)]
     in_flight: InFlight,
     sessions: Sessions,
@@ -113,6 +115,7 @@ pub(crate) fn install(app: &AppHandle, store: Arc<SqliteStore>) {
     let enabled = store.app_setting(ENABLED_KEY).as_deref() == Some("true");
     let identity = app.config().identifier.clone();
     let state = STATE.get_or_init(|| State {
+        app: app.clone(),
         identity,
         store,
         switch: Switch::default(),
@@ -132,8 +135,6 @@ pub(crate) fn install(app: &AppHandle, store: Arc<SqliteStore>) {
 /// Switches AI access on or off, saves the setting and starts or stops the
 /// listener. Switching off also ends every session and denies every pending
 /// approval. `false` when the setting could not be saved.
-// T-1061 (the settings commands) calls it; until then nothing does.
-#[allow(dead_code)]
 pub(crate) fn set_enabled(_app: &AppHandle, on: bool) -> bool {
     let Some(state) = STATE.get() else {
         return false;
@@ -156,8 +157,6 @@ pub(crate) fn set_enabled(_app: &AppHandle, on: bool) -> bool {
 
 /// Stop all: switches AI access off, ends every session, denies every pending
 /// approval and stops the listener. Returns the sessions and approvals ended.
-// T-1061 (the settings commands) calls it; until then nothing does.
-#[allow(dead_code)]
 pub(crate) fn stop_all(_app: &AppHandle) -> (usize, usize) {
     let Some(state) = STATE.get() else {
         return (0, 0);
@@ -187,8 +186,21 @@ pub(crate) fn on_private_window_active() {
         line(format_args!(
             "mcp: private_window ended sessions={sessions} approvals={approvals}"
         ));
+        changed();
     }
 }
+
+/// Tells the settings screen that the state changed (a session came or went,
+/// the listener started or stopped).
+fn changed() {
+    if let Some(state) = STATE.get() {
+        commands::emit_changed(&state.app);
+    }
+}
+
+/// A right of `app_id` changed. T-1056 sends `tool_list_changed` to that
+/// app's live sessions from here; until then the tool list is not offered.
+pub(crate) fn notify_rights_changed(_app_id: &str) {}
 
 fn end_everything(sessions: &Sessions, broker: &Broker) -> (usize, usize) {
     (sessions.end_all(), broker.revoke_all())
@@ -317,6 +329,7 @@ async fn listen(state: &'static State, generation: u64, mut stop: watch::Receive
         return;
     }
     line(format_args!("mcp: listener started"));
+    changed();
     loop {
         tokio::select! {
             () = stop_requested(&mut stop) => break,
@@ -334,6 +347,7 @@ async fn listen(state: &'static State, generation: u64, mut stop: watch::Receive
     drop(listener);
     forget_listener(state, generation);
     line(format_args!("mcp: listener stopped"));
+    changed();
 }
 
 fn record_connect(state: &State, app: &McpApp) {
@@ -396,6 +410,7 @@ where
         }
     };
     record_connect(state, &app);
+    changed();
     let handler = Handler {
         app_id: app.id.clone(),
         profile: app.profile,
@@ -415,6 +430,7 @@ where
     }
     drop(ticket);
     line(format_args!("mcp: session kind={kind} result=closed"));
+    changed();
 }
 
 #[cfg(test)]
