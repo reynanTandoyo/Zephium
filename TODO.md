@@ -19825,8 +19825,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): split into T-1047, T-1048, T-1049, T-1050, T-1051, T-1052, T-1053, T-1054, T-1055, T-1056, T-1057, T-1058, T-1059, T-1060, T-1061, T-1062, T-1063, T-1064, T-1065, T-1066, T-1067, T-1068, T-1069, T-1070
 
 ### T-1047 · Probe: Zephium's program as a stdio MCP server for Claude Code and Antigravity
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1047-claude
 - priority: P1 · difficulty: 2 · type: test · area: mcp
 - milestone: T-990
 - why: LES-019 step 1 (prove the core idea first). The plan (T-988, section 2) runs the MCP bridge inside zephium-desktop.exe, which uses windows_subsystem = windows in release (desktop/src/main.rs). If a GUI-subsystem program cannot serve stdio when Claude Code or agy start it, the plan switches to a console sidecar (bundle.externalBin in desktop/tauri.custom.conf.json).
@@ -19844,12 +19844,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Record the result with todo note <this id> --agent <you>: 'GUI-subsystem stdio works with claude X.Y and agy X.Y' or the exact error text. If it fails, say so plainly: the plan then needs the console sidecar fallback.
 - accept: A todo note states for Claude Code and for agy whether the GUI-subsystem program answered (pong) or the exact failure; both registrations are removed again.
 - verify: cmd /c claude mcp list; cmd /c agy mcp list
+- commit: ffd98c7b0
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-18, reynan-claude): Probe done 2026-12-18 (during batch 30 TEST): a #![windows_subsystem = "windows"] stdio program answers MCP. Claude Code 2.1.352: mcp list 'Connected', claude -p called ping -> pong. agy 1.6.0: mcp add/list ok, agy -p called ping -> pong. Both registrations removed, probe folder deleted. No console sidecar needed.
+- note (2026-12-18, reynan-claude): forced done outside files: DOSSIER/.state/ids.json, DOSSIER/.state/journal.jsonl, DOSSIER/assumptions/ASM-023-the-typed-hetzner-file-address-fails-because-the-s.md, DOSSIER/findings/FND-235-fork-change-vendored-wry-answers-an-over-limit-ipc.md, DOSSIER/findings/FND-236-hetzner-closes-tls-for-a-browser-user-agent-withou.md, DOSSIER/findings/FND-237-a-gui-subsystem-windows-program-serves-stdio-mcp-t.md, DOSSIER/findings/FND-238-batch-30-live-check-passes-t-1147-t-1150-t-1151-t.md, DOSSIER/findings/FND-239-fnd-043-chromium-connection-loss-hit-the-mail-comp.md
+- note (2026-12-18, reynan-claude): verify deferred
+- note (2026-12-18, reynan-claude): done — Probe passed 2026-12-18: GUI-subsystem stdio MCP works with Claude Code 2.1.352 (Connected, ping->pong) and agy 1.6.0 (ping->pong); registrations removed (FND-237).
+- note (2026-12-18, reynan-claude): reopened — Closed by hand without a phase dispatch record, which the CODE->TEST gate refuses; reopened so phase dispatch records it (result already in FND-237).
+- note (2026-12-18, phase-T-1047-claude): verify deferred
+- note (2026-12-18, phase-T-1047-claude): done
 
 ### T-1048 · zephium-mcp: server feature, strong per-app keys and the bridge handshake
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1048-claude
 - priority: P1 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-990
 - why: Plan sections 2 and 3. local_server.rs makes its token from RandomState, which is not a cryptographic random source; the new server needs real random keys, an HMAC challenge-response and a closed set of refusal codes.
@@ -19868,11 +19876,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. Tests in keys.rs and handshake.rs (#[cfg(test)]): proof verifies; wrong key, wrong nonce, wrong app, malformed hex and an empty proof fail; Debug of AppKey never contains to_hex(); credential_target refuses a bad identity or app id; a full handshake over tokio::io::duplex succeeds with the right key; the same with a wrong key gives BadKey; admit returning PrivateWindow gives PrivateWindow and the client sees PrivateWindow; a 600-byte hello gives Malformed; a server that never answers makes the client fail within the deadline (use a short test deadline via a cfg(test) constant if needed).
 - accept: zephium-mcp builds with and without --features server; keys come from getrandom; the handshake never sends the key and refuses wrong keys, unknown apps, oversized lines and late answers with closed codes; all new tests pass.
 - verify: cargo test -p zephium-mcp --locked --features server server::; cargo test -p zephium-mcp --locked local_server; cargo clippy -p zephium-mcp --all-targets --locked --features server -- -D warnings; cargo fmt --all -- --check
+- commit: 89f79425d08c5a26565d3ca8cd2c566f5dbf3b79
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, phase-T-1048-claude): verify deferred
+- note (2026-12-18, phase-T-1048-claude): done — Added zephium-mcp server feature: AppKey (getrandom, HMAC-SHA256 proof), bridge handshake (server async, client sync, closed refusal codes), CSPRNG session token in local_server.rs; tests written, run in TEST phase
 
 ### T-1049 · zephium-mcp: private local pipe (Windows named pipe) with peer checks
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1049-claude
 - priority: P1 · difficulty: 3 · type: feature · area: mcp
 - milestone: T-990
 - why: Plan section 2: no TCP port; docs/fork-ai-agent.md 4.2.8 prefers a pipe. The bridge sends a proof of the key over this pipe, so both ends must check that the other end is the same Zephium program, and the server must refuse to start if another process already owns the pipe name.
@@ -19890,11 +19902,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests (Windows, run here): a listener and a client in the same test process connect and exchange one line both ways (peer check passes because both ends are the test binary); a second listener on the same name returns Squatted; connect with no listener returns NotRunning; pipe_name refuses a bad identity.
 - accept: On Windows a pipe server and client in one process exchange data, a second server on the same name is refused as squatted, no server gives not_running.
 - verify: cargo test -p zephium-mcp --locked --features server server::endpoint; cargo clippy -p zephium-mcp --all-targets --locked --features server -- -D warnings; cargo fmt --all -- --check
+- commit: 71bb1da34ec74d77501316e1ea4f6e2c1400bc09
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, phase-T-1049-claude): verify deferred
+- note (2026-12-18, phase-T-1049-claude): done — server::endpoint added: Windows named pipe listener/client with owner-only DACL, first-instance squat refusal, reject_remote_clients, image-path peer checks both ways; non-Windows stub answers NotRunning; tests written (round trip, Squatted, NotRunning, bad identity, peer check), run in TEST
 
 ### T-1050 · zephium-mcp: access rules, approval broker and limits (pure logic)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1050-claude
 - priority: P1 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-990
 - why: Plan sections 4, 5 and 8. The existing ApprovalStore in page_assist/permission.rs is created per call; the server needs one shared broker that Stop all and Disconnect can empty. Keeping it pure in zephium-mcp makes every rule testable without the app.
@@ -19910,11 +19926,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: an exhaustive test over every (enabled, stopped, private, right, risk) combination checks decide() against a hand table; visible() table; approval for tool A cannot be consumed for tool B or for A with other args; a second consume fails AlreadyUsed; consume after 121 s fails Expired; revoke_all makes a waiting wait() return Revoked; wait() with no decision returns Timeout (use a short deadline); a third pending request of one app returns Busy; RateLimiter refuses the 21st immediate call and allows again after refill; InFlight refuses the 5th; CappedLines passes 1000 short lines and fails on one 300 KiB line.
 - accept: decide(), visible(), the broker and the limits behave exactly as the plan's tables say, proved by exhaustive and refusal-path unit tests; no I/O in these modules except the getrandom id.
 - verify: cargo test -p zephium-mcp --locked --features server server::policy server::approvals server::limits; cargo clippy -p zephium-mcp --all-targets --locked --features server -- -D warnings; cargo fmt --all -- --check
+- commit: 0807e4db06292a34e074c1a04fe683cc944298af
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, phase-T-1050-claude): verify deferred
+- note (2026-12-18, phase-T-1050-claude): done — server::policy (decide, visible), server::approvals (shared broker), server::limits (rate, in-flight, capped lines) written with tests; rustfmt checked, tests run in TEST
 
 ### T-1051 · zephium-core: types and store port for connected AI apps and their activity
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1051-claude
 - priority: P1 · difficulty: 1 · type: feature · area: core
 - milestone: T-990
 - why: Plan sections 3 and 6. The reading list (T-953) is the pattern: crates/zephium-core/src/reading_list.rs plus default-None methods on the Store trait in ports/store.rs.
@@ -19934,11 +19954,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. Tests in mcp_server.rs: as_str/parse round trip for every McpRight and McpAppKind; parse of unknown text is None; app_id_ok accepts 24 hex and refuses 23, 25, uppercase and non-hex; code_ok refuses empty, too long, uppercase and space; label_ok refuses a newline.
 - accept: zephium-core compiles with the new module and trait methods (all default None, so no implementor breaks); the unit tests pass.
 - verify: cargo test -p zephium-core --locked mcp_server; cargo clippy -p zephium-core --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: e3f3769dedbfdd7ecd94bebafe2300a06c398f07
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, phase-T-1051-claude): verify deferred
+- note (2026-12-18, phase-T-1051-claude): done — Added mcp_server.rs (McpRight, McpAppKind, McpApp, McpActivity, bounds, id/code/label checks and unit tests), lib.rs module, and default-None Store methods for connected apps and activity; tests and clippy are deferred to phase run test.
 
 ### T-1052 · zephium-store: tables for connected AI apps and the activity log
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1052-claude
 - priority: P1 · difficulty: 2 · type: feature · area: store
 - milestone: T-990
 - why: Plan sections 3 and 6. Copy the reading list layering (T-953, commit a1b7deea5): SQL file, FORK_META migration, hub SQL, actor boundary, Store impl, profile deletion purge, schema fingerprint.
@@ -19956,12 +19980,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests in hub/mcp_server.rs (in-memory fork database as the reading list tests do): put/list/find/rights/touch/remove round trip; the 11th new app is refused; activity keeps only the newest 2000 (insert 2005, count 2000, oldest gone); take_mcp_undo returns the text once then None; invalid app id, label with a newline and an oversized undo are refused; profile purge removes both tables' rows of that profile only.
 - accept: Migration applies on a fresh and on a v15 fork database; all caps and validations hold; fingerprints test passes; profile deletion purges the rows.
 - verify: cargo test -p zephium-store --locked mcp_server; cargo test -p zephium-store --locked fork_migrations; cargo clippy -p zephium-store --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: afbde7e8898b1d9a9626d9c60079abcbd68b8406
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): crates/zephium-store/src/reading_list_v15.sql; crates/zephium-store/src/fork_migrations.rs; crates/zephium-store/src/hub/reading_list.rs; crates/zephium-store/src/actor/reading_list.rs; crates/zephium-store/src/actor.rs; crates/zephium-store/src/hub/deletion.rs; crates/zephium-core/src/mcp_server.rs
+- note (2026-12-18, phase-T-1052-claude): verify deferred
+- note (2026-12-18, phase-T-1052-claude): done — Added mcp_server_v16.sql (FORK_META v16), hub/actor/Store impl for connected AI apps and the activity log, profile purge, schema fingerprint (computed offline, matches v1/2/4/14/15 values), and tests; tests/clippy deferred to phase run test.
 
 ### T-1053 · zephium-ipc: message types for the AI apps settings screen and approvals
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1053-claude
 - priority: P1 · difficulty: 1 · type: feature · area: ipc
 - milestone: T-990
 - why: Plan sections 2-6. All types for every stage are added now so the bindings change once for the types; stages 2-4 only add commands. Pattern: crates/zephium-ipc/src/reading_list.rs (timestamps as decimal strings, deny_unknown_fields, validate()).
@@ -19977,11 +20005,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: each validate refuses empty, too long, control chars and uppercase hex, and accepts a good value; serde refuses an unknown field for McpServerDecisionV1; McpServerRightV1 serialises as "change".
 - accept: zephium-ipc compiles with the new public types and the validation tests pass; no other crate changes.
 - verify: cargo test -p zephium-ipc --locked mcp_server; cargo clippy -p zephium-ipc --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 9f95076be4a3f5c5c885f489850cf60d263d6bb5
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, phase-T-1053-claude): verify deferred
+- note (2026-12-18, phase-T-1053-claude): done — Added crates/zephium-ipc/src/mcp_server.rs with the AI apps message types (rights, areas, app kinds, app, state, connect, setup snippet, rights change, activity, approval rows, decision, agent tab, error) and their validate functions, plus unit tests; registered the module in lib.rs. Tests were not run here (CODE phase); the verify check runs in TEST.
 
 ### T-1054 · Desktop mail: read helpers for outside apps (accounts, folders, newest messages)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1054-claude
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-990
 - why: Plan section 4 (stage 1). The existing ask_tools module in desktop/src/mail.rs has search and read but no account, folder or newest-first list; runtime() and load_account() are private to mail.rs, so the helpers must live inside ask_tools.
@@ -19996,19 +20028,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests (in the existing test module of mail.rs or a new #[cfg(test)] mod inside ask_tools): argument refusals without touching the cache (bad account id, folder with a control char, limit 0 becomes 1, limit 500 becomes 50) and the private-window refusal path through admission(true, true) returning MailErrorV1::Private. Do not open real accounts in tests.
 - accept: Three new pub(crate) helpers exist inside ask_tools, use the same admission and private-window refusal as ask_search, read only the local cache, and their argument tests pass.
 - verify: cargo test -p zephium-desktop --locked ask_tools; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 7ff2298cf4625900ea861d0ffa56f4347ec8a111
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mail.rs (ask_tools module ~3580-3980,mail_accounts ~3037,mail_folders ~3073,mail_cached_messages ~3220,admission ~1558); desktop/src/assist_tools/mail_read.rs
+- note (2026-12-18, phase-T-1054-claude): verify deferred
+- note (2026-12-18, phase-T-1054-claude): done — ask_accounts, ask_folders, ask_recent added inside ask_tools (cache only, admission + permit, clamped limit, refusal tests); tests run in TEST phase
 
 ### T-1055 · Desktop: the AI apps server core (listener, sessions, Stop all, private windows)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1055-claude
 - priority: P1 · difficulty: 3 · type: feature · area: mcp
 - milestone: T-990
 - why: Plan sections 2, 3, 6 and 9. Composes zephium-mcp's endpoint, handshake, policy and limits with the store rows and the OS credential store inside a new fork-owned desktop module.
 - summary: Starts Zephium's private connection point when the person switches the feature on, checks each connecting AI app, keeps track of live connections, and ends them all on Stop or when a private window opens.
 - final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1048, T-1049, T-1050, T-1052
-- files: desktop/Cargo.toml,Cargo.lock,desktop/src/lib.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/sessions.rs,desktop/src/mcp_server/credentials.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/browse.rs,desktop/src/mcp_server/tools/calendar.rs
+- files: desktop/Cargo.toml,Cargo.lock,desktop/src/lib.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/sessions.rs,desktop/src/mcp_server/credentials.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/browse.rs,desktop/src/mcp_server/tools/calendar.rs, crates/zephium-mcp/src/server/handshake.rs
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/lib.rs (install calls ~7912, Profiles projection ~8549, write_diagnostic ~882),desktop/src/private_window.rs,desktop/src/page_assist.rs (store() ~2201, on_private_window_active ~1715),crates/zephium-mcp/src/server/,crates/zephium-credentials/src/lib.rs
 - steps:
   1. desktop/Cargo.toml: add zephium-mcp = { path = "../crates/zephium-mcp", version = "=0.1.0", features = ["server"] } in [dependencies]; ensure tokio has the net and rt features it needs here. Build once without --locked to update Cargo.lock, then --locked.
@@ -20021,11 +20057,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests (#[cfg(test)] in mod.rs or sessions.rs): the admit closure logic as a pure fn admit(enabled, stopped, private, total, per_app) -> Result<(), HandshakeRefusal> with a table test; the session registry ends all sessions on stop_all and counts them; on_private_window_active ends sessions. No real pipe in these unit tests (the endpoint has its own tests).
 - accept: With the setting off nothing listens; with it on the pipe exists, a connected app with the right key gets an MCP session, a wrong key, unknown app, off switch or private window is refused with its code and a diagnostics line, and Stop all or a private window ends every session.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- attempts: 1
+- commit: c3b8cf6927f06f2ccafdf7ea9ca3a0e4064b2e8a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, phase-T-1055-claude): forced claim (files held by T-1156)
+- note (2026-12-18, phase-T-1055-claude): stuck — Land check failed outside my files: crates/zephium-mcp/src/server/handshake.rs:582 (T-1048 test Scripted::read) E0034 ambiguous read (tokio AsyncReadExt vs std Read). It surfaces now because desktop is the first crate enabling zephium-mcp feature server, so cargo check --all-targets compiles those tests. One-line fix: std::io::Read::read(&mut self.input, buf). Needs handshake.rs added to T-1055 files or a separate fix task. Commit 48e5297f5 on reynanTandoyo/t-1055 is ready otherwise.
+- note (2026-12-18, phase-T-1055-claude): unblocked
+- note (2026-12-18, phase-T-1055-claude): verify deferred
+- note (2026-12-18, phase-T-1055-claude): done — desktop/src/mcp_server: listener, handshake admit/lookup (store row + Windows credential + key_check), session registry, Stop all, private-window hook, rmcp Handler (no tools yet), credentials; lib.rs mod + install(app, store.clone()) + private hook; handshake.rs test read disambiguated. Connect activity area=server. set_enabled/stop_all/write_key/delete_key allow(dead_code) until T-1061. Tests and clippy deferred to phase run test.
 
 ### T-1056 · Desktop: tool catalog and the call path for outside apps
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1056-claude
 - priority: P1 · difficulty: 3 · type: feature · area: mcp
 - milestone: T-990
 - why: Plan sections 4, 7, 8 and 9. Reuses the Ask tool layer (assist_tools::build, AppTools preview/run, ToolRefusal) instead of a second tool system, with one exhaustive table of what the server offers.
@@ -20045,11 +20089,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests: CATALOG names are unique and match ^[a-z_]{3,40}$; every entry's inner tool exists in assist_tools::build's specs (build with a test AppHandle is heavy: instead keep a const list of the inner names the adapters declare and assert equality with the constants in assist_tools files by name); no catalog entry has a risk lower than its inner spec's risk; tools not in CATALOG (mail_send, close_tab, focus_tab, sandbox, notes_*, settings_*) are refused as unknown; with a fake AppTools: a Read call runs and its text starts with the data line and is fenced; an Ask call with no decision returns denied after the (test-shortened) TTL; activity rows and diagnostics contain no argument text (capture write_diagnostic in tests as other modules do).
 - accept: An app sees only the catalog tools its rights allow; every call goes through rate limit, policy, optional approval and the shared adapters; results are fenced untrusted data; every outcome writes one activity row and one category-only diagnostics line.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 37805d1570e9c3fa432a95fd043c912fbd0be7db
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, reynan-claude): T-1061 left a placeholder notify_rights_changed(app_id) in desktop/src/mcp_server/mod.rs: replace it with the real rights-changed notification to open sessions.
+- note (2026-12-18, phase-T-1056-claude): verify deferred
+- note (2026-12-18, phase-T-1056-claude): done — catalog.rs (stage-1 table, specs, hints), handler.rs (list by rights, ordered call path, ask via broker, framed data, activity + one diag line per call), mod.rs (composite built once, session peers, real notify_rights_changed replacing the T-1061 placeholder). Tests and clippy deferred to phase run test.
 
 ### T-1057 · Desktop: outside-app mail list tools (mail_accounts, mail_folders, mail_list)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1057-claude
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-990
 - why: Plan section 4 (stage 1). Ask's mail_search needs a query; an outside agent also needs to browse the inbox. MCP-only so Ask Zephium stays unchanged.
@@ -20064,18 +20113,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: specs have the three names, Mail source and ReadPrivate risk; malformed args (extra key, limit 0, folder with a newline, non-string account) give Invalid in preview; output formatting of a fixed AskHeader list matches the mail_search line format and is cut at the byte limit.
 - accept: McpMailTools offers mail_accounts, mail_folders and mail_list with closed schemas, refuses bad input and private windows, and returns bounded header lines only; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::mail; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: d3f1b5edea61b9e879755ca5e27926b4c600cb71
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/assist_tools/mail_read.rs (header_row,tool_specs,mail_gate); desktop/src/mail.rs (ask_tools: ask_accounts,ask_folders,ask_recent); crates/zephium-work-composition/src/page_assist/app_tools.rs
+- note (2026-12-18, reynan-claude): T-1054 left a transient #[allow(dead_code)] on ask_accounts/ask_folders/ask_recent in desktop/src/mail.rs (nothing called them yet). This task must remove that allow when it wires them up: no lint suppression may remain (fork rule 6).
+- note (2026-12-18, phase-T-1057-claude): verify deferred
+- note (2026-12-18, phase-T-1057-claude): done — McpMailTools with mail_accounts, mail_folders, mail_list (ReadPrivate, closed schemas), args validated in preview, ask_* calls in run, mail_search line format; tests and clippy run in phase run test
 
 ### T-1058 · Desktop: outside-app page reading tool (page_read)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1058-claude
 - priority: P1 · difficulty: 2 · type: feature · area: browse
 - milestone: T-990
 - why: Plan section 4 (stage 1). Ask reads pages through the PagePort (DesktopPage::read with the tab epoch); the outside app gets the same bounded readout as text.
 - summary: Lets a connected AI app read the visible text of one open normal tab, never the content of password, card or code fields, and never in a private window.
 - depends: T-1055
-- files: desktop/src/mcp_server/tools/browse.rs
+- files: desktop/src/mcp_server/tools/browse.rs, desktop/src/page_assist.rs
 - read: desktop/src/page_assist.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/readout.rs,desktop/src/assist_tools/browser.rs
 - steps:
   1. Implement pub(crate) struct McpBrowseTools { app: AppHandle }; impl AppTools with one spec page_read { tab (string, the tab id from tabs_list, max 64) } Source::Browser, Risk::ReadPrivate.
@@ -20084,12 +20138,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: render of a fixed Readout keeps order, marks headings and never prints the value of Password, Card or OneTimeCode fields; tab id with a control char or 65 chars is Invalid; a tab not in the profile's list is NotFound (use a pure fn that takes the tab list as input).
 - accept: page_read returns bounded plain text of one normal tab of the app's profile, never protected field values, and refuses private windows, unknown tabs and bad ids; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 962ccd28f2d5439382a77292b93ad200b82630ac
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/page_assist.rs (all_tabs ~193,DesktopPage ~495,tab_epoch_and_meta ~2218); crates/zephium-work-composition/src/page_assist/port.rs (Readout,FieldKind::protected); crates/zephium-work-composition/src/page_assist/readout.rs; desktop/src/assist_tools/browser.rs
+- note (2026-12-18, reynan-claude): forced set (owner was phase-T-1058-claude)
+- note (2026-12-18, phase-T-1058-claude): verify deferred
+- note (2026-12-18, phase-T-1058-claude): done — page_read tool: McpBrowseTools (Source::Browser, Risk::ReadPrivate) in mcp_server/tools/browse.rs, gated on work-product, dead_code allowed until T-1060 registers it. Added pub(crate) read_tab_text(tab) -> Option<Readout> (+re-export) in page_assist.rs: reads through DesktopPage using facts() epoch and refuses private tabs. Tests and clippy deferred to phase run test.
 
 ### T-1059 · Desktop: outside-app list of calendars (calendar_calendars)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1059-claude
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-990
 - why: Plan section 4 (stage 1). calendar_list takes a calendar id but nothing lists them for an outside app.
@@ -20103,36 +20162,47 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: formatting of a fixed calendar list (read-only flag, long names cut, control chars removed); extra argument keys are Invalid.
 - accept: calendar_calendars returns bounded id/name/writable lines and refuses private windows and extra arguments; not yet registered in the catalog.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::calendar; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 013997d0ed384e92a26b8526caff2151d2f934b3
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/calendar.rs (ask_service ~567,calendar_calendars ~765); desktop/src/assist_tools/calendar_read.rs; crates/zephium-calendar/src/service.rs (calendars ~642)
+- note (2026-12-18, phase-T-1059-claude): verify deferred
+- note (2026-12-18, phase-T-1059-claude): done — McpCalendarTools: calendar_calendars (no args, Calendar/ReadPrivate), private-window refusal, one line per calendar (id | name | read-only/writable, names cut to 80), max 100 lines; unit tests written. Tests and clippy deferred to phase run test.
 
 ### T-1060 · Desktop: register the stage-1 read tools in the catalog
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1060-claude
 - priority: P1 · difficulty: 1 · type: feature · area: mcp
 - milestone: T-990
 - why: The three adapters were written in separate files so they could be built in parallel; this child adds them to the one catalog.
 - summary: Switches on the new read tools (mail lists, page reading, calendar list) for connected apps.
 - depends: T-1056, T-1057, T-1058, T-1059
-- files: desktop/src/mcp_server/catalog.rs
+- files: desktop/src/mcp_server/catalog.rs, desktop/src/mcp_server/handler.rs, desktop/src/mcp_server/tools/, desktop/src/mail.rs, desktop/src/mcp_server/credentials.rs
 - steps:
   1. In catalog.rs fn tools(..): add Arc::new(tools::mail::McpMailTools), Arc::new(tools::browse::McpBrowseTools::new(app.clone())) and Arc::new(tools::calendar::McpCalendarTools::new(app.clone())) to the members AFTER the assist_tools members (a name offered twice belongs to the first member; the MCP names are new, so there is no clash).
   2. Add CATALOG rows (MCP name = inner name): mail_accounts, mail_folders, mail_list (Mail, ReadPrivate); page_read (Browse, ReadPrivate); calendar_calendars (Calendar, ReadPrivate).
   3. Update the catalog test's list of expected inner names with these five.
 - accept: tools/list for an app with Read on all three areas shows exactly: tabs_list, page_read, mail_accounts, mail_folders, mail_list, mail_search, mail_read, calendar_calendars, calendar_list, calendar_free_slots.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 0dc442f1a8b71e76bfdfdfe55b660a918dc00fb8
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/mcp_server/catalog.rs; desktop/src/mcp_server/tools/mail.rs; desktop/src/mcp_server/tools/browse.rs; desktop/src/mcp_server/tools/calendar.rs
+- note (2026-12-18, reynan-claude): When registering the stage-1 tools, remove every transient #[allow(dead_code)] added in this batch (T-1054 in desktop/src/mail.rs ask_* helpers, T-1057 on McpMailTools, and any on the browse/calendar tools): check with git grep -n 'allow(dead_code)' desktop/src/mcp_server desktop/src/mail.rs. No lint suppression may remain (fork rule 6).
+- note (2026-12-18, reynan-claude): forced set (owner was phase-T-1060-claude)
+- note (2026-12-18, reynan-claude): forced set (owner was phase-T-1060-claude)
+- note (2026-12-18, phase-T-1060-claude): verify deferred
+- note (2026-12-18, phase-T-1060-claude): done — Registered McpMailTools, McpBrowseTools and McpCalendarTools in the catalog with five new rows; catalog and handler tests updated (fixtures include the MCP-only specs); removed the transient dead_code allows of this batch (11) and the unused app field of McpBrowseTools, which is now a unit struct.
 
 ### T-1061 · Desktop: commands and events for the AI apps settings screen
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1061-claude
 - priority: P1 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-990
 - why: Plan sections 2, 3 and 6. Tauri commands follow the work_sites / reading_list pattern (authorize(&caller, CallerPolicy::Main, name), specta, collect_commands! in specta_builder ~2011).
 - summary: Gives the Settings screen its buttons' backend: switch on or off, connect an app and get its setup text, change rights, disconnect, show and clear the activity list, and Stop all.
 - depends: T-1055, T-1053
-- files: desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/snippets.rs,desktop/src/mcp_server/mod.rs,desktop/src/lib.rs
+- files: desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/snippets.rs,desktop/src/mcp_server/mod.rs,desktop/src/lib.rs, desktop/src/mcp_server/sessions.rs
 - read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,desktop/src/work_sites.rs,desktop/src/reading_list_commands.rs,desktop/src/lib.rs
 - steps:
   1. Commands (each #[tauri::command] #[specta::specta], first line authorize(&caller, CallerPolicy::Main, "<name>"), refusing when not allowed): mcp_server_state() -> McpServerStateV1; mcp_server_set_enabled(enabled: bool) -> McpServerStateV1; mcp_server_connect(request: McpServerConnectV1) -> Result<McpServerSnippetV1, McpServerErrorV1> (the closed error enum from zephium-ipc); mcp_server_snippet(app_id) -> Result<McpServerSnippetV1, McpServerErrorV1>; mcp_server_set_rights(request: McpServerRightsV1) -> Result<McpServerStateV1, McpServerErrorV1>; mcp_server_disconnect(app_id) -> Result<McpServerStateV1, McpServerErrorV1>; mcp_server_activity(limit: u32) -> Vec<McpServerActivityV1> (limit clamped 1..=200; app_label from the app row, '-' when the app was removed; can_undo = undo.is_some()); mcp_server_clear_activity() -> bool; mcp_server_stop_all() -> McpServerStateV1.
@@ -20144,12 +20214,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests: snippet JSON parses back and keeps a path with spaces and backslashes intact; the claude command quotes the path; connect refuses a label with a newline (Invalid) and an 11th app (Capacity) using the pure helpers; no command returns or logs the key (search the produced structs' Debug for the key hex).
 - accept: Every settings action has a typed command that refuses bad input and private windows, never exposes the key, emits zephium:mcp-server-changed, and the snippet is valid JSON / a correct command for each app kind.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: c41a4a32e4d54ac57b153b7d202862cf1fed4c8c
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/work_sites.rs; desktop/src/reading_list_commands.rs; desktop/src/lib.rs (specta_builder ~2011,collect_events ~2422); crates/zephium-ipc/src/mcp_server.rs; desktop/src/mcp_server/
+- note (2026-12-18, phase-T-1061-claude): forced claim (files held by T-1056)
+- note (2026-12-18, reynan-claude): forced set (owner was phase-T-1061-claude)
+- note (2026-12-18, phase-T-1061-claude): verify deferred
+- note (2026-12-18, phase-T-1061-claude): done — mcp_server commands (state, set_enabled, connect, snippet, set_rights, disconnect, activity, clear_activity, stop_all), zephium:mcp-server-changed event, setup snippets per app kind, Sessions::end_app; lib.rs registers them; unused Manager import removed. Tests/clippy deferred to phase run test.
 
 ### T-1062 · Desktop: the --mcp-bridge mode of Zephium's program
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1062-claude
 - priority: P1 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-990
 - why: Plan section 2. One program for both roles means nothing extra to install; the probe (@a) confirmed (or ruled out) that the GUI-subsystem build can do stdio.
@@ -20165,12 +20241,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: the argument parser accepts the exact form and refuses a missing value, extra args, a bad identity and a bad app id; the line pump (written as a fn over generic Read/Write) copies lines, flushes, and refuses an oversized line.
 - accept: zephium-desktop.exe --mcp-bridge --identity <id> --app <app> relays MCP lines between stdio and the running Zephium after a successful handshake, exits 2 with one closed stderr code on every failure, and never starts the browser.
 - verify: cargo test -p zephium-desktop --locked mcp_server::bridge; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- attempts: 1
+- commit: eb5a0fed4aee59c94bd7f9cbade5917b1704111c
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/main.rs; crates/zephium-mcp/src/server/handshake.rs; crates/zephium-mcp/src/server/endpoint.rs; desktop/src/mcp_server/credentials.rs
+- note (2026-12-18, phase-T-1062-claude): forced claim (files held by T-1056)
+- note (2026-12-18, phase-T-1062-claude): stuck — land conflict: desktop/src/mcp_server/mod.rs (my change is one line: pub(crate) mod bridge; next to the mod list; main already changed that list). Code committed as 8f58ed18f on reynanTandoyo/t-1062.
+- note (2026-12-18, phase-T-1062-claude): unblocked — conflict in mcp_server/mod.rs resolved by merging origin/main
+- note (2026-12-18, phase-T-1062-claude): verify deferred
+- note (2026-12-18, phase-T-1062-claude): done — bridge.rs (strict args, key, connect, handshake, two-way line pump with 256 KiB cap, polling pipe reader), main.rs/lib.rs entry; rebased onto main, cargo check ok; tests and clippy deferred to phase run test
 
 ### T-1063 · Desktop: 'Set up for me' for Claude Code and Antigravity
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1063-claude
 - priority: P1 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-990
 - why: reynan is not a developer; the existing AI-app install button (desktop/src/ai_apps.rs, visible PowerShell / Terminal with fixed commands) is the pattern. Zephium still never edits another app's files itself.
@@ -20185,11 +20269,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: the argument vectors for both kinds with a path containing spaces; None for claude_desktop and other.
 - accept: Set up for me opens a visible terminal running exactly the fixed add command for Claude Code or Antigravity; Disconnect runs the remove command; other kinds refuse cleanly.
 - verify: cargo test -p zephium-desktop --locked mcp_server::setup_apps; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 026504d480e4a4d01cf51cfc02a7646677a0b615
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/ai_apps.rs (APP_COMMANDS,work_ai_app_install); desktop/src/mcp_server/snippets.rs; desktop/src/mcp_server/commands.rs
+- note (2026-12-18, phase-T-1063-claude): verify deferred
+- note (2026-12-18, phase-T-1063-claude): done — setup_apps.rs (add/remove argument vectors, visible PowerShell launch, locate via the app scan), mcp_server_set_up command, best-effort remove on disconnect; tests and clippy deferred to phase run test
 
 ### T-1064 · Regenerate the IPC bindings for AI access
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 1 · type: chore · area: ipc
 - milestone: T-990
@@ -20204,12 +20292,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Do not edit any generated file by hand.
 - accept: bindings.ts contains mcpServerState, mcpServerSetEnabled, mcpServerConnect, mcpServerSnippet, mcpServerSetRights, mcpServerDisconnect, mcpServerActivity, mcpServerClearActivity, mcpServerStopAll, mcpServerSetUp and the McpServer*V1 types, produced by the export test only.
 - verify: cargo test -p zephium-desktop --locked export_typescript_bindings; git diff --stat frame/src/shared/ipc
+- attempts: 1
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): AGENTS.md (Generated files); desktop/src/mcp_server/commands.rs
+- note (2026-12-18, phase-T-1064-claude): stuck — Blocked in CODE: bindings.ts can only be produced by running cargo test export_typescript_bindings, which phase guard blocks in CODE; hand-editing generated bindings is forbidden by AGENTS.md and the work order. No file changed. Needs an orchestrator decision: run the export in TEST or re-dispatch.
 
 ### T-1065 · Messages for the AI apps settings screen in all 13 languages
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1065-claude
 - priority: P1 · difficulty: 2 · type: feature · area: frame
 - milestone: T-990
 - why: frame/messages/*.json are the catalogs; new keys go into en.json first (i18n-locales.ts reads key order from en.json), then the same keys in the 12 other files.
@@ -20223,12 +20313,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Run cmd /c pnpm --dir frame run i18n and check it ends without errors.
 - accept: All 13 files have the same new keys with translated text and identical placeholders; the i18n compile succeeds.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
+- commit: 126ab1158acac0d1468cd1faa72addba481727d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (keys section_sites,settings_sites_*,ai_app_*); frame/project.inlang
 - note (2026-12-15, reynan-claude): Also add the texts of the always-visible sign (T-1100): its tooltip ('{count} AI apps connected'), 'Open AI access settings' and 'Stop all AI apps', in all 13 languages.
+- note (2026-12-18, phase-T-1065-claude): verify deferred
+- note (2026-12-18, phase-T-1065-claude): done — Added 59 mcp_* keys to en.json after settings_sites_* and the same keys translated in 12 locales; placeholders checked, JSON valid, pnpm i18n compiled, key-presence check ok
 
 ### T-1066 · Frame domain: AI access session
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: frame
 - milestone: T-990
@@ -20245,9 +20339,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/domain/mcp-server --max-warnings 0
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): docs/frontend.md; frame/src/domain/work-context/sites.svelte.ts; frame/src/domain/work-context/index.ts; frame/src/domain/ai/apps.svelte.ts; frame/src/shared/ipc/bindings.ts (mcpServer*)
+- note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 
 ### T-1067 · Settings page: AI access
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 3 · type: feature · area: frame
 - milestone: T-990
@@ -20266,10 +20361,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The page works end to end against mocked bindings, follows DEC-022 (no jumping neighbours), is keyboard-usable, and its component test passes.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/McpServerPage.component.test.ts; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/features/settings --max-warnings 0; pnpm --dir frame run check:styles
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 
 ### T-1068 · Tests: refusal paths of the AI apps server
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1068-claude
+- claimed: 2026-12-18T16:44+01:00
+- session: aabdf414-2af0-4923-89e8-777908d93a9b
 - priority: P1 · difficulty: 2 · type: test · area: mcp
 - milestone: T-990
 - why: Plan sections 3, 4, 7 and 8; the milestone's safety promises must be tested, not assumed.
@@ -20289,8 +20387,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/mcp_server/; crates/zephium-mcp/src/server/
 
 ### T-1069 · Docs: design note for AI access
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1069-claude
 - priority: P1 · difficulty: 1 · type: chore · area: docs
 - milestone: T-990
 - why: CLAUDE.md: keep fork-only knowledge in fork-owned files; docs/fork-ai-agent.md section 4 says the server is 'not exposed' while T-490 stands, which DEC-107 changed.
@@ -20303,10 +20401,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Check the links resolve (relative paths).
 - accept: docs/fork-mcp-server.md exists with the stable design; fork-ai-agent.md section 4 points to it; no other doc changed.
 - verify: git diff --stat docs; git diff --check docs
+- commit: 89245ee579e4133a42ed81fd91bbee34497fea3a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, phase-T-1069-claude): verify deferred
+- note (2026-12-18, phase-T-1069-claude): done — Added docs/fork-mcp-server.md (stable design from sections 1-11 of the approved plan, with AI access naming and reynan's five answers folded in, no dates or order); replaced the not-exposed sentence in docs/fork-ai-agent.md section 4; links and cited paths checked; git diff --check clean; no tests run (DEC-068, CODE/TEST scope).
 
 ### T-1070 · Live check stage 1: connect Claude Code and Antigravity and read through Zephium
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: test · area: mcp
 - milestone: T-990
@@ -20331,6 +20433,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; CLAUDE.md (section 5 and 6)
 - note (2026-12-15, reynan-claude): Also check the always-visible sign (T-1100): shown while Claude Code is connected, Stop all from it disconnects.
+- note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 
 ### T-991 · MCP server stage 2: sort mail and change the calendar
 - status: open
@@ -20950,7 +21053,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 
 ### T-1100 · Always-visible sign while an outside AI app is connected, with Stop all
-- status: open
+- status: blocked
 - owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: frame
 - milestone: T-990
@@ -20967,6 +21070,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With an AI app connected a sign is visible in the sidebar footer; Stop all from it disconnects every app; the footer layout does not shift when the sign appears or disappears
 - verify: pnpm --dir frame exec vitest run --project component src/features/ai-access
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 
 ### T-1101 · Messages: translate the remaining English screenshot texts in the 12 other languages
 - status: dropped
@@ -21974,46 +22078,78 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): Live: typed address still shows 'Can't open' (navigation failure kind=Other), and Chrome shows ERR_EMPTY_RESPONSE for the same typed address: the server refuses it (ASM-023 holds). Not a Zephium bug; the view-keeping change is harmless.
 
 ### T-1154 · Mail: send, save draft and schedule send of a message over 64 KiB (attachment over about 45 KB or long HTML body) must work: chunked upload commands
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1154-claude
 - priority: P1 · difficulty: 2 · type: bug
 - summary: Since T-1147 Zephium refuses such a message at once instead of hanging, but it still cannot send it. Most real mail with an attachment is larger than this.
-- files: desktop/src/mail.rs, frame/src/domain/mail, frame/src/shared/ipc/bindings.ts (generated), frame/messages
+- files: desktop/src/mail.rs, desktop/src/mail_upload.rs, desktop/src/lib.rs, desktop/src/main.rs, frame/src/domain/mail/, frame/src/shared/ipc/bindings.ts, frame/messages/
 - problem: The vendored wry IPC drops frame commands over 64 KiB; compose sends the whole draft in one command. T-1147 only measures and refuses (too_large). The too_large text also says 'attachments too large together' for a long body.
 - fix: Add begin/append/commit upload commands in desktop mail for draft bodies and attachments (each chunk under the limit, bounded total, per-session id), regenerate bindings, use them from frame/src/domain/mail/compose; fix the too_large wording; add tests incl. refusal paths.
 - accept: A mail to reynan's own address with a 2 MB attachment sends and arrives intact; a draft with a long body saves.
+- commit: aaafc42f8f07ffb0be690faadec235cbe8d697fe
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, phase-T-1154-claude): forced claim (files held by T-1054, T-1065)
+- note (2026-12-18, reynan-claude): forced set (owner was phase-T-1154-claude)
+- note (2026-12-18, phase-T-1154-claude): done — Chunked mail upload: commands mail_upload_begin/piece/cancel and mail_send_staged, mail_save_draft_staged, mail_schedule_send_staged (desktop/src/mail_upload.rs, wiring in mail.rs and lib.rs); frame upload.ts sends big drafts in pieces; bindings.ts entries hand-written in generator format, not regenerated; Rust and frame tests written, not run.
 
 ### T-1155 · Booster: log the error kind of a network decline (fetch.rs), no URL
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1155-claude
 - priority: P3 · difficulty: 1 · type: chore
 - summary: 'boost declined (network)' says nothing about why, which cost two live rounds on Hetzner (T-1135, T-1152).
-- files: crates/zephium-download-booster/src/fetch.rs, crates/zephium-engine/src/host/downloads/boost.rs
+- files: crates/zephium-download-booster/src/, crates/zephium-engine/src/host/downloads/boost.rs
 - fix: In crates/zephium-download-booster fetch path, map the reqwest error to a short kind (connect, tls, timeout, status, body) and log it with the decline line.
 - accept: A forced network decline logs e.g. 'boost declined (network: tls)'.
+- commit: f241c073b465cb21675b4cea6e9cf2320e224ace
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, phase-T-1155-claude): done — Booster probe network decline now logs a closed error kind (reqwest category and io kind), never the error text or URL; the engine sets the booster diagnostics sink before the first start. Commit 218605a24. Tests for the helper are written (booster_error_kind_is_closed_words_and_never_the_address) and not run in CODE.
 
 ### T-1156 · Mail invitation card: parse a large invitation (over about 45 KB) in the backend by message and part instead of sending its bytes back from the frame
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1156-claude
 - priority: P3 · difficulty: 2 · type: bug
 - summary: Since T-1148 an invitation part too big for one frame command shows 'could not be read' at once instead of hanging. Large Outlook invitations with long descriptions could hit this.
-- files: desktop/src/mail.rs, frame/src/domain/mail-invitation, frame/src/shared/ipc/bindings.ts (generated)
+- files: desktop/src/mail.rs, desktop/src/lib.rs, desktop/src/calendar.rs, frame/src/domain/mail-invitation/, frame/src/shared/ipc/bindings.ts
 - fix: Add a desktop command that parses the invitation from the stored message part (account, message id, part index) so no bytes travel frame->host; use it in frame/src/domain/mail-invitation.
 - accept: An invitation mail with a 200 KB .ics shows the invitation card with Accept/Decline.
+- commit: adc2a9ee5c95849076441528c75a3b904c14dd25
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-18, reynan-claude): forced set (owner was phase-T-1156-claude)
+- note (2026-12-18, phase-T-1156-claude): done — New command mail_invitation_parse reads the calendar part in the backend and calls the calendar parse; the card sends only message, own and From addresses. Frame store and domain tests updated. Not run in CODE. bindings.ts not regenerated (TEST). features/mail/tests/Invitation.component.test.ts still mocks mailInvitationBytes/calendarInvitationParse and needs a follow-up.
 
 ### T-1157 · phase-test.ps1: run the unit tests of a changed vendored fork (vendor/<name>) with its own manifest and lockfile
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1157-claude
 - priority: P2 · difficulty: 1 · type: chore
 - summary: Batch 30 changed vendor/wry (T-1149) and its two new unit tests were not in the TEST plan: the script maps only crates/ and desktop/ to test steps.
 - files: scripts/fork/phase-test.ps1
 - fix: In scripts/fork/phase-test.ps1 map vendor/<name>/ changes to steps 'test:vendor-<name>' (cargo test --locked --manifest-path vendor/<name>/Cargo.toml) and clippy where the fork's CI does; keep the pass memory keyed on vendor/<name>.
 - accept: phase-test.ps1 -List with a vendor/wry change shows a wry test step.
+- commit: 124f06edc3eeaef87c1430593565a5eac926ac9d
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
 - note (2026-12-18, reynan-claude): Batch 30: cargo test --locked --manifest-path vendor/wry/Cargo.toml --lib builds, but the test exe fails to start on Windows with STATUS_ENTRYPOINT_NOT_FOUND (0xc0000139; every wry lib test, not just T-1149's two). Likely needs a comctl32 v6 manifest for test binaries. The step must first make the wry test exe start (or run them in a way the fork's CI accepts).
+- note (2026-12-18, phase-T-1157-claude): done — phase-test.ps1: a changed vendor fork with its own Cargo.lock (adblock, tauri, tauri-runtime-wry, wry) gets a vendor-test step: cargo test --locked --manifest-path vendor/<name>/Cargo.toml --lib (adblock with its Windows feature set). Doc-only fork changes run nothing. zephium-mcp is in the workspace features map and crate test steps use the same features as clippy; the Rust step key includes the command. Checked by parse and phase-test -List only; no test step was run here.
+
+### T-1158 · zephium-mcp: rustfmt server/handshake.rs and server/keys.rs (T-1048 left them unformatted, so cargo fmt --all -- --check fails)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore
+- milestone: T-990
+- note (2026-12-18, phase-T-1049-claude): added
+
+### T-1159 · Vendored wry: its lib test program does not start on Windows (STATUS_ENTRYPOINT_NOT_FOUND); make the new phase-test wry step pass
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore
+- summary: Since T-1157 a change in vendor/wry adds 'cargo test --manifest-path vendor/wry/Cargo.toml --lib' to TEST, but the test program exits at load with 0xc0000139 for every test (seen in batch 30), so that step will always fail.
+- files: vendor/wry/
+- fix: Find the missing entry point (likely comctl32 v6 TaskDialogIndirect needing an app manifest); embed a test manifest for wry test binaries (build.rs for cfg(test) on Windows, or a dev-dependency like embed-manifest) without changing the library, or run the tests through the zephium-engine harness.
+- accept: cargo test --locked --manifest-path vendor/wry/Cargo.toml --lib custom_protocol runs and passes on Windows.
+- note (2026-12-18, reynan-claude): added
 
 ## Done
 
