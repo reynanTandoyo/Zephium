@@ -114,7 +114,8 @@ test("a script too large for one host message is refused at once and the editor 
   const screen = await render(UserScripts);
   await screen.getByRole("button", { name: m.userscripts_add() }).click();
   const editor = screen.getByRole("textbox", { name: m.userscripts_source() });
-  const header = "// ==UserScript==\n// @name Big\n// @match https://example.com/*\n// ==/UserScript==\n";
+  const header =
+    "// ==UserScript==\n// @name Big\n// @match https://example.com/*\n// ==/UserScript==\n";
   await editor.fill(header + "x".repeat(70 * 1024));
   await screen.getByRole("button", { name: m.userscripts_save() }).click();
   await expect.element(screen.getByText(m.userscripts_problem_too_large())).toBeVisible();
