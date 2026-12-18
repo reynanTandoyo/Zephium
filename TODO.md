@@ -21781,6 +21781,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-17, reynan-claude): added
 - note (2026-12-17, reynan-claude): Orchestrator 2026-12-17: page script retries the M1 call up to 3 times, test timeout 30 s; failed twice in the full work run before. Close after the next full-folder run passes.
 - note (2026-12-17, reynan-claude): Batch 28: refusal 9 at stage 8 (semantic-pixel-privacy-v1.js proof.c false: pending mutation records, running animations or viewport size) in every phase run, never in direct runs. Next: log which clear=false branch hits (test-only copy of the probe) and compare the phase-started browser (window size/visibility).
+- note (2026-12-18, reynan-claude): 2026-12-18: same phase-test.ps1 step passes when started from a terminal (528 passed, 690s) and fails only under phase run test, which starts commands with CREATE_NO_WINDOW and stdin null. Batch 28 got its test stamp because the script remembered the terminal pass. Next: start vitest the way phase does (CREATE_NO_WINDOW) and log which clear=false branch hits.
 
 ## Done
 
