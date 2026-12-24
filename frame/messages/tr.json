@@ -2730,6 +2730,8 @@
   "mcp_approval_more": "+{count} bekliyor",
   "mcp_approval_stop_all": "Tüm yapay zeka uygulamalarını durdur",
   "mcp_approval_body_label": "Tam olarak şu kullanılacak:",
+  "mcp_approval_notice": "{app} soruyor: {action}",
+  "mcp_approval_review": "İncele",
   "settings_mcp_server_undo": "Geri al",
   "settings_mcp_server_undone": "Geri alındı",
   "mcp_tool_mail_mark_read": "E-posta okundu veya okunmadı olarak işaretlendi",

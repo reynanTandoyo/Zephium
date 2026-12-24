@@ -2730,6 +2730,8 @@
   "mcp_approval_more": "+{count} aguardando",
   "mcp_approval_stop_all": "Parar todos os apps de IA",
   "mcp_approval_body_label": "Será usado exatamente isto:",
+  "mcp_approval_notice": "{app} pergunta: {action}",
+  "mcp_approval_review": "Revisar",
   "settings_mcp_server_undo": "Desfazer",
   "settings_mcp_server_undone": "Desfeito",
   "mcp_tool_mail_mark_read": "E-mail marcado como lido ou não lido",

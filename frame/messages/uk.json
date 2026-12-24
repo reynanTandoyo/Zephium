@@ -2730,6 +2730,8 @@
   "mcp_approval_more": "Ще в черзі: {count}",
   "mcp_approval_stop_all": "Зупинити всі ШІ-застосунки",
   "mcp_approval_body_label": "Буде використано саме це:",
+  "mcp_approval_notice": "{app} запитує: {action}",
+  "mcp_approval_review": "Переглянути",
   "settings_mcp_server_undo": "Скасувати",
   "settings_mcp_server_undone": "Скасовано",
   "mcp_tool_mail_mark_read": "Лист позначено як прочитаний або непрочитаний",

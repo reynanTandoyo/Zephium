@@ -2730,6 +2730,8 @@
   "mcp_approval_more": "+{count}개 대기 중",
   "mcp_approval_stop_all": "모든 AI 앱 중지",
   "mcp_approval_body_label": "정확히 다음 내용이 사용됩니다:",
+  "mcp_approval_notice": "{app}의 요청: {action}",
+  "mcp_approval_review": "검토",
   "settings_mcp_server_undo": "실행 취소",
   "settings_mcp_server_undone": "실행 취소됨",
   "mcp_tool_mail_mark_read": "메일을 읽음 또는 읽지 않음으로 표시",

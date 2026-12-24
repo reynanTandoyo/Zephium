@@ -2730,6 +2730,8 @@
   "mcp_approval_more": "+{count} en attente",
   "mcp_approval_stop_all": "Arrêter toutes les applis d’IA",
   "mcp_approval_body_label": "Voici exactement ce qui sera utilisé :",
+  "mcp_approval_notice": "{app} demande : {action}",
+  "mcp_approval_review": "Examiner",
   "settings_mcp_server_undo": "Annuler",
   "settings_mcp_server_undone": "Annulé",
   "mcp_tool_mail_mark_read": "E-mail marqué comme lu ou non lu",

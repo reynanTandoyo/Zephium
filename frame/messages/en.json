@@ -2708,6 +2708,8 @@
   "mcp_approval_more": "+{count} waiting",
   "mcp_approval_stop_all": "Stop all AI apps",
   "mcp_approval_body_label": "Exactly this will be used:",
+  "mcp_approval_notice": "{app} asks: {action}",
+  "mcp_approval_review": "Review",
   "settings_mcp_server_undo": "Undo",
   "settings_mcp_server_undone": "Undone",
   "mcp_tool_mail_mark_read": "Marked mail read or unread",

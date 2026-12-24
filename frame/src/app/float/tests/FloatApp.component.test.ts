@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-svelte";
 import { emitNativeEvent } from "$shared/testing/native-events";
-import type { FloatCardStateV1 } from "$shared/ipc/bindings";
+import type {
+  FloatCardStateV1,
+  McpServerApprovalV1,
+  McpServerDecisionV1,
+} from "$shared/ipc/bindings";
 import FloatApp from "../FloatApp.svelte";
 
 const native = vi.hoisted(() => ({
@@ -11,6 +15,8 @@ const native = vi.hoisted(() => ({
       (generation: number | null, width: number | null, height: number | null) => Promise<boolean>
     >(),
   close: vi.fn(async (_button: boolean | null) => {}),
+  approvals: vi.fn<() => Promise<McpServerApprovalV1[]>>(),
+  decide: vi.fn<(decision: McpServerDecisionV1) => Promise<boolean>>(),
 }));
 
 vi.mock("$domain/appearance", () => ({
@@ -29,6 +35,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     floatCardState: native.state,
     floatCardLayout: native.layout,
     floatCardClose: native.close,
+    mcpServerApprovals: native.approvals,
+    mcpServerDecide: native.decide,
   });
 });
 
@@ -48,6 +56,7 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve
 beforeEach(() => {
   vi.clearAllMocks();
   native.layout.mockResolvedValue(true);
+  native.decide.mockResolvedValue(true);
 });
 
 afterEach(async () => {
@@ -139,4 +148,48 @@ test("other keys do not close the card", async () => {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
   await frame();
   expect(native.close).not.toHaveBeenCalled();
+});
+
+const waiting = (id: string, body: string | null = null): McpServerApprovalV1 => ({
+  id,
+  app_label: "Claude Code",
+  area: "mail",
+  risk: "outward",
+  label: `Send ${id}`,
+  rows: [],
+  body,
+  expires_in_ms: 120_000,
+});
+
+test("an approval card is 420px wide and measured again for the next request", async () => {
+  native.state.mockResolvedValue({ generation: 4, card: { kind: "approval" } });
+  native.approvals.mockResolvedValue([waiting("a"), waiting("b", "one\ntwo\nthree")]);
+  const screen = await render(FloatApp);
+  await expect.poll(() => native.layout.mock.calls.length).toBeGreaterThan(0);
+  const [generation, width, height] = native.layout.mock.calls.at(-1)!;
+  expect([generation, width]).toEqual([4, 420]);
+
+  emitNativeEvent("mcpServerApprovals", [waiting("b", "one\ntwo\nthree")]);
+  await expect.element(screen.getByText("Claude Code wants to Send b")).toBeVisible();
+  await expect.poll(() => native.layout.mock.calls.at(-1)![2]).toBeGreaterThan(height!);
+  expect(native.layout.mock.calls.at(-1)!.slice(0, 2)).toEqual([4, 420]);
+});
+
+test("Escape denies the request first; the card closes once nothing waits", async () => {
+  native.state.mockResolvedValue({ generation: 4, card: { kind: "approval" } });
+  native.approvals.mockResolvedValue([waiting("a")]);
+  await render(FloatApp);
+  await expect.poll(() => native.layout.mock.calls.length).toBeGreaterThan(0);
+  await new Promise((resolve) => setTimeout(resolve, 550));
+
+  const escape = () =>
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  escape();
+  expect(native.decide).toHaveBeenCalledExactlyOnceWith({ id: "a", approve: false });
+  expect(native.close).not.toHaveBeenCalled();
+
+  emitNativeEvent("mcpServerApprovals", []);
+  await expect.poll(() => native.close.mock.calls.length).toBe(1);
 });

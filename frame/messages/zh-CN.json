@@ -2730,6 +2730,8 @@
   "mcp_approval_more": "还有 {count} 个等待中",
   "mcp_approval_stop_all": "停止所有 AI 应用",
   "mcp_approval_body_label": "将原样使用以下内容：",
+  "mcp_approval_notice": "{app} 请求：{action}",
+  "mcp_approval_review": "查看",
   "settings_mcp_server_undo": "撤销",
   "settings_mcp_server_undone": "已撤销",
   "mcp_tool_mail_mark_read": "已将邮件标为已读或未读",

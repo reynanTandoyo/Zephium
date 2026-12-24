@@ -45,9 +45,15 @@
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
   import { AiAccessSign } from "$features/ai-access";
-  import { McpServerSession } from "$domain/mcp-server";
+  import { ApprovalNotice } from "$features/mcp-approval";
+  import { McpApprovals, McpServerSession } from "$domain/mcp-server";
   import * as m from "$shared/i18n/messages";
-  import { chromeModalSettled, closeFloatCard, surface as browserPage } from "$domain/surface";
+  import {
+    chromeModalSettled,
+    closeFloatCard,
+    openFloatCard,
+    surface as browserPage,
+  } from "$domain/surface";
   import { loadToolSlot } from "$features/tools";
   // Fork (T-948): the Glance toolbar.
   import { loadGlanceBar } from "$features/glance";
@@ -410,6 +416,32 @@
     await commands.runCommand("url.focus");
   }
 
+  // Requests of outside AI apps that wait for the person (T-1078). The card
+  // floats in its own window; each request brings it up once, and only while
+  // this window has the focus, so it never takes the keyboard from another
+  // app. After that the notice over the tab list opens it again. Declared after
+  // the closing effect above: a change of page closes first, then this opens.
+  const approvals = new McpApprovals();
+  let offered: string[] = [];
+  onMount(() => {
+    void approvals.start().catch(() => {});
+    return () => approvals.stop();
+  });
+  function reviewApproval() {
+    void openFloatCard({ kind: "approval" }, { type: "page" });
+  }
+  function offerApprovals() {
+    const waiting = approvals.list.map((approval) => approval.id);
+    const fresh = waiting.some((id) => !offered.includes(id));
+    if (!fresh || !document.hasFocus()) return;
+    offered = waiting;
+    reviewApproval();
+  }
+  $effect(() => {
+    void approvals.list;
+    untrack(offerApprovals);
+  });
+
   let handledCommand = 0;
   const screenshot = createScreenshotStore();
 
@@ -589,7 +621,7 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={escapeSplit} />
+<svelte:window onkeydowncapture={escapeSplit} onfocus={offerApprovals} />
 
 <!-- The player of a tab playing behind the page in front; its code loads the
      first time there is one. -->
@@ -674,6 +706,10 @@
             <div class="notice-layer" data-notice-layer>
               <div class="notice-layer-body">
                 <!-- A mode floats its page over the whole window, sidebar included. -->
+                {#if approvals.current}<ApprovalNotice
+                    approval={approvals.current}
+                    onreview={reviewApproval}
+                  />{/if}
                 {#if !inMode}<SidebarPagePermission />{/if}
                 <HidingBar />
                 {#if translateState.view(tabs.activeId())}{#await loadTranslateBar() then { default: TranslateBar }}<TranslateBar

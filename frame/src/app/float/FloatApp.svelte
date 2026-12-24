@@ -6,8 +6,8 @@
   Native names the card (the `zephium:float-card` event, and `floatCardState`
   once at load), this page draws it, measures it and answers with
   `floatCardLayout`; only that answer places and shows the window. The
-  container is one constant box (DEC-022): a card arriving, changing or leaving
-  changes what is inside it, never the box. Escape and the card's own close
+  container is one constant box for each kind of card (DEC-022): a card
+  arriving, changing or leaving changes what is inside it, never the box. Escape and the card's own close
   button ask native to close the card.
 -->
 <script lang="ts">
@@ -16,20 +16,22 @@
   import { events } from "$shared/ipc/native-events";
   import { theme } from "$domain/appearance";
   import { loadPageQrCard } from "$features/address";
+  import { loadApprovalCard } from "$features/mcp-approval";
   import * as m from "$shared/i18n/messages";
   import { applyLanguage } from "$shared/lib/locale.svelte";
   import RenderBoundary from "$shared/ui/RenderBoundary";
 
   type QrBody = Component<{ url: string; onclose: () => void }>;
+  type ApprovalBody = Component<{ onclose: () => void }>;
 
   /** One lazy loader per kind of card the window can show. */
-  const loaders = { qr: loadPageQrCard };
+  const loaders = { qr: loadPageQrCard, approval: loadApprovalCard };
 
   /** A size within this many pixels of the last report is not a change. */
   const SIZE_TOLERANCE = 1;
 
   let shown = $state.raw<FloatCardStateV1>({ generation: 0, card: null });
-  let bodies = $state.raw<{ qr?: QrBody }>({});
+  let bodies = $state.raw<{ qr?: QrBody; approval?: ApprovalBody }>({});
   let box = $state<HTMLElement | null>(null);
   let reported: { generation: number | null; width: number; height: number } = {
     generation: -1,
@@ -39,6 +41,7 @@
 
   let kind = $derived(shown.card?.kind ?? null);
   let qrBody = $derived(bodies.qr ?? null);
+  let approvalBody = $derived(bodies.approval ?? null);
 
   /** Asks native to close the card. `button` tells it the card's own close
    *  button asked, not the Escape key, so the diagnostics line names it. */
@@ -47,7 +50,8 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key !== "Escape") return;
+    // A card that has its own use for Escape (Deny) takes it first.
+    if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
     close(false);
   }
@@ -82,16 +86,17 @@
 
   /** Whether the card native names has its body loaded and on screen. */
   function drawn(): boolean {
-    return shown.card?.kind === "qr" && bodies.qr != null;
+    return kind !== null && bodies[kind] != null;
   }
 
   // Load the body of the kind that is wanted. A body that cannot load closes
   // the card: nothing half drawn may take the window's place.
   $effect(() => {
     const wanted = kind;
-    if (wanted !== "qr" || bodies[wanted]) return;
+    if (wanted === null || bodies[wanted]) return;
     let current = true;
-    loaders[wanted]().then(
+    const load: () => Promise<{ default: QrBody | ApprovalBody }> = loaders[wanted];
+    load().then(
       (module) => {
         if (current) bodies = { ...bodies, [wanted]: module.default };
       },
@@ -109,6 +114,7 @@
   $effect(() => {
     void shown;
     void qrBody;
+    void approvalBody;
     report();
   });
 
@@ -163,11 +169,14 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="float-card" bind:this={box}>
+<div class="float-card" data-kind={kind} bind:this={box}>
   <RenderBoundary title={m.surface_render_failed()} retryLabel={m.surface_retry()}>
     {#if shown.card?.kind === "qr" && qrBody}
       {@const Body = qrBody}
       <Body url={shown.card.url} onclose={() => close(true)} />
+    {:else if kind === "approval" && approvalBody}
+      {@const Body = approvalBody}
+      <Body onclose={() => close(true)} />
     {/if}
   </RenderBoundary>
 </div>
@@ -180,5 +189,9 @@
     inline-size: 280px;
     background: var(--color-surface);
     color: var(--color-text);
+  }
+
+  .float-card[data-kind="approval"] {
+    inline-size: 420px;
   }
 </style>
