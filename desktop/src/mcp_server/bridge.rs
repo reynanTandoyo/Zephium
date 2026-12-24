@@ -190,13 +190,52 @@ fn relay(pipe: Pipe) -> PumpEnd {
     ended.recv().unwrap_or(PumpEnd::Io)
 }
 
+/// Sets the Windows vault namespace to the app's identity, so the key is read
+/// from the target the app wrote it to. Only Windows names its targets by
+/// identity; elsewhere there is nothing to set and the step passes.
+#[cfg(windows)]
+fn set_vault_identity(identity: &str) -> bool {
+    zephium_credentials::set_windows_identity(identity).is_ok()
+}
+
+#[cfg(not(windows))]
+fn set_vault_identity(_identity: &str) -> bool {
+    true
+}
+
+/// Sets the vault identity, then reads the app's key. The Windows credential
+/// target carries the build prefix only after the identity is set, so the
+/// order is fixed here: a refused identity ends before the first read.
+/// Failures are the bridge's closed codes.
+fn identify_then_read<K, S, R>(
+    identity: &str,
+    app: &str,
+    set: S,
+    read: R,
+) -> Result<K, &'static str>
+where
+    S: FnOnce(&str) -> bool,
+    R: FnOnce(&str, &str) -> Option<K>,
+{
+    if !set(identity) {
+        return Err("bad_arguments");
+    }
+    read(identity, app).ok_or("no_key")
+}
+
 /// Runs the bridge and returns the exit code of the program.
 pub(crate) fn run() -> ExitCode {
     let Some(args) = parse_args(std::env::args_os().skip(1)) else {
         return fail("bad_arguments");
     };
-    let Some(key) = credentials::read_key(&args.identity, &args.app) else {
-        return fail("no_key");
+    let key = match identify_then_read(
+        &args.identity,
+        &args.app,
+        set_vault_identity,
+        credentials::read_key,
+    ) {
+        Ok(key) => key,
+        Err(code) => return fail(code),
     };
     let file = match endpoint::connect(&args.identity) {
         Ok(file) => file,
@@ -426,5 +465,49 @@ mod tests {
         }
         let mut sink = Sink::default();
         assert_eq!(pump(Failing, &mut sink, 64), PumpEnd::Io);
+    }
+
+    #[test]
+    fn the_identity_is_set_before_the_first_key_read() {
+        let events = std::cell::RefCell::new(Vec::new());
+        let key = identify_then_read(
+            IDENTITY,
+            APP,
+            |identity| {
+                events.borrow_mut().push(format!("set {identity}"));
+                true
+            },
+            |identity, app| {
+                events.borrow_mut().push(format!("read {identity} {app}"));
+                Some(7u8)
+            },
+        );
+        assert_eq!(key, Ok(7));
+        assert_eq!(
+            events.into_inner(),
+            [format!("set {IDENTITY}"), format!("read {IDENTITY} {APP}")]
+        );
+    }
+
+    #[test]
+    fn a_refused_identity_ends_before_the_first_key_read() {
+        let mut reads = 0;
+        let refused = identify_then_read(
+            IDENTITY,
+            APP,
+            |_| false,
+            |_, _| {
+                reads += 1;
+                Some(7u8)
+            },
+        );
+        assert_eq!(refused, Err("bad_arguments"));
+        assert_eq!(reads, 0);
+    }
+
+    #[test]
+    fn a_missing_key_after_the_identity_ends_with_no_key() {
+        let missing: Result<u8, &str> = identify_then_read(IDENTITY, APP, |_| true, |_, _| None);
+        assert_eq!(missing, Err("no_key"));
     }
 }
