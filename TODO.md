@@ -20484,6 +20484,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Also check the always-visible sign (T-1100): shown while Claude Code is connected, Stop all from it disconnects.
 - note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 - note (2026-12-24, reynan-claude): The scratch plan file no longer exists; use docs/fork-mcp-server-plan.md instead.
+- note (2026-12-24, reynan-claude): Batch 33 live, first part done: page, switch, connect, Set up for me, rights, Stop all, Disconnect, log all pass; every bridge check waits for T-1170 (no_key). Scripts: target/plan33/live.mjs, mcp.mjs.
 
 ### T-991 · MCP server stage 2: sort mail and change the calendar
 - status: open
@@ -22361,6 +22362,35 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - by: Reynan Henry Tandoyo
 - note (2026-12-19, reynan-claude): added
 - note (2026-12-24, phase-T-1169-claude): done — Sample checklist uses names from the frame source (Tools menu, menuitem Settings, Back to browsing, radio Mail/Browse, All inboxes); docs example and Offline tests command fixed to the glob. Not run: the live accept (run.mjs on the sample) is for LIVE_TEST.
+
+### T-1170 · AI access: the bridge cannot read its key (no_key), so no AI app can connect
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: mcp
+- milestone: T-990
+- why: Without this no outside AI app can connect at all.
+- summary: Batch 33 live check: Connect stores the key, but zephium-desktop.exe --mcp-bridge answers no_key and Claude Code shows Failed to connect. Windows credential targets carry a build prefix (app.zephium-build/<identity hex>/) that zephium_credentials::set_windows_identity turns on; lib.rs calls it at app start, but the bridge exits before that and reads the name without the prefix.
+- files: desktop/src/mcp_server/bridge.rs
+- read: crates/zephium-credentials/src/windows_target.rs,desktop/src/lib.rs
+- steps:
+  1. In bridge.rs run(), after parse_args and before credentials::read_key, call zephium_credentials::set_windows_identity(&args.identity) (Windows only) and end with a closed code when it is refused. Keep the identity check of parse_args as it is.
+  2. Put identity plus read in one small function so a unit test can prove the order: the identity is set before the first credential read.
+- accept: With an app connected in Settings the bridge passes the handshake; the unit test passes; an unknown identity or app id still ends with a closed code and exit 2.
+- verify: cargo test -p zephium-desktop --locked mcp_server::bridge
+- note (2026-12-24, reynan-claude): added
+
+### T-1171 · Live runner: the sample's way back from Mail to Browse is a button, not a radio
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: qa
+- why: The sample must pass end to end (T-1169 accept).
+- summary: Batch 33 live check: in Mail view 'radio:Browse' is not exposed to the accessibility tree; the visible control is a BUTTON named Browse in the rail. Everything else in the sample passes.
+- files: scripts/fork/live/checklists/sample.mjs,docs/fork-live-qa.md
+- steps:
+  1. In the step 'switch to Mail and back to Browse' click 'button:Browse' ({ first: true }) while Mail is open, then expect the text 'All inboxes' to be hidden. Correct the comment above it and the matching sentence in docs/fork-live-qa.md if it says otherwise.
+- accept: node scripts/fork/live/run.mjs scripts/fork/live/checklists/sample.mjs passes end to end on Zephium Custom.
+- verify: node --check scripts/fork/live/checklists/sample.mjs
+- note (2026-12-24, reynan-claude): added
 
 ## Done
 
