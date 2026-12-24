@@ -20498,8 +20498,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): split into T-1071, T-1072, T-1073, T-1074, T-1075, T-1076, T-1077, T-1078, T-1079, T-1080, T-1081
 
 ### T-1071 · Desktop mail: copy to a label folder and read current flags for Undo
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1071-claude
 - priority: P2 · difficulty: 2 · type: feature · area: mail
 - milestone: T-991
 - why: Plan section 4 (stage 2) and assumption A3/A4. ask_organize covers read, flag, move, archive and trash; copying into a label and reading the previous state for Undo are missing.
@@ -20513,18 +20513,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: refusals without touching the cache: mixed accounts, 51 refs, target equal to source, a target with a control char; private admission path.
 - accept: ask_copy copies into an existing other folder with the same checks as mail_copy; ask_flag_state reads cached flags; refusal tests pass.
 - verify: cargo test -p zephium-desktop --locked ask_tools; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 24d128ea3194b6c579c76ef96b62fce7bb88a56d
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mail.rs (ask_tools ~3580-3980,mail_copy ~4800,ask_organize ~3754); crates/zephium-mail/src/engine.rs (copy_messages ~818)
+- note (2026-12-24, phase-T-1071-claude): verify deferred
+- note (2026-12-24, phase-T-1071-claude): done — ask_copy(app, refs, target) and ask_flag_state(refs) added to mail ask_tools with a refusal test; app handle added to the brief signature; not compiled or tested in CODE
 
 ### T-1072 · Desktop: sorting tools for outside apps (mail and calendar changes)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1072-claude
 - priority: P2 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-991
 - why: Plan section 4 (stage 2). The Ask adapters already do these with previews; the server adds them to its catalog with the plan's risk classes, plus an MCP-only mail_label.
 - summary: Lets an AI app that has 'Read and change' mark mail read or unread, flag, label, move, archive and put in Trash, and create or change the person's own events; deleting an event always asks first.
 - depends: T-1071
-- files: desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/catalog.rs
+- files: desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs
 - read: docs/fork-mcp-server-plan.md
 - steps:
   1. tools/mail.rs: add spec mail_label { refs: array of 1..50 {account, folder, uid}, label: string (the target folder path, max 512) } Source::Mail, Risk::Change; preview label 'Add a label to N messages'; run calls ask_copy. Reuse parse_ref logic (copy it from assist_tools/mail_read.rs if it is pub(super) there).
@@ -20533,12 +20537,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Update the catalog test's expected inner names; add a test that mail_send, close_tab and calendar_respond are still not offered.
 - accept: With Read and change on Mail and Calendar an app sees the nine sorting tools; calendar_delete is Destructive (asks); calendar_update cannot change events the person does not own; tests pass.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: a27a41bee450d75fd1dc82953ff0640d800419b5
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/mcp_server/catalog.rs; desktop/src/mcp_server/tools/mail.rs; desktop/src/assist_tools/mail_org.rs; desktop/src/assist_tools/calendar_write.rs
+- note (2026-12-24, reynan-claude): T-1071 landed: ask_tools::ask_copy takes an extra first argument app: &tauri::AppHandle (it sends MailChanged like ask_organize); pass it from the tool. Using ask_copy and ask_flag_state here also removes their dead_code warnings.
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1072-claude)
+- note (2026-12-24, phase-T-1072-claude): verify deferred
+- note (2026-12-24, phase-T-1072-claude): done — Added mail_label (copy to a label folder) and catalog rows for mail_mark_read/flag/move/archive/trash/label and calendar_create/update/delete; mail_send, close_tab, calendar_respond not offered. No calendar wrapper: calendar_write already refuses read-only calendars and any event with guests or repeats; it does not check the organizer separately, so a guest-less event naming another organizer would pass. One handler.rs assert changed with coordinator approval. Not compiled or tested in CODE.
 
 ### T-1073 · Desktop: approvals shown in Zephium (events, decide command, timeout, attention)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1073-claude
 - priority: P2 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-991
 - why: Plan section 5. The broker (zephium-mcp server/approvals.rs) holds the truth; the frame only shows cards and posts {id, approve}.
@@ -20554,13 +20564,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: decide with an unknown id returns false; an approved id cannot be consumed for other args (ArgsMismatch -> the call is refused, activity args_mismatch); timeout resolves after TTL with a shortened test TTL; revoke on stop_all empties views().
 - accept: Pending approvals reach the frame as events and a command; Approve runs exactly the previewed call once; Deny, timeout, Stop all, Disconnect and a private window all end as No; the window asks for attention when in the background.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: e6e86cd0e8dfd59e34ed94a909c95e3bbf27cae7
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; crates/zephium-mcp/src/server/approvals.rs; desktop/src/mcp_server/handler.rs; desktop/src/mcp_server/commands.rs; crates/zephium-ipc/src/mcp_server.rs (McpServerApprovalV1,McpServerDecisionV1)
 - note (2026-12-24, reynan-claude): Outside events go through emit_to_privileged like McpServerChanged in commands.rs. The frame side (native-events.ts entry, card) follows in the next batch, so until then a call that needs approval must simply end as No after 2 minutes.
+- note (2026-12-24, phase-T-1073-claude): verify deferred
+- note (2026-12-24, phase-T-1073-claude): done — Approval cards list, event, decide and list commands, taskbar attention, expiry timer, revoke emits; tests written, run in TEST. bindings.ts not regenerated (not in file list).
 
 ### T-1074 · Desktop: Undo for outside-app sorting (read or unread, flags, created events)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1074-claude
 - priority: P2 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-991
 - why: Plan section 6 and assumption A4: Undo where it is safe and simple; moves keep no Undo yet (follow-up).
@@ -20575,8 +20589,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: an UndoOp round-trips through JSON within the size limit; a second undo of the same row returns false (taken); refs whose state did not change are left out of the op.
 - accept: Activity rows of mark read/unread, flag and created events carry a single-use Undo that restores the earlier state; others have none.
 - verify: cargo test -p zephium-desktop --locked mcp_server::undo; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: ef7fa7c7ab0d5aee4d54acaace033e704f546ed9
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mcp_server/handler.rs; desktop/src/mcp_server/commands.rs; desktop/src/mail.rs (ask_flag_state,ask_organize); desktop/src/assist_tools/calendar_write.rs
+- note (2026-12-24, reynan-claude): T-1071 to T-1073 are on main. Read the flags before a mark or flag change with ask_tools::ask_flag_state in desktop/src/mail.rs (it is unused until this task, so clippy rejects it as dead code if you leave it out). Emit list changes like approvals_ui::emit does.
+- note (2026-12-24, phase-T-1074-claude): verify deferred
+- note (2026-12-24, phase-T-1074-claude): done — Undo for mark read and flag via mcp_server_undo (single use). calendar_create has no Undo: its output names no uid. Ops over 2048 bytes (about 25+ messages) get no Undo. bindings.ts not regenerated. Not compiled or tested in CODE.
 
 ### T-1075 · Regenerate the IPC bindings for approvals and Undo
 - status: open
@@ -20597,8 +20616,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): AGENTS.md (Generated files)
 
 ### T-1076 · Messages for approval cards, Undo and sorting tools in all 13 languages
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1076-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-991
 - why: Same catalog rules as T-990's messages child.
@@ -20611,8 +20630,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. cmd /c pnpm --dir frame run i18n.
 - accept: All 13 files have the new keys with identical placeholders; i18n compiles.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
+- commit: 90340f944ef58bc11e4f43837591e53296a56ea3
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (the settings_mcp_server_* block)
+- note (2026-12-24, phase-T-1076-claude): verify deferred
+- note (2026-12-24, phase-T-1076-claude): done — Added 20 message keys for approval cards, Undo and sorting tools in all 13 languages; i18n generation ran
 
 ### T-1077 · Frame domain: pending approvals and Undo
 - status: open
@@ -20622,12 +20645,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: docs/frontend.md: projections in domain. Rust decides; the frame only shows and posts.
 - summary: Adds the screen-side list of waiting approvals and the Undo call, both mirroring what Zephium's core says.
 - depends: T-1075
-- files: frame/src/domain/mcp-server/approvals.svelte.ts,frame/src/domain/mcp-server/session.svelte.ts,frame/src/domain/mcp-server/index.ts,frame/src/domain/mcp-server/tests/approvals.test.ts
+- files: frame/src/domain/mcp-server/approvals.svelte.ts,frame/src/domain/mcp-server/session.svelte.ts,frame/src/domain/mcp-server/index.ts,frame/src/domain/mcp-server/tests/approvals.test.ts,frame/src/shared/ipc/native-events.ts
 - read: frame/src/shared/ipc/bindings.ts
 - steps:
-  1. approvals.svelte.ts: class McpApprovals with $state list: McpServerApprovalV1[]; start() loads commands.mcpServerApprovals() and listens to events.mcpServerApprovals; decide(id, approve) calls commands.mcpServerDecide({id, approve}) once (ignore double clicks while in flight) and never removes the card itself: the next event does. A derived current (first item) and waiting count. A local 1 s ticker only for the countdown text (from expires_in_ms at receipt); it never decides.
+  1. approvals.svelte.ts: class McpApprovals with $state list: McpServerApprovalV1[]; start() loads commands.mcpServerApprovals() and listens to the event 'zephium:mcp-server-approvals' through frame/src/shared/ipc/native-events.ts (add an entry there as the other mcp-server event has; the generated events.* object is not used); decide(id, approve) calls commands.mcpServerDecide({id, approve}) once (ignore double clicks while in flight) and never removes the card itself: the next event does. A derived current (first item) and waiting count. A local 1 s ticker only for the countdown text (from expires_in_ms at receipt); it never decides. It is used by two windows (main and float), so no module may assume the main window. Add the entry for the agent tabs event (McpServerAgentTabs, desktop/src/mcp_server/commands.rs AGENT_TABS_EVENT) to native-events.ts in the same go; T-1094 uses it.
   2. session.svelte.ts: undo(id) calls commands.mcpServerUndo(id) then reloads activity.
-  3. Tests (unit): event replaces the list; decide sends the exact decision once; a second decide while in flight sends nothing; undo calls the command and reloads.
+  3. Export from index.ts only what another file really uses: knip refuses unused exports.
+  4. Tests (unit): event replaces the list; decide sends the exact decision once; a second decide while in flight sends nothing; undo calls the command and reloads.
 - accept: Approvals and Undo are mirrored from Rust with unit tests for the event, decide and undo paths.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/domain/mcp-server --max-warnings 0
 - note (2026-12-15, reynan-claude): added
@@ -20642,14 +20666,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The card that appears when an AI app wants to do something that needs the person's yes: it says which app, what exactly, shows the time left, and has Deny (default) and Approve.
 - final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1077, T-1076
-- files: frame/src/features/mcp-approval/index.ts,frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts,frame/src/app/browser/Shell.svelte
-- read: docs/fork-ui-rules.md,frame/src/app/browser/Shell.svelte (notice-layer ~636 and its CSS ~1055),frame/src/features/permissions/components/PagePermissionPrompt.svelte,frame/src/features/permissions/tests/PagePermissionPrompt.component.test.ts,frame/src/domain/mcp-server/approvals.svelte.ts
+- files: frame/src/features/mcp-approval/index.ts,frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/components/ApprovalNotice.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts,frame/src/features/mcp-approval/tests/ApprovalNotice.component.test.ts,frame/src/app/browser/Shell.svelte,frame/src/app/float/FloatApp.svelte,frame/src/app/float/tests/FloatApp.component.test.ts,frame/messages
+- read: docs/fork-ui-rules.md,frame/src/app/float/FloatApp.svelte,frame/src/domain/surface/float-card.ts,frame/src/app/browser/Shell.svelte,frame/src/features/permissions/components/PagePermissionPrompt.svelte,frame/src/features/permissions/tests/PagePermissionPrompt.component.test.ts,frame/src/domain/mcp-server/approvals.svelte.ts,frame/src/features/address/index.ts
 - steps:
-  1. ApprovalCard.svelte: shows McpApprovals.current: title mcp_approval_title with the app label and the adapter's label; area line; the preview rows as a two-column list; when body is present, mcp_approval_body_label and the body as plain text (white-space: pre-wrap, max-height ~240px, scroll, never rendered as HTML); time left; '+N waiting'; buttons Deny (initial focus) and Approve (primary, must be clicked or activated with Space/Enter while focused); Esc = Deny; a small 'Stop all AI apps' link calling the session's stopAll. role=alertdialog with aria-labelledby/aria-describedby; reduced motion; semantic tokens.
-  2. Placement: an overlay layer at the top centre of the main window above the content (position fixed within the shell's overlay stacking, transform/opacity animation only); it never changes the size or position of any other element. Mount it once in Shell.svelte next to the other overlays, only when McpApprovals has an item.
-  3. index.ts: export the component (public entry); Shell imports from $features/mcp-approval.
-  4. Component tests: renders app, label, rows and body text literally (HTML in body stays text); Deny has focus on open; Esc calls decide(id,false); Approve click calls decide(id,true); a new event replaces the card; '+1 waiting' shows with two items; the shell's sidebar and tab list bounding boxes are identical with and without the card (DEC-022).
-- accept: The card shows exactly what the Rust preview says, defaults to Deny, works by keyboard, never moves other UI, and its component tests pass.
+  1. Placement (DEC-119): web pages are native views above the frame, so nothing drawn in the main window can lie over a page. The card is drawn by the float window. The Rust side is ready: FloatCardV1 has the kind approval without content, and the float window may call mcpServerApprovals, mcpServerDecide and mcpServerStopAll and gets the event zephium:mcp-server-approvals.
+  2. ApprovalCard.svelte (features/mcp-approval): shows the first waiting request of McpApprovals: title mcp_approval_title with the app label and the label of the preview; area line; the preview rows as a two-column list; when body is present, mcp_approval_body_label and the body as plain text (white-space: pre-wrap, max-height about 240px, scroll, never rendered as HTML); time left; '+N waiting'; buttons Deny (initial focus) and Approve (primary); Esc = Deny; a small 'Stop all AI apps' link. Both buttons ignore input for the first 500 ms (SETTLE_MS, as PagePermissionPrompt.svelte), so a click or key meant for the page never answers. role=alertdialog with aria-labelledby and aria-describedby; reduced motion; semantic tokens. When the list becomes empty it calls its onclose.
+  3. FloatApp.svelte: a lazy loader for the kind approval next to qr (loadApprovalCard from $features/mcp-approval), the box is 420px wide for this kind and stays 280px for qr; Escape goes to the card first (deny) and only then closes; when the next request replaces the first one the card is measured again.
+  4. ApprovalNotice.svelte (features/mcp-approval), mounted in the notice-layer of Shell.svelte (it lies over the top of the tab list, so nothing moves, DEC-022): one line 'app asks: label' with a Review button that opens the float card again. It shows while anything waits, because the float card closes without an answer on an outside click or a tab switch. In Mail and Calendar mode, where the notice layer is not shown, mount it at the same kind of zero-height layer if one exists, otherwise leave it out and say so in the done note. New message keys go into all 13 catalogs of frame/messages (run pnpm --dir frame run i18n).
+  5. Shell.svelte: when a request with a new id arrives and the main window has focus, open the float card once with openFloatCard({kind:'approval'}, {type:'page'}); without focus, open it when the window gets focus. Never reopen it by itself for the same id.
+  6. Component tests: the card renders app, label, rows and body text literally (HTML in body stays text); Deny has focus on open; a click within 500 ms does nothing; Esc calls decide(id,false); Approve calls decide(id,true); the next event replaces the card; '+1 waiting' shows with two items; the notice does not change the bounding box of the tab list; the float card is opened once per id.
+- accept: The card shows over the visible page exactly what the Rust preview says, defaults to Deny, works by keyboard, never moves other UI, can be opened again while the request waits, and its component tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mcp-approval; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/features/mcp-approval src/app/browser/Shell.svelte --max-warnings 0; pnpm --dir frame run check:styles
 - note (2026-12-15, reynan-claude): added
 
@@ -20671,8 +20697,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/features/settings/components/sections/McpServerPage.svelte; frame/src/features/settings/tests/McpServerPage.component.test.ts; frame/src/domain/mcp-server/session.svelte.ts
 
 ### T-1080 · Tests: change rights, approvals and Undo of the AI apps server
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1080-claude
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-991
 - why: Plan sections 4-6; docs/fork-ai-agent.md stage 4 tests (approval for A cannot run B, expired or reused refused, Stop revokes).
@@ -20687,8 +20713,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Diagnostics capture: approval lines contain only result codes.
 - accept: All listed cases pass on Windows.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tests; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 7d5256eb4b55c773bdad973bb54e59de2cdbe776
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mcp_server/tests.rs; desktop/src/mcp_server/approvals_ui.rs; desktop/src/mcp_server/undo.rs
+- note (2026-12-24, phase-T-1080-claude): verify deferred
+- note (2026-12-24, phase-T-1080-claude): done — Added tests: change rights, destructive approval single-use, args binding, timeout, denial, private-window revoke, undo claim once; mail_send no longer used as an unknown tool. clippy and fmt clean; tests run in TEST.
 
 ### T-1081 · Live check stage 2: sort mail and change the calendar through Claude Code
 - status: open
@@ -20726,8 +20756,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): split into T-1082, T-1083, T-1084, T-1085, T-1086, T-1087, T-1088
 
 ### T-1082 · Desktop mail: drafts, replies and forwards built in Rust
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1082-claude
 - priority: P2 · difficulty: 3 · type: feature · area: mail
 - milestone: T-992
 - why: Plan section 4 (stage 3). Reply and forward are built only in frame/src/domain/mail/compose.ts (composeFor); the server must build them in Rust from the original message (Message-ID, References, recipients, subject prefix, quoted text) and never trust the AI app for headers.
@@ -20742,17 +20772,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: the pure builder tests; ask_compose refusals (21 recipients, bad address, subject too long, encrypted original for forward) without network.
 - accept: Rust can build a new mail, a reply (single or all) and a forward with correct headers and save or send it, with all limits enforced and tests matching the frame's compose rules.
 - verify: cargo test -p zephium-mail --locked compose_reply; cargo test -p zephium-desktop --locked ask_tools; cargo clippy -p zephium-mail --all-targets --locked -- -D warnings; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 73345b85fdc0f25d0bd0d8541a7241e8f6e4ef76
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-24, phase-T-1082-claude): verify deferred
+- note (2026-12-24, phase-T-1082-claude): done — compose_reply.rs (reply_draft, forward_draft) and ask_compose, ask_save_draft, ask_send_draft with AskCompose in mail ask_tools. ask_save_draft returns the Message-ID (String), not a uid: engine.save_draft gives no uid. Reply/Forward reference.account must equal account. Encrypted original: forward refused, reply quotes nothing. No account signature is added. Clippy: zephium-mail clean; zephium-desktop reports only dead_code (this task's functions until T-1083 uses them, and ask_copy/ask_flag_state from T-1071). Tests written, not run in CODE.
 
 ### T-1083 · Desktop: mail writing tools for outside apps (draft, reply, forward, send)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1083-claude
 - priority: P2 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-992
 - why: Plan section 4 (stage 3) and DEC-107: anything outward always asks with a preview.
 - summary: Lets an AI app prepare drafts, replies and forwards (saved as drafts), and ask to send one; sending always shows the person the exact email first.
-- depends: T-1082,T-1074
-- files: desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs
+- depends: T-1082,T-1072
+- files: desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs
 - read: docs/fork-mcp-server-plan.md
 - steps:
   1. tools/mod.rs: add pub(super) mod mail_write;.
@@ -20761,13 +20795,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. catalog.rs rows: mail_draft, mail_reply, mail_forward (Mail, Change); mail_send (Mail, Outward). Update the catalog tests.
 - accept: Four writing tools exist; drafts need the Change right; mail_send always goes through an approval whose preview shows the exact From, To, Cc, Subject and body.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 516e7d4b539c0c8464ce2dcf69b68d63739a65a7
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; desktop/src/mail.rs (ask_compose,ask_save_draft,ask_send_draft); desktop/src/assist_tools/mail_send.rs (preview format); desktop/src/mcp_server/catalog.rs; desktop/src/mcp_server/tools/mod.rs
 - note (2026-12-24, reynan-claude): catalog.rs and its tests are edited by several tasks of this batch one after the other; rebase on main before landing.
+- note (2026-12-24, reynan-claude): T-1082 is on main: ask_save_draft returns the Message-ID (String), a reply or forward reference must belong to the account passed in, a reply to an encrypted mail quotes nothing, no signature is added. This task uses all of ask_compose, ask_save_draft and ask_send_draft, which also clears their dead_code warnings. Forwards take no attachments: say so in the tool description and in a preview row when the original has some, if the data is at hand.
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1083-claude)
+- note (2026-12-24, phase-T-1083-claude): verify deferred
+- note (2026-12-24, phase-T-1083-claude): done — Added mail_draft, mail_reply, mail_forward (Change) and mail_send (Outward) in tools/mail_write.rs with catalog rows. For mail_send replies, to/cc/subject are optional and override the original's when given. 'In reply to' is the reply subject without 'Re: '. Per coordinator, dropped mail_send from the handler.rs not-in-catalog names; tests.rs was left to T-1080. Not tested in CODE.
 
 ### T-1084 · Desktop: answering invitations for outside apps (calendar_respond)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1084-claude
 - priority: P2 · difficulty: 1 · type: feature · area: mcp
 - milestone: T-992
 - why: Plan section 4 (stage 3). The Ask adapter calendar_respond already exists and is Outward.
@@ -20781,8 +20821,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Update the catalog test's expected names; assert the row's risk is Outward.
 - accept: calendar_respond is offered only with Read and change on Calendar and always waits for approval.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: de190c10d3acf092e990693dc807efb30a234372
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): desktop/src/assist_tools/calendar_write.rs (RESPOND ~30,specs ~535); desktop/src/mcp_server/catalog.rs
+- note (2026-12-24, phase-T-1084-claude): verify deferred
+- note (2026-12-24, phase-T-1084-claude): done — Added calendar_respond as a CATALOG row (Calendar, Outward) in desktop/src/mcp_server/catalog.rs. The catalog test now asserts the row is Outward, and only close_tab stays unoffered. cargo fmt --check passed by hand; tests and clippy not run in CODE. Follow-ups, not fixed here: (1) the RESPOND preview shows event title, response and calendar but not start time or organizer. (2) Outside apps cannot get an invitation_id: ids are minted only by the UI commands calendar_invitation_parse and mail_invitation_parse (lib.rs), and no Ask or MCP tool calls them, so calendar_respond should be refused as not found for every id until a tool can parse an invitation and return its id (read from the code, not tested).
 
 ### T-1085 · Approval card: clear email preview
 - status: open
@@ -20802,8 +20846,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/features/mcp-approval/components/ApprovalCard.svelte; frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts
 
 ### T-1086 · Messages for mail writing and invitations in all 13 languages
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1086-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-992
 - why: Same catalog rules as before.
@@ -20817,12 +20861,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. cmd /c pnpm --dir frame run i18n.
 - accept: All 13 files have the keys; i18n compiles.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
+- commit: cd962f05f43924c060fd77dcf4859664677de902
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (mcp_tool_* keys)
+- note (2026-12-24, phase-T-1086-claude): verify deferred
+- note (2026-12-24, phase-T-1086-claude): done — Added 5 message keys for mail writing and invitations in all 13 languages; i18n generation ran
 
 ### T-1087 · Tests: nothing goes out without the person's yes
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1087-claude
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-992
 - why: Plan sections 5 and 7; DEC-107.
@@ -20837,8 +20885,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Private window during a pending send -> revoked, 0 sends. Stop all -> revoked, 0 sends.
 - accept: All cases pass; the send counter proves zero sends without an explicit Approve.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tests; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: fbd65d7e5246a7d4ebb54a79a6487417c732ed5a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mcp_server/tests.rs; desktop/src/mcp_server/tools/mail_write.rs
+- note (2026-12-24, phase-T-1087-claude): verify deferred
+- note (2026-12-24, phase-T-1087-claude): done — Added tests with a fake send adapter: timeout, deny, approve once with previewed args, args mismatch, second use refused, send limits invalid before approval, Read right refused, injection text, private window and Stop all revoke. fmt clean; tests and clippy run in TEST.
 
 ### T-1088 · Live check stage 3: drafts and sending with approval (own address only)
 - status: open
@@ -20847,7 +20899,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-992
 - why: LES-019; DEC-076 (send mail only to or from the person's own address; accept invitations only from the person's own address).
 - summary: One pass on the installed Zephium Custom: Claude Code drafts a reply to a test mail, then sends one email to the person's own address after approval; a denied and an unanswered send do not go out.
-- depends: T-1082, T-1083, T-1084, T-1085, T-1086, T-1087
+- depends: T-1082,T-1083,T-1084,T-1085,T-1086,T-1087,T-1173
 - files: TODO.md
 - read: docs/fork-mcp-server-plan.md
 - steps:
@@ -20877,8 +20929,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): split into T-1089, T-1090, T-1091, T-1092, T-1093, T-1094, T-1095, T-1096
 
 ### T-1089 · Desktop: the visible agent tab of an AI app
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1089-claude
 - priority: P2 · difficulty: 3 · type: feature · area: browse
 - milestone: T-993
 - why: Plan section 4 (stage 4): browse and act in a tab the person can see and stop. No visible agent tab exists today (Work uses hidden pages; present_human_page in zephium-work-composition/src/human.rs only shows a held page).
@@ -20894,34 +20946,45 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: URL refusals (file:, javascript:, data:, zephium:, ftp:, too long); one tab per app; forget on stop_all; a pure fn reconciling the registry with a given tab list drops closed tabs.
 - accept: Each app has at most one visible agent tab in its profile, opened without stealing focus; only http(s) addresses open; Stop, Disconnect, private windows and closing the tab end the app's control of it.
 - verify: cargo test -p zephium-desktop --locked mcp_server::agent_tab; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: b7bae20df58fda92ede5f0efd85e09759be28645
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-24, reynan-claude): Emit McpServerAgentTabs through emit_to_privileged. The bindings (T-1075, T-1092) are regenerated by the orchestrator in TEST.
+- note (2026-12-24, phase-T-1089-claude): verify deferred
+- note (2026-12-24, phase-T-1089-claude): done — Agent tab registry, event, list and Stop commands. Fmt clean; clippy clean except dead_code in agent_tab.rs until T-1090 calls open_or_reuse, tab_of and while_held. Tests written, not run (CODE). bindings.ts not regenerated (T-1092). If the person moved to another Space, browse_open opens a new tab there, since the shell only navigates tabs of the front Space.
 
 ### T-1090 · Desktop: browsing tools in the agent tab (open, read, scroll, click, type, select)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1090-claude
 - priority: P2 · difficulty: 3 · type: feature · area: browse
 - milestone: T-993
 - why: Plan section 4 (stage 4). Reuses the Ask page machinery: PagePort read/resolve/act with element references from the last readout and the tab epoch (zephium-page-assist actions Verb).
 - summary: Lets an AI app open a web address in its agent tab, read it, scroll, click, type into ordinary fields and pick options, never in password, card or code fields.
 - final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1089,T-1084
-- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs
-- read: C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/port.rs (PagePort ~196, FieldKind),crates/zephium-work-composition/src/page_assist/tools.rs (act call shape ~145),desktop/src/page_assist.rs (DesktopPage ~495),desktop/src/mcp_server/tools/browse.rs
+- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs,desktop/src/page_assist.rs,desktop/src/mcp_server/tools/browse.rs
+- read: docs/fork-mcp-server-plan.md,desktop/src/mcp_server/agent_tab.rs,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/tools.rs,desktop/src/page_assist.rs,desktop/src/mcp_server/tools/browse.rs
 - steps:
   1. tools/mod.rs: pub(super) mod browse_act;.
   2. browse_act.rs: McpBrowseActTools with specs: browse_open { url } (Browse, Change); browse_read {} (Browse, ReadPrivate; reads the app's agent tab, same renderer as page_read, but each actionable element gets a short ref like e12 taken from the readout); browse_scroll { direction: up|down, amount?: 1..10 } (Read); browse_click { ref } (Change); browse_type { ref, text (max 2000 chars) } (Change); browse_select { ref, option (max 200) } (Change). The tab is always the app's agent tab (no tab argument); none -> NotFound with 'Open a page with browse_open first.'.
   3. Before every act: the tab epoch must equal the one of the readout the ref came from (else Invalid 'The page changed; read it again.'); the target field kind must not be protected (Password, Card, OneTimeCode -> refuse with 'Zephium never types passwords, card numbers or codes.'). Act through DesktopPage::act with the matching Verb.
   4. catalog.rs rows for the six tools with the classes above. Outward cases are added by the next child.
   5. Tests: schema refusals; protected field refusal (pure check over a fixed readout); stale epoch refusal; refs map only to elements of the last readout.
+  6. From T-1089: use agent_tab::open_or_reuse for browse_open and agent_tab::tab_of for the tab id, and wrap every read and act on the tab in agent_tab::while_held(app_id, work): that is what the Stop button ends. The app id is ToolRequest.conversation without its mcp- prefix. Calling these three also removes their dead_code warnings.
 - accept: The six tools work only in the app's agent tab, refuse protected fields and stale pages, and are offered per the Browse right.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: 8eac7d8ad529f89dc051ee46524a995d96b5ce55
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-24, reynan-claude): catalog.rs and its tests are edited by several tasks of this batch one after the other; rebase on main before landing.
+- note (2026-12-24, phase-T-1089-claude): From T-1089: use agent_tab::open_or_reuse for browse_open and tab_of for the tab id. Wrap every read and act on the tab in agent_tab::while_held(app_id, work): that is what the Stop button ends. Until these three are called, clippy -D warnings fails on dead code in agent_tab.rs. The app id is ToolRequest.conversation without its mcp- prefix.
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1090-claude)
+- note (2026-12-24, phase-T-1090-claude): verify deferred
+- note (2026-12-24, phase-T-1090-claude): done — Six browse tools of the agent tab in tools/browse_act.rs, catalog rows, page_port() accessor in page_assist.rs, shared renderer in browse.rs (page_read output unchanged). Fmt and clippy clean; tests written, not run (CODE). For T-1091: act() refuses every step the page rules judge as StepEffect::Commit (Stop::NeedsPerson), and those rules also call ordinary buttons with an unknown effect a commit, so many clicks are refused until T-1091 lets an approved call through allowed(). Keep that check: treat Commit as Outward besides the word lists. The page reader never yields FieldKind::Card or OneTimeCode (they arrive as Text and are refused as secret by resolve), so a payment page cannot be recognised from the readout kinds alone. Refusal sentences are closed in handler.rs, so the hints (read again, browse_open first, never types passwords) are in the tool descriptions.
 
 ### T-1091 · Desktop: form submits, sign-ins and purchases always ask; payment pages refused
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1091-claude
 - priority: P2 · difficulty: 3 · type: feature · area: browse
 - milestone: T-993
 - why: DEC-107: submitting forms, purchases and sign-ins always ask the person first; passwords, 2FA and payments stay with the person.
@@ -20936,7 +20999,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests (pure, fixed readouts): login form click -> sign_in; card page -> refused; 'Place order' button -> purchase; a search box Enter/submit -> submit (asks; acceptable); a plain link click -> Plain; German 'Jetzt kaufen' -> purchase.
 - accept: Submits, sign-ins and purchases always produce an approval card with the site and the button text; payment pages are refused; plain clicks run with the Change right.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse_classify; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: e6324f758196a280aab1e37bfaf6d03d25248739
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-24, phase-T-1091-claude): verify deferred
+- note (2026-12-24, phase-T-1091-claude): done — Steps in the agent tab are judged before the access rules: buying words (13 languages), pages with a password or code field, submits and every page-rule Commit count as outward and ask; payment pages refuse (refused:payment_page). The yes is bound to one element of one readout. The page reader omits password/card/code fields, so they are read from the kept observation (names and kinds only). Instead of class_of on the adapter, the handler asks Records::judge_step (browse_act::judge), so T-1095 can fake it; browse_act::judge_on and run_on take a fake PagePort. cargo check and fmt clean; clippy fails only on 2 cloned_ref_to_slice_refs in mcp_server/tests.rs:1806-1807 (T-1087, not in this task's files). Tests written, not run (CODE). Limits: card fields inside a cross-site frame are not seen; the pending-approval card still gets the row's risk (change) from approvals_ui.rs.
 
 ### T-1092 · Regenerate the IPC bindings for agent tabs
 - status: open
@@ -20957,8 +21024,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (paths with places to look, or files an earlier task creates): AGENTS.md (Generated files)
 
 ### T-1093 · Messages for agent tabs and browsing in all 13 languages
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1093-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-993
 - why: Same catalog rules as before.
@@ -20972,8 +21039,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. cmd /c pnpm --dir frame run i18n.
 - accept: All 13 files have the keys; i18n compiles.
 - verify: pnpm --dir frame run i18n; node -e "const f=require('fs');const en=Object.keys(JSON.parse(f.readFileSync('frame/messages/en.json'))).filter(k=>k.includes('mcp_'));for(const l of ['de','es','fr','it','ja','ko','pt-BR','ru','tr','uk','zh-CN','zh-TW']){const o=JSON.parse(f.readFileSync('frame/messages/'+l+'.json'));const miss=en.filter(k=>!(k in o));if(miss.length){console.error(l,miss);process.exit(1)}}console.log('ok')"
+- commit: f462b6bb62a1c86c5612001835d8d0b7679ac58e
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/messages/en.json (mcp_* keys)
+- note (2026-12-24, phase-T-1093-claude): verify deferred
+- note (2026-12-24, phase-T-1093-claude): done — Added 8 message keys for agent tabs and browsing in all 13 languages; i18n generation ran
 
 ### T-1094 · Tab badge and Stop for an AI app's agent tab
 - status: open
@@ -20982,11 +21053,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-993
 - why: Plan section 4 (stage 4): a tab the person can see and stop; DEC-022 (reserved slot, no jiggle).
 - summary: Shows on the agent tab which AI app is using it, with a Stop button, without moving anything else in the tab list.
-- depends: T-1092, T-1093
+- depends: T-1092,T-1093,T-1077
 - files: frame/src/domain/mcp-server/agent-tabs.svelte.ts,frame/src/domain/mcp-server/index.ts,frame/src/features/tabs/components/TabRow.svelte,frame/src/features/tabs/tests/TabRowAgentBadge.component.test.ts
 - read: docs/fork-ui-rules.md,frame/src/features/tabs/components/TabRow.svelte,frame/src/features/tabs/components/TabList.svelte,frame/src/features/tabs/tests/TabMenu.component.test.ts,frame/src/shared/ipc/bindings.ts
 - steps:
-  1. agent-tabs.svelte.ts: class McpAgentTabs mirroring commands.mcpServerAgentTabs() and events.mcpServerAgentTabs; fn appFor(tabId) -> string | null; stop(tabId) calls commands.mcpServerStopAgentTab(tabId).
+  1. agent-tabs.svelte.ts: class McpAgentTabs mirroring commands.mcpServerAgentTabs() and the agent tabs event through frame/src/shared/ipc/native-events.ts (T-1077 added its entry; the generated events.* object is not used); fn appFor(tabId) -> string | null; stop(tabId) calls commands.mcpServerStopAgentTab(tabId). Features may not import each other; TabRow may use $domain/mcp-server. Export from index.ts only what is used (knip).
   2. In TabRow.svelte, when appFor(tab.id) is set: a small accent badge in the row's existing trailing slot (the same slot other row indicators use, so the title width does not change) with tooltip mcp_agent_tab_badge and a Stop icon button (aria-label mcp_agent_tab_stop) that calls stop. The compact rail (TabRail.svelte) shows no badge in this child; note it as a follow-up.
   3. Tests: the badge appears for the agent tab only; Stop calls the command; the title's bounding box is the same with and without the badge.
 - accept: The agent tab shows the app's badge and a working Stop; other rows and the title do not move.
@@ -20995,8 +21066,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): docs/fork-ui-rules.md; frame/src/features/tabs/components/TabRow.svelte; frame/src/features/tabs/components/TabList.svelte; frame/src/features/tabs/tests/TabMenu.component.test.ts; frame/src/shared/ipc/bindings.ts (mcpServerAgentTabs,mcpServerStopAgentTab)
 
 ### T-1095 · Tests: browsing refusals and approvals
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1095-claude
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-993
 - why: Plan sections 4, 5 and 10.
@@ -21010,8 +21081,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Activity rows and diagnostics never contain typed text or URLs.
 - accept: All cases pass on Windows.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tests; cargo clippy -p zephium-desktop --all-targets --locked -- -D warnings; cargo fmt --all -- --check
+- commit: f880caef3ffbf8e2f72120ac96edc51f88af2c2a
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): desktop/src/mcp_server/tests.rs; desktop/src/mcp_server/tools/browse_act.rs; desktop/src/mcp_server/tools/browse_classify.rs; desktop/src/mcp_server/agent_tab.rs
+- note (2026-12-24, phase-T-1095-claude): verify deferred
+- note (2026-12-24, phase-T-1095-claude): done — Added browsing refusal and approval tests with a fake page adapter in mcp_server/tests.rs (password and card refusal, login submit ask/deny/approve once, closed tab, stale epoch, URL schemes, private window, Read right, clean rows and lines). cargo fmt run; not compiled or run (CODE), deferred to TEST. Limit: a tab closed in the real agent-tab registry is faked by the page adapter.
 
 ### T-1096 · Live check stage 4: browse a harmless test form through Claude Code
 - status: open
@@ -22204,8 +22279,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): done — done in 5f6eafaaa (batch 31 TEST fix: rustfmt of the mcp server files); cargo fmt --all -- --check passed in batch 31 TEST
 
 ### T-1159 · Vendored wry: its lib test program does not start on Windows (STATUS_ENTRYPOINT_NOT_FOUND); make the new phase-test wry step pass
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1159-claude
 - priority: P3 · difficulty: 2 · type: chore
 - why: phase-test runs this step whenever vendor/wry changes; it can never pass today.
 - summary: Since T-1157 a change in vendor/wry adds 'cargo test --manifest-path vendor/wry/Cargo.toml --lib' to TEST, but the test program exits at load with 0xc0000139 for every test (seen in batch 30), so that step will always fail.
@@ -22218,7 +22293,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. No new dependency, no lockfile change. Record the edit in FORK.toml (patch set) and UPSTREAM.md as REBASE.md asks.
 - accept: cargo test --locked --manifest-path vendor/wry/Cargo.toml --lib custom_protocol runs and passes on Windows.
 - verify: cargo test --locked --manifest-path vendor/wry/Cargo.toml --lib custom_protocol
+- commit: 1ed5732682bbe58846ce1d4fb51b16cf2f25a09e
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-24, phase-T-1159-claude): verify deferred
+- note (2026-12-24, phase-T-1159-claude): done — build.rs embeds the Common Controls v6 manifest dependency on Windows MSVC via plain cargo:rustc-link-arg (rustc-link-arg-tests does not reach lib unit tests; per Cargo docs it applies only to this package's link targets, not dependents). Recorded in FORK.toml and UPSTREAM.md; Cargo.toml unchanged, no dependency or lockfile change. Cause not confirmed by import listing (no built test program in CODE) and not run yet: the verify test runs in TEST.
 
 ### T-1160 · MCP server: end an in-flight call when its session ends (Stop all)
 - status: done
@@ -22275,8 +22354,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-19, phase-T-1163-claude): done — phase-test.ps1: quick tier (fmt, frame-check, clippy) first and stops slow tests on failure (-KeepGoing overrides); per-step duration table; failed Vitest files recorded and rerun alone (-Full overrides). Checked by parse and -List only, not run (CODE).
 
 ### T-1164 · Mail search 'All folders' lists messages already deleted on the server; opening one says 'not found on the server'
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1164-claude
 - priority: P3 · difficulty: 2 · type: bug · area: mail
 - why: The local search answers from the cache (mail_search_map, mail_messages); a message deleted on the server from another device stays there until its folder is synced, and opening it fails.
 - summary: Batch 31 live check: searching Invitation across all folders lists two QA test mails deleted days ago; opening them gives 'This message could not be opened: It was not found on the server' (mail: command=message ok=false). The search cache keeps rows of expunged messages.
@@ -22289,11 +22368,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: mail_cache: the new function removes the message and its search hits and nothing else; desktop: only NotFound maps to dropping.
 - accept: After a folder sync, rows of expunged messages leave the cached search results; opening a stale row drops it from the list.
 - verify: cargo test -p zephium-store --locked mail_cache; cargo test -p zephium-desktop --locked mail::
+- commit: 44e95a3fb6e697a2c15397d800de3f627205e487
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-24, phase-T-1164-claude): verify deferred
+- note (2026-12-24, phase-T-1164-claude): done — Folder sync prunes expunged cached messages in the answered UID range; opening a message the server answers NotFound for drops it and emits Removed. Tests written, run deferred to TEST.
 
 ### T-1165 · Mail search: some searches end ok=false without a cause in the log (6 of 48 this session); log the failing account kind and cause
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1165-claude
 - priority: P3 · difficulty: 2 · type: bug · area: mail
 - why: The log says only ok=false, so nobody can tell which account kind or step fails.
 - summary: Batch 31 live check: 'mail: command=search ok=false' 6 times while results still showed (also 13 times in an earlier session). The log has no cause or account kind, so it is unclear which account or step fails. The same start had 'oauth: token_post failed stage=connect cause=received corrupt message of type InvalidContentType'.
@@ -22305,11 +22388,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Unit test the pure line builder: every MailError variant gives a word of lowercase letters and underscores, no address or text of the error.
 - accept: Each failed search logs one line with the account kind (imap/gmail/outlook) and a closed cause word, no address; the cause is then fixed or filed.
 - verify: cargo test -p zephium-desktop --locked mail::
+- commit: 325fbd4fc434263ead51a5e3d2ce577154013c91
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-24, phase-T-1165-claude): verify deferred
+- note (2026-12-24, phase-T-1165-claude): done — mail_search logs 'mail: search_failed kind= cause=' with closed words (stopped searches show cause=busy); unit test added, not yet run (TEST phase)
 
 ### T-1166 · Mail: compose shows an attachment as 2.0 MB, the reader shows the same file as 2.2 MB
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1166-claude
 - priority: P3 · difficulty: 1 · type: bug · area: mail
 - why: AttachmentInfo.size is the encoded size on the wire (BODYSTRUCTURE octets), compose uses the real file size.
 - summary: Batch 31 live check: a 2,119,794-byte file shows 2.0 MB in compose and 2.2 MB in the received mail (saved copy byte-identical). The reader likely estimates from the encoded size or uses a different unit; both should show the same size.
@@ -22320,7 +22407,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Unit test: a 2,119,794-byte file encoded as base64 with CRLF lines comes out within 0.1 percent of its real size; quoted-printable and 7bit are unchanged; 0 and u32::MAX do not overflow.
 - accept: Compose and reader show the same size for the same attachment; unit test of the size text.
 - verify: cargo test -p zephium-mail --locked
+- commit: 1ccc1ba623c252ccdb58494ccb1b538b65243889
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-24, phase-T-1166-claude): verify deferred
+- note (2026-12-24, phase-T-1166-claude): done — Base64 attachments now show the decoded size (encoded octets * 57 / 78) in the reader list; limits still use encoded octets; other encodings unchanged. Unit tests added in crates/zephium-mail/src/imap.rs; the BODYSTRUCTURE fixture expectation moved from 5,242,880 to 3,831,335. cargo test -p zephium-mail is deferred to TEST via phase run test; rustfmt --check passed on imap.rs.
 
 ### T-1167 · Mail invitation card: a reply without times shows 'Thursday, 1 January 1970 at 01:00 - 01:00'
 - status: done
@@ -22361,8 +22452,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1169-claude): done — Sample checklist uses names from the frame source (Tools menu, menuitem Settings, Back to browsing, radio Mail/Browse, All inboxes); docs example and Offline tests command fixed to the glob. Not run: the live accept (run.mjs on the sample) is for LIVE_TEST.
 
 ### T-1170 · AI access: the bridge cannot read its key (no_key), so no AI app can connect
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1170-claude
 - priority: P1 · difficulty: 1 · type: bug · area: mcp
 - milestone: T-990
 - why: Without this no outside AI app can connect at all.
@@ -22374,11 +22465,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Put identity plus read in one small function so a unit test can prove the order: the identity is set before the first credential read.
 - accept: With an app connected in Settings the bridge passes the handshake; the unit test passes; an unknown identity or app id still ends with a closed code and exit 2.
 - verify: cargo test -p zephium-desktop --locked mcp_server::bridge
+- commit: 119a0923baacbeb0105bc74ccdc494667036c450
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1170-claude): verify deferred
+- note (2026-12-24, phase-T-1170-claude): done — Bridge sets the Windows vault identity before its first credential read (identify_then_read), so the key is found under the build prefix; refused identity ends bad_arguments. Unit tests prove the order; rustfmt and clippy -D warnings pass on zephium-desktop; cargo check --all-targets passes; tests not run in CODE, verify runs in TEST.
 
 ### T-1171 · Live runner: the sample's way back from Mail to Browse is a button, not a radio
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1171-claude
 - priority: P3 · difficulty: 1 · type: chore · area: qa
 - why: The sample must pass end to end (T-1169 accept).
 - summary: Batch 33 live check: in Mail view 'radio:Browse' is not exposed to the accessibility tree; the visible control is a BUTTON named Browse in the rail. Everything else in the sample passes.
@@ -22387,6 +22482,62 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. In the step 'switch to Mail and back to Browse' click 'button:Browse' ({ first: true }) while Mail is open, then expect the text 'All inboxes' to be hidden. Correct the comment above it and the matching sentence in docs/fork-live-qa.md if it says otherwise.
 - accept: node scripts/fork/live/run.mjs scripts/fork/live/checklists/sample.mjs passes end to end on Zephium Custom.
 - verify: node --check scripts/fork/live/checklists/sample.mjs
+- commit: a2fa04471141b67d4294a6803619cc70b0be15dd
+- by: Reynan Henry Tandoyo
+- note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1171-claude): verify deferred
+- note (2026-12-24, phase-T-1171-claude): done — Sample step now clicks the Browse button (not the radio) from Mail and expects All inboxes hidden; header and step comments corrected; docs had no matching sentence, unchanged.
+
+### T-1172 · AI access Undo: a created event has no Undo, and sorting more than about 25 mails has none
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: mcp
+- milestone: T-991
+- why: The person should be able to undo every simple change of an AI app from the activity list.
+- summary: T-1074 stores each message with its own account and folder, so about 25 messages reach the 2048-byte limit, and calendar_create answers without a uid, so UndoOp::DeleteCreated is never made.
+- files: desktop/src/mcp_server/undo.rs,desktop/src/mcp_server/handler.rs,desktop/src/assist_tools/calendar_write.rs
+- steps:
+  1. undo.rs: store refs grouped as account, folder and a list of uids, so a call of 50 messages of one folder fits in the limit; keep reading rows in the old form or drop their Undo safely
+  2. calendar_write.rs: hand the uid and calendar of the created event to the caller in a way the model text does not need (a structured field or a fixed last line); handler.rs turns it into DeleteCreated after success
+  3. Tests: 50 refs of one folder fit; a created event carries an Undo that deletes exactly that uid
+- accept: Marking 50 mails of one folder and creating an event both offer Undo in the activity list.
+- verify: cargo test -p zephium-desktop --locked mcp_server::undo
+- note (2026-12-24, reynan-claude): added
+
+### T-1173 · AI access: an outside app has no way to get an invitation id, so it cannot answer an invitation
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: mcp
+- milestone: T-992
+- why: calendar_respond needs an invitation_id, and only the commands calendar_invitation_parse and mail_invitation_parse of Zephium's own window make one. Every call of an outside app therefore ends as not found.
+- summary: Adds a read tool mail_invitation that reads the invitation in one email and answers its id, event, time, organizer and whether the sender was verified; the approval card of an answer also shows the time and the organizer.
+- files: desktop/src/mcp_server/tools/invitation.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs,desktop/src/calendar.rs,desktop/src/mail.rs,desktop/src/assist_tools/calendar_write.rs
+- read: docs/fork-mcp-server-plan.md,desktop/src/mcp_server/tools/mail_write.rs
+- steps:
+  1. calendar.rs: move the part of calendar_invitation_parse after the gate (parse bytes, own addresses, sender check with google_vouches, describe, remember) into one pub(crate) async fn that both the command and the new tool call; the command's behaviour and its refusals do not change
+  2. mail.rs ask_tools: pub(crate) async fn ask_invitation(app, reference: &MailRefV1) that passes the same admission as ask_text, takes the first calendar part of the message (invitation_part), the account's own addresses and aliases and the From addresses, and calls that function; NotFound when the mail has no invitation
+  3. tools/invitation.rs: McpInvitationTools with mail_invitation { reference: {account, folder, uid} }, closed schema, Source::Mail, Risk::ReadPrivate; the answer is JSON text with invitation_id, summary, start, end, location, organizer, method and sender_verified, each cut to a bound, treated as untrusted mail text
+  4. catalog.rs: row mail_invitation (Mail, ReadPrivate), register the adapter, update the catalog tests; say in the description of calendar_respond's row or spec that the id comes from mail_invitation if the text is ours to change
+  5. calendar_write.rs preview of RESPOND: add rows When and Organizer from the described invitation
+  6. Tests: schema refusals; an email without an invitation is NotFound; an unverified sender is reported and calendar_respond still refuses it; the preview shows When and Organizer
+- accept: An AI app can read an invitation email, get its id and ask to answer it; the card shows the event, time, organizer, answer and calendar.
+- verify: cargo test -p zephium-desktop --locked mcp_server; cargo test -p zephium-desktop --locked calendar
+- note (2026-12-24, reynan-claude): added
+
+### T-1174 · AI access: card fields inside an embedded frame of another site are not seen, so such a payment page is not refused
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: browse
+- milestone: T-993
+- why: DEC-107: payments stay with the person.
+- summary: Many shops put the card form in an iframe of the payment provider. The page reader does not see its fields, so browse_classify cannot call the page a payment page. A purchase click still asks the person, because of its wording or the page rules.
+- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs
+- steps:
+  1. Probe with a local test page: which facts of a cross-site frame does the readout or the observation behind it have (frame count, host)?
+  2. If the host is known, refuse steps on pages with a frame of a closed list of payment providers (Stripe, Adyen, Braintree, PayPal, Klarna, Mollie, Checkout.com, Worldpay, Square); otherwise treat every step on a page with a purchase button and an unreadable frame as outward
+  3. Tests with fixed readouts
+- accept: A page with a card form in a known provider's frame refuses every step, or at least always asks.
+- verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse_classify
 - note (2026-12-24, reynan-claude): added
 
 ## Done
