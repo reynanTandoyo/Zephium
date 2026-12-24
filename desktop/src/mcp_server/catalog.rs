@@ -22,7 +22,8 @@ use crate::assist_tools::Composite;
 
 use super::tools::{
     browse::McpBrowseTools, browse_act::McpBrowseActTools, calendar::McpCalendarTools,
-    mail::McpLabelTools, mail::McpMailTools, mail_write::McpMailWriteTools,
+    invitation::McpInvitationTools, mail::McpLabelTools, mail::McpMailTools,
+    mail_write::McpMailWriteTools,
 };
 
 /// One tool the server offers.
@@ -183,6 +184,13 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Mail,
         risk: Risk::Outward,
     },
+    // The id of an email's invitation, for `calendar_respond` (T-1173).
+    Entry {
+        name: "mail_invitation",
+        inner: "mail_invitation",
+        area: Area::Mail,
+        risk: Risk::ReadPrivate,
+    },
     // Answering invitations (T-1084): the reply leaves the computer.
     Entry {
         name: "calendar_respond",
@@ -243,6 +251,7 @@ pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
         Arc::new(McpBrowseTools),
         Arc::new(McpBrowseActTools),
         Arc::new(McpCalendarTools::new(app.clone())),
+        Arc::new(McpInvitationTools::new(app.clone())),
     ];
     compose(own, Arc::new(crate::assist_tools::build(app, store)))
 }
@@ -354,6 +363,7 @@ mod tests {
         "mail_reply",
         "mail_forward",
         "mail_send",
+        "mail_invitation",
         "calendar_respond",
         "browse_open",
         "browse_read",
@@ -374,6 +384,7 @@ mod tests {
         include_str!("../assist_tools/calendar_write.rs"),
         include_str!("tools/browse.rs"),
         include_str!("tools/calendar.rs"),
+        include_str!("tools/invitation.rs"),
     ];
 
     /// The risk class an adapter file declares for the tool `name`: the
@@ -603,6 +614,7 @@ mod tests {
                 Arc::new(McpMailWriteTools),
                 Arc::new(McpBrowseTools),
                 Arc::new(McpBrowseActTools),
+                Arc::new(Fixed(super::super::tools::invitation::tool_specs())),
             ]
         };
         let ask = INNER
@@ -667,6 +679,7 @@ mod tests {
             include_str!("tools/browse.rs"),
             include_str!("tools/browse_act.rs"),
             include_str!("tools/calendar.rs"),
+            include_str!("tools/invitation.rs"),
         ];
         // A new Ask adapter has to be listed above.
         let registry = include_str!("../assist_tools/mod.rs");

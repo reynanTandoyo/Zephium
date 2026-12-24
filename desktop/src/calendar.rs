@@ -1091,13 +1091,33 @@ pub(crate) async fn calendar_invitation_parse(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(bytes_b64.trim())
         .map_err(|_| CalendarError::InvalidInput)?;
-    let invitation = invite::parse(&bytes)?;
+    parse_invitation(
+        &service,
+        &bytes,
+        own_addresses,
+        &from_addresses,
+        message.as_ref(),
+    )
+    .await
+}
+
+/// What `calendar_invitation_parse` does after its gate, for the command and
+/// the AI apps' `mail_invitation` (T-1173): parse, check the sender, describe
+/// and remember.
+pub(crate) async fn parse_invitation(
+    service: &CalendarService,
+    bytes: &[u8],
+    own_addresses: Vec<String>,
+    from_addresses: &[String],
+    message: Option<&crate::mail::dkim::CalendarInvitationMessageV1>,
+) -> Result<CalendarInvitationV1, CalendarError> {
+    let invitation = invite::parse(bytes)?;
     let own: Vec<String> = own_addresses
         .into_iter()
         .take(invite::MAX_OWN_ADDRESSES)
         .collect();
-    let mut sender_verified = invitation.sender_matches(&from_addresses);
-    if let (false, Some(message)) = (sender_verified, &message) {
+    let mut sender_verified = invitation.sender_matches(from_addresses);
+    if let (false, Some(message)) = (sender_verified, message) {
         sender_verified = crate::mail::dkim::google_vouches(&invitation, &own, message).await;
     }
     let mut described = service.describe_invitation(&invitation, &own);

@@ -3722,6 +3722,85 @@ pub(crate) mod ask_tools {
         ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)
     }
 
+    /// The invitation of the message `reference` names (T-1173), read, checked
+    /// and remembered as `calendar_invitation_parse` does, so its `id` can be
+    /// answered. `NotFound` when the mail has none or is encrypted.
+    pub(crate) async fn ask_invitation(
+        app: &tauri::AppHandle,
+        reference: &MailRefV1,
+    ) -> Result<zephium_calendar::service::CalendarInvitationV1, MailErrorV1> {
+        let (bytes, own, from, message) = {
+            let _permit = permit()?;
+            if !mail_refs_ok(MailScopeV1::Message, std::slice::from_ref(reference))
+                || reference.uid == 0
+            {
+                return Err(MailErrorV1::InvalidInput);
+            }
+            let outcome = async {
+                let account = load_account(&reference.account).await?;
+                let body = read_body(&account, &reference.folder, reference.uid).await?;
+                let encrypted = body
+                    .security
+                    .as_ref()
+                    .is_some_and(|security| security.encrypted);
+                let part = first_invitation_part(encrypted, &body.invitation_parts())?;
+                let bytes =
+                    invitation_part(&account.id, &reference.folder, reference.uid, part).await?;
+                let mut own = vec![account.email.clone()];
+                own.extend(aliases_of(&account));
+                let from: Vec<String> = body
+                    .header
+                    .from
+                    .iter()
+                    .map(|address| address.email.clone())
+                    .collect();
+                let message = dkim::CalendarInvitationMessageV1 {
+                    account: account.id.clone(),
+                    folder: reference.folder.clone(),
+                    uid: reference.uid,
+                    part,
+                };
+                Ok::<_, MailError>((bytes, own, from, message))
+            }
+            .await;
+            log("ask_invitation", outcome.is_ok());
+            outcome.map_err(MailErrorV1::from)?
+        };
+        let service = crate::calendar::ask_service(app).map_err(|_| MailErrorV1::Unsupported)?;
+        crate::calendar::parse_invitation(&service, &bytes, own, &from, Some(&message))
+            .await
+            .map_err(|error| match error {
+                zephium_calendar::CalendarError::InvalidInput => MailErrorV1::InvalidInput,
+                zephium_calendar::CalendarError::TooLarge => MailErrorV1::TooLarge,
+                _ => MailErrorV1::Unsupported,
+            })
+    }
+
+    /// The part to read: the first calendar part of a readable message.
+    pub(super) fn first_invitation_part(
+        encrypted: bool,
+        parts: &[&zephium_mail::model::AttachmentInfo],
+    ) -> Result<u32, MailError> {
+        parts
+            .first()
+            .filter(|_| !encrypted)
+            .map(|part| part.part)
+            .ok_or(MailError::NotFound)
+    }
+
+    #[cfg(test)]
+    mod invitation_tests {
+        use super::*;
+
+        #[test]
+        fn an_email_without_a_calendar_part_is_not_found() {
+            assert!(matches!(
+                first_invitation_part(false, &[]),
+                Err(MailError::NotFound)
+            ));
+        }
+    }
+
     /// Searches the local cache (subject, sender, recipients): no network.
     /// `unread_only` keeps messages without the seen flag.
     pub(crate) async fn ask_search(

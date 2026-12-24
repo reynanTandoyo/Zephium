@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use serde_json::{json, Value};
-use zephium_calendar::api::{CalendarAccountKindV1, CalendarEventDraftV1};
+use zephium_calendar::api::{CalendarAccountKindV1, CalendarEventDraftV1, CalendarPersonV1};
 use zephium_calendar::jiff::civil::{Date, DateTime};
 use zephium_calendar::jiff::tz::TimeZone;
 use zephium_calendar::jiff::{Span, Timestamp};
@@ -528,7 +528,7 @@ fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             RESPOND,
-            "Answer a parsed calendar invitation (accept, tentative, or decline) and send the iTIP REPLY to the organizer.",
+            "Answer a parsed calendar invitation (accept, tentative, or decline) and send the iTIP REPLY to the organizer. An AI app gets invitation_id from mail_invitation.",
             json!({
                 "invitation_id": {"type": "string", "maxLength": MAX_ID},
                 "response": {"type": "string", "enum": ["accept", "tentative", "decline"]},
@@ -772,16 +772,42 @@ impl CalendarWriteTools {
                     zephium_calendar::invite::Response::Decline => "Decline",
                 };
                 preview.label = "Answer a calendar invitation".to_owned();
-                preview.rows = vec![
-                    ("Event".to_owned(), one_line(&described.summary, 100)),
-                    ("Response".to_owned(), answer_label.to_owned()),
-                    ("Calendar".to_owned(), one_line(&calendar.name, 100)),
-                ];
+                preview.rows = respond_rows(
+                    &described.summary,
+                    (&described.start, &described.end),
+                    described.organizer.as_ref(),
+                    answer_label,
+                    &calendar.name,
+                );
             }
             _ => return Err(ToolRefusal::Invalid),
         }
         Ok(preview)
     }
+}
+
+/// The card of an invitation answer.
+fn respond_rows(
+    summary: &str,
+    (start, end): (&str, &str),
+    organizer: Option<&CalendarPersonV1>,
+    answer: &str,
+    calendar: &str,
+) -> Vec<(String, String)> {
+    let organizer = organizer.map_or_else(String::new, |person| match &person.name {
+        Some(name) => format!("{name} <{}>", person.email),
+        None => person.email.clone(),
+    });
+    vec![
+        ("Event".to_owned(), one_line(summary, 100)),
+        (
+            "When".to_owned(),
+            one_line(&format!("{start} to {end}"), 100),
+        ),
+        ("Organizer".to_owned(), one_line(&organizer, 200)),
+        ("Response".to_owned(), answer.to_owned()),
+        ("Calendar".to_owned(), one_line(calendar, 100)),
+    ]
 }
 
 impl AppTools for CalendarWriteTools {
@@ -1342,6 +1368,17 @@ mod tests {
 
     #[test]
     fn create_and_update_are_changes_and_delete_is_destructive() {
+        let organizer = CalendarPersonV1 {
+            email: "o@x.org".to_owned(),
+            name: Some("Ann".to_owned()),
+            partstat: "accepted".to_owned(),
+        };
+        let rows = respond_rows("Plan", ("a", "b"), Some(&organizer), "Accept", "Work");
+        assert_eq!(rows[1], ("When".to_owned(), "a to b".to_owned()));
+        assert_eq!(
+            rows[2],
+            ("Organizer".to_owned(), "Ann <o@x.org>".to_owned())
+        );
         let seen: Vec<_> = tool_specs()
             .iter()
             .map(|tool| {
