@@ -2,7 +2,8 @@
 // from the Tools menu, leave it, switch to Mail and back to Browse, and check
 // the log is clean. Names are the English strings of frame/messages/en.json.
 // The Settings row is a menuitem that exists only while the Tools menu is open,
-// and the mode switch is a radio group named by mode ("Browse", "Mail", ...).
+// and the mode switch is a radio group named by mode ("Browse", "Mail", ...),
+// except that Browse is a plain button while Mail is open.
 // Find names: list what the window exposes, then copy one into a target:
 //   const names = await ui.raw().evaluate(() =>
 //     [...document.querySelectorAll("button, [role]")].map((el) =>
@@ -41,11 +42,13 @@ export const checks = [
   {
     name: "switch to Mail and back to Browse (harmless)",
     async run({ ui }) {
-      // The mode switch stays on screen while Mail is open, so Browse is clicked there too.
+      // While Mail is open, the way back to Browse is the button named "Browse"
+      // (not a radio), so it is clicked as a button. "All inboxes" is hidden
+      // once Browse is back.
       await ui.click("radio:Mail", { first: true });
       await ui.waitFor("All inboxes", { state: "visible", first: true });
-      await ui.click("radio:Browse", { first: true });
-      await ui.expect("radio:Browse", { checked: true }, { first: true });
+      await ui.click("button:Browse", { first: true });
+      await ui.expect("All inboxes", { visible: false }, { first: true });
     },
   },
   {
