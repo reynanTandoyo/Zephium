@@ -234,11 +234,9 @@ pub(super) fn entry(name: &str) -> Option<&'static Entry> {
     CATALOG.iter().find(|entry| entry.name == name)
 }
 
-/// The tools the rows run on, built once at startup: the Ask tools, then the
-/// MCP-only adapters of `tools/*`.
+/// The tools the rows run on, built once at startup.
 pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
-    let members: Vec<Arc<dyn AppTools>> = vec![
-        Arc::new(crate::assist_tools::build(app, store)),
+    let own: Vec<Arc<dyn AppTools>> = vec![
         Arc::new(McpMailTools),
         Arc::new(McpLabelTools::new(app.clone())),
         Arc::new(McpMailWriteTools),
@@ -246,7 +244,14 @@ pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
         Arc::new(McpBrowseActTools),
         Arc::new(McpCalendarTools::new(app.clone())),
     ];
-    Composite::new(members)
+    compose(own, Arc::new(crate::assist_tools::build(app, store)))
+}
+
+/// The MCP-only adapters of `tools/*`, then the Ask tools: a name both offer
+/// (`mail_send`) belongs to the adapter made for AI apps.
+fn compose(mut own: Vec<Arc<dyn AppTools>>, ask: Arc<dyn AppTools>) -> Composite {
+    own.push(ask);
+    Composite::new(own)
 }
 
 /// The spec of the tool `entry` runs on, if `specs` has it.
@@ -319,7 +324,10 @@ mod tests {
     use serde_json::json;
     use std::collections::HashSet;
     use zephium_core::work::model::WorkModelTool;
-    use zephium_work_composition::page_assist::app_tools::Source;
+    use zephium_work_composition::page_assist::app_tools::{
+        Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
+    };
+    use zephium_work_composition::page_assist::port::BoxFuture;
 
     /// The Ask tools and the MCP-only tools the rows run on.
     const INNER: &[&str] = &[
@@ -562,5 +570,124 @@ mod tests {
         assert!(spec_for(entry("mail_read").expect("row"), &specs).is_none());
         let bad = vec![spec("list_all_tabs", app_tools::Risk::Read, json!("x"))];
         assert!(spec_for(row, &bad).is_none());
+    }
+
+    /// Offers fixed specs and runs nothing.
+    struct Fixed(Vec<ToolSpec>);
+
+    impl AppTools for Fixed {
+        fn specs(&self) -> Vec<ToolSpec> {
+            self.0.clone()
+        }
+
+        fn preview<'a>(
+            &'a self,
+            _: &'a ToolRequest,
+        ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+            Box::pin(async { Err(ToolRefusal::Invalid) })
+        }
+
+        fn run<'a>(&'a self, _: &'a ToolRequest) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+            Box::pin(async { Err(ToolRefusal::Invalid) })
+        }
+    }
+
+    #[test]
+    fn an_mcp_adapter_wins_over_the_ask_tool_of_the_same_name() {
+        // The calendar adapter needs a running app; the test below shows that
+        // no Ask tool shares its name.
+        let own = || -> Vec<Arc<dyn AppTools>> {
+            vec![
+                Arc::new(McpMailTools),
+                Arc::new(Fixed(super::super::tools::mail::label_specs())),
+                Arc::new(McpMailWriteTools),
+                Arc::new(McpBrowseTools),
+                Arc::new(McpBrowseActTools),
+            ]
+        };
+        let ask = INNER
+            .iter()
+            .map(|name| spec(name, app_tools::Risk::Read, json!({"type": "object"})))
+            .collect();
+        let specs = compose(own(), Arc::new(Fixed(ask))).specs();
+        let declared: Vec<ToolSpec> = own().iter().flat_map(|member| member.specs()).collect();
+        let mut compared = 0;
+        for row in CATALOG {
+            let Some(adapter) = declared.iter().find(|tool| tool.def.name == row.inner) else {
+                continue;
+            };
+            let answered = inner_spec(row, &specs).expect("offered");
+            assert_eq!(
+                answered.def.description, adapter.def.description,
+                "{}",
+                row.name
+            );
+            assert_eq!(answered.def.schema, adapter.def.schema, "{}", row.name);
+            compared += 1;
+        }
+        assert!(compared > 0);
+    }
+
+    /// The tool names a file declares: its `const X: &str = "name";` lines
+    /// above the tests.
+    fn tool_names(source: &str) -> Vec<&str> {
+        let code = source.split("#[cfg(test)]").next().unwrap_or_default();
+        code.lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                let line = line.strip_prefix("pub(crate) ").unwrap_or(line);
+                let (_, literal) = line.strip_prefix("const ")?.split_once(": &str = \"")?;
+                literal.strip_suffix("\";")
+            })
+            .filter(|name| name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
+            .collect()
+    }
+
+    #[test]
+    fn only_the_listed_names_are_offered_twice() {
+        /// Names two members offer on purpose; the MCP adapter wins.
+        const SHARED: &[&str] = &["mail_send"];
+        const ASK: &[&str] = &[
+            include_str!("../assist_tools/browser.rs"),
+            include_str!("../assist_tools/pdf.rs"),
+            include_str!("../assist_tools/mail_read.rs"),
+            include_str!("../assist_tools/mail_org.rs"),
+            include_str!("../assist_tools/mail_send.rs"),
+            include_str!("../assist_tools/calendar_read.rs"),
+            include_str!("../assist_tools/calendar_write.rs"),
+            include_str!("../assist_tools/notes.rs"),
+            include_str!("../assist_tools/tasks.rs"),
+            include_str!("../assist_tools/settings.rs"),
+            include_str!("../assist_tools/data.rs"),
+            include_str!("../assist_tools/sandbox.rs"),
+        ];
+        const OWN: &[&str] = &[
+            include_str!("tools/mail.rs"),
+            include_str!("tools/mail_write.rs"),
+            include_str!("tools/browse.rs"),
+            include_str!("tools/browse_act.rs"),
+            include_str!("tools/calendar.rs"),
+        ];
+        // A new Ask adapter has to be listed above.
+        let registry = include_str!("../assist_tools/mod.rs");
+        let build = registry
+            .split("pub(crate) fn build(")
+            .nth(1)
+            .and_then(|rest| rest.split("Composite::new(members)").next())
+            .expect("build");
+        assert_eq!(build.matches("Arc::new(").count(), ASK.len());
+
+        let mut seen = HashSet::new();
+        let mut twice = Vec::new();
+        for source in ASK.iter().chain(OWN) {
+            let names = tool_names(source);
+            assert!(!names.is_empty());
+            for name in names {
+                if !seen.insert(name) {
+                    twice.push(name);
+                }
+            }
+        }
+        assert_eq!(twice, SHARED);
     }
 }
