@@ -460,7 +460,7 @@ fn groups(refs: &[MailRefV1]) -> Vec<Vec<MailRefV1>> {
     groups
 }
 
-fn label_specs() -> Vec<ToolSpec> {
+pub(crate) fn label_specs() -> Vec<ToolSpec> {
     vec![ToolSpec {
         def: WorkModelTool {
             name: LABEL.to_owned(),

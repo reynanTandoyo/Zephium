@@ -357,14 +357,13 @@ mod tests {
 
     /// The adapter files that declare those tools, read as source: building
     /// the real browse and calendar adapters needs a running app. The mail
-    /// adapter needs none, so `declared_anywhere` asks it for its specs.
+    /// adapters' specs need none, so `declared_anywhere` asks for those.
     const SOURCES: &[&str] = &[
         include_str!("../assist_tools/browser.rs"),
         include_str!("../assist_tools/mail_read.rs"),
         include_str!("../assist_tools/calendar_read.rs"),
         include_str!("../assist_tools/mail_org.rs"),
         include_str!("../assist_tools/calendar_write.rs"),
-        include_str!("tools/mail.rs"),
         include_str!("tools/browse.rs"),
         include_str!("tools/calendar.rs"),
     ];
@@ -403,7 +402,7 @@ mod tests {
     }
 
     /// The risk the adapters declare for `name`: the first source file that
-    /// declares it, else the mail adapter's own specs.
+    /// declares it, else the specs of the adapters that need no app.
     fn declared_anywhere(name: &str) -> Option<Risk> {
         SOURCES
             .iter()
@@ -412,6 +411,7 @@ mod tests {
                 McpMailTools
                     .specs()
                     .into_iter()
+                    .chain(super::super::tools::mail::label_specs())
                     .chain(McpMailWriteTools.specs())
                     .chain(McpBrowseActTools.specs())
                     .find(|tool| tool.def.name == name)
