@@ -1281,6 +1281,7 @@ pub struct SemanticSnapshot {
     pub(crate) scroll_sample: Option<crate::semantic_wire::ScrollSample>,
     pub(crate) page_dialog_sample: Option<crate::semantic_wire::PageDialogSample>,
     pub(crate) card_field: bool,
+    pub(crate) payment_frame: bool,
     invocation: SemanticInvocationId,
     frame: SemanticFrameJoin,
     generation: SemanticSnapshotGeneration,
@@ -1341,6 +1342,12 @@ impl SemanticSnapshot {
     /// nor anything in it is named.
     pub const fn has_card_field(&self) -> bool {
         self.card_field
+    }
+
+    /// Whether the document embeds a frame of a known payment provider. The
+    /// provider is not named.
+    pub const fn has_payment_frame(&self) -> bool {
+        self.payment_frame
     }
 
     /// Exact native invocation correlation.
@@ -1530,6 +1537,7 @@ impl SemanticSnapshot {
             media: Vec::new(),
             page_dialog_sample: None,
             card_field: false,
+            payment_frame: false,
             scroll_sample: None,
             nodes,
             references,

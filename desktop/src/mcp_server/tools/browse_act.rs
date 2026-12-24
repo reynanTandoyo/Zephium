@@ -34,7 +34,7 @@ use zephium_work_composition::page_assist::port::{
 };
 
 use super::browse::{one_line, passage_line, private_now, render_with};
-use super::browse_classify::{classify, ActClass, Reason};
+use super::browse_classify::{classify, ActClass, Embedded, Reason};
 use crate::mcp_server::{agent_tab, line, lock};
 
 const OPEN: &str = "browse_open";
@@ -189,6 +189,8 @@ struct LastRead {
     seen: Readout,
     /// The page has a field for a payment card.
     card_field: bool,
+    /// What the page embeds beside what was read.
+    embedded: Embedded,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -207,6 +209,7 @@ impl LastRead {
         Self {
             seen,
             card_field: false,
+            embedded: Embedded::None,
             tab: tab.to_owned(),
             epoch: readout.epoch,
             read: readout.read,
@@ -231,7 +234,7 @@ impl LastRead {
         if self.card_field {
             return ActClass::PaymentPage;
         }
-        classify(&self.seen, act.target, act.verb)
+        classify(&self.seen, self.embedded, act.target, act.verb)
     }
 
     fn is_of(&self, tab: &str, epoch: u64) -> bool {
@@ -586,6 +589,13 @@ async fn read_page(
     let mut last = LastRead::new(tab, &readout);
     if let Some(read) = ItemId::parse(tab).and_then(|item| planned_read(item, readout.read)) {
         last.card_field = read.has_card_field();
+        last.embedded = if read.has_payment_frame() {
+            Embedded::Payment
+        } else if read.has_unread_frame() {
+            Embedded::Unread
+        } else {
+            Embedded::None
+        };
         last.seen.passages.extend(secret_fields(&read));
     }
     lock(&LAST).insert(app_id.to_owned(), last);
@@ -1192,6 +1202,20 @@ mod tests {
             ActClass::Outward(Reason::SignIn)
         );
         last.card_field = true;
+        for (verb, target) in [(Verb::Click, 2), (Verb::Fill, 4), (Verb::Click, 99)] {
+            assert_eq!(last.class_of(&step(verb, target)), ActClass::PaymentPage);
+        }
+    }
+
+    #[test]
+    fn what_the_page_embeds_counts_for_every_step() {
+        let mut readout = page();
+        readout
+            .passages
+            .retain(|it| !matches!(it.role, Role::Field(kind) if kind.protected()));
+        let mut last = LastRead::new("t1", &readout);
+        assert_eq!(last.class_of(&step(Verb::Click, 2)), ActClass::Plain);
+        last.embedded = Embedded::Payment;
         for (verb, target) in [(Verb::Click, 2), (Verb::Fill, 4), (Verb::Click, 99)] {
             assert_eq!(last.class_of(&step(verb, target)), ActClass::PaymentPage);
         }

@@ -868,6 +868,8 @@ const imageNaturalWidthGetter=typeof HTMLImageElement==="function"?getter(HTMLIm
 const videoPosterGetter=typeof HTMLVideoElement==="function"?getter(HTMLVideoElement.prototype,"poster"):null;
 const imageCurrentSrcGetter=typeof HTMLImageElement==="function"?getter(HTMLImageElement.prototype,"currentSrc"):null;
 const imageSrcGetter=typeof HTMLImageElement==="function"?getter(HTMLImageElement.prototype,"src"):null;
+const frameSrcGetter=typeof HTMLIFrameElement==="function"?getter(HTMLIFrameElement.prototype,"src"):null;
+const PAYMENT_FRAME= /^https:\/\/(?:[^/?#@]*\.)?(?:stripe|adyen|braintreegateway|paypal|klarna|mollie|checkout|worldpay|squareup|squareupsandbox|squarecdn)\.com(?::\d+)?(?:[/?#]|$)/;
 const titleTextGetter=typeof HTMLTitleElement==="function"?getter(HTMLTitleElement.prototype,"text"):null;
 const scriptTextGetter=typeof HTMLScriptElement==="function"?getter(HTMLScriptElement.prototype,"text"):null;
 const detailsOpenGetter=typeof HTMLDetailsElement==="function"?getter(HTMLDetailsElement.prototype,"open"):null;
@@ -3010,6 +3012,9 @@ disabled=disabledState(item.node,item.disabled);
 if(descriptor!==null){
 const visibleStyle=descriptor.headMeta===true||styleIsVisible(item.node);
 const rect=visibleStyle?elementRect(item.node):null;
+if(descriptor.tag==="iframe"&&rect!==null&&rect.width>8&&rect.height>8){
+try{if(PAYMENT_FRAME.test(read(frameSrcGetter,item.node)))state.paymentFrame=true;}catch(_){}
+}
 const optionInExpansion=descriptor.role==="option"&&anchored;
 const optionOfAdmittedSelect=
 descriptor.role==="option"&&
@@ -3594,7 +3599,7 @@ for(let index=0;index<records.length;index+=1)records[index].depth=depths[index]
 function mediaEvidence(records,request){
 try{return globalThis.__zephiumRecordMediaV1.evidence(records,request.i,request.g,{apply,read,weakMapGet,weakMapSet,nodeContains,elementRect,tagName,nodeType,nodeParentGetter,imageCompleteGetter,imageNaturalWidthGetter,pageTitleText});}catch(_){return[];}
 }
-function encodeSnapshot(request,records,completeness){
+function encodeSnapshot(request,records,completeness,paymentFrame){
 let dialogSample="";
 const pending=pendingDialogSample;
 pendingDialogSample=null;
@@ -3628,7 +3633,7 @@ scrollSample=`,"j":${apply(jsonStringify,JSON,[{...sample,after}])}`;
 const encodedNodes=[];
 for(const record of records)encodedNodes.push(apply(jsonStringify,JSON,[record.wire]));
 const compose=(status)=>{
-const header=`{"v":${WIRE_VERSION},"i":${request.i},"g":${request.g},"c":"${status}"${dialogSample}${scrollSample}${approvalNonce===null?"":`,"ap":"${approvalNonce}"`}${records.some(record=>record.card)?',"cf":true':""},"n":[`;
+const header=`{"v":${WIRE_VERSION},"i":${request.i},"g":${request.g},"c":"${status}"${dialogSample}${scrollSample}${approvalNonce===null?"":`,"ap":"${approvalNonce}"`}${records.some(record=>record.card)?',"cf":true':""}${paymentFrame?',"pf":true':""},"n":[`;
 const parts=[];
 let bytes=utf8Length(header,request.b.w+1)+2;
 let truncated=false;
@@ -4887,7 +4892,7 @@ records=traverse(anchor,state,true);
 }
 associateOwnedChoices(records,state);
 if(state.regionBoundary)mark(state,"scope_boundary",false);
-return encodeSnapshot(request,records,state.completeness);
+return encodeSnapshot(request,records,state.completeness,state.paymentFrame===true);
 }
 function pixelPrivacy(publicOnly=false){
 try{

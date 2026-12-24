@@ -41,6 +41,17 @@ pub(crate) enum ActClass {
     PaymentPage,
 }
 
+/// What the page embeds that its readout does not show.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum Embedded {
+    #[default]
+    None,
+    /// A frame no one read, such as a map, a video or a card form.
+    Unread,
+    /// A frame of a known payment provider.
+    Payment,
+}
+
 /// Words of buying and paying, matched as whole words: English and the
 /// shipped languages with spaces between words (German, Spanish, French,
 /// Italian, Brazilian Portuguese, Russian, Turkish, Ukrainian).
@@ -192,15 +203,21 @@ fn takes_card(passage: &Passage) -> bool {
     }
 }
 
-/// What `verb` on the passage `target` of `readout` counts as.
-pub(crate) fn classify(readout: &Readout, target: u16, verb: Verb) -> ActClass {
+/// Whether pressing `passage` buys or pays by its words.
+fn buys(passage: &Passage) -> bool {
+    names(&passage.text, PURCHASE_WORDS, PURCHASE_PARTS)
+}
+
+/// What `verb` on the passage `target` of `readout` counts as, on a page
+/// that embeds `embedded`.
+pub(crate) fn classify(readout: &Readout, embedded: Embedded, target: u16, verb: Verb) -> ActClass {
     let passages = &readout.passages;
-    if passages.iter().any(takes_card) {
+    if embedded == Embedded::Payment || passages.iter().any(takes_card) {
         return ActClass::PaymentPage;
     }
     let presses = matches!(verb, Verb::Click | Verb::Submit | Verb::Open);
     let element = passages.iter().find(|passage| passage.id == target);
-    if presses && element.is_some_and(|it| names(&it.text, PURCHASE_WORDS, PURCHASE_PARTS)) {
+    if presses && element.is_some_and(buys) {
         return ActClass::Outward(Reason::Purchase);
     }
     let signs_in = passages.iter().any(|passage| {
@@ -211,6 +228,11 @@ pub(crate) fn classify(readout: &Readout, target: u16, verb: Verb) -> ActClass {
     });
     if signs_in {
         return ActClass::Outward(Reason::SignIn);
+    }
+    // The unread frame may hold the card form that the button pays with.
+    let sells = |it: &Passage| it.role == Role::Button && buys(it);
+    if embedded == Embedded::Unread && passages.iter().any(sells) {
+        return ActClass::Outward(Reason::Purchase);
     }
     let only_button = || {
         let buttons = passages.iter().filter(|it| it.role == Role::Button).count();
@@ -253,7 +275,7 @@ mod tests {
     fn click(role: Role, text: &str) -> ActClass {
         // Two more buttons, so no button is the only one.
         let readout = page(&[(role, text), (Role::Button, "Menu"), (Role::Button, "More")]);
-        classify(&readout, 1, Verb::Click)
+        classify(&readout, Embedded::None, 1, Verb::Click)
     }
 
     #[test]
@@ -266,7 +288,7 @@ mod tests {
             ]);
             for (target, verb) in [(3, Verb::Click), (1, Verb::Fill), (1, Verb::Submit)] {
                 assert_eq!(
-                    classify(&readout, target, verb),
+                    classify(&readout, Embedded::None, target, verb),
                     ActClass::Outward(Reason::SignIn),
                     "{secret:?} {verb:?}"
                 );
@@ -296,7 +318,7 @@ mod tests {
                 (99, Verb::Click),
             ] {
                 assert_eq!(
-                    classify(&readout, target, verb),
+                    classify(&readout, Embedded::None, target, verb),
                     ActClass::PaymentPage,
                     "{name} {verb:?}"
                 );
@@ -304,6 +326,49 @@ mod tests {
         }
         // Text about cards takes none.
         assert_eq!(click(LINK, "Where is my card number?"), ActClass::Plain);
+    }
+
+    #[test]
+    fn a_provider_frame_makes_a_payment_page() {
+        let readout = page(&[(LINK, "Help"), (Role::Button, "Continue")]);
+        for (target, verb) in [(1, Verb::Click), (2, Verb::Click), (99, Verb::Fill)] {
+            assert_eq!(
+                classify(&readout, Embedded::Payment, target, verb),
+                ActClass::PaymentPage
+            );
+        }
+    }
+
+    #[test]
+    fn an_unread_frame_asks_only_beside_a_purchase_button() {
+        let steps = [(1, Verb::Click), (2, Verb::Click), (3, Verb::Fill)];
+        let with = |role, text| {
+            page(&[
+                (LINK, "Help"),
+                (Role::Button, "Show more"),
+                (Role::Field(FieldKind::Text), "Name"),
+                (role, text),
+            ])
+        };
+        let shop = with(Role::Button, "Pay now");
+        // A map or a video on a page that sells nothing, or only links to a shop.
+        let plain = [with(Role::Button, "Menu"), with(LINK, "Checkout")];
+        for (target, verb) in steps {
+            assert_eq!(
+                classify(&shop, Embedded::Unread, target, verb),
+                ActClass::Outward(Reason::Purchase)
+            );
+            assert_eq!(
+                classify(&shop, Embedded::None, target, verb),
+                ActClass::Plain
+            );
+            for page in &plain {
+                assert_eq!(
+                    classify(page, Embedded::Unread, target, verb),
+                    ActClass::Plain
+                );
+            }
+        }
     }
 
     #[test]
@@ -345,9 +410,12 @@ mod tests {
             (Role::Button, "Go"),
         ]);
         let submit = ActClass::Outward(Reason::Submit);
-        assert_eq!(classify(&search, 1, Verb::Submit), submit);
-        assert_eq!(classify(&search, 2, Verb::Click), submit);
-        assert_eq!(classify(&search, 1, Verb::Fill), ActClass::Plain);
+        assert_eq!(classify(&search, Embedded::None, 1, Verb::Submit), submit);
+        assert_eq!(classify(&search, Embedded::None, 2, Verb::Click), submit);
+        assert_eq!(
+            classify(&search, Embedded::None, 1, Verb::Fill),
+            ActClass::Plain
+        );
     }
 
     #[test]
@@ -355,6 +423,9 @@ mod tests {
         assert_eq!(click(LINK, "Opening hours"), ActClass::Plain);
         assert_eq!(click(Role::Button, "Show more"), ActClass::Plain);
         let lone = page(&[(Role::Button, "Show more")]);
-        assert_eq!(classify(&lone, 1, Verb::Click), ActClass::Plain);
+        assert_eq!(
+            classify(&lone, Embedded::None, 1, Verb::Click),
+            ActClass::Plain
+        );
     }
 }

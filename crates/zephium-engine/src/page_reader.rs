@@ -363,6 +363,19 @@ impl PageRead {
             .any(|frame| frame.has_card_field())
     }
 
+    /// Whether the page embeds a frame of a known payment provider.
+    pub fn has_payment_frame(&self) -> bool {
+        self.observation
+            .frames()
+            .iter()
+            .any(|frame| frame.has_payment_frame())
+    }
+
+    /// Whether the read met an embedded frame, whose content it never sees.
+    pub fn has_unread_frame(&self) -> bool {
+        !self.observation.frame_boundaries().is_empty()
+    }
+
     /// Its main frame's authority.
     pub fn frame(&self) -> &zephium_agentic::SemanticFrameJoin {
         &self.frame
@@ -426,11 +439,12 @@ pub(crate) mod read {
         read_semantic_observation, ContextCapabilities, ContextCapability, ContextId,
         ContextIdentity, ContextJoin, ContextKind, ContextOperationId, ContextRegistry,
         ContextRunId, ContextSettlement, FrameId, SemanticCaptureInstant, SemanticFrameJoin,
-        SemanticFrameTrust, SemanticInvocationId, SemanticObservationAssembler,
-        SemanticObservationBudget, SemanticObservationId, SemanticObservationRequest,
-        SemanticOrigin, SemanticReadAuthority, SemanticReadBudget, SemanticReadContent,
-        SemanticReadField, SemanticReadSensitivityLimit, SemanticRole, SemanticRuntimeBudget,
-        SemanticRuntimeInvocation, SemanticSnapshot, SemanticSnapshotGeneration, SemanticState,
+        SemanticFrameTrust, SemanticFrameUnsupported, SemanticInvocationId,
+        SemanticObservationAssembler, SemanticObservationBudget, SemanticObservationId,
+        SemanticObservationRequest, SemanticOrigin, SemanticReadAuthority, SemanticReadBudget,
+        SemanticReadContent, SemanticReadField, SemanticReadSensitivityLimit, SemanticRole,
+        SemanticRuntimeBudget, SemanticRuntimeInvocation, SemanticSnapshot,
+        SemanticSnapshotGeneration, SemanticState,
     };
 
     use std::collections::HashMap;
@@ -524,8 +538,25 @@ pub(crate) mod read {
         captured_at_ms: u64,
         epoch: u64,
     ) -> Result<(Vec<PagePassage>, super::PageRead), PageReadFailure> {
+        // Only the main frame is read: an embedded one is settled as unread,
+        // so the page around it still reads.
+        let embedded: Vec<_> = snapshot
+            .nodes()
+            .iter()
+            .filter(|node| node.role() == SemanticRole::FrameBoundary)
+            .map(|node| node.reference())
+            .collect();
         let observation = SemanticObservationAssembler::new(pending.request, snapshot)
-            .and_then(|assembler| assembler.finish())
+            .and_then(|mut assembler| {
+                for boundary in embedded {
+                    assembler.mark_frame_unsupported(
+                        FrameId::MAIN,
+                        boundary,
+                        SemanticFrameUnsupported::PolicyBlocked,
+                    )?;
+                }
+                assembler.finish()
+            })
             .map_err(|_| PageReadFailure::Unavailable)?;
         let read = read_semantic_observation(
             &observation,
@@ -541,6 +572,9 @@ pub(crate) mod read {
             let Ok(node) = observation.resolve_node(reference, &pending.frame) else {
                 continue;
             };
+            if node.role() == SemanticRole::FrameBoundary {
+                continue;
+            }
             let role = page_role(node, pending.site.as_deref());
             let field = matches!(role, PageRole::Field(_));
             let protected = matches!(role, PageRole::Field(PageFieldKind::Password));
@@ -974,6 +1008,30 @@ pub(crate) mod read {
             assert!(has_card("", r#""r":"textbox","n":"Card number""#));
             assert!(has_card(r#","cf":true"#, r#""r":"textbox","n":"Number""#));
             assert!(!has_card("", r#""r":"password","n":"Password""#));
+        }
+
+        #[test]
+        fn a_page_with_an_embedded_frame_reads_without_the_frame() {
+            let context = reader_context().expect("context");
+            let read = |flag: &str, frame: &str| {
+                let (invocation, pending) =
+                    super::invocation(context, "https://shop.example.com/", 8).expect("invocation");
+                let wire = format!(
+                    r#"{{"v":1,"i":8,"g":8,"c":"complete"{flag},"n":[{{"k":1,"r":"document","o":16}},{{"k":2,"p":0,"r":"paragraph","t":"Before"}}{frame},{{"k":4,"p":0,"r":"paragraph","t":"After"}}]}}"#
+                );
+                let (passages, kept) =
+                    passages(pending, snapshot_for(&invocation, &wire), 1, 7).expect("read");
+                assert!(passages.iter().all(|p| kept.reference(p.id).is_some()));
+                let texts: Vec<String> = passages.into_iter().map(|p| p.text).collect();
+                assert_eq!(texts, ["Before", "After"]);
+                (kept.has_unread_frame(), kept.has_payment_frame())
+            };
+            let frame = r#",{"k":3,"p":0,"r":"frame_boundary","n":"Map"}"#;
+            assert_eq!(read("", ""), (false, false));
+            assert_eq!(read("", frame), (true, false));
+            assert_eq!(read(r#","pf":true"#, frame), (true, true));
+            // A provider's frame out of view has no node.
+            assert_eq!(read(r#","pf":true"#, ""), (false, true));
         }
 
         #[test]

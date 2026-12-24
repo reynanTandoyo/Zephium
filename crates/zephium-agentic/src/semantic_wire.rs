@@ -465,6 +465,7 @@ pub fn decode_semantic_snapshot(
     snapshot.scroll_sample = raw.scroll_sample;
     snapshot.page_dialog_sample = page_dialog_sample;
     snapshot.card_field = card_field;
+    snapshot.payment_frame = raw.payment_frame;
     Ok(snapshot)
 }
 
@@ -830,6 +831,9 @@ struct RawSnapshot {
     /// A field declares `autocomplete=cc-*`.
     #[serde(rename = "cf", default)]
     card_field: bool,
+    /// The page embeds a frame of a known payment provider.
+    #[serde(rename = "pf", default)]
+    payment_frame: bool,
     #[serde(rename = "v")]
     version: u16,
     #[serde(rename = "i")]
@@ -1852,6 +1856,24 @@ mod tests {
         assert!(flagged(json!(true)).unwrap().has_card_field());
         assert!(!flagged(json!(false)).unwrap().has_card_field());
         assert!(flagged(json!("4111")).is_err());
+    }
+
+    #[test]
+    fn a_payment_frame_is_one_fact_and_never_an_address() {
+        let flagged = |value: serde_json::Value| {
+            let raw = json!({"v": 1, "i": 7, "g": 9, "c": "complete", "pf": value, "n": [
+                {"k": 1, "r": "document"}
+            ]});
+            decode_semantic_snapshot(decode_context(), &serde_json::to_vec(&raw).unwrap())
+        };
+        assert!(flagged(json!(true)).unwrap().has_payment_frame());
+        assert!(!flagged(json!(false)).unwrap().has_payment_frame());
+        assert!(flagged(json!("https://js.stripe.com/")).is_err());
+        let plain = decode_semantic_snapshot(
+            decode_context(),
+            &payload(json!([{"k": 1, "r": "document"}])),
+        );
+        assert!(!plain.unwrap().has_payment_frame());
     }
 
     #[test]
