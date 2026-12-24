@@ -152,7 +152,9 @@ mod refusals {
     use zephium_core::ids::ProfileId;
     use zephium_core::mcp_server::{app_id_ok, code_ok, McpActivity, McpApp, McpAppKind, McpRight};
     use zephium_core::work::model::WorkModelTool;
-    use zephium_mcp::server::approvals::Broker;
+    use zephium_ipc::page_assist::MailRefV1;
+    use zephium_ipc::McpServerDecisionV1;
+    use zephium_mcp::server::approvals::{Broker, ConsumeError};
     use zephium_mcp::server::handshake::HandshakeRefusal;
     use zephium_mcp::server::keys::AppKey;
     use zephium_mcp::server::limits::{
@@ -172,9 +174,11 @@ mod refusals {
     };
     use zephium_work_composition::page_assist::port::BoxFuture;
 
+    use crate::mcp_server::approvals_ui;
     use crate::mcp_server::handler::calls::{self, Caller, Gate, Live, Records};
     use crate::mcp_server::handler::{Handler, DATA_LINE, UNKNOWN_TOOL};
     use crate::mcp_server::sessions::Sessions;
+    use crate::mcp_server::undo::{claim, UndoOp};
     use crate::mcp_server::{
         end_everything, lock, run_session, stop_all_parts, Door, Peers, Switch,
     };
@@ -302,6 +306,8 @@ mod refusals {
     struct Memory {
         apps: Mutex<HashMap<String, McpApp>>,
         rows: Mutex<Vec<McpActivity>>,
+        /// The Undo text the next change calls record.
+        undo: Mutex<Option<String>>,
     }
 
     impl Memory {
@@ -329,8 +335,20 @@ mod refusals {
             Some(lock(&self.apps).get(app_id).cloned())
         }
 
-        fn record_call(&self, entry: McpActivity) {
-            lock(&self.rows).push(entry);
+        fn record_call(&self, mut entry: McpActivity) {
+            let mut rows = lock(&self.rows);
+            // The store numbers its rows.
+            entry.id = i64::try_from(rows.len()).expect("few rows") + 1;
+            rows.push(entry);
+        }
+
+        fn undo_before<'a>(
+            &self,
+            _tool: &'a str,
+            _args: &'a Value,
+        ) -> BoxFuture<'a, Option<String>> {
+            let undo = lock(&self.undo).clone();
+            Box::pin(async move { undo })
         }
     }
 
@@ -1064,10 +1082,9 @@ mod refusals {
 
     #[tokio::test]
     async fn a_tool_that_is_not_in_the_catalog_is_unknown_even_when_the_tool_layer_has_it() {
-        let extra = ["mail_send", "close_tab", "sandbox_run", "list_all_tabs"];
+        let extra = ["close_tab", "sandbox_run", "list_all_tabs"];
         let (server, key) = Server::ready((Change, Change, Change), FakeTools::with_extra(&extra));
         let names = [
-            "mail_send",
             "close_tab",
             "sandbox_run",
             "list_all_tabs",
@@ -1103,7 +1120,7 @@ mod refusals {
                 continue;
             }
             assert!(line.starts_with("mcp: call tool=unknown "), "{line}");
-            assert!(!line.contains("mail_send"), "{line}");
+            assert!(!line.contains("close_tab"), "{line}");
         }
         server.assert_clean(&key);
     }
@@ -1417,5 +1434,262 @@ mod refusals {
         assert_eq!(lines[6], "mcp: handshake kind=claude_code result=bad_key");
         server.assert_clean(&key);
         server.assert_clean(&wrong);
+    }
+
+    // ---- change rights, approvals and Undo (T-1080) ------------------------
+
+    /// A catalog row whose class is Change.
+    const FLAG: &str = "mail_flag";
+    /// A catalog row whose class is Destructive.
+    const DELETE: &str = "calendar_delete";
+    /// The only shapes an approval diagnostics line may have.
+    const APPROVAL_CODES: [&str; 6] = [
+        "approved",
+        "denied",
+        "timeout",
+        "revoked",
+        "args_mismatch",
+        "failed",
+    ];
+
+    fn approval_lines(server: &Server) -> Vec<String> {
+        let lines: Vec<String> = server
+            .shared
+            .lines()
+            .into_iter()
+            .filter(|line| line.starts_with("mcp: approval"))
+            .collect();
+        for line in &lines {
+            let code = line.strip_prefix("mcp: approval result=");
+            assert!(
+                code.is_some_and(|code| APPROVAL_CODES.contains(&code)),
+                "{line}"
+            );
+        }
+        lines
+    }
+
+    /// A server whose app may change mail and the calendar, with a long
+    /// approval time.
+    fn changing_server() -> (Server, AppKey) {
+        Server::ready_with_ttl(
+            (Change, Change, Off),
+            FakeTools::with_extra(&[FLAG, DELETE]),
+            Duration::from_secs(60),
+        )
+    }
+
+    async fn call_app(server: &Server, name: &str, arguments: Value) -> CallToolResult {
+        server
+            .shared
+            .call(APP, ProfileId::from(1), name, args(arguments))
+            .await
+    }
+
+    /// The id of the one request waiting for the person.
+    async fn pending_id(server: &Server) -> String {
+        until(|| !server.shared.broker.pending(Instant::now()).is_empty()).await;
+        let mut pending = server.shared.broker.pending(Instant::now());
+        assert_eq!(pending.len(), 1);
+        pending.remove(0).id
+    }
+
+    fn decide(server: &Server, id: &str, approve: bool) -> bool {
+        let decision = McpServerDecisionV1 {
+            id: id.to_owned(),
+            approve,
+        };
+        approvals_ui::decide(&server.shared.broker, &decision, false, Instant::now())
+    }
+
+    #[tokio::test]
+    async fn a_change_row_is_refused_with_read_and_runs_with_read_and_change() {
+        let (server, key) = Server::ready((Read, Off, Off), FakeTools::with_extra(&[FLAG]));
+        let result = call_app(&server, FLAG, json!({})).await;
+        assert_eq!(text_of(&result), Refusal::ChangesNotAllowed.message());
+        assert!(server.shared.tools.ran().is_empty());
+        server.shared.records.set_rights(APP, (Change, Off, Off));
+        let result = call_app(&server, FLAG, json!({})).await;
+        assert_eq!(result.is_error, Some(false));
+        assert_eq!(server.shared.tools.ran(), [FLAG]);
+        assert_eq!(server.results(), ["refused:changes_not_allowed", "ok"]);
+        assert!(approval_lines(&server).is_empty(), "a change does not ask");
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn a_destructive_call_waits_runs_once_after_approval_and_takes_no_second_answer() {
+        let (server, key) = changing_server();
+        let answer = async {
+            let id = pending_id(&server).await;
+            assert!(
+                server.shared.tools.ran().is_empty(),
+                "not before the answer"
+            );
+            assert!(decide(&server, &id, true));
+            assert!(!decide(&server, &id, true));
+            assert!(!decide(&server, &id, false));
+            id
+        };
+        let arguments = json!({"uid": NEEDLE});
+        let (result, id) =
+            within(async { tokio::join!(call_app(&server, DELETE, arguments.clone()), answer) })
+                .await;
+        assert_eq!(result.is_error, Some(false));
+        assert_eq!(server.shared.tools.ran(), [DELETE]);
+        assert!(!decide(&server, &id, true));
+        // The approval is used up.
+        assert_eq!(
+            server
+                .shared
+                .broker
+                .consume(&id, DELETE, &arguments, Instant::now()),
+            Err(ConsumeError::AlreadyUsed)
+        );
+        assert_eq!(server.results(), ["ok"]);
+        assert_eq!(server.shared.records.rows()[0].risk, "destructive");
+        assert_eq!(approval_lines(&server), ["mcp: approval result=approved"]);
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn a_denied_destructive_call_never_runs() {
+        let (server, key) = changing_server();
+        let answer = async {
+            let id = pending_id(&server).await;
+            assert!(decide(&server, &id, false));
+            assert!(!decide(&server, &id, true));
+        };
+        let (result, ()) =
+            within(async { tokio::join!(call_app(&server, DELETE, json!({})), answer) }).await;
+        assert_eq!(result.is_error, Some(true));
+        assert!(server.shared.tools.ran().is_empty());
+        assert_eq!(server.results(), ["denied"]);
+        assert_eq!(approval_lines(&server), ["mcp: approval result=denied"]);
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn an_approval_is_not_good_for_other_arguments() {
+        let (server, key) = changing_server();
+        let approved = json!({"uid": "a"});
+        let answer = async {
+            let id = pending_id(&server).await;
+            assert!(decide(&server, &id, true));
+            // No await since the answer: the call has not used it yet.
+            assert_eq!(
+                server
+                    .shared
+                    .broker
+                    .consume(&id, DELETE, &json!({"uid": "b"}), Instant::now()),
+                Err(ConsumeError::ArgsMismatch)
+            );
+            assert!(server.shared.tools.ran().is_empty());
+        };
+        let (result, ()) =
+            within(async { tokio::join!(call_app(&server, DELETE, approved.clone()), answer) })
+                .await;
+        assert_eq!(result.is_error, Some(false));
+        assert_eq!(server.shared.tools.ran(), [DELETE]);
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn an_approval_used_by_someone_else_does_not_run_the_call() {
+        let (server, key) = changing_server();
+        let arguments = json!({"uid": "a"});
+        let answer = async {
+            let id = pending_id(&server).await;
+            assert!(decide(&server, &id, true));
+            assert_eq!(
+                server
+                    .shared
+                    .broker
+                    .consume(&id, DELETE, &arguments, Instant::now()),
+                Ok(())
+            );
+        };
+        let (result, ()) =
+            within(async { tokio::join!(call_app(&server, DELETE, arguments.clone()), answer) })
+                .await;
+        assert_eq!(result.is_error, Some(true));
+        assert!(server.shared.tools.ran().is_empty());
+        assert_eq!(server.results(), ["failed"]);
+        assert_eq!(approval_lines(&server), ["mcp: approval result=failed"]);
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn no_answer_in_time_is_a_timeout_and_the_tool_does_not_run() {
+        // `ready` gives the person 50 ms.
+        let (server, key) = Server::ready((Off, Change, Off), FakeTools::with_extra(&[DELETE]));
+        let result = within(call_app(&server, DELETE, json!({}))).await;
+        assert_eq!(result.is_error, Some(true));
+        assert!(server.shared.tools.ran().is_empty());
+        assert!(server.shared.broker.pending(Instant::now()).is_empty());
+        assert_eq!(server.results(), ["timeout"]);
+        assert_eq!(approval_lines(&server), ["mcp: approval result=timeout"]);
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn a_private_window_revokes_a_pending_approval() {
+        let (server, key) = changing_server();
+        let (mut wire, served) = server.connect();
+        let driven = async {
+            wire.open(APP, &key).await.expect("connected");
+            wire.post("tools/call", json!({"name": DELETE, "arguments": {}}))
+                .await;
+            let id = pending_id(&server).await;
+            server.shared.private.store(true, Ordering::SeqCst);
+            assert_eq!(
+                end_everything(&server.sessions, &server.shared.broker),
+                (1, 1)
+            );
+            assert!(!decide(&server, &id, true), "too late to approve");
+            wire.drain().await;
+        };
+        within(async { tokio::join!(served, driven) }).await;
+        until(|| !server.shared.records.rows().is_empty()).await;
+        assert_eq!(server.results(), ["revoked"]);
+        assert!(server.shared.tools.ran().is_empty());
+        assert_eq!(approval_lines(&server), ["mcp: approval result=revoked"]);
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn the_undo_of_a_mark_read_is_recorded_and_taken_once() {
+        const MARK: &str = "mail_mark_read";
+        let (server, _key) = Server::ready((Change, Off, Off), FakeTools::with_extra(&[MARK]));
+        let inverse = UndoOp::MarkRead {
+            refs: vec![MailRefV1 {
+                account: "account".to_owned(),
+                folder: "INBOX".to_owned(),
+                uid: 7,
+            }],
+            read: false,
+        };
+        *lock(&server.shared.records.undo) = inverse.to_text();
+        let result = call_app(&server, MARK, json!({"read": true})).await;
+        assert_eq!(result.is_error, Some(false));
+
+        let rows = server.shared.records.rows();
+        // As the store does: taking the Undo clears it.
+        let take = |id: i64| {
+            let mut stored = lock(&server.shared.records.rows);
+            Some(
+                stored
+                    .iter_mut()
+                    .find(|row| row.id == id)
+                    .and_then(|row| row.undo.take()),
+            )
+        };
+        let (row, op) = claim(rows[0].id, &rows, take).expect("an Undo");
+        assert_eq!(row.tool, MARK);
+        assert_eq!(op, inverse);
+        assert!(claim(rows[0].id, &rows, take).is_none(), "only once");
+        for line in server.shared.lines() {
+            assert!(!line.contains("INBOX"), "{line}");
+        }
     }
 }
