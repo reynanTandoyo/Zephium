@@ -20805,14 +20805,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, reynan-claude): done — Passed on the installed build of batch 35: mark, flag, label, archive, Undo by the button in Settings; event created, changed, delete denied and approved on the real card; Undo of a created event; Read right refuses changes (batch 34).
 
 ### T-992 · MCP server stage 3: send mail and answer invitations, always with the person's approval
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - milestone: T-989
 - goal: An AI app with 'Read and change' on Mail can save drafts, replies and forwards, and can send mail or answer invitations only after the person approves the exact email or answer in Zephium's card; a denied or unanswered request never goes out.
 - why: Tools: draft, reply, forward, send; accept/decline invitations. Every outward step shows a preview in Zephium and waits for the person's yes; refused if nobody answers; drafts stay as drafts
+- commit: f7e2e8e36
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1082, T-1083, T-1084, T-1085, T-1086, T-1087, T-1088
+- note (2026-12-25, reynan-claude): done — Finished: live checks of batches 35 and 36 passed.
 
 ### T-1082 · Desktop mail: drafts, replies and forwards built in Rust
 - status: done
@@ -20994,14 +20997,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, reynan-claude): done — Passed: drafts without a card; send denied with Escape, approved once and arrived once, no answer after 2 minutes = No; a click outside closes the card and Review opens it again; a reply names the original; an invitation answer asks (denied, nothing sent). Mail only to the own address.
 
 ### T-993 · MCP server stage 4: browse and act in a visible agent tab
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - milestone: T-989
 - goal: An AI app with 'Read and change' on Tabs and pages can open, read, scroll, click, type and select in one visible agent tab marked with its name and a Stop button; form submits, sign-ins and purchases always wait for the person's approval, payment pages and password, card and code fields are refused, and private windows refuse everything.
 - why: Tools: open URL, click, type, scroll, read the result, in a tab the person can see and stop. Form submits, purchases and sign-ins ask first; never enters passwords or 2FA; no private windows
+- commit: f7e2e8e36
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1089, T-1090, T-1091, T-1092, T-1093, T-1094, T-1095, T-1096
+- note (2026-12-25, reynan-claude): done — Finished: live checks of batches 35 and 36 passed.
 
 ### T-1089 · Desktop: the visible agent tab of an AI app
 - status: done
