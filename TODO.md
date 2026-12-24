@@ -20347,14 +20347,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, phase-T-1065-claude): done — Added 59 mcp_* keys to en.json after settings_sites_* and the same keys translated in 12 locales; placeholders checked, JSON valid, pnpm i18n compiled, key-presence check ok
 
 ### T-1066 · Frame domain: AI access session
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1066-claude
 - priority: P1 · difficulty: 2 · type: feature · area: frame
 - milestone: T-990
 - why: docs/frontend.md: projections in domain, UI in features. Pattern: frame/src/domain/work-context/sites.svelte.ts (WorkSitesSession) and domain/ai/apps.svelte.ts (observe with timeout).
 - summary: Adds the screen-side state for the new settings page: it asks Zephium's core for the list of apps and the activity, and sends the person's choices back.
 - depends: T-1064
-- files: frame/src/domain/mcp-server/index.ts,frame/src/domain/mcp-server/session.svelte.ts,frame/src/domain/mcp-server/tests/session.test.ts
+- files: frame/src/domain/mcp-server/index.ts, frame/src/domain/mcp-server/session.svelte.ts, frame/src/domain/mcp-server/tests/session.test.ts, frame/src/shared/ipc/native-events.ts
 - read: docs/frontend.md,frame/src/domain/work-context/sites.svelte.ts,frame/src/domain/work-context/index.ts,frame/src/domain/ai/apps.svelte.ts,frame/src/shared/ipc/bindings.ts
 - steps:
   1. session.svelte.ts: class McpServerSession with $state fields state (McpServerStateV1 | null), activity (McpServerActivityV1[]), busy, error (closed string or null), lastSnippet (McpServerSnippetV1 | null). Methods load(), setEnabled(on), connect(kind, label), snippet(appId), setRights(rights), disconnect(appId), setUp(appId), loadActivity(limit), clearActivity(), stopAll(); each calls the matching commands.* from $shared/ipc/bindings through the same observe/timeout helper apps.svelte.ts uses, and keeps Rust's answer as the truth (no optimistic success). Subscribe to events.mcpServerChanged in start() and update state; stop() unsubscribes.
@@ -20362,22 +20362,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. tests/session.test.ts (unit project): with mockBindings, load fills state; connect stores lastSnippet; setRights sends the exact McpServerRightsV1; an error result sets error and leaves state unchanged; an mcpServerChanged event replaces state; stopAll calls the command once.
 - accept: McpServerSession mirrors Rust state through the generated commands and the changed event, with unit tests for success, refusal and event paths.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/domain/mcp-server --max-warnings 0
+- commit: cb50a75124250ca73c8429fbf1ef6f8cf568cf38
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): docs/frontend.md; frame/src/domain/work-context/sites.svelte.ts; frame/src/domain/work-context/index.ts; frame/src/domain/ai/apps.svelte.ts; frame/src/shared/ipc/bindings.ts (mcpServer*)
 - note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 - note (2026-12-24, reynan-claude): Names in bindings.ts: the event is events.zephiumMcpServerChanged (not mcpServerChanged). Bindings exist since 5f6eafaaa (T-1064).
 - note (2026-12-24, reynan-claude): unblocked — Bindings exist (T-1064 done); in batch 33.
+- note (2026-12-24, reynan-claude): Approved extra file: frame/src/shared/ipc/native-events.ts (mcpServerChanged entry); the session listens through native-events, because Rust emits to the privileged frame.
+- note (2026-12-24, phase-T-1066-claude): files added: frame/src/shared/ipc/native-events.ts — coordinator approved: mcpServerChanged entry needed to listen to the event
+- note (2026-12-24, phase-T-1066-claude): verify deferred
+- note (2026-12-24, phase-T-1066-claude): done — McpServerSession with unit tests added; mcpServerChanged added to native-events.ts (coordinator approved). Tests, typecheck and eslint not run in CODE; deferred to phase run test.
 
 ### T-1067 · Settings page: AI access
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1067-claude
 - priority: P1 · difficulty: 3 · type: feature · area: frame
 - milestone: T-990
 - why: Plan sections 0, 2, 3 and 6; DEC-107. Follow docs/fork-ui-rules.md (DEC-022: container constant, no layout push; notices in overlay layers) and the SitesPage per-item rights pattern.
 - summary: The screen where the person switches the feature on, connects Claude Code, Claude Desktop or Antigravity, sets Off / Read / Read and change for Mail, Calendar and Tabs per app, sees the activity, and presses Stop all.
 - final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1066, T-1065
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/components/Settings.svelte,frame/src/features/settings/components/sections/McpServerPage.svelte,frame/src/features/settings/tests/McpServerPage.component.test.ts
+- files: frame/src/features/settings/lib/settings-model.ts, frame/src/features/settings/components/Settings.svelte, frame/src/features/settings/components/sections/McpServerPage.svelte, frame/src/features/settings/tests/McpServerPage.component.test.ts, frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/features/settings/tests/settings-model.test.ts
 - read: docs/fork-ui-rules.md,frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/components/Settings.svelte,frame/src/features/settings/components/sections/SitesPage.svelte,frame/src/features/settings/components/sections/AiPage.svelte,frame/src/features/settings/tests/AiPage.component.test.ts,frame/src/domain/mcp-server/
 - steps:
   1. settings-model.ts: add a section { id: 'mcp-server', group: 'ai', title: m.section_mcp_server, description: m.section_mcp_server_description, icon: a plug or link icon already imported elsewhere in the file } right after the 'sites' section; add it to featureSections under the same AI switch as 'ai' if that map gates the ai group.
@@ -20387,9 +20393,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. McpServerPage.component.test.ts (component project, mockBindings): off state shows only the switch; switching on calls mcpServerSetEnabled(true); connect Claude Code shows the command and Copy; changing Mail to Read calls mcpServerSetRights with the exact rights; Disconnect asks then calls mcpServerDisconnect; Stop all calls mcpServerStopAll; activity rows render the translated tool label and an unknown tool falls back; the page height does not change when the setup panel opens inside its reserved area (bounding box check as other fork-ui tests do); German locale renders without overflow.
 - accept: The page works end to end against mocked bindings, follows DEC-022 (no jumping neighbours), is keyboard-usable, and its component test passes.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/McpServerPage.component.test.ts; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/features/settings --max-warnings 0; pnpm --dir frame run check:styles
+- commit: 0a177a4964430ea46ff603130f0dc0facbe8b9e2
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 - note (2026-12-24, reynan-claude): unblocked — Bindings exist (T-1064 done); in batch 33.
+- note (2026-12-24, reynan-claude): Name the page 'AI access' as reynan answered (DEC-114, plan section 14 answer 1). The message section_mcp_server currently reads 'AI apps using Zephium' in en.json: change its value to 'AI access' in all 13 languages (translated) as part of this task; frame/messages/*.json are approved extra files. Session API: McpServerSession in frame/src/domain/mcp-server (start/stop). The snippet carries no key. Refuse nothing silently: show session.error with settings_mcp_server_error.
+- note (2026-12-24, phase-T-1067-claude): files added: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json, frame/src/features/settings/tests/settings-model.test.ts — language files approved in the task note of 2026-12-24 (rename to AI access); settings-model.test.ts approved by the coordinator
+- note (2026-12-24, phase-T-1067-claude): verify deferred
+- note (2026-12-24, phase-T-1067-claude): done — Added Settings > AI access (section mcp-server, hidden on macOS): switch, app rights, setup panel in a fixed-height box, activity, Stop all. Renamed section_mcp_server to 'AI access' in 13 languages (DEC-114). Added mcp-server to the lists in settings-model.test.ts (coordinator approved). svelte-check, eslint and stylelint passed; component and unit tests and check:styles (needs dist) not run in CODE, deferred to TEST.
 
 ### T-1068 · Tests: refusal paths of the AI apps server
 - status: done
@@ -21089,8 +21101,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 
 ### T-1100 · Always-visible sign while an outside AI app is connected, with Stop all
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1100-claude
 - priority: P1 · difficulty: 2 · type: feature · area: frame
 - milestone: T-990
 - why: reynan 2026-12-15 (T-988 answer 2): yes to a small sign that is always visible while an AI app is connected, besides Stop all on the AI access page and on approval cards. Must follow docs/fork-ui-rules.md (DEC-022): the sign appears in a fixed slot and never pushes or jiggles neighbours
@@ -21105,9 +21117,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component tests: hidden with no app, shown with one app, Stop all calls stopAll, the footer layout box does not change when the sign appears
 - accept: With an AI app connected a sign is visible in the sidebar footer; Stop all from it disconnects every app; the footer layout does not shift when the sign appears or disappears
 - verify: pnpm --dir frame exec vitest run --project component src/features/ai-access
+- commit: c3f4bad77a2ee02169805f0de045d1d556f53266
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 - note (2026-12-24, reynan-claude): unblocked — Bindings exist (T-1064 done); in batch 33.
+- note (2026-12-24, reynan-claude): Use McpServerSession from frame/src/domain/mcp-server (start on mount, stop on destroy; it listens through native-events). 'Open AI access settings' opens the settings section id 'mcp-server', which T-1067 adds in parallel: do not edit settings files here.
+- note (2026-12-24, phase-T-1100-claude): verify deferred
+- note (2026-12-24, phase-T-1100-claude): done — AiAccessSign (count + names, menu: apps, AI access settings, Stop all) in a zero-height slot above the dock. Tests, typecheck, lint deferred to phase run test. Settings link needs "mcp-server" in PAGES of settings-state.svelte.ts.
 
 ### T-1101 · Messages: translate the remaining English screenshot texts in the 12 other languages
 - status: dropped
@@ -22271,33 +22288,42 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, reynan-claude): added
 
 ### T-1167 · Mail invitation card: a reply without times shows 'Thursday, 1 January 1970 at 01:00 - 01:00'
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1167-claude
 - priority: P2 · difficulty: 2 · type: bug · area: mail
 - summary: Batch 31 live check: the reply 'Accepted: Zephium QA invite test T-749' (invite.ics, 414 B, METHOD REPLY) shows a 'Reply to an invitation' card whose When line is the Unix epoch. A reply that carries no DTSTART must show no When line (or the time from the matching stored event), never 1970.
 - files: frame/src/domain/mail-invitation/,frame/src/features/mail/components/InvitationCard.svelte
 - accept: A REPLY without DTSTART renders the card without a When line; component test covers it.
+- commit: 232a1f0e7b243b03513c61c642019147a8cb97c3
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, reynan-claude): added
+- note (2026-12-24, phase-T-1167-claude): done — Frame treats the epoch placeholder start (reply/cancel without DTSTART) as no time; When row hidden; unit test added, not run in CODE
 
 ### T-1168 · QA control: private-window page environments must not take the QA debugging port
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1168-claude
 - priority: P2 · difficulty: 2 · type: bug · area: engine
 - summary: T-1161 adds the page port to crate::network::browser_arguments(), which every page environment uses, private ones included (construction.rs build_view_inner and ensure_windows_profile_environment_impl). Normally the normal profile's browser binds first so a private browser fails to bind, but nothing excludes it. DEC-124 says private windows never.
 - files: crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/network.rs
 - fix: Give browser_arguments() a flag (or a second function) so Partition::Ephemeral / expect_private_browser environments never get the QA arguments, and keep the profile's page and work-profile environments identical.
 - accept: Unit test: private partition arguments carry no remote-debugging switch with the QA port set.
+- commit: 9cda2272957b1451a160d5bbcccdd57b0ac8d47c
+- by: Reynan Henry Tandoyo
 - note (2026-12-19, reynan-claude): added
+- note (2026-12-24, phase-T-1168-claude): done — Private-profile environments (page views and bootstrap under the private runtime root) are built with private_browser_arguments(), without the QA debugging port. Unit assertion added; tests not run yet (TEST phase).
 
 ### T-1169 · Live runner: fix the sample checklist names and the node --test command in docs/fork-live-qa.md
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1169-claude
 - priority: P2 · difficulty: 1 · type: chore · area: qa
 - summary: Batch 32 live run: the sample checklist guesses 'button:Settings' and 'heading:Settings', which do not exist; the mode switches (Browse, Mail, ...) are role radio named by title, and the profile menu's Settings items are hidden menuitems until the menu opens. Also 'node --test scripts/fork/live/lib' fails on Windows; 'node --test scripts/fork/live/lib/*.test.mjs' passes 8/8.
 - files: scripts/fork/live/checklists/sample.mjs,docs/fork-live-qa.md
 - fix: Rewrite the sample with names that exist (radio:Mail -> waitFor text All inboxes -> back to Browse through the Mail rail), add a short 'find names' tip (list buttons with role and title through ui.raw()), and fix the test command in the doc.
 - accept: node scripts/fork/live/run.mjs scripts/fork/live/checklists/sample.mjs passes end to end on Zephium Custom.
+- commit: 8a9e2f140ec19bde7435bf47ef22f973e62dbf97
+- by: Reynan Henry Tandoyo
 - note (2026-12-19, reynan-claude): added
+- note (2026-12-24, phase-T-1169-claude): done — Sample checklist uses names from the frame source (Tools menu, menuitem Settings, Back to browsing, radio Mail/Browse, All inboxes); docs example and Offline tests command fixed to the glob. Not run: the live accept (run.mjs on the sample) is for LIVE_TEST.
 
 ## Done
 
