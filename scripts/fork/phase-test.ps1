@@ -1,7 +1,7 @@
 # Fork-owned (phase test_cmd). Runs only the checks for what the branch changed
 # against the target branch (DEC-068): changed crates get fmt, clippy and
-# cargo test; changed frame modules get `frame check` plus the unit and component tests
-# of those modules and of the modules that import them. Every failure is listed
+# cargo test; a changed frame gets `frame check`, all unit tests, and the component
+# tests that reach a change. Every failure is listed
 # at the end, and the exit code is 1 if any step failed.
 # Component tests (T-1183): affected-tests.mjs follows the import graph and each
 # folder step runs only the files that reach a changed file. Styles, config,
@@ -157,16 +157,12 @@ function Get-Importers($moduleSet) {
 $modules = Get-Modules $changed
 $importers = Get-Importers $modules
 $componentDirs = New-Object System.Collections.Generic.SortedSet[string]
-$unitDirs = New-Object System.Collections.Generic.SortedSet[string]
 foreach ($module in (@($modules) + @($importers))) {
   $dir = "frame/src/$module"
   if (-not (Test-Path $dir -PathType Container)) { continue }
   $tests = @(Get-ChildItem $dir -Recurse -File -Filter *.test.ts)
   if ($tests | Where-Object { $_.Name -like '*.component.test.ts' } | Select-Object -First 1) {
     [void]$componentDirs.Add("src/$module")
-  }
-  if ($tests | Where-Object { $_.Name -notlike '*.component.test.ts' } | Select-Object -First 1) {
-    [void]$unitDirs.Add("src/$module")
   }
 }
 
@@ -240,15 +236,9 @@ foreach ($fork in $forks) {
   $extra = if ($forkFeatures.ContainsKey($fork)) { " $($forkFeatures[$fork])" } else { "" }
   Add-Step "vendor-test:$fork" "cargo test --locked --manifest-path vendor/$fork/Cargo.toml --lib$extra"
 }
-# A change outside frame/src (config, catalogs), in styles or in test support can
-# reach any unit test, including the ones at the frame root.
-$wholeUnit = @($changed | Where-Object { $_ -match '^(pnpm-lock\.yaml$|frame/(?!src/|.*\.md$)|frame/src/shared/testing/)' }).Count -gt 0
-if ($wholeUnit) {
-  Add-Step "frame-unit" "pnpm --dir frame exec vitest run --project unit" "slow" "unit"
-}
-elseif ($unitDirs.Count -gt 0) {
-  Add-Step "frame-unit" ("pnpm --dir frame exec vitest run --project unit " + ($unitDirs -join " ")) "slow" "unit"
-}
+# All unit tests, as `pnpm run check` ran them: about three minutes beside the
+# cargo lane, and an indirect effect of a change is never missed.
+if ($frameChanged) { Add-Step "frame-unit" "pnpm --dir frame exec vitest run --project unit" "slow" "unit" }
 # One browser run per folder: one run of every folder together took an hour and
 # timed out unrelated tests under the load (batch 25).
 foreach ($dir in $componentDirs) {
