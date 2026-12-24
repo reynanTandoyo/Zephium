@@ -318,6 +318,16 @@ test("a cancellation is applied only on request, and the result is told", async 
   expect(native.applyCancel).toHaveBeenCalledWith("inv-1");
 });
 
+test("a reply that carries no times shows no When line (T-1167)", async () => {
+  const none = "1970-01-01T00:00:00Z";
+  setup(invitation({ method: "reply", can_respond: false, start: none, end: none }));
+  render(InvitationList, { sources: [source()] });
+  await expect.element(page.getByText("Room 4")).toBeVisible();
+  await expect.element(page.getByText("Where", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("When", { exact: true })).not.toBeInTheDocument();
+  await expect.element(page.getByText(/1970/u)).not.toBeInTheDocument();
+});
+
 test("a copy that was cancelled, an older invitation and an unreadable part are told plainly", async () => {
   setup(
     invitation({

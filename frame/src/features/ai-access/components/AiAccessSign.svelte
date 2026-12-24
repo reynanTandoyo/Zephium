@@ -10,25 +10,19 @@
   import * as m from "$shared/i18n/messages";
   import PlugSocketIcon from "@hugeicons/core-free-icons/PlugSocketIcon";
   import type { McpServerSession } from "$domain/mcp-server";
-  import { handleNativeSection } from "$features/settings";
-  import { commands } from "$shared/ipc/bindings";
   import Icon from "$shared/ui/Icon";
   import type { MenuEntry } from "$shared/ui/Menu";
   import ContextMenu from "$shared/ui/Menu/LazyContextMenu.svelte";
 
-  let { session }: { session: McpServerSession } = $props();
+  let { session, onsettings }: { session: McpServerSession; onsettings: () => void } = $props();
 
-  const live = $derived(
-    session.state?.enabled ? session.state.apps.filter((app) => app.live) : [],
-  );
+  const live = $derived(session.state?.enabled ? session.state.apps.filter((app) => app.live) : []);
   const summary = $derived(m.settings_mcp_server_live({ count: live.length }));
   const names = $derived(live.map((app) => app.label).join(", "));
 
   // Set only by a Stop all that did not succeed; the sign stays up and says so.
   let failed = $state(false);
-  const title = $derived(
-    failed ? m.settings_mcp_server_error() : `${summary}: ${names}`,
-  );
+  const title = $derived(failed ? m.settings_mcp_server_error() : `${summary}: ${names}`);
 
   let menu: ContextMenu | undefined;
   const entries = $derived<MenuEntry[]>([
@@ -46,8 +40,7 @@
 
   async function select(id: string) {
     if (id === "settings") {
-      handleNativeSection("settings.section.mcp-server");
-      await commands.runCommand("browser.settings").catch(() => {});
+      onsettings();
     } else if (id === "stop") {
       failed = false;
       failed = !(await session.stopAll());
@@ -67,9 +60,7 @@
       aria-label={title}
       aria-haspopup="menu"
       onclick={(event) =>
-        menu?.open(
-          event.detail === 0 ? { ...middle(event), opener: event.currentTarget } : event,
-        )}
+        menu?.open(event.detail === 0 ? { ...middle(event), opener: event.currentTarget } : event)}
     >
       <Icon icon={PlugSocketIcon} size={14} />
       <span>{live.length}</span>

@@ -44,6 +44,8 @@
   import Button from "$shared/ui/Button";
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
+  import { AiAccessSign } from "$features/ai-access";
+  import { McpServerSession } from "$domain/mcp-server";
   import * as m from "$shared/i18n/messages";
   import { chromeModalSettled, closeFloatCard, surface as browserPage } from "$domain/surface";
   import { loadToolSlot } from "$features/tools";
@@ -117,6 +119,16 @@
     handleNativeSection("settings.section.mail");
     void browserPage.open("settings");
   }
+  function openAiAccessSettings() {
+    handleNativeSection("settings.section.mcp-server");
+    void browserPage.open("settings");
+  }
+  // Outside AI apps connected now; one session for the window (T-1100).
+  const aiAccess = new McpServerSession();
+  onMount(() => {
+    void aiAccess.start().catch(() => {});
+    return () => aiAccess.stop();
+  });
   // The sidebar's own menu stands where the engine would offer Reload.
   // The heavy pages load on first use, so the first click on one waits for its
   // chunk. Fetch them once the window is idle: the click then finds them ready.
@@ -756,7 +768,10 @@
                 {m.essential_move_failed()}
               </p>{/if}
           {/snippet}
-        </Dock>{/if}{/snippet}{#snippet settingsNavigation()}<SettingsNavigation
+        </Dock>{/if}{/snippet}{#snippet sign()}<AiAccessSign
+        session={aiAccess}
+        onsettings={openAiAccessSettings}
+      />{/snippet}{#snippet settingsNavigation()}<SettingsNavigation
       />{/snippet}{#snippet toolPanel(kind)}<LazyView
         loader={loadToolSlot}
         loadingLabel={m.surface_loading()}

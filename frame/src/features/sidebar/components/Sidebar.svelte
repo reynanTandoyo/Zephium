@@ -8,9 +8,7 @@
   import { surface as browserPage } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import * as tools from "$session/tools.svelte";
-  import { onMount, tick, untrack } from "svelte";
-  import { McpServerSession } from "$domain/mcp-server";
-  import { AiAccessSign } from "$features/ai-access";
+  import { tick, untrack } from "svelte";
   import {
     COMPACT_WIDTH,
     effectiveWidth,
@@ -34,18 +32,15 @@
     toolPanel,
     browserBody,
     dock,
+    sign,
   }: {
     settingsNavigation: Snippet;
     toolPanel: Snippet<[tools.ToolKind]>;
     browserBody: Snippet<[boolean]>;
     dock: Snippet<[boolean]>;
+    /** Drawn over the foot of the column; it takes no room of its own. */
+    sign?: Snippet;
   } = $props();
-  // One session for the column, so a change of shape does not read it again.
-  const aiAccess = new McpServerSession();
-  onMount(() => {
-    void aiAccess.start().catch(() => {});
-    return () => aiAccess.stop();
-  });
   let settings = $derived(browserPage.currentPage() === "settings");
   // Work, Mail and Calendar give the window to their page: the column is always
   // the rail there, and only there.
@@ -628,14 +623,14 @@
         <div class="sidebar-tool-host sidebar-sheet" data-sheet="settings">
           {@render settingsNavigation()}
         </div>
-        <AiAccessSign session={aiAccess} />
+        {@render sign?.()}
       </div>
     {:else}{#key compact}<div
           class="sidebar-browser-column"
           class:sidebar-tool-rail={tool !== null && !fullColumnShown()}
         >
           {@render browserBody(compact)}
-          <AiAccessSign session={aiAccess} />
+          {@render sign?.()}
           {@render dock(compact)}
         </div>{/key}
       {#if tool !== null}{#key tool}<div

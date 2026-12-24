@@ -3,6 +3,7 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "$styles/global.css";
 import { McpServerSession } from "$domain/mcp-server";
+import * as m from "$shared/i18n/messages";
 import type { McpServerStateV1 } from "$shared/ipc/bindings";
 import AiAccessSign from "../components/AiAccessSign.svelte";
 
@@ -36,8 +37,9 @@ const state = (live: boolean, enabled = true): McpServerStateV1 => ({
 async function mount(initial: McpServerStateV1) {
   const session = new McpServerSession();
   session.state = initial;
-  const screen = await render(AiAccessSign, { session });
-  return { session, screen };
+  const onsettings = vi.fn();
+  const screen = await render(AiAccessSign, { session, onsettings });
+  return { session, screen, onsettings };
 }
 
 const sign = () => document.querySelector<HTMLButtonElement>(".ai-sign");
@@ -63,6 +65,13 @@ test("Stop all from the menu calls stopAll", async () => {
   await page.getByRole("menuitem", { name: "Stop all AI apps" }).click();
   await expect.poll(() => native.stopAll).toHaveBeenCalledOnce();
   await expect.poll(sign).toBeNull();
+});
+
+test("the menu opens the AI access settings", async () => {
+  const { onsettings } = await mount(state(true));
+  sign()!.click();
+  await page.getByRole("menuitem", { name: m.section_mcp_server() }).click();
+  expect(onsettings).toHaveBeenCalledOnce();
 });
 
 test("nothing around it moves when the sign appears", async () => {
