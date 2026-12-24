@@ -7,6 +7,7 @@
 //! Diagnostics lines name outcomes only, never keys, ids, tool arguments,
 //! text or URLs.
 
+pub(crate) mod approvals_ui;
 pub(crate) mod bridge;
 #[cfg(feature = "work-product")]
 mod catalog;
@@ -209,6 +210,7 @@ pub(crate) fn set_enabled(_app: &AppHandle, on: bool) -> bool {
         line(format_args!(
             "mcp: switched_off sessions={sessions} approvals={approvals}"
         ));
+        approvals_ui::emit();
     }
     saved
 }
@@ -227,6 +229,7 @@ pub(crate) fn stop_all(_app: &AppHandle) -> (usize, usize) {
     line(format_args!(
         "mcp: stop_all sessions={sessions} approvals={approvals}"
     ));
+    approvals_ui::emit();
     (sessions, approvals)
 }
 
@@ -266,6 +269,7 @@ pub(crate) fn on_private_window_active() {
             "mcp: private_window ended sessions={sessions} approvals={approvals}"
         ));
         changed();
+        approvals_ui::emit();
     }
 }
 

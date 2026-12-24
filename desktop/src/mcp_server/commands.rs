@@ -15,13 +15,14 @@ use zephium_core::ids::ProfileId;
 use zephium_core::mcp_server::{McpActivity, McpApp, McpAppKind, McpRight};
 use zephium_core::ports::store::Store as _;
 use zephium_ipc::{
-    McpServerActivityV1, McpServerAppKindV1, McpServerAppV1, McpServerConnectV1, McpServerErrorV1,
-    McpServerRightV1, McpServerRightsV1, McpServerSnippetV1, McpServerStateV1,
+    McpServerActivityV1, McpServerAppKindV1, McpServerAppV1, McpServerApprovalV1,
+    McpServerConnectV1, McpServerDecisionV1, McpServerErrorV1, McpServerRightV1, McpServerRightsV1,
+    McpServerSnippetV1, McpServerStateV1,
 };
 use zephium_mcp::server::keys::{app_id_ok, new_app_id, AppKey};
 use zephium_mcp::server::limits::MAX_APPS_PER_PROFILE;
 
-use super::{credentials, line, lock, now_ms, setup_apps, snippets, State, STATE};
+use super::{approvals_ui, credentials, line, lock, now_ms, setup_apps, snippets, State, STATE};
 use crate::{authorize, shutdown_started, CallerPolicy, Handle, MAIN_LABEL};
 
 const EVENT: &str = "zephium:mcp-server-changed";
@@ -332,6 +333,7 @@ fn disconnect_now(
     let app = find_app(state, profile, app_id)?;
     let sessions = state.sessions.end_app(&app.id);
     let approvals = state.broker.revoke_app(&app.id);
+    approvals_ui::emit();
     let key_deleted = credentials::delete_key(&state.identity, &app.id);
     match state.store.remove_mcp_app(profile, app.id.clone()) {
         Some(true) => {}
@@ -539,6 +541,46 @@ pub(crate) async fn mcp_server_clear_activity(caller: WebviewWindow, app: AppHan
     })
     .await
     .unwrap_or(false)
+}
+
+/// The cards waiting for the person; none in a private window.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mcp_server_approvals(
+    caller: WebviewWindow,
+    app: AppHandle,
+) -> Vec<McpServerApprovalV1> {
+    if !authorize(&caller, CallerPolicy::Main, "mcp_server_approvals")
+        || shutdown_started(&app)
+        || crate::private_window::private_in_front()
+    {
+        return Vec::new();
+    }
+    blocking(|| approvals_ui::views(Instant::now()))
+        .await
+        .unwrap_or_default()
+}
+
+/// The person's answer to one card. `false` when it did not count.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mcp_server_decide(
+    caller: WebviewWindow,
+    app: AppHandle,
+    decision: McpServerDecisionV1,
+) -> bool {
+    if !authorize(&caller, CallerPolicy::Main, "mcp_server_decide") || shutdown_started(&app) {
+        return false;
+    }
+    let Some(state) = STATE.get() else {
+        return false;
+    };
+    let private = crate::private_window::private_in_front();
+    let counted = approvals_ui::decide(&state.broker, &decision, private, Instant::now());
+    if counted {
+        approvals_ui::emit();
+    }
+    counted
 }
 
 /// Stop all works in a private window too: ending everything is always safe.

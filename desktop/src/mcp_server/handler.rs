@@ -8,8 +8,8 @@
 //! (`unknown_app`), then the access rules with the live switch, Stop all,
 //! private window and right. A call that runs goes to the Ask tool layer
 //! under `CALL_DEADLINE`; a call that asks waits for the person through the
-//! approval broker (until the approval card exists, every ask times out,
-//! which counts as No). A call still running when its session ends (Stop all,
+//! approval broker and Zephium's approval card (no answer in time counts as
+//! No). A call still running when its session ends (Stop all,
 //! a private window, Disconnect) is dropped and recorded as `revoked`.
 //!
 //! Every call, refusals too, leaves one activity row and one diagnostics line
@@ -166,14 +166,15 @@ pub(super) mod calls {
     use zephium_work_composition::page_assist::core::prompt::tool_block;
 
     use super::{DATA_LINE, UNKNOWN_TOOL};
+    use crate::mcp_server::approvals_ui;
     use crate::mcp_server::catalog::{self, Entry};
 
     const RATE_LIMITED: &str = "Too many calls in a short time. Wait a moment and try again.";
     const BUSY: &str = "Too many calls are running at once. Wait for one to finish.";
     const UNKNOWN_APP: &str = "This app is no longer connected to Zephium.";
-    const DENIED: &str = "The person did not approve this action, so it did not run.";
-    const NO_ANSWER: &str = "The person did not answer in time, so the action did not run.";
-    const REVOKED: &str = "The request was ended before it ran.";
+    const DENIED: &str = "The person did not approve this.";
+    const NO_ANSWER: &str = "No answer within 2 minutes, so it did not run.";
+    const REVOKED: &str = "Stopped by the person.";
     const FAILED: &str = "The approval did not match this call, so the action did not run.";
     const TOO_SLOW: &str = "The call took too long and was stopped.";
     const SESSION_ENDED: &str = "The session ended, so the call was stopped.";
@@ -474,6 +475,26 @@ pub(super) mod calls {
         }
     }
 
+    /// Ends a request that is still pending when its call stops waiting: the
+    /// time ran out, or the call was dropped (session ended, cancelled). Its
+    /// card goes away with it.
+    struct Waiting<'a> {
+        gate: &'a Gate<'a>,
+        id: &'a str,
+        armed: bool,
+    }
+
+    impl Drop for Waiting<'_> {
+        fn drop(&mut self) {
+            if self.armed {
+                // Already ended requests answer with an error: nothing to do.
+                let _ = self.gate.broker.decide(self.id, false, Instant::now());
+                (self.gate.log)("mcp: approval result=revoked");
+                approvals_ui::emit();
+            }
+        }
+    }
+
     /// Previews the call, waits for the person and runs it only when they
     /// approved exactly this tool with exactly these arguments.
     async fn ask(
@@ -504,7 +525,18 @@ pub(super) mod calls {
         ) else {
             return Outcome::failed("ask", "refused:busy", BUSY);
         };
-        let approval = match approvals::wait(answer, gate.approval_ttl).await {
+        approvals_ui::requested();
+        let mut waiting = Waiting {
+            gate,
+            id: &id,
+            armed: true,
+        };
+        let decision = approvals::wait(answer, gate.approval_ttl).await;
+        waiting.armed = false;
+        if decision == Decision::Timeout {
+            let _ = gate.broker.decide(&id, false, Instant::now());
+        }
+        let approval = match decision {
             Decision::Approved => {
                 match gate
                     .broker
@@ -522,12 +554,15 @@ pub(super) mod calls {
             Decision::Revoked => Approval::Revoked,
         };
         (gate.log)(&format!("mcp: approval result={}", approval.code()));
+        approvals_ui::emit();
         match approval {
             Approval::Approved => run(gate, entry, request, "ask").await,
             Approval::Denied => Outcome::failed("ask", "denied", DENIED),
             Approval::Timeout => Outcome::failed("ask", "timeout", NO_ANSWER),
             Approval::Revoked => Outcome::failed("ask", "revoked", REVOKED),
-            Approval::ArgsMismatch | Approval::Failed => Outcome::failed("ask", "failed", FAILED),
+            Approval::ArgsMismatch | Approval::Failed => {
+                Outcome::failed("ask", approval.code(), FAILED)
+            }
         }
     }
 
@@ -904,6 +939,10 @@ pub(super) mod calls {
             assert_eq!(text(&result), NO_ANSWER);
             assert!(rig.tools.ran().is_empty(), "no answer means No");
             assert_eq!(*rig.tools.previewed.lock().unwrap(), ["mail_read"]);
+            assert!(
+                rig.broker.pending(Instant::now()).is_empty(),
+                "no card left"
+            );
             let row = &rig.records.rows()[0];
             assert_eq!(
                 (row.risk.as_str(), row.result.as_str()),
