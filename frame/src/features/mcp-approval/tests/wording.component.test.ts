@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import * as runtime from "$shared/i18n/runtime";
+import { applyLanguage } from "$shared/lib/locale.svelte";
 import { actionInTitle, actionText, rowName, rowValue } from "../lib/wording";
 
 const catalogs = import.meta.glob<Record<string, unknown>>("../../../../messages/*.json", {
@@ -17,16 +17,16 @@ test("each known word has a message in every language", () => {
   for (const catalog of all) expect(keys(catalog)).toEqual(known);
 });
 
-test("known words are said in the person's language", () => {
-  const original = runtime.getLocale;
-  runtime.overwriteGetLocale(() => "de" as typeof runtime.baseLocale);
+test("known words are said in the person's language", async () => {
+  // The way the window itself changes its language: the catalog loads first.
+  await applyLanguage("de");
   try {
     expect(actionText("Send this email")).toBe("Diese E-Mail senden");
     expect(actionInTitle("Send this email")).toBe("diese E-Mail senden");
     expect(rowName("Subject")).toBe("Betreff");
     expect(rowValue("Response", "Decline")).toBe("Absagen");
   } finally {
-    runtime.overwriteGetLocale(original);
+    await applyLanguage("en");
   }
 });
 

@@ -2,7 +2,7 @@ import "$styles/global.css";
 import { beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
-import * as runtime from "$shared/i18n/runtime";
+import { applyLanguage } from "$shared/lib/locale.svelte";
 import type { McpServerApprovalV1, McpServerDecisionV1 } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import ApprovalCard from "../components/ApprovalCard.svelte";
@@ -211,11 +211,11 @@ test("a 20 000 character body scrolls inside its box", async () => {
 });
 
 test("an email fits the 420px window in German", async () => {
-  const original = runtime.getLocale;
-  runtime.overwriteGetLocale(() => "de" as typeof runtime.baseLocale);
+  await applyLanguage("de");
   try {
     native.approvals.mockResolvedValue([email("Hallo")]);
     const { screen } = await show();
+    await expect.element(screen.getByText("Betreff")).toBeVisible();
     const card = screen.getByRole("alertdialog").element() as HTMLElement;
     card.style.inlineSize = "420px";
     expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
@@ -224,6 +224,6 @@ test("an email fits the 420px window in German", async () => {
       expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(right);
     }
   } finally {
-    runtime.overwriteGetLocale(original);
+    await applyLanguage("en");
   }
 });
