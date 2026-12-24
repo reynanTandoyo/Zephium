@@ -30,6 +30,23 @@
   let currentId = $derived(current?.id ?? null);
   let failed = $derived(currentId !== null && failedId === currentId);
 
+  // An email is recognised by the labels Rust sends; its header reads in this
+  // order. Everything else stays in the list below it.
+  const HEADER = ["From", "To", "Cc", "Subject"];
+  let rows = $derived(current?.rows ?? []);
+  let email = $derived(
+    ["From", "To", "Subject"].every((label) => rows.some((row) => row.label === label)),
+  );
+  let header = $derived(
+    email
+      ? HEADER.flatMap((label) => rows.filter((row) => row.label === label)).filter(
+          // An email without copies has no empty Cc line.
+          (row) => row.label !== "Cc" || row.value !== "",
+        )
+      : [],
+  );
+  let others = $derived(email ? rows.filter((row) => !HEADER.includes(row.label)) : rows);
+
   function areaName(area: McpServerAreaV1) {
     if (area === "mail") return m.settings_mcp_server_area_mail();
     if (area === "calendar") return m.settings_mcp_server_area_calendar();
@@ -97,7 +114,7 @@
     class="approval-card"
     role="alertdialog"
     aria-labelledby="mcp-approval-title"
-    aria-describedby="mcp-approval-area mcp-approval-rows"
+    aria-describedby="mcp-approval-area mcp-approval-email mcp-approval-rows"
     aria-busy={approvals.deciding !== null || undefined}
   >
     {#key current.id}
@@ -108,8 +125,16 @@
         <p id="mcp-approval-area" class="quiet">
           {m.mcp_approval_area({ area: areaName(current.area) })}
         </p>
+        {#if email}
+          <dl id="mcp-approval-email" data-mcp-approval-email>
+            {#each header as row, index (index)}
+              <dt>{row.label}</dt>
+              <dd dir="auto" class:subject={row.label === "Subject"}>{row.value}</dd>
+            {/each}
+          </dl>
+        {/if}
         <dl id="mcp-approval-rows">
-          {#each current.rows as row, index (index)}
+          {#each others as row, index (index)}
             <dt>{row.label}</dt>
             <dd dir="auto">{row.value}</dd>
           {/each}
@@ -208,11 +233,16 @@
     overflow-wrap: anywhere;
   }
 
+  .subject {
+    font-weight: 600;
+  }
+
   .body {
     box-sizing: border-box;
     max-block-size: 240px;
     padding: 8px 10px;
     overflow-y: auto;
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-row);
     background: var(--color-fill);
     font-size: var(--text-caption);

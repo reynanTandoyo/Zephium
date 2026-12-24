@@ -2,6 +2,7 @@ import "$styles/global.css";
 import { beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
+import * as runtime from "$shared/i18n/runtime";
 import type { McpServerApprovalV1, McpServerDecisionV1 } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import ApprovalCard from "../components/ApprovalCard.svelte";
@@ -163,4 +164,66 @@ test("Stop all AI apps stops them", async () => {
   await screen.getByRole("button", { name: "Stop all AI apps" }).click();
   expect(native.stopAll).toHaveBeenCalledOnce();
   expect(native.decide).not.toHaveBeenCalled();
+});
+
+const LONG_ADDRESS = `${"a".repeat(200)}@example.com`;
+
+const email = (body: string): McpServerApprovalV1 =>
+  request("a", {
+    area: "mail",
+    label: "Send this email",
+    rows: [
+      { label: "Subject", value: "Hello" },
+      { label: "Cc", value: "bob@example.org" },
+      { label: "To", value: LONG_ADDRESS },
+      { label: "From", value: "me@example.net" },
+      { label: "In reply to", value: "Lunch" },
+    ],
+    body,
+  });
+
+test("an email shows From, To, Cc, Subject in order and the body literally", async () => {
+  native.approvals.mockResolvedValue([email("<b>Hi</b>")]);
+  const { screen } = await show();
+  const card = screen.getByRole("alertdialog").element();
+  const header = card.querySelector<HTMLElement>("[data-mcp-approval-email]")!;
+  const names = [...header.querySelectorAll("dt")].map((cell) => cell.textContent);
+  expect(names).toEqual(["From", "To", "Cc", "Subject"]);
+  const subject = [...header.querySelectorAll("dd")].at(-1)!;
+  expect(subject.textContent).toBe("Hello");
+  expect(getComputedStyle(subject).fontWeight).toBe("600");
+  await expect.element(screen.getByText("In reply to")).toBeVisible();
+  const body = card.querySelector<HTMLElement>("[data-mcp-approval-body]")!;
+  expect(body.textContent).toBe("<b>Hi</b>");
+  expect(body.querySelector("b")).toBeNull();
+  expect(getComputedStyle(body).borderTopStyle).toBe("solid");
+  expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+});
+
+test("a 20 000 character body scrolls inside its box", async () => {
+  native.approvals.mockResolvedValue([email("word ".repeat(4000))]);
+  const { screen } = await show();
+  const card = screen.getByRole("alertdialog").element();
+  const body = card.querySelector<HTMLElement>("[data-mcp-approval-body]")!;
+  expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  expect(body.getBoundingClientRect().height).toBeLessThanOrEqual(240);
+  expect(card.getBoundingClientRect().height).toBeLessThanOrEqual(720);
+});
+
+test("an email fits the 420px window in German", async () => {
+  const original = runtime.getLocale;
+  runtime.overwriteGetLocale(() => "de" as typeof runtime.baseLocale);
+  try {
+    native.approvals.mockResolvedValue([email("Hallo")]);
+    const { screen } = await show();
+    const card = screen.getByRole("alertdialog").element() as HTMLElement;
+    card.style.inlineSize = "420px";
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+    const right = card.getBoundingClientRect().right;
+    for (const element of card.querySelectorAll("dd, footer button")) {
+      expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(right);
+    }
+  } finally {
+    runtime.overwriteGetLocale(original);
+  }
 });
