@@ -20362,6 +20362,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. tests/session.test.ts (unit project): with mockBindings, load fills state; connect stores lastSnippet; setRights sends the exact McpServerRightsV1; an error result sets error and leaves state unchanged; an mcpServerChanged event replaces state; stopAll calls the command once.
 - accept: McpServerSession mirrors Rust state through the generated commands and the changed event, with unit tests for success, refusal and event paths.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/domain/mcp-server --max-warnings 0
+- verified: 2026-12-24
 - commit: cb50a75124250ca73c8429fbf1ef6f8cf568cf38
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20393,6 +20394,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. McpServerPage.component.test.ts (component project, mockBindings): off state shows only the switch; switching on calls mcpServerSetEnabled(true); connect Claude Code shows the command and Copy; changing Mail to Read calls mcpServerSetRights with the exact rights; Disconnect asks then calls mcpServerDisconnect; Stop all calls mcpServerStopAll; activity rows render the translated tool label and an unknown tool falls back; the page height does not change when the setup panel opens inside its reserved area (bounding box check as other fork-ui tests do); German locale renders without overflow.
 - accept: The page works end to end against mocked bindings, follows DEC-022 (no jumping neighbours), is keyboard-usable, and its component test passes.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/McpServerPage.component.test.ts; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/features/settings --max-warnings 0; pnpm --dir frame run check:styles
+- verified: 2026-12-24
 - commit: 0a177a4964430ea46ff603130f0dc0facbe8b9e2
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -21117,6 +21119,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component tests: hidden with no app, shown with one app, Stop all calls stopAll, the footer layout box does not change when the sign appears
 - accept: With an AI app connected a sign is visible in the sidebar footer; Stop all from it disconnects every app; the footer layout does not shift when the sign appears or disappears
 - verify: pnpm --dir frame exec vitest run --project component src/features/ai-access
+- verified: 2026-12-24
 - commit: c3f4bad77a2ee02169805f0de045d1d556f53266
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
