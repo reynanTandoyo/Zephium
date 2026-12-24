@@ -172,12 +172,17 @@ mod refusals {
         AppTools, Risk as AskRisk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
         ToolSpec,
     };
-    use zephium_work_composition::page_assist::port::BoxFuture;
+    use zephium_work_composition::page_assist::port::{
+        BoxFuture, FieldKind, Glow, Outline, PagePort, Passage, Pick, PickFailure, ReadFailure,
+        Readout, ResolvedStep, Role, StepEffect, StepFailure, StepRequest, TabFacts,
+    };
 
+    use crate::mcp_server::agent_tab;
     use crate::mcp_server::approvals_ui;
     use crate::mcp_server::handler::calls::{self, Caller, Gate, Live, Records};
     use crate::mcp_server::handler::{Handler, DATA_LINE, UNKNOWN_TOOL};
     use crate::mcp_server::sessions::Sessions;
+    use crate::mcp_server::tools::browse_act::{judge_on, run_on, Judged, McpBrowseActTools};
     use crate::mcp_server::tools::mail_write::McpMailWriteTools;
     use crate::mcp_server::undo::{claim, UndoOp};
     use crate::mcp_server::{
@@ -332,6 +337,8 @@ mod refusals {
         rows: Mutex<Vec<McpActivity>>,
         /// The Undo text the next change calls record.
         undo: Mutex<Option<String>>,
+        /// The page of the agent tab, when a test browses.
+        page: Mutex<Option<Arc<FakePage>>>,
     }
 
     impl Memory {
@@ -373,6 +380,12 @@ mod refusals {
         ) -> BoxFuture<'a, Option<String>> {
             let undo = lock(&self.undo).clone();
             Box::pin(async move { undo })
+        }
+
+        fn judge_step(&self, request: &ToolRequest) -> Judged {
+            lock(&self.page)
+                .as_ref()
+                .map_or(Judged::Plain, |page| judge_on(&**page, TAB, request))
         }
     }
 
@@ -1922,5 +1935,437 @@ mod refusals {
             )
         })
         .await;
+    }
+
+    // ---- browsing in the agent tab (T-1095) --------------------------------
+
+    const TAB: &str = "t1";
+    const SITE: &str = "shop-4c1d.example";
+
+    /// The page of the agent tab. It records every step that reached it.
+    struct FakePage {
+        passages: Vec<(Role, &'static str)>,
+        epoch: Mutex<u64>,
+        /// The person closed the tab.
+        closed: AtomicBool,
+        acted: Mutex<Vec<StepRequest>>,
+    }
+
+    impl FakePage {
+        fn new(passages: &[(Role, &'static str)]) -> Arc<Self> {
+            Arc::new(Self {
+                passages: passages.to_vec(),
+                epoch: Mutex::new(1),
+                closed: AtomicBool::new(false),
+                acted: Mutex::new(Vec::new()),
+            })
+        }
+
+        /// `e1` e-mail, `e2` password, `e3` the sign-in button.
+        fn login() -> Arc<Self> {
+            Self::new(&[
+                (Role::Field(FieldKind::Email), "Email"),
+                (Role::Field(FieldKind::Password), "Password"),
+                (Role::Button, "Sign in"),
+            ])
+        }
+
+        fn acted(&self) -> usize {
+            lock(&self.acted).len()
+        }
+    }
+
+    impl PagePort for FakePage {
+        fn supported(&self) -> bool {
+            true
+        }
+
+        fn facts(&self, tab: &str) -> Option<TabFacts> {
+            (tab == TAB && !self.closed.load(Ordering::SeqCst)).then(|| TabFacts {
+                profile: ProfileId::from(1),
+                space: None,
+                url: Some(format!("https://{SITE}/login?token={NEEDLE}")),
+                title: None,
+                private: false,
+                viewer: false,
+                loading: false,
+                epoch: *lock(&self.epoch),
+            })
+        }
+
+        fn read<'a>(
+            &'a self,
+            _tab: &'a str,
+            epoch: u64,
+        ) -> BoxFuture<'a, Result<Readout, ReadFailure>> {
+            let passages = self
+                .passages
+                .iter()
+                .zip(1u16..)
+                .map(|((role, text), id)| Passage {
+                    id,
+                    role: *role,
+                    text: (*text).to_owned(),
+                    verbatim: true,
+                    value: None,
+                    region: 0,
+                    href: None,
+                })
+                .collect();
+            Box::pin(async move {
+                Ok(Readout {
+                    epoch,
+                    read: 1,
+                    title: None,
+                    passages,
+                })
+            })
+        }
+
+        fn resolve(
+            &self,
+            _tab: &str,
+            _epoch: u64,
+            _step: &StepRequest,
+        ) -> Result<ResolvedStep, StepFailure> {
+            Ok(ResolvedStep {
+                label: "step".to_owned(),
+                effect: StepEffect::Read,
+            })
+        }
+
+        fn act<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+            step: &'a StepRequest,
+        ) -> BoxFuture<'a, Result<(), StepFailure>> {
+            lock(&self.acted).push(step.clone());
+            Box::pin(async { Ok(()) })
+        }
+
+        // Browsing for outside apps uses none of the rest.
+        fn outline<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+        ) -> BoxFuture<'a, Result<Outline, ReadFailure>> {
+            unimplemented!()
+        }
+
+        fn selection<'a>(&'a self, _tab: &'a str, _epoch: u64) -> BoxFuture<'a, Option<String>> {
+            unimplemented!()
+        }
+
+        fn highlight(&self, _tab: &str, _epoch: u64, _text: &str) -> bool {
+            unimplemented!()
+        }
+
+        fn apply_styles(&self, _profile: &ProfileId, _site: &str, _css: &str) {
+            unimplemented!()
+        }
+
+        fn marks<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+            _read: u64,
+            _marks: Vec<(u8, u16)>,
+        ) -> BoxFuture<'a, Vec<u8>> {
+            unimplemented!()
+        }
+
+        fn mark_focus(&self, _tab: &str, _epoch: u64, _n: Option<u8>, _scroll: bool) {
+            unimplemented!()
+        }
+
+        fn marks_clear(&self, _tab: &str) {
+            unimplemented!()
+        }
+
+        fn pick<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+        ) -> BoxFuture<'a, Result<Pick, PickFailure>> {
+            unimplemented!()
+        }
+
+        fn pick_read<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+            _pick: u64,
+        ) -> BoxFuture<'a, Option<Pick>> {
+            unimplemented!()
+        }
+
+        fn pick_clear(&self, _tab: &str, _pick: u64) {
+            unimplemented!()
+        }
+
+        fn pick_cancel(&self, _tab: &str) {
+            unimplemented!()
+        }
+
+        fn glow(&self, _tab: &str, _glow: Glow) {
+            unimplemented!()
+        }
+    }
+
+    /// The real browsing tools on the fake page.
+    struct FakeTab(Arc<FakePage>);
+
+    impl AppTools for FakeTab {
+        fn specs(&self) -> Vec<ToolSpec> {
+            McpBrowseActTools.specs()
+        }
+
+        fn preview<'a>(
+            &'a self,
+            _request: &'a ToolRequest,
+        ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+            Box::pin(async { Err(ToolRefusal::Unavailable) })
+        }
+
+        fn run<'a>(
+            &'a self,
+            request: &'a ToolRequest,
+        ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+            Box::pin(async move {
+                run_on(&*self.0, TAB, request)
+                    .await
+                    .map(|content| ToolOutput { content })
+            })
+        }
+    }
+
+    /// A server, its browsing app and the tools on `page`. The last readout is
+    /// kept per app id for the whole process, so each test names its own app.
+    struct Browsing {
+        server: Server,
+        key: AppKey,
+        app: &'static str,
+        tab: FakeTab,
+    }
+
+    impl Browsing {
+        fn new(app: &'static str, right: McpRight, page: Arc<FakePage>) -> Self {
+            let (server, key) = Server::ready_with_ttl(
+                (Off, Off, right),
+                FakeTools::standard(),
+                Duration::from_secs(60),
+            );
+            let records = &server.shared.records;
+            let mut row = records.find_app(APP).flatten().expect("the app row");
+            row.id = app.to_owned();
+            records.put(row);
+            *lock(&records.page) = Some(Arc::clone(&page));
+            Self {
+                server,
+                key,
+                app,
+                tab: FakeTab(page),
+            }
+        }
+
+        async fn call(&self, name: &str, arguments: Value) -> CallToolResult {
+            within(self.server.shared.call_with(
+                &self.tab,
+                self.app,
+                ProfileId::from(1),
+                name,
+                args(arguments),
+            ))
+            .await
+        }
+
+        async fn read(&self) {
+            let result = self.call("browse_read", json!({})).await;
+            assert_eq!(result.is_error, Some(false), "{}", text_of(&result));
+        }
+
+        fn page(&self) -> &FakePage {
+            &self.tab.0
+        }
+
+        fn last_result(&self) -> String {
+            self.server.results().pop().expect("a row")
+        }
+
+        /// No typed text and no address in any activity row or diagnostics
+        /// line.
+        fn assert_clean(&self) {
+            self.server.assert_clean(&self.key);
+            let rows = format!("{:?}", self.server.shared.records.rows());
+            let lines = self.server.shared.lines().join("\n");
+            for secret in [NEEDLE, SITE, "https:"] {
+                assert!(!rows.contains(secret), "{rows}");
+                assert!(!lines.contains(secret), "{lines}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn typing_into_a_password_field_is_refused() {
+        let browsing = Browsing::new("b00000000000000000000001", Change, FakePage::login());
+        browsing.read().await;
+        let result = browsing
+            .call("browse_type", json!({"ref": "e2", "text": NEEDLE}))
+            .await;
+        assert_eq!(text_of(&result), ToolRefusal::Invalid.message());
+        assert_eq!(browsing.last_result(), "refused:invalid");
+        assert_eq!(browsing.page().acted(), 0);
+        assert!(browsing
+            .server
+            .shared
+            .broker
+            .pending(Instant::now())
+            .is_empty());
+        browsing.assert_clean();
+    }
+
+    #[tokio::test]
+    async fn typing_on_a_card_page_is_a_payment_refusal() {
+        let page = FakePage::new(&[
+            (Role::Field(FieldKind::Card), "Card number"),
+            (Role::Field(FieldKind::Text), "Name"),
+        ]);
+        let browsing = Browsing::new("b00000000000000000000002", Change, page);
+        browsing.read().await;
+        for target in ["e1", "e2"] {
+            let result = browsing
+                .call("browse_type", json!({"ref": target, "text": NEEDLE}))
+                .await;
+            assert_eq!(result.is_error, Some(true), "{target}");
+            assert_eq!(browsing.last_result(), "refused:payment_page", "{target}");
+        }
+        assert_eq!(browsing.page().acted(), 0);
+        assert!(browsing
+            .server
+            .shared
+            .broker
+            .pending(Instant::now())
+            .is_empty());
+        browsing.assert_clean();
+    }
+
+    /// Clicks the sign-in button and answers the card with `approve`.
+    async fn submit_login(browsing: &Browsing, approve: bool) -> CallToolResult {
+        browsing.read().await;
+        let answer = async {
+            let id = pending_id(&browsing.server).await;
+            assert_eq!(browsing.page().acted(), 0, "not before the answer");
+            assert!(decide(&browsing.server, &id, approve));
+        };
+        let (result, ()) = within(async {
+            tokio::join!(browsing.call("browse_click", json!({"ref": "e3"})), answer)
+        })
+        .await;
+        result
+    }
+
+    #[tokio::test]
+    async fn a_denied_login_submit_never_acts() {
+        let browsing = Browsing::new("b00000000000000000000003", Change, FakePage::login());
+        let result = submit_login(&browsing, false).await;
+        assert_eq!(result.is_error, Some(true));
+        assert_eq!(browsing.last_result(), "denied");
+        assert_eq!(browsing.page().acted(), 0);
+        browsing.assert_clean();
+    }
+
+    #[tokio::test]
+    async fn an_approved_login_submit_acts_exactly_once() {
+        let browsing = Browsing::new("b00000000000000000000004", Change, FakePage::login());
+        let result = submit_login(&browsing, true).await;
+        assert_eq!(result.is_error, Some(false), "{}", text_of(&result));
+        assert_eq!(browsing.last_result(), "ok");
+        assert_eq!(browsing.page().acted(), 1);
+        assert_eq!(
+            approval_lines(&browsing.server),
+            ["mcp: approval result=approved"]
+        );
+        browsing.assert_clean();
+    }
+
+    #[tokio::test]
+    async fn a_closed_tab_is_not_found_and_a_changed_page_is_invalid() {
+        let page = FakePage::new(&[(Role::Button, "Show more")]);
+        let browsing = Browsing::new("b00000000000000000000005", Change, page);
+        // Without an agent tab no work on it starts.
+        let none = agent_tab::while_held(browsing.app, async { Ok(()) }).await;
+        assert_eq!(none, Err(ToolRefusal::NotFound));
+
+        browsing.read().await;
+        *lock(&browsing.page().epoch) += 1;
+        let result = browsing.call("browse_click", json!({"ref": "e1"})).await;
+        assert_eq!(text_of(&result), ToolRefusal::Invalid.message());
+
+        browsing.page().closed.store(true, Ordering::SeqCst);
+        for (name, arguments) in [
+            ("browse_click", json!({"ref": "e1"})),
+            ("browse_scroll", json!({"direction": "down"})),
+        ] {
+            let result = browsing.call(name, arguments).await;
+            assert_eq!(text_of(&result), ToolRefusal::NotFound.message(), "{name}");
+        }
+        assert_eq!(browsing.page().acted(), 0);
+        browsing.assert_clean();
+    }
+
+    #[tokio::test]
+    async fn only_web_addresses_open_in_the_agent_tab() {
+        for url in [
+            "file:///C:/Windows/win.ini",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+        ] {
+            let opened =
+                agent_tab::open_or_reuse("b00000000000000000000006", ProfileId::from(1), url).await;
+            assert_eq!(opened, Err(ToolRefusal::Invalid), "{url}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_private_window_refuses_every_browsing_call() {
+        let browsing = Browsing::new("b00000000000000000000007", Change, FakePage::login());
+        browsing.server.shared.private.store(true, Ordering::SeqCst);
+        for (name, arguments) in [
+            (
+                "browse_open",
+                json!({"url": format!("https://{SITE}/?q={NEEDLE}")}),
+            ),
+            ("browse_read", json!({})),
+            ("browse_click", json!({"ref": "e3"})),
+            ("browse_type", json!({"ref": "e1", "text": NEEDLE})),
+        ] {
+            let result = browsing.call(name, arguments).await;
+            assert_eq!(text_of(&result), Refusal::PrivateWindow.message(), "{name}");
+            assert_eq!(browsing.last_result(), "refused:private_window", "{name}");
+        }
+        assert_eq!(browsing.page().acted(), 0);
+        assert!(browsing
+            .server
+            .shared
+            .broker
+            .pending(Instant::now())
+            .is_empty());
+        browsing.assert_clean();
+    }
+
+    #[tokio::test]
+    async fn a_read_right_reads_the_page_and_does_not_click() {
+        let page = FakePage::new(&[(Role::Button, "Show more")]);
+        let browsing = Browsing::new("b00000000000000000000008", Read, page);
+        browsing.read().await;
+        let result = browsing.call("browse_click", json!({"ref": "e1"})).await;
+        assert_eq!(text_of(&result), Refusal::ChangesNotAllowed.message());
+        assert_eq!(
+            browsing.server.results(),
+            ["ok", "refused:changes_not_allowed"]
+        );
+        assert_eq!(browsing.page().acted(), 0);
+        browsing.assert_clean();
     }
 }
