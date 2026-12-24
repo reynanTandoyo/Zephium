@@ -4,6 +4,15 @@
 
 fn main() {
   let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+  if target_os == "windows" && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+    // Wry's own lib test program has no application manifest, but Wry imports
+    // functions that only Common Controls v6 exports, so it cannot start.
+    // `rustc-link-arg-tests` does not reach the lib unit-test target. Plain
+    // `rustc-link-arg` applies to this package's own link targets only, never
+    // to a dependent's, and the rlib itself is not linked.
+    println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+    println!("cargo:rustc-link-arg=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'");
+  }
   if target_os == "macos" || target_os == "ios" {
     println!("cargo:rustc-link-lib=framework=WebKit");
   }

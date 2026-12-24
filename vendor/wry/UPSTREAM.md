@@ -16,6 +16,9 @@ Its security-relevant deltas currently enforce these invariants:
   selected URLs to WebKit. The embedder owns picker admission, visible origin
   labelling and navigation/view teardown; no Tauri or agent builder opts in.
 
+- On Windows MSVC, `build.rs` embeds a Common Controls v6 manifest dependency in
+  this package's own link targets so the lib test program can start. It does
+  not change what dependents link.
 - Permission callbacks are available on every supported platform and unhandled
   permission requests fail closed.
 - No script-message/IPC bridge is registered when the embedder supplied no
