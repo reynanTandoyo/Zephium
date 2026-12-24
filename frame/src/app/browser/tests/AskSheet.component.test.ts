@@ -25,6 +25,8 @@ vi.mock("$shared/ipc/bindings", async (original) => {
   const answers: Record<string, unknown> = {
     pagePermissionCardHost: undefined,
     tabsBootstrap: undefined,
+    mcpServerApprovals: [],
+    mcpServerAgentTabs: [],
     sidebarSetHidden: undefined,
     settingGet: null,
     settingSet: { accepted: true, operation_id: null },
