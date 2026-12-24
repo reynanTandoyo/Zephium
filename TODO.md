@@ -20659,8 +20659,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1076-claude): done — Added 20 message keys for approval cards, Undo and sorting tools in all 13 languages; i18n generation ran
 
 ### T-1077 · Frame domain: pending approvals and Undo
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1077-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-991
 - why: docs/frontend.md: projections in domain. Rust decides; the frame only shows and posts.
@@ -20675,19 +20675,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests (unit): event replaces the list; decide sends the exact decision once; a second decide while in flight sends nothing; undo calls the command and reloads.
 - accept: Approvals and Undo are mirrored from Rust with unit tests for the event, decide and undo paths.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/domain/mcp-server --max-warnings 0
+- commit: ce9bdd02c734cc0e1a18ca4e87b0b01b92d2fa05
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/domain/mcp-server/session.svelte.ts; frame/src/shared/ipc/bindings.ts (mcpServerApprovals,mcpServerDecide,mcpServerUndo)
+- note (2026-12-24, phase-T-1077-claude): verify deferred
+- note (2026-12-24, phase-T-1077-claude): done — McpApprovals, session undo and two native events added; tests written, run deferred to TEST. index.ts unchanged (no consumer yet).
 
 ### T-1078 · Approval card for AI apps (shown over the window)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1078-claude
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-991
 - why: Plan section 5; DEC-107 (outward always asks with a preview); DEC-022 (an overlay, never a row that pushes the layout).
 - summary: The card that appears when an AI app wants to do something that needs the person's yes: it says which app, what exactly, shows the time left, and has Deny (default) and Approve.
 - final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1077, T-1076
-- files: frame/src/features/mcp-approval/index.ts,frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/components/ApprovalNotice.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts,frame/src/features/mcp-approval/tests/ApprovalNotice.component.test.ts,frame/src/app/browser/Shell.svelte,frame/src/app/float/FloatApp.svelte,frame/src/app/float/tests/FloatApp.component.test.ts,frame/messages/
+- files: frame/src/features/mcp-approval/index.ts,frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/components/ApprovalNotice.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts,frame/src/features/mcp-approval/tests/ApprovalNotice.component.test.ts,frame/src/app/browser/Shell.svelte,frame/src/app/float/FloatApp.svelte,frame/src/app/float/tests/FloatApp.component.test.ts,frame/messages/,frame/src/app/browser/tests/ApprovalShell.component.test.ts,frame/src/domain/mcp-server/index.ts
 - read: docs/fork-ui-rules.md,frame/src/app/float/FloatApp.svelte,frame/src/domain/surface/float-card.ts,frame/src/app/browser/Shell.svelte,frame/src/features/permissions/components/PagePermissionPrompt.svelte,frame/src/features/permissions/tests/PagePermissionPrompt.component.test.ts,frame/src/domain/mcp-server/approvals.svelte.ts,frame/src/features/address/index.ts
 - steps:
   1. Placement (DEC-119): web pages are native views above the frame, so nothing drawn in the main window can lie over a page. The card is drawn by the float window. The Rust side is ready: FloatCardV1 has the kind approval without content, and the float window may call mcpServerApprovals, mcpServerDecide and mcpServerStopAll and gets the event zephium:mcp-server-approvals.
@@ -20698,11 +20702,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Component tests: the card renders app, label, rows and body text literally (HTML in body stays text); Deny has focus on open; a click within 500 ms does nothing; Esc calls decide(id,false); Approve calls decide(id,true); the next event replaces the card; '+1 waiting' shows with two items; the notice does not change the bounding box of the tab list; the float card is opened once per id.
 - accept: The card shows over the visible page exactly what the Rust preview says, defaults to Deny, works by keyboard, never moves other UI, can be opened again while the request waits, and its component tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mcp-approval; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/features/mcp-approval src/app/browser/Shell.svelte --max-warnings 0; pnpm --dir frame run check:styles
+- commit: d5e1af1a05e8d10b4e468268b7a72cb22a35ebbc
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1078-claude)
+- note (2026-12-24, phase-T-1078-claude): verify deferred
+- note (2026-12-24, phase-T-1078-claude): done — Approval card in the float window (420px, Deny focused, 500 ms settle, Esc = Deny), notice over the tab list with Review, card opened once per request id. Checked: typecheck, eslint, prettier, land check. Component tests written but not run (CODE); check:styles needs a built dist, so not run. Notice is left out of the compact rail (Mail, Calendar, Work, beside panels): no notice layer there. The card opens by itself only while the frame itself has the focus, not while a web page has it; follow-up task filed. Extra test file ApprovalShell.component.test.ts approved by the coordinator.
 
 ### T-1079 · Settings page: Undo button in the activity list
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1079-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-991
 - why: Plan section 6.
@@ -20714,8 +20723,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test: a row with can_undo shows Undo and calls mcpServerUndo with its id; rows without it show no button and keep the same height.
 - accept: Undo appears only where Rust says it can, calls the command, and does not shift rows.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/McpServerPage.component.test.ts; pnpm --dir frame run typecheck
+- commit: 3c56c18c63d77090278b2a5b58054998e9bdeee7
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/features/settings/components/sections/McpServerPage.svelte; frame/src/features/settings/tests/McpServerPage.component.test.ts; frame/src/domain/mcp-server/session.svelte.ts
+- note (2026-12-24, phase-T-1079-claude): verify deferred
+- note (2026-12-24, phase-T-1079-claude): done — Undo button in each activity row (slot reserved in all rows) calls session.undo, disabled while busy; component test added, run deferred to TEST.
 
 ### T-1080 · Tests: change rights, approvals and Undo of the AI apps server
 - status: done
@@ -20854,8 +20867,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1084-claude): done — Added calendar_respond as a CATALOG row (Calendar, Outward) in desktop/src/mcp_server/catalog.rs. The catalog test now asserts the row is Outward, and only close_tab stays unoffered. cargo fmt --check passed by hand; tests and clippy not run in CODE. Follow-ups, not fixed here: (1) the RESPOND preview shows event title, response and calendar but not start time or organizer. (2) Outside apps cannot get an invitation_id: ids are minted only by the UI commands calendar_invitation_parse and mail_invitation_parse (lib.rs), and no Ask or MCP tool calls them, so calendar_respond should be refused as not found for every id until a tool can parse an invitation and return its id (read from the code, not tested).
 
 ### T-1085 · Approval card: clear email preview
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1085-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-992
 - why: Plan section 5: the person approves the exact text.
@@ -20867,8 +20880,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Tests: an email approval renders From, To, Cc, Subject in order and the body literally (including '<b>' as text); a 20 000-character body scrolls inside the box and the card height stays within its max; German locale fits.
 - accept: Email approvals read like an email and never overflow; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mcp-approval; pnpm --dir frame run typecheck
+- commit: 6c9458b9066f5bba22c69eb642cf2bda345ed7c3
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): frame/src/features/mcp-approval/components/ApprovalCard.svelte; frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts
+- note (2026-12-24, phase-T-1085-claude): verify deferred
+- note (2026-12-24, phase-T-1085-claude): done — Approval card shows From, To, Cc, Subject (bold) as a header block, body in a bordered scroll box; an empty Cc line is hidden. Checked: prettier, eslint, typecheck. Component tests written, run in TEST.
 
 ### T-1086 · Messages for mail writing and invitations in all 13 languages
 - status: done
@@ -21082,8 +21099,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1093-claude): done — Added 8 message keys for agent tabs and browsing in all 13 languages; i18n generation ran
 
 ### T-1094 · Tab badge and Stop for an AI app's agent tab
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1094-claude
 - priority: P2 · difficulty: 2 · type: feature · area: frame
 - milestone: T-993
 - why: Plan section 4 (stage 4): a tab the person can see and stop; DEC-022 (reserved slot, no jiggle).
@@ -21097,8 +21114,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: the badge appears for the agent tab only; Stop calls the command; the title's bounding box is the same with and without the badge.
 - accept: The agent tab shows the app's badge and a working Stop; other rows and the title do not move.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabRowAgentBadge.component.test.ts; pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck
+- commit: 9844eea3a682b0abf22699c53a8fb221686be64b
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): docs/fork-ui-rules.md; frame/src/features/tabs/components/TabRow.svelte; frame/src/features/tabs/components/TabList.svelte; frame/src/features/tabs/tests/TabMenu.component.test.ts; frame/src/shared/ipc/bindings.ts (mcpServerAgentTabs,mcpServerStopAgentTab)
+- note (2026-12-24, phase-T-1094-claude): verify deferred
+- note (2026-12-24, phase-T-1094-claude): done — Agent badge and Stop on TabRow, mcpAgentTabs mirror, McpApprovals exported from index; tests written, run deferred to TEST. Follow-up: compact rail (TabRail) shows no badge.
 
 ### T-1095 · Tests: browsing refusals and approvals
 - status: done
@@ -22532,8 +22553,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1171-claude): done — Sample step now clicks the Browse button (not the radio) from Mail and expects All inboxes hidden; header and step comments corrected; docs had no matching sentence, unchanged.
 
 ### T-1172 · AI access Undo: a created event has no Undo, and sorting more than about 25 mails has none
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1172-claude
 - priority: P3 · difficulty: 2 · type: feature · area: mcp
 - milestone: T-991
 - why: The person should be able to undo every simple change of an AI app from the activity list.
@@ -22546,12 +22567,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: 50 refs of one folder fit; a created event carries an Undo that deletes exactly that uid
 - accept: Marking 50 mails of one folder and creating an event both offer Undo in the activity list.
 - verify: cargo test -p zephium-desktop --locked mcp_server::undo
+- commit: f5e51824165bc44afb4e10d4e86a4dc645860bfa
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
 - note (2026-12-24, reynan-claude): T-1179 changes the same places in calendar_write.rs just before this task: take main first. The uid handed over must be the whole uid (T-1177).
+- note (2026-12-24, phase-T-1172-claude): verify deferred
+- note (2026-12-24, phase-T-1172-claude): done — created events carry an Undo (uid on a fixed last line the MCP server cuts off); refs stored grouped by account and folder, old rows still read; tests added. rustfmt only, cargo not run in CODE
 
 ### T-1173 · AI access: an outside app has no way to get an invitation id, so it cannot answer an invitation
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1173-claude
 - priority: P2 · difficulty: 2 · type: bug · area: mcp
 - milestone: T-992
 - why: calendar_respond needs an invitation_id, and only the commands calendar_invitation_parse and mail_invitation_parse of Zephium's own window make one. Every call of an outside app therefore ends as not found.
@@ -22568,29 +22593,38 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: schema refusals; an email without an invitation is NotFound; an unverified sender is reported and calendar_respond still refuses it; the preview shows When and Organizer
 - accept: An AI app can read an invitation email, get its id and ask to answer it; the card shows the event, time, organizer, answer and calendar.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo test -p zephium-desktop --locked calendar
+- commit: 0559613f8af0e4adee0ca9aba918feaa96199370
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1173-claude): verify deferred
+- note (2026-12-24, phase-T-1173-claude): done — new mail_invitation tool hands out invitation_id; calendar_respond card shows When and Organizer; tests added, rustfmt only, cargo not run in CODE
 
 ### T-1174 · AI access: card fields inside an embedded frame of another site are not seen, so such a payment page is not refused
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1174-claude
 - priority: P2 · difficulty: 3 · type: bug · area: browse
 - milestone: T-993
 - why: DEC-107: payments stay with the person.
 - summary: Many shops put the card form in an iframe of the payment provider. The page reader does not see its fields, so browse_classify cannot call the page a payment page. A purchase click still asks the person, because of its wording or the page rules.
 - depends: T-1180
-- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs
+- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-agentic/src/,crates/zephium-agentic/assets/
 - steps:
   1. Probe with a local test page: which facts of a cross-site frame does the readout or the observation behind it have (frame count, host)?
   2. If the host is known, refuse steps on pages with a frame of a closed list of payment providers (Stripe, Adyen, Braintree, PayPal, Klarna, Mollie, Checkout.com, Worldpay, Square); otherwise treat every step on a page with a purchase button and an unreadable frame as outward
   3. Tests with fixed readouts
 - accept: A page with a card form in a known provider's frame refuses every step, or at least always asks.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse_classify
+- commit: 30f5184b7853e50f8ed04ea7349795b015b99b23
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
 - note (2026-12-24, reynan-claude): T-1178 carries a page fact from the page runtime to the readout: use the same way for a frame of a payment provider.
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1174-claude)
+- note (2026-12-24, phase-T-1174-claude): verify deferred
+- note (2026-12-24, phase-T-1174-claude): done — Runtime sends a yes/no fact for a visible frame of a known payment provider (no address); browse_act refuses every step there. Another unread frame asks only beside a purchase button. page_reader now reads pages with an iframe in view, frame left out. fmt and clippy (agentic, engine, desktop, all targets) pass on Windows; tests not run (CODE phase), no live probe, macOS not checked.
 
 ### T-1175 · AI access: mail_send runs Ask Zephium's older send tool, not the one made for AI apps
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1175-claude
 - priority: P1 · difficulty: 2 · type: bug · area: mcp
 - milestone: T-992
 - why: An AI app cannot send a reply or a forward, and the card shows less than planned.
@@ -22601,27 +22635,36 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test: for every catalog row whose inner name an MCP adapter declares, the composite answers with the spec of the MCP adapter (compare description or schema); a second test fails when any two members offer the same name without this being named in a closed list
 - accept: mail_send with reply_to shows In reply to on the card and sends a reply; the test catches a new collision.
 - verify: cargo test -p zephium-desktop --locked mcp_server
+- commit: 4fcaa20a34c71c86ef1cb602447d29067917cf38
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1175-claude): verify deferred
+- note (2026-12-24, phase-T-1175-claude): done — MCP adapters now come before the Ask tools, so mail_send is the AI-app adapter; Ask Zephium unchanged. Two tests added in catalog.rs; not run yet (TEST phase).
 
 ### T-1176 · AI access: mail_list shows only what was stored earlier, so new mail is missing
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1176-claude
 - priority: P2 · difficulty: 2 · type: bug · area: mail
 - milestone: T-991
 - why: 'What is new in my inbox' gets an old answer without a hint.
 - summary: ask_recent in ask_tools reads cached_headers and never asks the server.
-- files: desktop/src/mail.rs
+- files: desktop/src/mail.rs,desktop/src/mcp_server/tools/mail.rs
 - steps:
   1. mail.rs: share the server read of mail_messages (headers_timed, store_headers, prune_expunged) as one function; ask_recent calls it for the first page with a bound of about 8 seconds and falls back to the cache when offline, busy, signed out or too slow
   2. mcp_server mail_list: when the answer comes from the cache, end with one line that says it may be out of date
   3. Tests: fallback on each error; the note appears only for cached answers
 - accept: A mail that has arrived is in the next mail_list answer; offline answers say they may be old.
 - verify: cargo test -p zephium-desktop --locked mail::
+- commit: 731b3bdd54c2b171dad18c1aa1122d34bea80266
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1176-claude)
+- note (2026-12-24, phase-T-1176-claude): verify deferred
+- note (2026-12-24, phase-T-1176-claude): done — mail_list reads the first page from the server (8 s bound), else answers from the cache with an out-of-date line. Edited mail.rs and mcp_server/tools/mail.rs (approved by coordinator). Not compiled or tested yet; verify is deferred to TEST.
 
 ### T-1177 · Calendar tools: long event ids are cut to 120 characters, so such events cannot be changed or deleted
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1177-claude
 - priority: P2 · difficulty: 1 · type: bug · area: calendar
 - milestone: T-991
 - why: Neither an AI app nor Ask Zephium can change or delete an Outlook event.
@@ -22632,16 +22675,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test: a uid of 140 characters comes out whole and is accepted by parse_delete; a uid over the bound prints '-'
 - accept: An Outlook event listed by calendar_list can be changed and deleted with the listed id.
 - verify: cargo test -p zephium-desktop --locked assist_tools::calendar
+- commit: 6f522dbd251d1f53c8d894aed3bcb06873cef9e2
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1177-claude): verify deferred
+- note (2026-12-24, phase-T-1177-claude): done — calendar_read event_line prints the uid whole up to MAX_UID (255, shared with calendar_write) and '-' when it is longer, empty, padded or holds a control character; parse_delete is pub(super) for a round-trip test; tests added in calendar_read.rs and calendar_write.rs; rustfmt --check clean; cargo not run in CODE (tests run in TEST)
 
 ### T-1178 · AI access: a page with a card number field is not recognised as a payment page
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1178-claude
 - priority: P1 · difficulty: 3 · type: bug · area: browse
 - milestone: T-993
 - why: DEC-107: payments stay with the person; the page should be refused outright.
 - summary: secret_fields in browse_act.rs reads the observation behind the readout, but the card field is not there, or has no name.
-- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-agentic/src/
+- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-agentic/src/,crates/zephium-agentic/assets/
 - read: docs/fork-mcp-server-plan.md,crates/zephium-agentic/assets/semantic-runtime-cdp-v1.js
 - steps:
   1. Find out what the observation holds for such a field (role, sensitivity, name): the semantic runtime probably drops a secret field or its name before Rust sees it
@@ -22650,11 +22697,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: fixed observation with a card field is a payment page; a page with a password only is not
 - accept: Every step on a page with a card field is refused with 'Zephium leaves payments to you.'.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo test -p zephium-engine --locked --features agentic-browser page_reader
+- commit: 46434c5607db878257e9dbc4dc05e83ad2024728
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1178-claude)
+- note (2026-12-24, phase-T-1178-claude): verify deferred
+- note (2026-12-24, phase-T-1178-claude): done — A page with a card field is now a payment page for browse_act: every step is refused. Cause: the runtime marks the field secret and the decoder redacted its name before the tools saw it. The decoder now keeps one yes/no fact per page (name in the closed card word list, or autocomplete=cc-* flagged by the runtime as cf:true); no value, name or attribute text is sent. Fork change, upstream files changed: crates/zephium-agentic/assets/semantic-runtime-v1.js (2 lines), assets/semantic-runtime-cdp-v1.js and .json (regenerated by scripts/compact-semantic-runtime.mjs), src/semantic_runtime.rs (pinned digest), src/semantic_wire.rs, src/semantic.rs, src/lib.rs; crates/zephium-engine/src/page_reader.rs. New fork-only file: crates/zephium-agentic/src/card_fields.rs (word list moved from browse_classify.rs). Tests written, not run (CODE phase).
 
 ### T-1179 · Calendar tools: creating an event fails on 7 of 8 calendars shown as writable, without a cause in the log
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1179-claude
 - priority: P2 · difficulty: 2 · type: bug · area: calendar
 - milestone: T-991
 - why: Nobody can tell a signed-out account from a fault, and the AI app is sent to calendars that cannot work.
@@ -22668,11 +22720,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: each variant gives a closed word; the calendar line for a signed-out account
 - accept: A failed calendar write leaves its cause in the log, and the AI app is told what to do.
 - verify: cargo test -p zephium-desktop --locked calendar
+- commit: b898a979cb7b4f91d1dbeb46928192a41061d59a
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1179-claude): verify deferred
+- note (2026-12-24, phase-T-1179-claude): done — calendar_write logs one closed 'calendar: ask_write_failed op kind cause' line; AI apps get a sign-in or read-only sentence for a refused write; calendar_calendars lists a signed-out account as 'sign-in needed'; tests added. rustfmt only, cargo not run in CODE (tests run in TEST).
 
 ### T-1180 · AI access: browse_read right after browse_open sometimes says 'not available', and the next read works
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1180-claude
 - priority: P3 · difficulty: 2 · type: bug · area: browse
 - milestone: T-993
 - why: An AI app gives up or guesses.
@@ -22685,7 +22741,49 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests with the fake page port: NotReady twice, then ok
 - accept: A read right after open answers with the page.
 - verify: cargo test -p zephium-desktop --locked mcp_server
+- commit: 113ade2a1a100c33128feef1198ba3f7dc48d683
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1180-claude): verify deferred
+- note (2026-12-24, phase-T-1180-claude): done — read_page repeats the read on NotReady/Unavailable every 200 ms within LOAD_WAIT; browse_read says it covers the part in view and some main text below; test with a fake page port. Tests not run (CODE phase).
+
+### T-1181 · Compact tab rail: show the AI app badge and Stop on an agent tab
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame
+- milestone: T-993
+- why: The person should see an agent tab in every sidebar form; Stop all in the sign still works there.
+- summary: The full sidebar shows which AI app uses a tab; the compact rail shows nothing.
+- files: frame/src/features/tabs/components/TabRail.svelte
+- steps:
+  1. TabRail.svelte: a small accent dot on the icon in the slot of the other rail indicators, tooltip mcp_agent_tab_badge; Stop through the tab's context menu
+  2. Component test: badge only on the agent tab, no size change
+- accept: The rail marks the agent tab without moving anything.
+- verify: pnpm --dir frame exec vitest run --project component src/features/tabs
+- note (2026-12-24, reynan-claude): added
+
+### T-1182 · Approval card: open by itself while the focus is in a web page, and a notice in the icon rail
+- status: done
+- owner: reynan-claude
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- milestone: T-991
+- why: Found in T-1078: a page is its own native view, so document.hasFocus() in the main frame is false while the page has the focus.
+- summary: When an AI app asks while you are typing or clicking in a web page, the question card only opens after you click Zephium's own sidebar; and in Mail, Calendar, Work or beside a tool panel there is no line to open it again.
+- files: desktop/src/float_card.rs,desktop/src/mcp_server/approvals_ui.rs,frame/src/app/browser/Shell.svelte,frame/src/app/browser/tests/ApprovalShell.component.test.ts,frame/src/features/mcp-approval/index.ts,frame/src/features/mcp-approval/components/ApprovalWaiting.svelte,frame/src/features/mcp-approval/tests/ApprovalWaiting.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/ai-access,desktop/src/float_card.rs
+- steps:
+  1. No IPC type may change in this task (the bindings are not regenerated).
+  2. float_card.rs float_card_open: for the kind approval answer false (refused reason 'background') when the main window is not the active window of the PC. Check with the main window's is_focused() on the main thread; it is true while a web page inside it has the keyboard. The qr kind is unchanged.
+  3. float_card.rs watch_owner, Focused(true): also call a new approvals_ui::owner_active(), which sends the approvals event again when at least one request waits. No loop: the event alone never focuses the main window, and the frame opens a card once per id.
+  4. Shell.svelte offerApprovals: drop document.hasFocus(); for a list with an id not offered yet call openFloatCard and add the ids to offered only when it resolves true, with one call in flight at a time. Closing the card must not open it again for the same id.
+  5. Compact rail (Mail, Calendar, Work, beside a panel): ApprovalWaiting.svelte, a small icon button with the number waiting and a tooltip from mcp_approval_notice, in a zero-height layer of the rail like AiAccessSign, so nothing moves; a click opens the card. Mount it in Shell.svelte where the notice layer is not shown.
+  6. Tests: component tests for 'refused, then opened on the next event', 'once per id', and the rail button; in float_card.rs a source or unit test for the refusal, as its neighbours do.
+- accept: A request that arrives while a web page has the focus opens the card once; no card opens while another app is in front; in the compact rail a waiting request can be opened again.
+- commit: 0ffce0578
+- by: Reynan Henry Tandoyo
+- note (2026-12-24, phase-T-1078-claude): added
+- note (2026-12-24, reynan-claude): forced done outside files: frame/src/features/mcp-approval/components/ApprovalNotice.svelte
+- note (2026-12-24, reynan-claude): done — Rust refuses the approval card only while another app is in front and announces waiting requests again when the window comes back; ApprovalWaiting is the sign where no tab list is shown. Tests written, run in TEST.
 
 ## Done
 
