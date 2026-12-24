@@ -38,8 +38,7 @@ pub(super) struct Entry {
 }
 
 /// Everything the server offers: stage 1 reads, stage 2 sorts mail and changes
-/// the person's own events, stage 3 writes mail. Answering invitations is not
-/// offered.
+/// the person's own events, stage 3 writes mail and answers invitations.
 pub(super) const CATALOG: &[Entry] = &[
     // Tab titles and addresses are private, although the Ask spec says Read.
     Entry {
@@ -183,6 +182,13 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Mail,
         risk: Risk::Outward,
     },
+    // Answering invitations (T-1084): the reply leaves the computer.
+    Entry {
+        name: "calendar_respond",
+        inner: "calendar_respond",
+        area: Area::Calendar,
+        risk: Risk::Outward,
+    },
 ];
 
 /// The row of the MCP tool `name`, if the server offers it.
@@ -301,6 +307,7 @@ mod tests {
         "mail_reply",
         "mail_forward",
         "mail_send",
+        "calendar_respond",
     ];
 
     /// The adapter files that declare those tools, read as source: building
@@ -427,11 +434,18 @@ mod tests {
     }
 
     #[test]
-    fn closing_tabs_and_answering_invitations_are_not_offered() {
-        for name in ["close_tab", "calendar_respond"] {
-            assert!(entry(name).is_none(), "{name}");
-            assert!(CATALOG.iter().all(|row| row.inner != name), "{name}");
-        }
+    fn closing_tabs_is_not_offered() {
+        assert!(entry("close_tab").is_none());
+        assert!(CATALOG.iter().all(|row| row.inner != "close_tab"));
+    }
+
+    #[test]
+    fn answering_invitations_is_outward() {
+        let row = entry("calendar_respond").expect("row");
+        assert_eq!(
+            (row.inner, row.area, row.risk),
+            ("calendar_respond", Area::Calendar, Risk::Outward)
+        );
     }
 
     #[test]
