@@ -36,6 +36,9 @@ const MAX_ID: usize = 64;
 pub(super) const MAX_UID: usize = 255;
 /// Longest event, in days.
 const MAX_DAYS: i64 = 14;
+/// Starts the last line of a create answer, which names the new event as
+/// `[calendar, uid]`. The MCP server cuts it off and keeps it for Undo.
+const CREATED_REF: &str = "event-ref: ";
 const REMINDERS: [u32; 6] = [0, 5, 10, 15, 30, 60];
 
 pub(crate) struct CalendarWriteTools {
@@ -812,11 +815,12 @@ impl AppTools for CalendarWriteTools {
                     let create = parse_create(&request.args, &zone)?;
                     let calendar = Self::calendar_for(&service, create.calendar.as_deref())?;
                     let draft = create_draft(&create, zone.iana_name());
-                    service
+                    let created = service
                         .create_event(&calendar.id, &draft)
                         .await
                         .map_err(|error| write_failed(&service, "create", &calendar, error))?;
-                    "Event created.".to_owned()
+                    let named = json!([created.calendar_id, created.uid]);
+                    format!("Event created.\n{CREATED_REF}{named}")
                 }
                 UPDATE => {
                     let update = parse_update(&request.args)?;

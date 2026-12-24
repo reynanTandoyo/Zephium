@@ -1,9 +1,8 @@
-//! Undo for the sorting calls of outside AI apps (T-1074): read or unread and
-//! flags. The operation that puts things back is stored in the activity row and
-//! runs once, only when the person asks for it. Moves keep no Undo yet, and
-//! `calendar_create` none either: its answer names no uid.
+//! Undo for the changes of outside AI apps (T-1074): read or unread, flags and
+//! a created event. The operation that puts things back is stored in the activity row and
+//! runs once, only when the person asks for it. Moves keep no Undo yet.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use tauri::AppHandle;
 use zephium_core::mcp_server::{McpActivity, MAX_MCP_UNDO_BYTES};
@@ -14,9 +13,20 @@ use crate::mail::AskOrg;
 /// What puts one call back. `read` and `flagged` are the values to restore.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum UndoOp {
-    MarkRead { refs: Vec<MailRefV1>, read: bool },
-    Flag { refs: Vec<MailRefV1>, flagged: bool },
-    DeleteCreated { calendar: String, uid: String },
+    MarkRead {
+        #[serde(serialize_with = "pack", deserialize_with = "unpack")]
+        refs: Vec<MailRefV1>,
+        read: bool,
+    },
+    Flag {
+        #[serde(serialize_with = "pack", deserialize_with = "unpack")]
+        refs: Vec<MailRefV1>,
+        flagged: bool,
+    },
+    DeleteCreated {
+        calendar: String,
+        uid: String,
+    },
 }
 
 impl UndoOp {
@@ -30,6 +40,69 @@ impl UndoOp {
     fn from_text(text: &str) -> Option<Self> {
         serde_json::from_str(text).ok()
     }
+}
+
+/// Account, folder and the uids of its messages.
+type Group = (String, String, Vec<u32>);
+
+fn grouped(refs: &[MailRefV1]) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
+    for reference in refs {
+        match groups.iter_mut().find(|(account, folder, _)| {
+            *account == reference.account && *folder == reference.folder
+        }) {
+            Some((_, _, uids)) => uids.push(reference.uid),
+            None => groups.push((
+                reference.account.clone(),
+                reference.folder.clone(),
+                vec![reference.uid],
+            )),
+        }
+    }
+    groups
+}
+
+/// Stores the refs grouped, so a full call on one folder fits in the row.
+fn pack<S: Serializer>(refs: &[MailRefV1], serializer: S) -> Result<S::Ok, S::Error> {
+    grouped(refs).serialize(serializer)
+}
+
+/// Reads grouped refs, or the one-by-one form of older rows.
+fn unpack<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<MailRefV1>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Grouped(Vec<Group>),
+        Single(Vec<MailRefV1>),
+    }
+    Ok(match Stored::deserialize(deserializer)? {
+        Stored::Single(refs) => refs,
+        Stored::Grouped(groups) => groups
+            .into_iter()
+            .flat_map(|(account, folder, uids)| {
+                uids.into_iter().map(move |uid| MailRefV1 {
+                    account: account.clone(),
+                    folder: folder.clone(),
+                    uid,
+                })
+            })
+            .collect(),
+    })
+}
+
+/// The line `calendar_create` ends its answer with.
+const CREATED_REF: &str = "\nevent-ref: ";
+
+/// Splits the event reference off a `calendar_create` answer: the text without
+/// it, and the Undo that deletes that event.
+pub(super) fn created(content: &str) -> (&str, Option<UndoOp>) {
+    let Some((text, named)) = content.rsplit_once(CREATED_REF) else {
+        return (content, None);
+    };
+    let op = serde_json::from_str::<(String, String)>(named)
+        .ok()
+        .map(|(calendar, uid)| UndoOp::DeleteCreated { calendar, uid });
+    (text, op)
 }
 
 /// The refs whose state differs from `target`. A message whose state is not
@@ -98,19 +171,10 @@ pub(super) fn claim(
 }
 
 async fn organize(app: &AppHandle, refs: &[MailRefV1], action: AskOrg) -> bool {
-    let mut groups: Vec<(&str, &str, Vec<u32>)> = Vec::new();
-    for reference in refs {
-        match groups.iter_mut().find(|(account, folder, _)| {
-            *account == reference.account && *folder == reference.folder
-        }) {
-            Some((_, _, uids)) => uids.push(reference.uid),
-            None => groups.push((&reference.account, &reference.folder, vec![reference.uid])),
-        }
-    }
     let mut ok = true;
-    for (account, folder, uids) in groups {
+    for (account, folder, uids) in grouped(refs) {
         // A failed group does not stop the others from being put back.
-        ok &= crate::mail::ask_tools::ask_organize(app, account, folder, &uids, &action)
+        ok &= crate::mail::ask_tools::ask_organize(app, &account, &folder, &uids, &action)
             .await
             .is_ok();
     }
@@ -190,11 +254,52 @@ mod tests {
         }
         let long = UndoOp::MarkRead {
             refs: (1..=50)
-                .map(|uid| reference(&"f".repeat(100), uid))
+                .map(|uid| reference(&format!("{uid}{}", "f".repeat(100)), uid))
                 .collect(),
             read: true,
         };
         assert_eq!(long.to_text(), None);
+    }
+
+    #[test]
+    fn fifty_refs_of_one_folder_fit() {
+        let op = UndoOp::Flag {
+            refs: (0..50)
+                .map(|uid| reference(&"f".repeat(256), u32::MAX - uid))
+                .collect(),
+            flagged: true,
+        };
+        let text = op.to_text().expect("fits");
+        assert_eq!(UndoOp::from_text(&text), Some(op));
+    }
+
+    #[test]
+    fn an_old_row_is_still_read() {
+        let old =
+            r#"{"MarkRead":{"refs":[{"account":"account","folder":"INBOX","uid":3}],"read":true}}"#;
+        assert_eq!(
+            UndoOp::from_text(old),
+            Some(UndoOp::MarkRead {
+                refs: vec![reference("INBOX", 3)],
+                read: true,
+            })
+        );
+    }
+
+    #[test]
+    fn a_created_event_carries_an_undo_of_exactly_that_uid() {
+        assert!(include_str!("../assist_tools/calendar_write.rs")
+            .contains(r#"const CREATED_REF: &str = "event-ref: ";"#));
+        let (text, op) = created("Event created.\nevent-ref: [\"cal-1\",\"a\\\"b@zephium\"]");
+        assert_eq!(text, "Event created.");
+        assert_eq!(
+            op,
+            Some(UndoOp::DeleteCreated {
+                calendar: "cal-1".to_owned(),
+                uid: "a\"b@zephium".to_owned(),
+            })
+        );
+        assert_eq!(created("Event created."), ("Event created.", None));
     }
 
     #[test]

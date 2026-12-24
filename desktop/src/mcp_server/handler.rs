@@ -514,7 +514,13 @@ pub(super) mod calls {
         let undo = gate.records.undo_before(entry.name, &request.args).await;
         match tokio::time::timeout(gate.deadline, gate.tools.run(request)).await {
             Ok(Ok(output)) => {
-                let content = cut(&output.content, MAX_RESULT_BYTES);
+                let (answer, undo) = if entry.name == "calendar_create" {
+                    let (answer, op) = undo::created(&output.content);
+                    (answer, op.and_then(|op| op.to_text()))
+                } else {
+                    (output.content.as_str(), undo)
+                };
+                let content = cut(answer, MAX_RESULT_BYTES);
                 Outcome {
                     verdict: verdict.to_owned(),
                     result: "ok".to_owned(),
