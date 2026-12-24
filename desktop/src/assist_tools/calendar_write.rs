@@ -778,11 +778,37 @@ impl CalendarWriteTools {
                     described.organizer.as_ref(),
                     answer_label,
                     &calendar.name,
+                    zone,
                 );
             }
             _ => return Err(ToolRefusal::Invalid),
         }
         Ok(preview)
+    }
+}
+
+/// The time of an invitation as the person reads it. The calendar module
+/// writes a date, a wall clock time, or an instant ending in `Z`; an instant
+/// is shown in `zone`. A text in no such form is shown as it comes.
+fn invitation_when(start: &str, end: &str, zone: &TimeZone) -> String {
+    if let (Some(first), Some(after)) = (parse_day(start), parse_day(end)) {
+        // The end of an all-day event is the day after its last one.
+        return match after.yesterday() {
+            Ok(last) if last > first => format!("{first} - {last}"),
+            _ => first.to_string(),
+        };
+    }
+    let local = |text: &str| {
+        if text.ends_with('Z') {
+            let at = text.parse::<Timestamp>().ok()?;
+            Some(at.to_zoned(zone.clone()).datetime())
+        } else {
+            text.parse::<DateTime>().ok()
+        }
+    };
+    match (local(start), local(end)) {
+        (Some(start), Some(end)) => when_text(&When::Timed { start, end }),
+        _ => format!("{start} - {end}"),
     }
 }
 
@@ -793,6 +819,7 @@ fn respond_rows(
     organizer: Option<&CalendarPersonV1>,
     answer: &str,
     calendar: &str,
+    zone: &TimeZone,
 ) -> Vec<(String, String)> {
     let organizer = organizer.map_or_else(String::new, |person| match &person.name {
         Some(name) => format!("{name} <{}>", person.email),
@@ -802,7 +829,7 @@ fn respond_rows(
         ("Event".to_owned(), one_line(summary, 100)),
         (
             "When".to_owned(),
-            one_line(&format!("{start} to {end}"), 100),
+            one_line(&invitation_when(start, end, zone), 100),
         ),
         ("Organizer".to_owned(), one_line(&organizer, 200)),
         ("Response".to_owned(), answer.to_owned()),
@@ -1373,8 +1400,21 @@ mod tests {
             name: Some("Ann".to_owned()),
             partstat: "accepted".to_owned(),
         };
-        let rows = respond_rows("Plan", ("a", "b"), Some(&organizer), "Accept", "Work");
-        assert_eq!(rows[1], ("When".to_owned(), "a to b".to_owned()));
+        let rows = respond_rows(
+            "Plan",
+            ("2026-12-08T08:00:00Z", "2026-12-08T09:00:00Z"),
+            Some(&organizer),
+            "Accept",
+            "Work",
+            &berlin(),
+        );
+        assert_eq!(
+            rows[1],
+            (
+                "When".to_owned(),
+                "2026-12-08 09:00 - 2026-12-08 10:00".to_owned()
+            )
+        );
         assert_eq!(
             rows[2],
             ("Organizer".to_owned(), "Ann <o@x.org>".to_owned())
@@ -1419,6 +1459,21 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn an_invitation_time_is_local_and_all_day_is_dates() {
+        let when = |start, end| invitation_when(start, end, &berlin());
+        assert_eq!(
+            when("2026-07-01T22:30:00Z", "2026-07-01T23:00:00Z"),
+            "2026-07-02 00:30 - 2026-07-02 01:00"
+        );
+        assert_eq!(
+            when("2026-12-08T08:00:00", "2026-12-08T09:00:00"),
+            "2026-12-08 08:00 - 2026-12-08 09:00"
+        );
+        assert_eq!(when("2026-12-24", "2026-12-25"), "2026-12-24");
+        assert_eq!(when("2026-12-24", "2026-12-27"), "2026-12-24 - 2026-12-26");
     }
 
     #[test]

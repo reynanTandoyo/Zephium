@@ -4,6 +4,7 @@
   import * as m from "$shared/i18n/messages";
   import { commands, type McpServerAreaV1 } from "$shared/ipc/bindings";
   import Button from "$shared/ui/Button";
+  import { actionInTitle, rowName, rowValue } from "../lib/wording";
 
   // A card that appears where the person is working must not take a click or a
   // key meant for the page as an answer.
@@ -120,7 +121,7 @@
     {#key current.id}
       <div class="content">
         <h1 id="mcp-approval-title">
-          {m.mcp_approval_title({ app: current.app_label, action: current.label })}
+          {m.mcp_approval_title({ app: current.app_label, action: actionInTitle(current.label) })}
         </h1>
         <p id="mcp-approval-area" class="quiet">
           {m.mcp_approval_area({ area: areaName(current.area) })}
@@ -128,15 +129,15 @@
         {#if email}
           <dl id="mcp-approval-email" data-mcp-approval-email>
             {#each header as row, index (index)}
-              <dt>{row.label}</dt>
+              <dt>{rowName(row.label)}</dt>
               <dd dir="auto" class:subject={row.label === "Subject"}>{row.value}</dd>
             {/each}
           </dl>
         {/if}
         <dl id="mcp-approval-rows">
           {#each others as row, index (index)}
-            <dt>{row.label}</dt>
-            <dd dir="auto">{row.value}</dd>
+            <dt>{rowName(row.label)}</dt>
+            <dd dir="auto">{rowValue(row.label, row.value)}</dd>
           {/each}
         </dl>
         {#if current.body !== null}

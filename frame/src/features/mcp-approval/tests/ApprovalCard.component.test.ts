@@ -57,7 +57,7 @@ async function show() {
 test("shows the app, the label, the rows and the body as plain text", async () => {
   const { screen, onclose } = await show();
   const card = screen.getByRole("alertdialog");
-  await expect.element(card).toHaveAccessibleName("Claude Code wants to Delete event a");
+  await expect.element(card).toHaveAccessibleName("Claude Code wants to delete event a");
   await expect.element(screen.getByText("Area: Calendar")).toBeVisible();
   const cells = [...card.element().querySelectorAll("dt, dd")].map((cell) => cell.textContent);
   expect(cells).toEqual(["Title", "<i>Dentist</i>", "When", "Friday 10:00"]);
@@ -125,7 +125,7 @@ test("the next request replaces the card and starts over", async () => {
   emitNativeEvent("mcpServerApprovals", [request("b")]);
   await expect
     .element(screen.getByRole("alertdialog"))
-    .toHaveAccessibleName("Claude Code wants to Delete event b");
+    .toHaveAccessibleName("Claude Code wants to delete event b");
   await expect.element(screen.getByText("+1 waiting")).not.toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: "Deny" })).toHaveFocus();
   expect(onclose).not.toHaveBeenCalled();

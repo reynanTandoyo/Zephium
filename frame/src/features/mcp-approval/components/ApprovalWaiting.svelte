@@ -3,6 +3,7 @@
   import * as m from "$shared/i18n/messages";
   import type { McpServerApprovalV1 } from "$shared/ipc/bindings";
   import Icon from "$shared/ui/Icon";
+  import { actionText } from "../lib/wording";
 
   /** The sign that an outside AI app waits for an answer, where the sidebar has
    *  no tab list for the notice (Mail, Calendar, Settings, the icon rail). It
@@ -20,7 +21,9 @@
     onreview: () => void;
   } = $props();
 
-  let text = $derived(m.mcp_approval_notice({ app: approval.app_label, action: approval.label }));
+  let text = $derived(
+    m.mcp_approval_notice({ app: approval.app_label, action: actionText(approval.label) }),
+  );
 </script>
 
 <!-- A slot with no height, above the sign of the connected apps (DEC-022). -->

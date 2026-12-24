@@ -3,6 +3,7 @@
   import * as attention from "$session/attention.svelte";
   import * as m from "$shared/i18n/messages";
   import type { McpServerApprovalV1 } from "$shared/ipc/bindings";
+  import { actionText } from "../lib/wording";
 
   /** The line that stays while an outside AI app waits for an answer. The card
    *  itself floats over the page and closes on any outside click, without an
@@ -21,7 +22,9 @@
     onpresence?: (shown: boolean) => void;
   } = $props();
 
-  let text = $derived(m.mcp_approval_notice({ app: approval.app_label, action: approval.label }));
+  let text = $derived(
+    m.mcp_approval_notice({ app: approval.app_label, action: actionText(approval.label) }),
+  );
 
   // A hidden column comes out while the question waits.
   $effect(() => attention.hold());
