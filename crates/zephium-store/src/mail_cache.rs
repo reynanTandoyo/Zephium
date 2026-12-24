@@ -923,6 +923,47 @@ impl<'a> MailCache<'a> {
         Ok(removed)
     }
 
+    /// Drops one message the server no longer has: its row, sealed body and
+    /// search rows. Returns `false` when it was not cached.
+    pub fn drop_stale_message(
+        &mut self,
+        account_id: &str,
+        folder: &str,
+        uid: u32,
+    ) -> rusqlite::Result<bool> {
+        Ok(self.remove_messages(account_id, folder, &[uid])? > 0)
+    }
+
+    /// After a page read: drops the cached messages with a UID in
+    /// `low..=high`, the range the server answered for, that are not in
+    /// `present`. Messages outside the range are not touched.
+    pub fn prune_expunged(
+        &mut self,
+        account_id: &str,
+        folder: &str,
+        low: u32,
+        high: u32,
+        present: &[u32],
+    ) -> rusqlite::Result<usize> {
+        let cached: Vec<u32> = self
+            .conn
+            .prepare_cached(
+                "SELECT uid FROM mail_messages
+                 WHERE account_id = ?1 AND folder = ?2 AND uid BETWEEN ?3 AND ?4",
+            )?
+            .query_map(params![account_id, folder, low, high], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let present: std::collections::HashSet<u32> = present.iter().copied().collect();
+        let gone: Vec<u32> = cached
+            .into_iter()
+            .filter(|uid| !present.contains(uid))
+            .collect();
+        if gone.is_empty() {
+            return Ok(0);
+        }
+        self.remove_messages(account_id, folder, &gone)
+    }
+
     /// Caches a sealed body, then evicts the least recently cached bodies until
     /// the total fits [`MAX_CACHED_BODY_BYTES`]. Returns `false` when `sealed`
     /// is outside `29..=MAX_SEALED_BODY_BYTES` or the header row is not cached.
@@ -2092,6 +2133,45 @@ mod tests {
                 .is_empty());
         }
         assert_eq!(search_map_count(&conn), 0);
+    }
+
+    #[test]
+    fn a_stale_message_leaves_with_its_search_hits_and_nothing_else() {
+        let mut conn = meta();
+        {
+            let mut cache = MailCache::new(&mut conn);
+            cache.save_account(&account("a1")).unwrap();
+            cache
+                .replace_folders("a1", &[folder("INBOX", 7), folder("Archive", 3)])
+                .unwrap();
+            let rows: Vec<MailMessageRecord> = (1..=5)
+                .map(|uid| {
+                    let mut row = message(uid);
+                    row.subject = format!("Token{uid}");
+                    row
+                })
+                .collect();
+            cache.store_headers("a1", "INBOX", Some(7), &rows).unwrap();
+            cache
+                .store_headers("a1", "Archive", Some(3), &rows[..1])
+                .unwrap();
+            let hits = |cache: &MailCache<'_>, word: &str| {
+                cache.search_cached(None, None, word, 10).unwrap().len()
+            };
+
+            assert!(cache.drop_stale_message("a1", "INBOX", 1).unwrap());
+            assert!(!cache.drop_stale_message("a1", "INBOX", 1).unwrap());
+            // The same uid in another folder stays.
+            assert_eq!(hits(&cache, "Token1"), 1);
+
+            // The server answered for 2..=4 and still has only 3.
+            assert_eq!(cache.prune_expunged("a1", "INBOX", 2, 4, &[3]).unwrap(), 2);
+            assert_eq!(hits(&cache, "Token2"), 0);
+            assert_eq!(hits(&cache, "Token3"), 1);
+            assert_eq!(hits(&cache, "Token4"), 0);
+            assert_eq!(hits(&cache, "Token5"), 1);
+        }
+        assert_eq!(search_map_count(&conn), 3);
     }
 
     #[test]

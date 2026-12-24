@@ -3147,8 +3147,17 @@ pub(crate) async fn mail_messages(
                 let rows: Vec<MailMessageRecord> =
                     live.messages.iter().filter_map(message_record).collect();
                 let (id, path, validity) = (account.id.clone(), folder.clone(), live.uid_validity);
+                let present: Vec<u32> = rows.iter().map(|row| row.uid).collect();
+                let range = answered_range(&present, page.before_uid, live.next_before, live.total);
                 // The cache is an aid; failing to fill it never fails the read.
-                let _ = db(move |cache| cache.store_headers(&id, &path, validity, &rows)).await;
+                let _ = db(move |cache| {
+                    cache.store_headers(&id, &path, validity, &rows)?;
+                    if let Some((low, high)) = range {
+                        cache.prune_expunged(&id, &path, low, high, &present)?;
+                    }
+                    Ok(())
+                })
+                .await;
                 Ok(MailPageV1 {
                     messages: live.messages.iter().map(message_out).collect(),
                     next_before: live.next_before,
@@ -3194,6 +3203,30 @@ fn cache_fallback(error: MailError) -> bool {
         error,
         MailError::Offline | MailError::Timeout | MailError::Tls
     )
+}
+
+/// The UID range one server page answered for completely: from its cursor (or
+/// UID 1 at the end of the folder) up to `before_uid`, or without one up to
+/// the newest UID it listed. `None` when nothing bounds it.
+fn answered_range(
+    present: &[u32],
+    before_uid: Option<u32>,
+    next_before: Option<u32>,
+    total: u32,
+) -> Option<(u32, u32)> {
+    let low = next_before.unwrap_or(1);
+    let high = match before_uid {
+        Some(before) => before.checked_sub(1)?,
+        None if total == 0 => u32::MAX,
+        None => present.iter().copied().max()?,
+    };
+    (low <= high).then_some((low, high))
+}
+
+/// Only the server saying it has no such message drops the saved copy; being
+/// offline, busy, slow or signed out says nothing about the message.
+fn drops_cached(error: &MailError) -> bool {
+    matches!(error, MailError::NotFound)
 }
 
 fn cached_folder_ok(folder: &str) -> bool {
@@ -3352,7 +3385,20 @@ pub(crate) async fn mail_message(
     let started = std::time::Instant::now();
     let outcome = async {
         let account = load_account(&account).await?;
-        Ok::<_, MailError>(body_out(&read_body(&account, &folder, uid).await?))
+        match read_body(&account, &folder, uid).await {
+            Ok(body) => Ok::<_, MailError>(body_out(&body)),
+            Err(error) => {
+                if drops_cached(&error) {
+                    let (id, path) = (account.id.clone(), folder.clone());
+                    let dropped = db(move |cache| cache.drop_stale_message(&id, &path, uid)).await;
+                    log("stale_dropped", dropped.is_ok());
+                    if dropped == Ok(true) {
+                        announce_removed(caller.app_handle(), &account.id, &folder);
+                    }
+                }
+                Err(error)
+            }
+        }
     }
     .await;
     log_ms("message", outcome.is_ok(), started);
@@ -6404,6 +6450,36 @@ pub(crate) async fn mail_watch_folder(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_not_found_drops_the_saved_message() {
+        assert!(drops_cached(&MailError::NotFound));
+        for error in [
+            MailError::Offline,
+            MailError::Timeout,
+            MailError::Tls,
+            MailError::Busy,
+            MailError::Protocol,
+            MailError::ServerRejected,
+            MailError::TooLarge,
+            MailError::Internal,
+            MailError::InvalidInput,
+        ] {
+            assert!(!drops_cached(&error));
+        }
+    }
+
+    #[test]
+    fn a_page_prunes_only_the_range_the_server_answered_for() {
+        assert_eq!(answered_range(&[9, 7], None, Some(7), 20), Some((7, 9)));
+        assert_eq!(answered_range(&[5, 3], Some(7), None, 20), Some((1, 6)));
+        assert_eq!(
+            answered_range(&[], Some(900), Some(400), 20),
+            Some((400, 899))
+        );
+        assert_eq!(answered_range(&[], None, None, 0), Some((1, u32::MAX)));
+        assert_eq!(answered_range(&[], None, Some(400), 20), None);
+    }
 
     #[test]
     fn a_mail_refusal_reads_as_a_calendar_refusal() {
