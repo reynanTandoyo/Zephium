@@ -3582,6 +3582,7 @@ pub(crate) use ask_tools::{
 pub(crate) mod ask_tools {
     use super::*;
     use zephium_ipc::page_assist::{mail_refs_ok, MailRefV1, MailScopeV1};
+    use zephium_mail::compose_reply;
 
     /// Most cached rows one search reads before the unread filter.
     const MAX_SEARCH_SCAN: usize = 200;
@@ -4183,6 +4184,238 @@ pub(crate) mod ask_tools {
         outcome.map_err(Into::into)
     }
 
+    /// Most recipients (To and Cc together) of one message.
+    const MAX_COMPOSE_RECIPIENTS: usize = 20;
+    /// Longest text an app writes, in characters.
+    const MAX_COMPOSE_BODY_CHARS: usize = 20_000;
+
+    /// What [`ask_compose`] builds. An app names the message it answers; it
+    /// never gives thread headers, a Bcc or an attachment.
+    #[derive(Clone, Debug)]
+    pub(crate) enum AskCompose {
+        New {
+            to: Vec<String>,
+            cc: Vec<String>,
+            subject: String,
+        },
+        Reply {
+            reference: MailRefV1,
+            all: bool,
+        },
+        Forward {
+            reference: MailRefV1,
+            to: Vec<String>,
+            cc: Vec<String>,
+        },
+    }
+
+    impl AskCompose {
+        fn reference(&self) -> Option<&MailRefV1> {
+            match self {
+                Self::New { .. } => None,
+                Self::Reply { reference, .. } | Self::Forward { reference, .. } => Some(reference),
+            }
+        }
+    }
+
+    /// Builds a plain-text message without storing or sending it. A reply or
+    /// forward is made from the original, which must be in `account`. The text
+    /// of an encrypted original never leaves it: a forward is refused and a
+    /// reply quotes nothing.
+    pub(crate) async fn ask_compose(
+        account: &str,
+        kind: AskCompose,
+        body: &str,
+    ) -> Result<Draft, MailErrorV1> {
+        ask_compose_with(
+            crate::private_window::private_in_front(),
+            enabled(),
+            account,
+            kind,
+            body,
+        )
+        .await
+    }
+
+    async fn ask_compose_with(
+        private: bool,
+        enabled: bool,
+        account: &str,
+        kind: AskCompose,
+        body: &str,
+    ) -> Result<Draft, MailErrorV1> {
+        admission(private, enabled)?;
+        compose_args(account, &kind, body)?;
+        let _permit = ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)?;
+        let outcome = async {
+            let account = load_account(account).await?;
+            let original = match kind.reference() {
+                Some(reference) => {
+                    Some(read_body(&account, &reference.folder, reference.uid).await?)
+                }
+                None => None,
+            };
+            let mut own = vec![account.email.clone()];
+            own.extend(aliases_of(&account));
+            build_draft(kind, original.as_ref(), &own, body)
+        }
+        .await;
+        log("ask_build_draft", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    /// The limits that need no original, checked before anything is read.
+    fn compose_args(account: &str, kind: &AskCompose, body: &str) -> Result<(), MailError> {
+        let reference_ok = kind.reference().is_none_or(|reference| {
+            mail_refs_ok(MailScopeV1::Message, std::slice::from_ref(reference))
+                && reference.account == account
+                && reference.uid != 0
+        });
+        let fields_ok = match kind {
+            AskCompose::New { to, cc, subject } => recipients_ok(to, cc) && subject_ok(subject),
+            AskCompose::Reply { .. } => true,
+            AskCompose::Forward { to, cc, .. } => recipients_ok(to, cc),
+        };
+        let body_ok = body.chars().count() <= MAX_COMPOSE_BODY_CHARS;
+        if mail::id_ok(account) && reference_ok && fields_ok && body_ok {
+            Ok(())
+        } else {
+            Err(MailError::InvalidInput)
+        }
+    }
+
+    fn recipients_ok(to: &[String], cc: &[String]) -> bool {
+        (1..=MAX_COMPOSE_RECIPIENTS).contains(&(to.len() + cc.len()))
+            && to.iter().chain(cc).all(|email| mail::email_ok(email))
+    }
+
+    fn subject_ok(subject: &str) -> bool {
+        subject.chars().count() <= compose_reply::MAX_SUBJECT_CHARS
+            && !subject.chars().any(char::is_control)
+    }
+
+    fn build_draft(
+        kind: AskCompose,
+        original: Option<&MessageBody>,
+        own: &[String],
+        body: &str,
+    ) -> Result<Draft, MailError> {
+        let plain = |emails: Vec<String>| -> Vec<Address> {
+            emails
+                .into_iter()
+                .map(|email| Address { name: None, email })
+                .collect()
+        };
+        let draft = match kind {
+            AskCompose::New { to, cc, subject } => Draft {
+                to: plain(to),
+                cc: plain(cc),
+                subject,
+                text: body.to_owned(),
+                ..Draft::default()
+            },
+            AskCompose::Reply { all, .. } => {
+                let original = original.ok_or(MailError::Internal)?;
+                let date = compose_date(original);
+                let source = compose_source(original, &date);
+                compose_reply::reply_draft(&source, own, all, body)
+            }
+            AskCompose::Forward { to, cc, .. } => {
+                let original = original.ok_or(MailError::Internal)?;
+                let date = compose_date(original);
+                let source = compose_source(original, &date);
+                if source.text.is_none() {
+                    return Err(MailError::InvalidInput);
+                }
+                compose_reply::forward_draft(&source, plain(to), plain(cc), body)
+            }
+        };
+        check_draft(&draft)?;
+        Ok(draft)
+    }
+
+    /// The parts of the original a draft may use; no text when it was encrypted.
+    fn compose_source<'a>(original: &'a MessageBody, date: &'a str) -> compose_reply::Original<'a> {
+        let encrypted = original
+            .security
+            .as_ref()
+            .is_some_and(|security| security.encrypted);
+        compose_reply::Original {
+            header: &original.header,
+            reply_to: &original.reply_to,
+            text: (!encrypted)
+                .then(|| original.text.as_deref().unwrap_or(&original.header.snippet)),
+            date,
+        }
+    }
+
+    /// The original's date in local time, as the frame's default format.
+    fn compose_date(original: &MessageBody) -> String {
+        use zephium_calendar::jiff::{tz::TimeZone, Timestamp};
+        original
+            .header
+            .date
+            .and_then(|seconds| Timestamp::from_second(seconds).ok())
+            .map(|at| {
+                at.to_zoned(TimeZone::system())
+                    .strftime("%d.%m.%Y %H:%M")
+                    .to_string()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The limits of a finished draft, checked again before it is stored or
+    /// sent: only what [`ask_compose`] can build passes.
+    fn check_draft(draft: &Draft) -> Result<(), MailError> {
+        let count = draft.to.len() + draft.cc.len();
+        let ok = (1..=MAX_COMPOSE_RECIPIENTS).contains(&count)
+            && draft
+                .to
+                .iter()
+                .chain(&draft.cc)
+                .all(|address| mail::email_ok(&address.email))
+            && subject_ok(&draft.subject)
+            && draft.text.chars().count()
+                <= MAX_COMPOSE_BODY_CHARS + compose_reply::MAX_ADDED_CHARS
+            && draft.bcc.is_empty()
+            && draft.html.is_none()
+            && draft.attachments.is_empty()
+            && draft.calendar.is_none()
+            && draft.protection.is_none();
+        ok.then_some(()).ok_or(MailError::InvalidInput)
+    }
+
+    /// Stores a draft made by [`ask_compose`] in the Drafts folder and returns
+    /// its Message-ID (servers do not reliably tell the new uid).
+    pub(crate) async fn ask_save_draft(
+        account: &str,
+        draft: &Draft,
+    ) -> Result<String, MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            check_draft(draft)?;
+            let account = load_account(account).await?;
+            runtime().engine.save_draft(&account, draft, None).await
+        }
+        .await;
+        log("ask_save_draft", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    /// Sends a draft made by [`ask_compose`]. The caller asks the person first.
+    pub(crate) async fn ask_send_draft(account: &str, draft: &Draft) -> Result<(), MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            check_draft(draft)?;
+            let account = load_account(account).await?;
+            runtime().engine.send(&account, draft).await?;
+            Ok::<_, MailError>(())
+        }
+        .await;
+        log("ask_send_draft", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
     /// Sends one iTIP `METHOD:REPLY` message produced by `zephium_calendar`.
     /// The caller supplies the validated `CalendarItipReplyV1` fields; the
     /// model never crafts raw iCalendar text.
@@ -4388,6 +4621,129 @@ pub(crate) mod ask_tools {
                     Err(MailErrorV1::InvalidInput),
                     "{account:?} {folder:?} {limit}"
                 );
+            }
+        }
+
+        fn new_mail(to: Vec<String>, subject: &str) -> AskCompose {
+            AskCompose::New {
+                to,
+                cc: Vec::new(),
+                subject: subject.to_owned(),
+            }
+        }
+
+        fn forward_to(email: &str) -> AskCompose {
+            AskCompose::Forward {
+                reference: reference("m01", "INBOX", 7),
+                to: vec![email.to_owned()],
+                cc: Vec::new(),
+            }
+        }
+
+        fn received(encrypted: bool) -> MessageBody {
+            MessageBody {
+                header: MessageHeader {
+                    subject: "Plan".to_owned(),
+                    message_id: Some("m4@x".to_owned()),
+                    from: vec![Address {
+                        name: None,
+                        email: "ann@x.org".to_owned(),
+                    }],
+                    snippet: "secret words".to_owned(),
+                    ..MessageHeader::default()
+                },
+                text: Some("secret words".to_owned()),
+                security: Some(zephium_mail::crypto::Security {
+                    protocol: zephium_mail::crypto::Protocol::OpenPgp,
+                    encrypted,
+                    signature: None,
+                    problem: None,
+                }),
+                ..MessageBody::default()
+            }
+        }
+
+        #[tokio::test]
+        async fn compose_refuses_bad_arguments_before_any_read() {
+            let ann = || vec!["ann@x.org".to_owned()];
+            let many: Vec<String> = (0..21).map(|n| format!("p{n}@x.org")).collect();
+            let reply = |account: &str, uid| AskCompose::Reply {
+                reference: reference(account, "INBOX", uid),
+                all: false,
+            };
+            for (account, kind, body) in [
+                ("m01", new_mail(many, "S"), String::new()),
+                ("m01", new_mail(Vec::new(), "S"), String::new()),
+                ("m01", new_mail(vec!["nonsense".into()], "S"), String::new()),
+                ("m01", new_mail(ann(), &"s".repeat(201)), String::new()),
+                ("m01", new_mail(ann(), "S\r\nBcc: b@x.org"), String::new()),
+                ("m01", new_mail(ann(), "S"), "b".repeat(20_001)),
+                ("bad id", new_mail(ann(), "S"), String::new()),
+                ("m01", forward_to("c@@x.org"), String::new()),
+                ("m01", reply("m02", 7), String::new()),
+                ("m01", reply("m01", 0), String::new()),
+            ] {
+                assert_eq!(
+                    ask_compose_with(false, true, account, kind.clone(), &body).await,
+                    Err(MailErrorV1::InvalidInput),
+                    "{kind:?}"
+                );
+            }
+            assert_eq!(
+                ask_compose_with(true, true, "m01", new_mail(ann(), "S"), "").await,
+                Err(MailErrorV1::Private)
+            );
+            assert_eq!(
+                ask_compose_with(false, false, "m01", new_mail(ann(), "S"), "").await,
+                Err(MailErrorV1::Disabled)
+            );
+        }
+
+        #[test]
+        fn the_text_of_an_encrypted_original_never_enters_a_draft() {
+            let own = ["me@example.com".to_owned()];
+            let reply = || AskCompose::Reply {
+                reference: reference("m01", "INBOX", 7),
+                all: true,
+            };
+            let secret = received(true);
+            assert_eq!(
+                build_draft(forward_to("bob@x.org"), Some(&secret), &own, "See"),
+                Err(MailError::InvalidInput)
+            );
+            let draft = build_draft(reply(), Some(&secret), &own, "Yes").unwrap();
+            assert_eq!(draft.text, "Yes");
+            let signed = received(false);
+            for kind in [reply(), forward_to("bob@x.org")] {
+                let draft = build_draft(kind, Some(&signed), &own, "Yes").unwrap();
+                assert!(draft.text.contains("secret words"));
+            }
+        }
+
+        #[test]
+        fn a_finished_draft_is_checked_again() {
+            let good = build_draft(
+                new_mail(vec!["ann@x.org".to_owned()], "S"),
+                None,
+                &[],
+                "Hello",
+            )
+            .unwrap();
+            assert_eq!(check_draft(&good), Ok(()));
+            let blind = Draft {
+                bcc: good.to.clone(),
+                ..good.clone()
+            };
+            let rich = Draft {
+                html: Some("<p>Hello</p>".to_owned()),
+                ..good.clone()
+            };
+            let crowded = Draft {
+                cc: vec![good.to[0].clone(); 20],
+                ..good
+            };
+            for draft in [blind, rich, crowded] {
+                assert_eq!(check_draft(&draft), Err(MailError::InvalidInput));
             }
         }
     }

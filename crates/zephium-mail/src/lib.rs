@@ -12,6 +12,7 @@ pub mod auth;
 pub mod autoconfig;
 pub mod bodystructure;
 pub mod cache_seal;
+pub mod compose_reply;
 pub mod crypto;
 pub mod dkim;
 pub mod engine;
