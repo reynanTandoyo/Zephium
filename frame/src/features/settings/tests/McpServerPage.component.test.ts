@@ -85,6 +85,10 @@ const ok = <T>(data: T) => ({ status: "ok" as const, data });
 const open = () =>
   render(Stage, { title: "AI access", description: "Description", page: McpServerPage });
 
+/** The page slides in: measured before that ends, a box is off by a fraction,
+ *  and a click makes the driver scroll. */
+const settled = () => Promise.all(document.getAnimations().map((animation) => animation.finished));
+
 beforeEach(async () => {
   await page.viewport(1100, 1000);
   for (const mock of Object.values(native)) mock.mockReset();
@@ -121,6 +125,7 @@ test("connecting Claude Code shows its command in the same place and copies it",
   const content = screen.container.querySelector<HTMLElement>(".settings-content")!;
   const area = screen.container.querySelector<HTMLElement>("[data-setup-area]")!;
   await expect.element(screen.getByText("Nothing yet.")).toBeInTheDocument();
+  await settled();
   const height = content.scrollHeight;
   const box = area.getBoundingClientRect().height;
 
@@ -180,8 +185,7 @@ test("a refused right stays where it was and says so without moving the page", a
   const screen = await open();
   const mail = screen.getByRole("radiogroup", { name: "My Claude: Mail" });
   await expect.element(mail).toBeVisible();
-  // The page slides in; measured or clicked before that ends, the driver scrolls.
-  await Promise.all(document.getAnimations().map((animation) => animation.finished));
+  await settled();
   const before = mail.element().getBoundingClientRect().top;
   await mail.getByRole("radio", { name: "Read", exact: true }).click();
   await expect
