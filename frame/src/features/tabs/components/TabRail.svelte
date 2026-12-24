@@ -4,6 +4,7 @@
   import { tabs } from "$domain/tabs";
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
+  import { mcpAgentTabs } from "$domain/mcp-server";
   import { Add01Icon, Cancel01Icon, GridViewIcon } from "@hugeicons/core-free-icons";
   import { tabFallbackIcon } from "../lib/tab-icon";
   import { tabAsleep } from "../lib/tab-asleep";
@@ -52,6 +53,9 @@
   // Folded, the stage keeps its box and only turns invisible and inert, so
   // the space button above and the dock below never move (DEC-022).
   const folded = $derived(foldable && railTabsFold.folded);
+  $effect(() => {
+    void mcpAgentTabs.start();
+  });
 
   function handleContextMenu(event: MouseEvent, tab: TabView) {
     event.preventDefault();
@@ -176,6 +180,7 @@
         {#each entries as tab, index (tab.id)}
           {@const active = tab.id === tabs.activeId()}
           {@const canClose = closable.has(tab.id) && !tabs.loneNewTab(tab.id)}
+          {@const agentApp = mcpAgentTabs.appFor(tab.id)}
           <li
             data-asleep={tabAsleep(tab, active) || undefined}
             data-cascade
@@ -193,6 +198,9 @@
               title={tab.title || m.untitled_tab()}
               aria-current={active ? "page" : undefined}
               aria-label={tab.title || m.untitled_tab()}
+              aria-description={agentApp === null
+                ? undefined
+                : m.mcp_agent_tab_badge({ app: agentApp })}
               oncontextmenu={(event) => handleContextMenu(event, tab)}
               onpointerdown={(event) => drag.down(event, tab.id)}
               onpointermove={(event) => drag.move(event)}
@@ -211,6 +219,10 @@
                 notched={!!tab.audio}
               />
               <span data-zephium-tab-label class="sr-only">{tab.title}</span>
+              {#if agentApp !== null}<span
+                  class="rail-agent"
+                  title={m.mcp_agent_tab_badge({ app: agentApp })}
+                ></span>{/if}
             </button>
             {#if tab.capture}<span class="rail-capture"
                 ><CaptureControl
@@ -371,6 +383,23 @@
   @media (prefers-reduced-motion: reduce) {
     .rail-list > li[data-asleep="true"] :global(.favicon) {
       transition: none;
+    }
+  }
+
+  /* Lies on the mark's free corner, so the square keeps its size (DEC-022). */
+  .rail-agent {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-capsule);
+    background: var(--color-accent);
+  }
+
+  @media (forced-colors: active) {
+    .rail-agent {
+      background: CanvasText;
     }
   }
 

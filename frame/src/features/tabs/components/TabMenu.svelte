@@ -6,7 +6,8 @@
   import { tabs, tabGroups } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
   import { readingList } from "$domain/reading-list";
-  import { tabMenuActions, tabMenuEntries, GROUP_NEW, parseGroupId } from "../lib/tab-menu";
+  import { mcpAgentTabs } from "$domain/mcp-server";
+  import { tabMenuActions, tabMenuEntries, AGENT_STOP, GROUP_NEW, parseGroupId } from "../lib/tab-menu";
   import { canPutToSleep, shownTabIds } from "../lib/tab-sleep";
 
   let menu: ContextMenu | undefined;
@@ -62,6 +63,7 @@
             node?.parent_id !== null && node?.parent_id !== undefined ? node.parent_id : null,
         },
         req.media ? null : sleep,
+        mcpAgentTabs.appFor(req.id) !== null,
       );
       menu?.open({ x: req.x, y: req.y });
     });
@@ -69,6 +71,10 @@
 
   function onselect(action: string) {
     if (activeId === null) return;
+    if (action === AGENT_STOP) {
+      void mcpAgentTabs.stop(activeId);
+      return;
+    }
     if (action === "readingList") {
       const profile = tabs.profile()?.id;
       const tab = tabs.tabs().find((candidate) => candidate.id === activeId);

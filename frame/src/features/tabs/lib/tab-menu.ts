@@ -17,6 +17,7 @@ import {
   MoveToIcon,
   PinIcon,
   PinOffIcon,
+  StopIcon,
   VideoOffIcon,
   VolumeHighIcon,
   VolumeMute01Icon,
@@ -80,6 +81,7 @@ export type TabMenuGroups = {
   current: string | null;
 };
 
+export const AGENT_STOP = "agentStop";
 export const GROUP_NEW = "group=new";
 export const GROUP_OUT = "group=out";
 const GROUP_PREFIX = "group=";
@@ -133,6 +135,8 @@ export function tabMenuEntries(
    * item, as when Sleeping tabs is off.
    */
   sleep: boolean | null = null,
+  /** Fork (T-1181): an AI app is working in this tab, so its Stop is offered. */
+  agent = false,
 ): MenuEntry[] {
   if (ctx.media_only) {
     const entries: MenuEntry[] = [];
@@ -242,6 +246,15 @@ export function tabMenuEntries(
       label: m.tab_sleep_now(),
       icon: Moon02Icon,
       disabled: !sleep,
+    });
+  }
+
+  if (agent) {
+    entries.push({
+      kind: "item",
+      id: AGENT_STOP,
+      label: m.mcp_agent_tab_stop(),
+      icon: StopIcon,
     });
   }
 
