@@ -1214,9 +1214,15 @@ mod tests {
             .passages
             .retain(|it| !matches!(it.role, Role::Field(kind) if kind.protected()));
         let mut last = LastRead::new("t1", &readout);
-        assert_eq!(last.class_of(&step(Verb::Click, 2)), ActClass::Plain);
+        // The link: the page's only button beside a field counts as submit.
+        assert_eq!(last.class_of(&step(Verb::Click, 3)), ActClass::Plain);
         last.embedded = Embedded::Payment;
-        for (verb, target) in [(Verb::Click, 2), (Verb::Fill, 4), (Verb::Click, 99)] {
+        for (verb, target) in [
+            (Verb::Click, 2),
+            (Verb::Click, 3),
+            (Verb::Fill, 4),
+            (Verb::Click, 99),
+        ] {
             assert_eq!(last.class_of(&step(verb, target)), ActClass::PaymentPage);
         }
     }

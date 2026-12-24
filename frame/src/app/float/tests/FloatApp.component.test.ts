@@ -182,11 +182,13 @@ test("Escape denies the request first; the card closes once nothing waits", asyn
   await expect.poll(() => native.layout.mock.calls.length).toBeGreaterThan(0);
   await new Promise((resolve) => setTimeout(resolve, 550));
 
+  // A real key goes to the focused element, so the card's listener comes first.
   const escape = () =>
-    window.dispatchEvent(
+    document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
   escape();
+  await expect.poll(() => native.decide.mock.calls.length).toBe(1);
   expect(native.decide).toHaveBeenCalledExactlyOnceWith({ id: "a", approve: false });
   expect(native.close).not.toHaveBeenCalled();
 

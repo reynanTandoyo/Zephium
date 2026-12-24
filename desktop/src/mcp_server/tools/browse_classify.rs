@@ -348,6 +348,8 @@ mod tests {
                 (Role::Button, "Show more"),
                 (Role::Field(FieldKind::Text), "Name"),
                 (role, text),
+                // The only button of a page with a field would count as submit.
+                (Role::Button, "Close"),
             ])
         };
         let shop = with(Role::Button, "Pay now");

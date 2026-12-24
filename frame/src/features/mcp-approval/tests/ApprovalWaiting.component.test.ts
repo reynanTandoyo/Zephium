@@ -24,6 +24,7 @@ test("it says who asks, how many wait, and opens the card", async () => {
   await expect.element(sign).toHaveTextContent("2");
   // The slot takes no height, so nothing around it moves.
   expect(sign.element().parentElement!.getBoundingClientRect().height).toBe(0);
-  await sign.click();
+  // It hangs above its slot, which stands at the top of this page.
+  (sign.element() as HTMLButtonElement).click();
   expect(onreview).toHaveBeenCalledOnce();
 });
