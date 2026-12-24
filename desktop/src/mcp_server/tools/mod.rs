@@ -4,3 +4,4 @@
 pub(super) mod browse;
 pub(super) mod calendar;
 pub(super) mod mail;
+pub(super) mod mail_write;

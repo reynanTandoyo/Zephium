@@ -22,6 +22,7 @@ use crate::assist_tools::Composite;
 
 use super::tools::{
     browse::McpBrowseTools, calendar::McpCalendarTools, mail::McpLabelTools, mail::McpMailTools,
+    mail_write::McpMailWriteTools,
 };
 
 /// One tool the server offers.
@@ -37,7 +38,8 @@ pub(super) struct Entry {
 }
 
 /// Everything the server offers: stage 1 reads, stage 2 sorts mail and changes
-/// the person's own events. Sending and answering invitations are not offered.
+/// the person's own events, stage 3 writes mail. Answering invitations is not
+/// offered.
 pub(super) const CATALOG: &[Entry] = &[
     // Tab titles and addresses are private, although the Ask spec says Read.
     Entry {
@@ -156,6 +158,31 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Calendar,
         risk: Risk::Destructive,
     },
+    // Writing mail (T-1083).
+    Entry {
+        name: "mail_draft",
+        inner: "mail_draft",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "mail_reply",
+        inner: "mail_reply",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "mail_forward",
+        inner: "mail_forward",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "mail_send",
+        inner: "mail_send",
+        area: Area::Mail,
+        risk: Risk::Outward,
+    },
 ];
 
 /// The row of the MCP tool `name`, if the server offers it.
@@ -170,6 +197,7 @@ pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
         Arc::new(crate::assist_tools::build(app, store)),
         Arc::new(McpMailTools),
         Arc::new(McpLabelTools::new(app.clone())),
+        Arc::new(McpMailWriteTools),
         Arc::new(McpBrowseTools),
         Arc::new(McpCalendarTools::new(app.clone())),
     ];
@@ -269,6 +297,10 @@ mod tests {
         "calendar_create",
         "calendar_update",
         "calendar_delete",
+        "mail_draft",
+        "mail_reply",
+        "mail_forward",
+        "mail_send",
     ];
 
     /// The adapter files that declare those tools, read as source: building
@@ -328,6 +360,7 @@ mod tests {
                 McpMailTools
                     .specs()
                     .into_iter()
+                    .chain(McpMailWriteTools.specs())
                     .find(|tool| tool.def.name == name)
                     .map(|tool| risk_of(tool.risk))
             })
@@ -394,10 +427,23 @@ mod tests {
     }
 
     #[test]
-    fn sending_closing_tabs_and_answering_invitations_are_not_offered() {
-        for name in ["mail_send", "close_tab", "calendar_respond"] {
+    fn closing_tabs_and_answering_invitations_are_not_offered() {
+        for name in ["close_tab", "calendar_respond"] {
             assert!(entry(name).is_none(), "{name}");
             assert!(CATALOG.iter().all(|row| row.inner != name), "{name}");
+        }
+    }
+
+    #[test]
+    fn drafts_change_and_only_sending_is_outward() {
+        for (name, risk) in [
+            ("mail_draft", Risk::Change),
+            ("mail_reply", Risk::Change),
+            ("mail_forward", Risk::Change),
+            ("mail_send", Risk::Outward),
+        ] {
+            let row = entry(name).expect("row");
+            assert_eq!((row.area, row.risk), (Area::Mail, risk), "{name}");
         }
     }
 

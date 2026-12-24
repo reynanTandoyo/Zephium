@@ -894,7 +894,6 @@ pub(super) mod calls {
         #[tokio::test]
         async fn tools_not_in_the_catalog_are_unknown() {
             let names = [
-                "mail_send",
                 "close_tab",
                 "focus_tab",
                 "sandbox",
