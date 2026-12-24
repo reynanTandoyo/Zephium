@@ -20504,7 +20504,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-991
 - why: Plan section 4 (stage 2) and assumption A3/A4. ask_organize covers read, flag, move, archive and trash; copying into a label and reading the previous state for Undo are missing.
 - summary: Adds two small mail helpers: put a message into a label (a Gmail label is a folder in Zephium) and look up whether messages are read or flagged, so a change can be undone.
-- depends: T-990
 - files: desktop/src/mail.rs
 - read: desktop/src/mail.rs,crates/zephium-mail/src/engine.rs
 - steps:
@@ -20544,7 +20543,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-991
 - why: Plan section 5. The broker (zephium-mcp server/approvals.rs) holds the truth; the frame only shows cards and posts {id, approve}.
 - summary: Sends each waiting approval to Zephium's window, takes the person's Approve or Deny back, treats no answer within 2 minutes as No, and flashes the taskbar when Zephium is in the background.
-- depends: T-990
 - files: desktop/src/mcp_server/approvals_ui.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,desktop/src/lib.rs
 - read: docs/fork-mcp-server-plan.md
 - steps:
@@ -20605,7 +20603,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-991
 - why: Same catalog rules as T-990's messages child.
 - summary: Adds the words of the approval card, the Undo button and the new activity labels in all 13 languages.
-- depends: T-990
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
 - read: frame/messages/en.json
 - steps:
