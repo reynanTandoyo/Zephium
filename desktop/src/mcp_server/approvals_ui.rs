@@ -69,6 +69,17 @@ fn views_of(
         .collect()
 }
 
+/// The class a waiting request is shown with. Only outward and destructive
+/// calls ask, so one whose row says less is a step in the agent tab that was
+/// raised to outward (it submits, signs in or buys).
+#[cfg(any(feature = "work-product", test))]
+fn asked_risk(row: Risk) -> Risk {
+    match row {
+        Risk::Destructive => Risk::Destructive,
+        _ => Risk::Outward,
+    }
+}
+
 /// The cards to show now.
 #[cfg(feature = "work-product")]
 pub(super) fn views(now: Instant) -> Vec<McpServerApprovalV1> {
@@ -89,7 +100,7 @@ pub(super) fn views(now: Instant) -> Vec<McpServerApprovalV1> {
     let kind = |tool: &str| {
         let entry = super::catalog::entry(tool)?;
         let spec = super::catalog::inner_spec(entry, &specs)?;
-        Some((entry.area, super::catalog::risk(entry, spec)))
+        Some((entry.area, asked_risk(super::catalog::risk(entry, spec))))
     };
     views_of(&state.broker, &label, &kind, now)
 }
@@ -228,6 +239,13 @@ mod tests {
         assert_eq!(card.rows[0].value, "me");
         assert_eq!(card.body.as_deref(), Some("hello"));
         assert_eq!(card.expires_in_ms, 120_000);
+    }
+
+    #[test]
+    fn a_raised_browse_step_is_shown_as_outward() {
+        assert_eq!(asked_risk(Risk::Change), Risk::Outward);
+        assert_eq!(asked_risk(Risk::Outward), Risk::Outward);
+        assert_eq!(asked_risk(Risk::Destructive), Risk::Destructive);
     }
 
     #[test]
