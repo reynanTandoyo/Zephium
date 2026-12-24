@@ -1139,7 +1139,7 @@ pub(super) mod calls {
                     "calendar_calendars"
                 ]
             );
-            assert_eq!(names(&all(McpRight::Read)).len(), catalog::CATALOG.len());
+            assert_eq!(names(&all(McpRight::Read)).len(), specs.len());
             for tool in offered(&all(McpRight::Read), &specs) {
                 let hints = tool.annotations.expect("hints");
                 assert_eq!(hints.read_only_hint, Some(true), "{}", tool.name);
