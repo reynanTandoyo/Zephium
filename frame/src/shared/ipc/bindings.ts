@@ -1305,6 +1305,29 @@ export const commands = {
 	mcpServerClearActivity: () => __TAURI_INVOKE<boolean>("mcp_server_clear_activity"),
 	/**  Stop all works in a private window too: ending everything is always safe. */
 	mcpServerStopAll: () => __TAURI_INVOKE<McpServerStateV1>("mcp_server_stop_all"),
+	/**
+	 *  The cards waiting for the person; none in a private window. The card itself
+	 *  floats over the page in the float window, so that window may ask, answer
+	 *  and stop all as well (DEC-119).
+	 */
+	mcpServerApprovals: () => __TAURI_INVOKE<McpServerApprovalV1[]>("mcp_server_approvals"),
+	/**  The person's answer to one card. `false` when it did not count. */
+	mcpServerDecide: (decision: McpServerDecisionV1) => __TAURI_INVOKE<boolean>("mcp_server_decide", { decision }),
+	/**
+	 *  Puts back what the call of activity row `id` changed, once. `false` when
+	 *  there was nothing to undo or it did not work.
+	 */
+	mcpServerUndo: (id: string) => __TAURI_INVOKE<boolean>("mcp_server_undo", { id }),
+	/**
+	 *  The tabs outside AI apps work in, for the tab badge; none in a private
+	 *  window.
+	 */
+	mcpServerAgentTabs: () => __TAURI_INVOKE<McpServerAgentTabV1[]>("mcp_server_agent_tabs"),
+	/**
+	 *  The Stop button of an agent tab. The tab stays open; `false` when no app
+	 *  holds it. Stopping is always safe, so it works in a private window too.
+	 */
+	mcpServerStopAgentTab: (tab: string) => __TAURI_INVOKE<boolean>("mcp_server_stop_agent_tab", { tab }),
 	timeCall: (expectedProfile: string, call: TimeCall) => __TAURI_INVOKE<TimeResponse>("time_call", { expectedProfile, call }),
 	zoomCall: (expectedProfile: string, call: ZoomCall) => __TAURI_INVOKE<ZoomResponse>("zoom_call", { expectedProfile, call }),
 	focusControl: (control: FocusControl) => __TAURI_INVOKE<OperationAdmission>("focus_control", { control }),
@@ -1448,6 +1471,8 @@ export const events = {
 	zephiumMailChanged: makeEvent<MailChanged>("zephium:mail-changed"),
 	zephiumMailCompose: makeEvent<MailComposeRequested>("zephium:mail-compose"),
 	zephiumMailShowInbox: makeEvent<MailShowInbox>("zephium:mail-show-inbox"),
+	zephiumMcpServerAgentTabs: makeEvent<McpServerAgentTabs>("zephium:mcp-server-agent-tabs"),
+	zephiumMcpServerApprovals: makeEvent<McpServerApprovals>("zephium:mcp-server-approvals"),
 	zephiumMcpServerChanged: makeEvent<McpServerChanged>("zephium:mcp-server-changed"),
 	zephiumPageAssistChanged: makeEvent<PageAssistChanged>("zephium:page-assist-changed"),
 	zephiumSwipe: makeEvent<SwipeScroll>("zephium:swipe"),
@@ -2613,7 +2638,14 @@ export type FloatCardStateV1 = {
  */
 export type FloatCardV1 =
 /**  A QR code for an address. */
-{ kind: "qr"; url: string };
+{ kind: "qr"; url: string } |
+/**
+ *  The question of an outside AI app that waits for the person (T-1078).
+ *  It carries nothing: the float page reads the waiting list from
+ *  `mcp_server_approvals`. Closing the card is no answer; the request
+ *  keeps waiting until it is decided or runs out.
+ */
+{ kind: "approval" };
 
 export type FocusChanged = FocusStatus;
 
@@ -3519,6 +3551,15 @@ export type McpServerActivityV1 = {
 	can_undo: boolean,
 };
 
+/**  A tab an outside AI app is reading or working in, and who it is. */
+export type McpServerAgentTabV1 = {
+	tab: string,
+	app_label: string,
+};
+
+/**  The agent tabs changed; this is the whole list. */
+export type McpServerAgentTabs = McpServerAgentTabV1[];
+
 /**  Which kind of AI app connected. `Other` covers any other app that speaks MCP. */
 export type McpServerAppKindV1 = "claude_code" | "claude_desktop" | "antigravity" | "other";
 
@@ -3538,6 +3579,25 @@ export type McpServerAppV1 = {
 	live: boolean,
 };
 
+/**  A call that waits for the person's answer before it runs. */
+export type McpServerApprovalV1 = {
+	id: string,
+	app_label: string,
+	area: McpServerAreaV1,
+	risk: string,
+	label: string,
+	rows: McpServerRowV1[],
+	body: string | null,
+	/**  Milliseconds left before the request is refused on its own. */
+	expires_in_ms: number,
+};
+
+/**  The pending approvals changed; this is the whole list. */
+export type McpServerApprovals = McpServerApprovalV1[];
+
+/**  The areas of Zephium an outside AI app can be given. */
+export type McpServerAreaV1 = "mail" | "calendar" | "browse";
+
 /**  The AI access state changed; read it again. */
 export type McpServerChanged = McpServerStateV1;
 
@@ -3545,6 +3605,12 @@ export type McpServerChanged = McpServerStateV1;
 export type McpServerConnectV1 = {
 	kind: McpServerAppKindV1,
 	label: string,
+};
+
+/**  The person's answer to one approval. */
+export type McpServerDecisionV1 = {
+	id: string,
+	approve: boolean,
 };
 
 /**  Why a privileged AI access command was refused. */
@@ -3559,6 +3625,12 @@ export type McpServerRightsV1 = {
 	mail: McpServerRightV1,
 	calendar: McpServerRightV1,
 	browse: McpServerRightV1,
+};
+
+/**  One labelled line shown inside an approval. */
+export type McpServerRowV1 = {
+	label: string,
+	value: string,
 };
 
 /**  The setup the person copies into an AI app, or that Zephium writes for them. */
