@@ -7,7 +7,13 @@
   import { preferences } from "$domain/preferences";
   import { readingList } from "$domain/reading-list";
   import { mcpAgentTabs } from "$domain/mcp-server";
-  import { tabMenuActions, tabMenuEntries, AGENT_STOP, GROUP_NEW, parseGroupId } from "../lib/tab-menu";
+  import {
+    tabMenuActions,
+    tabMenuEntries,
+    AGENT_STOP,
+    GROUP_NEW,
+    parseGroupId,
+  } from "../lib/tab-menu";
   import { canPutToSleep, shownTabIds } from "../lib/tab-sleep";
 
   let menu: ContextMenu | undefined;

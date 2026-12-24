@@ -198,9 +198,7 @@
               title={tab.title || m.untitled_tab()}
               aria-current={active ? "page" : undefined}
               aria-label={tab.title || m.untitled_tab()}
-              aria-description={agentApp === null
-                ? undefined
-                : m.mcp_agent_tab_badge({ app: agentApp })}
+              aria-describedby={agentApp === null ? undefined : `rail-agent-${tab.id}`}
               oncontextmenu={(event) => handleContextMenu(event, tab)}
               onpointerdown={(event) => drag.down(event, tab.id)}
               onpointermove={(event) => drag.move(event)}
@@ -220,7 +218,10 @@
               />
               <span data-zephium-tab-label class="sr-only">{tab.title}</span>
               {#if agentApp !== null}<span
+                  id={`rail-agent-${tab.id}`}
                   class="rail-agent"
+                  role="img"
+                  aria-label={m.mcp_agent_tab_badge({ app: agentApp })}
                   title={m.mcp_agent_tab_badge({ app: agentApp })}
                 ></span>{/if}
             </button>

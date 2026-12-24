@@ -22795,19 +22795,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1180-claude): done — read_page repeats the read on NotReady/Unavailable every 200 ms within LOAD_WAIT; browse_read says it covers the part in view and some main text below; test with a fake page port. Tests not run (CODE phase).
 
 ### T-1181 · Compact tab rail: show the AI app badge and Stop on an agent tab
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1181-claude
 - priority: P3 · difficulty: 2 · type: feature · area: frame
 - milestone: T-993
 - why: The person should see an agent tab in every sidebar form; Stop all in the sign still works there.
 - summary: The full sidebar shows which AI app uses a tab; the compact rail shows nothing.
-- files: frame/src/features/tabs/components/TabRail.svelte
+- files: frame/src/features/tabs/components/TabRail.svelte,frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/tests/TabRailAgentBadge.component.test.ts
 - steps:
   1. TabRail.svelte: a small accent dot on the icon in the slot of the other rail indicators, tooltip mcp_agent_tab_badge; Stop through the tab's context menu
   2. Component test: badge only on the agent tab, no size change
 - accept: The rail marks the agent tab without moving anything.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs
+- commit: 57e095270743ae8a851839cc8f71b05b5b1efe6e
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1181-claude)
+- note (2026-12-24, phase-T-1181-claude): verify deferred
+- note (2026-12-24, phase-T-1181-claude): done — Rail shows an accent dot with tooltip on the agent tab; tab menu (rail and full sidebar) offers Stop for agent tabs only. New test TabRailAgentBadge; tests not run in CODE.
 
 ### T-1182 · Approval card: open by itself while the focus is in a web page, and a notice in the icon rail
 - status: done
@@ -22833,8 +22838,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, reynan-claude): done — Rust refuses the approval card only while another app is in front and announces waiting requests again when the window comes back; ApprovalWaiting is the sign where no tab list is shown. Tests written, run in TEST.
 
 ### T-1183 · phase-test: run only the component tests that reach a changed file, and light steps side by side
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1183-claude
 - priority: P2 · difficulty: 2 · type: chore · area: test
 - why: reynan: a cycle must not wait hours for tests.
 - summary: Batch 35: one changed settings page ran all settings component tests (732 s) and a changed Shell.svelte all app/browser tests (657 s); the whole run took 39 minutes, one step after the other.
@@ -22850,11 +22855,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. scripts/fork/affected-tests.test.mjs (node --test): alias, relative, index.ts, dynamic import, type import, helper, registry rule.
 - accept: The same changes as batch 35 test in under 20 minutes, and the known failures of batches 33 to 35 are still found.
 - verify: node --test scripts/fork/affected-tests.test.mjs; pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- commit: 7bfbf29cf0c31a67edc514fd3925eb72c1a9dccc
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1183-claude): verify deferred
+- note (2026-12-24, phase-T-1183-claude): done — affected-tests.mjs selects component tests by import graph; phase-test.ps1 runs cargo and frame lanes side by side. -List and a stubbed runner tried on pwsh and Windows PowerShell; node --test not run (CODE), deferred to the verify check; no real cargo or vitest step run through the new runner.
 
 ### T-1184 · Approval card: write times as the person reads them, and say what the app wants in the person's language
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1184-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-992
 - why: The person approves what the card says, so it must be easy to read.
@@ -22866,22 +22875,31 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: each known label has a message in every language; an unknown label is shown unchanged; the time of a UTC invitation is local
 - accept: In German the card reads fully in German, and an invitation shows its local time.
 - verify: cargo test -p zephium-desktop --locked assist_tools::calendar_write; pnpm --dir frame exec vitest run --project component src/features/mcp-approval
+- commit: 5c1815ea54832b9ded88bd29b2f2b794dad75726
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, phase-T-1184-claude): verify deferred
+- note (2026-12-24, phase-T-1184-claude): done — Invitation times are local (all-day as dates); card, notice and waiting sign translate the adapters' known words in 13 languages. fmt, typecheck and eslint clean; Rust and component tests run in TEST.
 
 ### T-1185 · Live runner: it cannot reach the float window (approval card, QR card)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1185-claude
 - priority: P3 · difficulty: 2 · type: bug · area: test
 - why: Live checks of cards need screen captures and real key presses, which is slow and fragile.
 - summary: qa_control.rs hands privileged_browser_args with one frame port to the windows of both privileged runtimes.
-- files: desktop/src/qa_control.rs,desktop/src/float_card.rs,desktop/src/mini.rs,desktop/src/mail_window.rs,scripts/fork/live/lib/app.mjs,scripts/fork/live/lib/connections.mjs,docs/fork-live-qa.md
+- files: desktop/src/qa_control.rs,desktop/src/float_card.rs,desktop/src/mini.rs,desktop/src/mail_window.rs,scripts/fork/live/lib/app.mjs,scripts/fork/live/lib/connections.mjs,docs/fork-live-qa.md,desktop/src/lib.rs,desktop/src/overlay.rs,scripts/fork/live/run.mjs,scripts/fork/live/lib/ui.mjs,scripts/fork/live/lib/live.test.mjs
 - steps:
   1. qa_control.rs: a third loopback port, panel_port, for the windows of the panel runtime; all windows of one runtime keep identical arguments; qa-control.json gets panel_port
   2. Runner: connections.mjs gets a panel connection, ui.float() returns the float page; old files without the field still work
   3. Tests: arguments per runtime; parseQaFile with and without panel_port
 - accept: A checklist can read and click the approval card by element name.
 - verify: cargo test -p zephium-desktop --locked qa_control; node --test scripts/fork/live/lib/live.test.mjs
+- commit: ee667429e6c68e57c2de9445427d574e8cf91b64
+- by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, reynan-claude): forced set (owner was phase-T-1185-claude)
+- note (2026-12-24, phase-T-1185-claude): verify deferred
+- note (2026-12-24, phase-T-1185-claude): done — Third loopback port panel_port for panel-runtime windows; runner ui.float(). Tests not run (CODE); deferred to phase run test.
 
 ## Done
 
