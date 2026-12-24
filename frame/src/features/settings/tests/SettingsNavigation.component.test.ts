@@ -105,7 +105,7 @@ test("each feature's pages come and go with its switch, the frame staying put", 
 
   // Accounts is the one list for Mail and Calendar: it sits under Features while either is on.
   expect(featureLabels()).toEqual([...FEATURES, "Accounts"]);
-  expect(labels("AI")).toEqual(["Models", "Skills", "Memory", "Site access"]);
+  expect(labels("AI")).toEqual(["Models", "Skills", "Memory", "Site access", "AI access"]);
   expect(labels("Work")).toEqual(["Work", "Connections"]);
   expect(labels("Tools")).toEqual(["Time & focus"]);
 
@@ -114,11 +114,13 @@ test("each feature's pages come and go with its switch, the frame staying put", 
   expect(labels("Work")).toEqual(["Work", "Connections"]);
   expect(frame()).toEqual(before);
   flip("ai", true);
-  await expect.poll(() => labels("AI")).toEqual(["Models", "Skills", "Memory", "Site access"]);
+  await expect
+    .poll(() => labels("AI"))
+    .toEqual(["Models", "Skills", "Memory", "Site access", "AI access"]);
 
   flip("work", false);
   await expect.poll(() => labels("Work")).toBeUndefined();
-  expect(labels("AI")).toHaveLength(4);
+  expect(labels("AI")).toHaveLength(5);
   flip("time", false);
   await expect.poll(() => labels("Tools")).toBeUndefined();
   expect(entries(root).map((group) => group.heading)).toEqual([

@@ -180,6 +180,8 @@ test("a refused right stays where it was and says so without moving the page", a
   const screen = await open();
   const mail = screen.getByRole("radiogroup", { name: "My Claude: Mail" });
   await expect.element(mail).toBeVisible();
+  // The page slides in; measured or clicked before that ends, the driver scrolls.
+  await Promise.all(document.getAnimations().map((animation) => animation.finished));
   const before = mail.element().getBoundingClientRect().top;
   await mail.getByRole("radio", { name: "Read", exact: true }).click();
   await expect

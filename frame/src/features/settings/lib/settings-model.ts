@@ -293,7 +293,7 @@ const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   memory: preferences.aiEnabled,
   sites: preferences.aiEnabled,
   // Fork: the server behind it is Windows only (DEC-121).
-  "mcp-server": () => !IS_MAC && preferences.aiEnabled(),
+  "mcp-server": IS_MAC ? () => false : preferences.aiEnabled,
 };
 export const shownSections = () =>
   sections.filter((section) => featureSections[section.id]?.() ?? true);
