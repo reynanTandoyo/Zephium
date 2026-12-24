@@ -25,6 +25,7 @@ const native = vi.hoisted(() => ({
   activity: vi.fn(),
   clear: vi.fn(),
   stopAll: vi.fn(),
+  undo: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -39,6 +40,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mcpServerActivity: native.activity,
     mcpServerClearActivity: native.clear,
     mcpServerStopAll: native.stopAll,
+    mcpServerUndo: native.undo,
   });
 });
 
@@ -239,6 +241,21 @@ test("activity names each tool and result, and Show more asks for 200 rows", asy
   await screen.getByRole("button", { name: "Clear activity" }).click();
   expect(native.clear).toHaveBeenCalledTimes(1);
   await expect.element(screen.getByText("Nothing yet.")).toBeVisible();
+});
+
+test("only a row that can be undone offers Undo, and every row keeps one height", async () => {
+  native.activity.mockResolvedValue([row("1", { can_undo: true }), row("2")]);
+  native.undo.mockResolvedValue(true);
+  const screen = await open();
+  const rows = screen.getByRole("listitem");
+  const undo = rows.nth(0).getByRole("button", { name: "Undo" });
+  await expect.element(undo).toBeVisible();
+  await expect.element(rows.nth(1).getByRole("button")).not.toBeInTheDocument();
+  await settled();
+  expect(rows.nth(1).element().clientHeight).toBe(rows.nth(0).element().clientHeight);
+  await undo.click();
+  expect(native.undo).toHaveBeenCalledWith("1");
+  await expect.poll(() => native.activity.mock.calls.length).toBeGreaterThan(1);
 });
 
 test("an announced change shows at once", async () => {

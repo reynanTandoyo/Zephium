@@ -353,6 +353,15 @@
                   >
                 </span>
                 <span class="result">{resultLabel(row.result)}</span>
+                <!-- Kept in every row, so Undo moves nothing (DEC-022). -->
+                <span class="undo" class:gone={!row.can_undo}>
+                  <Button
+                    size="compact"
+                    variant="ghost"
+                    disabled={!row.can_undo || session.busy}
+                    onclick={() => void session.undo(row.id)}>{m.settings_mcp_server_undo()}</Button
+                  >
+                </span>
               </li>
             {/each}
           </ul>
@@ -636,6 +645,10 @@
   .result {
     max-inline-size: 30%;
     text-align: end;
+  }
+
+  .undo {
+    flex: none;
   }
 
   .empty {
