@@ -1803,8 +1803,11 @@ mod refusals {
         let (result, id) =
             within(async { tokio::join!(call_app(&server, SEND, approved.clone()), answer) }).await;
         assert_eq!(result.is_error, Some(false));
-        assert_eq!(server.shared.tools.send_previews(), [approved.clone()]);
-        assert_eq!(server.shared.tools.sent(), [approved.clone()]);
+        assert_eq!(
+            server.shared.tools.send_previews(),
+            std::slice::from_ref(&approved)
+        );
+        assert_eq!(server.shared.tools.sent(), std::slice::from_ref(&approved));
         assert_eq!(
             server
                 .shared
