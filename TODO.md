@@ -20457,8 +20457,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-18, phase-T-1069-claude): done — Added docs/fork-mcp-server.md (stable design from sections 1-11 of the approved plan, with AI access naming and reynan's five answers folded in, no dates or order); replaced the not-exposed sentence in docs/fork-ai-agent.md section 4; links and cited paths checked; git diff --check clean; no tests run (DEC-068, CODE/TEST scope).
 
 ### T-1070 · Live check stage 1: connect Claude Code and Antigravity and read through Zephium
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: test · area: mcp
 - milestone: T-990
 - why: LES-019 steps 2-8 and DEC-076 (agents may drive the installed Zephium Custom; never enter credentials; mail only to or from the person's own address; read-only in this stage).
@@ -20479,12 +20479,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. Record every step's result with todo note; any check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
 - accept: All checklist steps pass on the installed Zephium Custom on Windows, or each failure is recorded with its log lines.
 - verify: cmd /c claude mcp list; cmd /c agy mcp list
+- commit: 10f509613
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): Read hints (places to look, or files an earlier task creates): C:/Users/reyna/AppData/Local/Temp/zeph-plan/T-988-plan.md; CLAUDE.md (section 5 and 6)
 - note (2026-12-15, reynan-claude): Also check the always-visible sign (T-1100): shown while Claude Code is connected, Stop all from it disconnects.
 - note (2026-12-18, reynan-claude): blocked — Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
 - note (2026-12-24, reynan-claude): The scratch plan file no longer exists; use docs/fork-mcp-server-plan.md instead.
 - note (2026-12-24, reynan-claude): Batch 33 live, first part done: page, switch, connect, Set up for me, rights, Stop all, Disconnect, log all pass; every bridge check waits for T-1170 (no_key). Scripts: target/plan33/live.mjs, mcp.mjs.
+- note (2026-12-24, reynan-claude): Batch 34 live check: page, switch, connect, rights, refusals, private window, Stop all, Disconnect and the log pass. The real Claude Code read 16 tabs and 3 mail accounts; the real Antigravity read the tabs. The key bug T-1170 is fixed.
+- note (2026-12-24, reynan-claude): forced done without verify
+- note (2026-12-24, reynan-claude): unblocked — closed from blocked: Moved to the next cycle: the IPC bindings can only be regenerated in TEST (cargo test export_typescript_bindings is blocked in CODE), so the frame AI access tasks follow in a new cycle.
+- note (2026-12-24, reynan-claude): done — Live check stage 1 passed on the installed build of batch 34 (2026-12-24): real Claude Code and real Antigravity connected and read through Zephium; refusals, private window, Stop all, Disconnect and log are right. Stage 2 to 4 core was tried too; bugs T-1175 to T-1180 filed.
 
 ### T-991 · MCP server stage 2: sort mail and change the calendar
 - status: open
@@ -20675,7 +20681,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The card that appears when an AI app wants to do something that needs the person's yes: it says which app, what exactly, shows the time left, and has Deny (default) and Approve.
 - final: MCP design core: split after reynan reviews the T-988 plan and the probe T-1047 has run, because their answers change the split
 - depends: T-1077, T-1076
-- files: frame/src/features/mcp-approval/index.ts,frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/components/ApprovalNotice.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts,frame/src/features/mcp-approval/tests/ApprovalNotice.component.test.ts,frame/src/app/browser/Shell.svelte,frame/src/app/float/FloatApp.svelte,frame/src/app/float/tests/FloatApp.component.test.ts,frame/messages
+- files: frame/src/features/mcp-approval/index.ts,frame/src/features/mcp-approval/components/ApprovalCard.svelte,frame/src/features/mcp-approval/components/ApprovalNotice.svelte,frame/src/features/mcp-approval/tests/ApprovalCard.component.test.ts,frame/src/features/mcp-approval/tests/ApprovalNotice.component.test.ts,frame/src/app/browser/Shell.svelte,frame/src/app/float/FloatApp.svelte,frame/src/app/float/tests/FloatApp.component.test.ts,frame/messages/
 - read: docs/fork-ui-rules.md,frame/src/app/float/FloatApp.svelte,frame/src/domain/surface/float-card.ts,frame/src/app/browser/Shell.svelte,frame/src/features/permissions/components/PagePermissionPrompt.svelte,frame/src/features/permissions/tests/PagePermissionPrompt.component.test.ts,frame/src/domain/mcp-server/approvals.svelte.ts,frame/src/features/address/index.ts
 - steps:
   1. Placement (DEC-119): web pages are native views above the frame, so nothing drawn in the main window can lie over a page. The card is drawn by the float window. The Rust side is ready: FloatCardV1 has the kind approval without content, and the float window may call mcpServerApprovals, mcpServerDecide and mcpServerStopAll and gets the event zephium:mcp-server-approvals.
@@ -22568,6 +22574,103 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests with fixed readouts
 - accept: A page with a card form in a known provider's frame refuses every step, or at least always asks.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse_classify
+- note (2026-12-24, reynan-claude): added
+
+### T-1175 · AI access: mail_send runs Ask Zephium's older send tool, not the one made for AI apps
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: mcp
+- milestone: T-992
+- why: An AI app cannot send a reply or a forward, and the card shows less than planned.
+- summary: catalog.rs tools() puts the Ask adapters first, and Composite keeps the first tool of a name.
+- files: desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tests.rs
+- steps:
+  1. catalog.rs tools(): make sure an MCP adapter wins over an Ask tool of the same name (own adapters first, or an inner name of its own such as mcp_mail_send in McpMailWriteTools); Ask Zephium itself must not change
+  2. Test: for every catalog row whose inner name an MCP adapter declares, the composite answers with the spec of the MCP adapter (compare description or schema); a second test fails when any two members offer the same name without this being named in a closed list
+- accept: mail_send with reply_to shows In reply to on the card and sends a reply; the test catches a new collision.
+- verify: cargo test -p zephium-desktop --locked mcp_server
+- note (2026-12-24, reynan-claude): added
+
+### T-1176 · AI access: mail_list shows only what was stored earlier, so new mail is missing
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: mail
+- milestone: T-990
+- why: 'What is new in my inbox' gets an old answer without a hint.
+- summary: ask_recent in ask_tools reads cached_headers and never asks the server.
+- files: desktop/src/mail.rs
+- steps:
+  1. mail.rs: share the server read of mail_messages (headers_timed, store_headers, prune_expunged) as one function; ask_recent calls it for the first page with a bound of about 8 seconds and falls back to the cache when offline, busy, signed out or too slow
+  2. mcp_server mail_list: when the answer comes from the cache, end with one line that says it may be out of date
+  3. Tests: fallback on each error; the note appears only for cached answers
+- accept: A mail that has arrived is in the next mail_list answer; offline answers say they may be old.
+- verify: cargo test -p zephium-desktop --locked mail::
+- note (2026-12-24, reynan-claude): added
+
+### T-1177 · Calendar tools: long event ids are cut to 120 characters, so such events cannot be changed or deleted
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: calendar
+- milestone: T-991
+- why: Neither an AI app nor Ask Zephium can change or delete an Outlook event.
+- summary: event_line in calendar_read.rs uses one_line(&occurrence.uid, 120); calendar_write.rs accepts up to MAX_UID 255.
+- files: desktop/src/assist_tools/calendar_read.rs,desktop/src/assist_tools/calendar_write.rs
+- steps:
+  1. calendar_read.rs event_line: never cut a uid; print it whole up to MAX_UID of calendar_write.rs (share the constant), and for a longer uid print '-' so nobody uses a wrong id
+  2. Test: a uid of 140 characters comes out whole and is accepted by parse_delete; a uid over the bound prints '-'
+- accept: An Outlook event listed by calendar_list can be changed and deleted with the listed id.
+- verify: cargo test -p zephium-desktop --locked assist_tools::calendar
+- note (2026-12-24, reynan-claude): added
+
+### T-1178 · AI access: a page with a card number field is not recognised as a payment page
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: browse
+- milestone: T-993
+- why: DEC-107: payments stay with the person; the page should be refused outright.
+- summary: secret_fields in browse_act.rs reads the observation behind the readout, but the card field is not there, or has no name.
+- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-agentic/src/
+- read: docs/fork-mcp-server-plan.md,crates/zephium-agentic/assets/semantic-runtime-cdp-v1.js
+- steps:
+  1. Find out what the observation holds for such a field (role, sensitivity, name): the semantic runtime probably drops a secret field or its name before Rust sees it
+  2. Carry one fact per page from the runtime to the readout without any value: the page has a card field (autocomplete cc-*, or a name in the closed card word list). Upstream files change as little as possible
+  3. browse_act weigh(): refuse with PaymentPage when that fact is set
+  4. Tests: fixed observation with a card field is a payment page; a page with a password only is not
+- accept: Every step on a page with a card field is refused with 'Zephium leaves payments to you.'.
+- verify: cargo test -p zephium-desktop --locked mcp_server; cargo test -p zephium-engine --locked --features agentic-browser page_reader
+- note (2026-12-24, reynan-claude): added
+
+### T-1179 · Calendar tools: creating an event fails on 7 of 8 calendars shown as writable, without a cause in the log
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: calendar
+- milestone: T-991
+- why: Nobody can tell a signed-out account from a fault, and the AI app is sent to calendars that cannot work.
+- summary: calendar_write.rs maps every service error to Unavailable and drops it.
+- files: desktop/src/assist_tools/calendar_write.rs,desktop/src/mcp_server/tools/calendar.rs,desktop/src/mcp_server/handler.rs
+- steps:
+  1. calendar_write.rs: on a failed create, update, delete or answer write one closed line: calendar: ask_write_failed op=<create|update|delete|respond> kind=<google|microsoft|caldav|local> cause=<closed word per CalendarError variant>
+  2. Give the app a useful refusal: signed out -> 'The person has to sign in to this calendar account again.'; read-only -> 'This calendar cannot be changed.'
+  3. calendar_calendars: a calendar whose account needs a new sign-in is listed as 'sign-in needed' instead of writable
+  4. Tests: each variant gives a closed word; the calendar line for a signed-out account
+- accept: A failed calendar write leaves its cause in the log, and the AI app is told what to do.
+- verify: cargo test -p zephium-desktop --locked calendar
+- note (2026-12-24, reynan-claude): added
+
+### T-1180 · AI access: browse_read right after browse_open sometimes says 'not available', and the next read works
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: browse
+- milestone: T-993
+- why: An AI app gives up or guesses.
+- summary: read_page waits for the shell to report the page loaded, but one NotReady from the page reader ends the call.
+- files: desktop/src/mcp_server/tools/browse_act.rs
+- steps:
+  1. read_page: repeat the read on ReadFailure::NotReady and Unavailable every 200 ms within LOAD_WAIT, on the same epoch or the newer one
+  2. browse_read description: say that it covers the part of the page in view, if that is what the reader does; otherwise find why the button was missing
+  3. Tests with the fake page port: NotReady twice, then ok
+- accept: A read right after open answers with the page.
+- verify: cargo test -p zephium-desktop --locked mcp_server
 - note (2026-12-24, reynan-claude): added
 
 ## Done
