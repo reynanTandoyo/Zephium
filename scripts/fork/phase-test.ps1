@@ -3,10 +3,11 @@
 # cargo test; changed frame modules get `frame check` plus the unit and component tests
 # of those modules and of the modules that import them. Every failure is listed
 # at the end, and the exit code is 1 if any step failed.
-# Order and fail fast (LES-019): the quick checks (fmt, frame-check, clippy)
-# run first. If any of them fails, the slow tests (cargo test, vendor tests,
-# Vitest) are not started, because they would only repeat the same news later;
-# all quick failures are still listed. -KeepGoing runs the slow tests anyway.
+# Component tests (T-1183): affected-tests.mjs follows the import graph and each
+# folder step runs only the files that reach a changed file. Styles, config,
+# message catalogs, shared/testing or a failing script run the whole folders.
+# Two lanes run side by side, cargo steps and frame steps; neither stops at a
+# failure. A step's output is printed in one piece when it ends.
 # Every step prints its duration, and the end shows a table of all steps.
 # Rerun only what failed (DEC-068 rule 3): when a Vitest step fails, the failed
 # test files are recorded (target\phase-test\failed-vitest.txt). The next run of
@@ -21,11 +22,11 @@
 # frame file changed since then in that folder's module or in a module it
 # imports (a fix in one folder does not rerun every other folder).
 #
-#   pwsh -NoProfile -File scripts/fork/phase-test.ps1 [-Base origin/main] [-Only step,step] [-List] [-KeepGoing] [-Full]
+#   pwsh -NoProfile -File scripts/fork/phase-test.ps1 [-Base origin/main] [-Only step,step] [-List] [-Full]
 #
 # -Only reruns just the named steps (names as printed in the summary).
 # -List prints the steps it would run and runs nothing.
-# -KeepGoing runs the slow tests even when a quick check failed.
+# -KeepGoing is accepted and does nothing: no lane stops at a failure.
 # -Full reruns whole Vitest steps instead of only their recorded failed files.
 param(
   [string]$Base = "origin/main",
@@ -109,7 +110,7 @@ $forkFeatures = @{
 # --- Frame modules ---------------------------------------------------------
 # A module is the first two levels under frame/src (features/mail, domain/tabs,
 # session/tools.svelte). Generated contracts (shared/ipc, shared/i18n) are not
-# expanded to their importers: svelte-check in `frame check` covers them.
+# expanded to their importers: svelte-check in `frame-check` covers them.
 function Get-ModuleKey([string]$path) {
   if ($path -notmatch '^frame/src/([^/]+)/([^/]+)') { return $null }
   $top = $Matches[1]; $name = $Matches[2]
@@ -169,16 +170,57 @@ foreach ($module in (@($modules) + @($importers))) {
   }
 }
 
+# --- Component tests that reach a change --------------------------------------
+# Returns $null when the graph cannot narrow the change (or the script fails).
+function Get-AffectedTests([string[]]$files, [switch]$Quiet) {
+  try {
+    $lines = @($files | node (Join-Path $root "scripts/fork/affected-tests.mjs"))
+    $code = $LASTEXITCODE
+  } catch {
+    $lines = @("# whole folders: affected-tests.mjs could not run: $_")
+    $code = 1
+  }
+  if (-not $Quiet) {
+    foreach ($line in $lines) { if ($line -like "# *") { Write-Host "phase-test: $($line.Substring(2))" } }
+    if ($code -ne 0 -and $code -ne 3) { Write-Host "phase-test: whole folders: affected-tests.mjs failed (exit $code)" }
+  }
+  if ($code -ne 0) { return $null }
+  return , @($lines | Where-Object { $_ -and $_ -notlike "# *" })
+}
+function Get-TestFolder([string]$test) {
+  $key = Get-ModuleKey "frame/$test"
+  if ($key) { return "src/$key" }
+  return ($test -replace '/(tests/)?[^/]+$', '')
+}
+$componentFiles = @{}
+$affected = $null
+if ($frameChanged) { $affected = Get-AffectedTests $changed }
+if ($null -ne $affected) {
+  $componentDirs.Clear()
+  foreach ($test in $affected) {
+    $dir = Get-TestFolder $test
+    [void]$componentDirs.Add($dir)
+    $componentFiles[$dir] = @($componentFiles[$dir] | Where-Object { $_ }) + $test
+  }
+}
+
 # --- Steps -------------------------------------------------------------------
 $steps = [System.Collections.Generic.List[object]]::new()
 # Tier "quick" runs first and stops the slow tier when it fails. Project is set
 # for Vitest steps, so a rerun can be narrowed to the files that failed.
-function Add-Step([string]$name, [string]$command, [string]$tier = "slow", [string]$project = "") {
-  $steps.Add([pscustomobject]@{ Name = $name; Command = $command; Tier = $tier; Project = $project })
+function Add-Step([string]$name, [string]$command, [string]$tier = "slow", [string]$project = "", [string[]]$parts = @()) {
+  if ($parts.Count -eq 0) { $parts = @($command) }
+  $lane = if ($name -like "frame-*") { "frame" } else { "cargo" }
+  $steps.Add([pscustomobject]@{ Name = $name; Command = $command; Tier = $tier; Project = $project; Parts = $parts; Lane = $lane })
 }
 
 if ($rustChanged) { Add-Step "fmt" "cargo fmt --all -- --check" "quick" }
-if ($frameChanged) { Add-Step "frame-check" "pnpm --dir frame run check" "quick" }
+# The parts of `pnpm run check` without its unit tests, which frame-unit runs.
+# Each part runs even after an earlier one failed.
+if ($frameChanged) {
+  $checks = @("typecheck", "lint", "stylelint", "format:check", "knip" | ForEach-Object { "pnpm --dir frame run $_" })
+  Add-Step "frame-check" ($checks -join " ; ") "quick" "" $checks
+}
 # CI runs clippy on the whole workspace, so a crate is linted and tested with the
 # features other workspace members turn on for it; without them shared code looks unused.
 $workspaceFeatures = @{ "zephium-engine" = "agentic-browser"; "zephium-mcp" = "server" }
@@ -198,13 +240,24 @@ foreach ($fork in $forks) {
   $extra = if ($forkFeatures.ContainsKey($fork)) { " $($forkFeatures[$fork])" } else { "" }
   Add-Step "vendor-test:$fork" "cargo test --locked --manifest-path vendor/$fork/Cargo.toml --lib$extra"
 }
-if ($unitDirs.Count -gt 0) {
+# A change outside frame/src (config, catalogs), in styles or in test support can
+# reach any unit test, including the ones at the frame root.
+$wholeUnit = @($changed | Where-Object { $_ -match '^(pnpm-lock\.yaml$|frame/(?!src/|.*\.md$)|frame/src/shared/testing/)' }).Count -gt 0
+if ($wholeUnit) {
+  Add-Step "frame-unit" "pnpm --dir frame exec vitest run --project unit" "slow" "unit"
+}
+elseif ($unitDirs.Count -gt 0) {
   Add-Step "frame-unit" ("pnpm --dir frame exec vitest run --project unit " + ($unitDirs -join " ")) "slow" "unit"
 }
 # One browser run per folder: one run of every folder together took an hour and
 # timed out unrelated tests under the load (batch 25).
 foreach ($dir in $componentDirs) {
-  Add-Step "frame-component:$dir" "pnpm --dir frame exec vitest run --project component $dir" "slow" "component"
+  $command = "pnpm --dir frame exec vitest run --project component "
+  $files = @($componentFiles[$dir] | Where-Object { $_ })
+  # cmd.exe takes about 8000 characters; a longer list runs the whole folder.
+  $fileList = $files -join " "
+  $command += if ($files.Count -gt 0 -and $fileList.Length -lt 7000) { $fileList } else { $dir }
+  Add-Step "frame-component:$dir" $command "slow" "component"
 }
 if ($Only.Count -gt 0) {
   $wanted = $Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }
@@ -299,6 +352,12 @@ function Test-UnchangedSincePass($step) {
     if ($LASTEXITCODE -ne 0) { continue }
     $since = @(git diff --name-only $sha HEAD -- frame | Where-Object { $_ })
     if ($since.Count -eq 0) { return $sha }
+    if ($null -ne $affected) {
+      $again = Get-AffectedTests $since -Quiet
+      if ($null -eq $again) { continue }
+      if (@($again | Where-Object { (Get-TestFolder $_) -eq "src/$dir" }).Count -eq 0) { return $sha }
+      continue
+    }
     $outside = @($since | Where-Object { -not (Get-ModuleKey $_) -and $_ -notmatch '^frame/src/[^/]+/[^/]+/.*tests/' })
     if ($outside.Count -gt 0) { continue }
     $touched = Get-Modules $since
@@ -306,8 +365,8 @@ function Test-UnchangedSincePass($step) {
     # Test files only affect their own module; code also affects its importers.
     $code = @($since | Where-Object { $_ -notmatch '/tests/' })
     $users = if ($code.Count -gt 0) { Get-Importers (Get-Modules $code) } else { @() }
-    $affected = @($touched) + @($users)
-    if ($affected -notcontains $dir) { return $sha }
+    $covered = @($touched) + @($users)
+    if ($covered -notcontains $dir) { return $sha }
   }
   return $null
 }
@@ -342,85 +401,127 @@ if ($List) {
 
 $failed = @()
 $skipped = 0
-$notRun = @()
-$results = [System.Collections.Generic.List[object]]::new()
-$quickFailed = $false
-$captured = [System.Collections.Generic.List[string]]::new()
-foreach ($step in $steps) {
-  if ($step.Tier -eq "slow" -and $quickFailed -and -not $KeepGoing) {
-    Write-Output "=== $($step.Name): not run (a quick check failed; fix it first, or use -KeepGoing)"
-    $notRun += $step.Name
-    $results.Add([pscustomobject]@{ Name = $step.Name; Status = "not run"; Secs = $null })
-    continue
-  }
+$results = @{}
+function Add-Result($step, [string]$status, $secs) {
+  $results[$step.Name] = [pscustomobject]@{ Name = $step.Name; Status = $status; Secs = $secs }
+}
+# One process per part of a step, its output collected in the step's log file.
+function Start-Part($run) {
+  $info = New-Object System.Diagnostics.ProcessStartInfo
+  $info.FileName = "cmd.exe"
+  $info.Arguments = "/d /s /c `"$($run.Commands[$run.Part]) >> `"$($run.Log)`" 2>&1`""
+  $info.WorkingDirectory = $root
+  $info.UseShellExecute = $false
+  $run.Process = [System.Diagnostics.Process]::Start($info)
+}
+# Starts a step, or records it as skipped and returns $null.
+function Start-Step($step) {
   $key = Get-StepKey $step
   if ($key -and $passed.ContainsKey($key)) {
-    Write-Output "=== $($step.Name): passed before on the same inputs; skipped"
-    $skipped += 1
-    $results.Add([pscustomobject]@{ Name = $step.Name; Status = "skipped"; Secs = $null })
-    continue
+    Write-Host "=== $($step.Name): passed before on the same inputs; skipped"
+    Add-Result $step "skipped" $null
+    return $null
   }
   $at = Test-UnchangedSincePass $step
   if ($at) {
-    Write-Output "=== $($step.Name): passed at $($at.Substring(0, 9)); nothing it covers changed since; skipped"
-    $skipped += 1
-    $results.Add([pscustomobject]@{ Name = $step.Name; Status = "skipped"; Secs = $null })
-    continue
+    Write-Host "=== $($step.Name): passed at $($at.Substring(0, 9)); nothing it covers changed since; skipped"
+    Add-Result $step "skipped" $null
+    return $null
   }
-  $runCommand = $step.Command
-  $narrow = @(Get-NarrowedFiles $step)
-  $jsonFile = $null
+  $safeName = $step.Name -replace '[^A-Za-z0-9]', '_'
+  $run = [pscustomobject]@{
+    Step = $step; Key = $key; Commands = @($step.Parts); Part = 0; Code = 0; Process = $null
+    Log = Join-Path $cacheDir "$safeName.log"; Json = $null; Narrow = @(Get-NarrowedFiles $step); Started = Get-Date
+  }
   if ($step.Project) {
-    if ($narrow.Count -gt 0) {
-      $runCommand = "pnpm --dir frame exec vitest run --project $($step.Project) " + ($narrow -join " ")
+    if ($run.Narrow.Count -gt 0) {
+      $run.Commands = @("pnpm --dir frame exec vitest run --project $($step.Project) " + ($run.Narrow -join " "))
     }
     # A JSON report next to the normal output names the failed files for the next run.
-    $jsonPath = ((Join-Path $cacheDir (($step.Name -replace '[^A-Za-z0-9]', '_') + ".json")) -replace '\\', '/')
+    $jsonPath = ((Join-Path $cacheDir "$safeName.json") -replace '\\', '/')
     if ($jsonPath -notmatch '\s') {
       Remove-Item $jsonPath -ErrorAction SilentlyContinue
-      $jsonFile = $jsonPath
-      $runCommand += " --reporter=default --reporter=json --outputFile.json=$jsonPath"
+      $run.Json = $jsonPath
+      $run.Commands = @("$($run.Commands[0]) --reporter=default --reporter=json --outputFile.json=$jsonPath")
     }
   }
-  Write-Output ""
-  if ($narrow.Count -gt 0) { Write-Output "=== $($step.Name): rerun only the $($narrow.Count) file(s) that failed last time (-Full runs all)" }
-  Write-Output "=== $($step.Name): $runCommand"
-  $started = Get-Date
-  $captured.Clear()
-  cmd /c "$runCommand 2>&1" | ForEach-Object { if ($_ -notmatch 'SECRET') { $_; if ($step.Project) { $captured.Add([string]$_) } } }
-  $code = $LASTEXITCODE
-  $secs = [int]((Get-Date) - $started).TotalSeconds
-  if ($code -eq 0) {
-    Write-Output "=== $($step.Name): ok (${secs}s)"
-    if ($key) { Add-Content -Path $cacheFile -Value $key; $passed[$key] = $true }
+  Remove-Item $run.Log -ErrorAction SilentlyContinue
+  Write-Host "=== $($step.Name): started"
+  Start-Part $run
+  return $run
+}
+# Prints a finished step's output in one piece and records its result.
+function Complete-Step($run) {
+  $step = $run.Step
+  $secs = [int]((Get-Date) - $run.Started).TotalSeconds
+  $output = @()
+  if (Test-Path $run.Log) { $output = @(Get-Content $run.Log -Encoding UTF8 | Where-Object { $_ -notmatch 'SECRET' }) }
+  Write-Host ""
+  if ($run.Narrow.Count -gt 0) { Write-Host "=== $($step.Name): reran only the $($run.Narrow.Count) file(s) that failed last time (-Full runs all)" }
+  Write-Host "=== $($step.Name): $($run.Commands -join ' ; ')"
+  foreach ($line in $output) { Write-Host $line }
+  if ($run.Code -eq 0) {
+    Write-Host "=== $($step.Name): ok (${secs}s)"
+    if ($run.Key) { Add-Content -Path $cacheFile -Value $run.Key; $passed[$run.Key] = $true }
     if ($step.Project) { Save-FailedFiles $step.Name @() }
-    $results.Add([pscustomobject]@{ Name = $step.Name; Status = "ok"; Secs = $secs })
+    Add-Result $step "ok" $secs
+    return
   }
-  else {
-    Write-Output "=== $($step.Name): FAILED exit $code (${secs}s)"
-    $failed += $step.Name
-    if ($step.Tier -eq "quick") { $quickFailed = $true }
-    if ($step.Project) {
-      $files = @(Get-VitestFailedFiles $jsonFile $captured)
-      Save-FailedFiles $step.Name $files
-      if ($files.Count -gt 0) { Write-Output "=== $($step.Name): failed files recorded for the next run: $($files -join ' ')" }
-      else { Write-Output "=== $($step.Name): no failed test file found in the output; the next run runs the whole step" }
+  Write-Host "=== $($step.Name): FAILED exit $($run.Code) (${secs}s)"
+  if ($step.Project) {
+    $files = @(Get-VitestFailedFiles $run.Json $output)
+    Save-FailedFiles $step.Name $files
+    if ($files.Count -gt 0) { Write-Host "=== $($step.Name): failed files recorded for the next run: $($files -join ' ')" }
+    else { Write-Host "=== $($step.Name): no failed test file found in the output; the next run runs the whole step" }
+  }
+  Add-Result $step "FAILED" $secs
+}
+
+$queues = @{}
+foreach ($lane in "cargo", "frame") {
+  $queues[$lane] = New-Object System.Collections.Queue
+  foreach ($step in @($steps | Where-Object { $_.Lane -eq $lane })) { $queues[$lane].Enqueue($step) }
+}
+$running = @{}
+try {
+  while ($queues["cargo"].Count + $queues["frame"].Count + $running.Count -gt 0) {
+    foreach ($lane in "cargo", "frame") {
+      $run = $running[$lane]
+      if ($null -eq $run) {
+        if ($queues[$lane].Count -gt 0) {
+          $run = Start-Step $queues[$lane].Dequeue()
+          if ($run) { $running[$lane] = $run }
+        }
+        continue
+      }
+      if (-not $run.Process.HasExited) { continue }
+      if ($run.Code -eq 0) { $run.Code = $run.Process.ExitCode }
+      $run.Part += 1
+      if ($run.Part -lt $run.Commands.Count) { Start-Part $run; continue }
+      Complete-Step $run
+      $running.Remove($lane)
     }
-    $results.Add([pscustomobject]@{ Name = $step.Name; Status = "FAILED"; Secs = $secs })
+    Start-Sleep -Milliseconds 200
   }
 }
+finally {
+  # An interrupted run leaves no build or browser behind.
+  foreach ($run in @($running.Values)) {
+    if (-not $run.Process.HasExited) { taskkill /T /F /PID $run.Process.Id | Out-Null }
+  }
+}
+$failed = @($steps | Where-Object { $results[$_.Name].Status -eq "FAILED" } | ForEach-Object { $_.Name })
+$skipped = @($results.Values | Where-Object { $_.Status -eq "skipped" }).Count
 
 Write-Output ""
 Write-Output "phase-test: step durations"
-foreach ($r in $results) {
+foreach ($step in $steps) {
+  $r = $results[$step.Name]
   $time = if ($null -ne $r.Secs) { "{0,6}s" -f $r.Secs } else { "     -" }
   Write-Output ("  {0}  {1,-8} {2}" -f $time, $r.Status, $r.Name)
 }
 $totalSecs = [int]((Get-Date) - $scriptStart).TotalSeconds
 Write-Output "phase-test: total ${totalSecs}s"
-if ($notRun.Count -gt 0) {
-  Write-Output "phase-test: NOT RUN because a quick check failed: $($notRun -join ', ')"
-}
 if ($failed.Count -gt 0) {
   Write-Output "phase-test: FAILED steps: $($failed -join ', ')"
   Write-Output "phase-test: fix them all and commit; the next run repeats only the steps whose inputs changed or that failed (Vitest steps: only the failed files)."
