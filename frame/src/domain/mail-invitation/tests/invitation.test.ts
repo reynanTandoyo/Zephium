@@ -106,6 +106,8 @@ test("times are read in the viewer's zone, whole days end the day before their e
   expect(parseWhen("nonsense")).toBeNull();
   expect(parseWhen("2026-13-45T99:00:00Z")).toBeNull();
   expect(timeText({ start: "x", end: "y", all_day: false })).toBe("");
+  const none = "1970-01-01T00:00:00Z";
+  expect(timeText({ start: none, end: none, all_day: false })).toBe("");
   const one = timeText({ start: "2026-11-20", end: "2026-11-21", all_day: true }, "en");
   expect(one).toContain("20");
   expect(one).not.toContain("–");

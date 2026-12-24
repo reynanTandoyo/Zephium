@@ -38,6 +38,8 @@
     }
   });
 
+  const when = $derived(invitation ? timeText(invitation) : "");
+
   const existing = $derived.by(() => {
     const stored = invitation?.existing;
     if (!stored) return null;
@@ -131,8 +133,10 @@
     {#if warning}<p class="warn" role="alert">{warning}</p>{/if}
 
     <dl>
-      <dt>{m.mail_invitation_when()}</dt>
-      <dd>{timeText(invitation)}</dd>
+      {#if when}
+        <dt>{m.mail_invitation_when()}</dt>
+        <dd>{when}</dd>
+      {/if}
       {#if invitation.location}
         <dt>{m.mail_invitation_where()}</dt>
         <dd>{invitation.location}</dd>

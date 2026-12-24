@@ -87,12 +87,15 @@ export function parseWhen(value: string): { date: Date; dateOnly: boolean } | nu
   return Number.isNaN(date.getTime()) ? null : { date, dateOnly: false };
 }
 
-/** The event's time in the viewer's zone, as one line. */
+// A reply or cancellation may carry no times; the calendar reader then sends the epoch.
+const NO_TIME = "1970-01-01T00:00:00Z";
+
+/** The event's time in the viewer's zone, as one line; empty when unknown. */
 export function timeText(
   invitation: Pick<CalendarInvitationV1, "start" | "end" | "all_day">,
   locale: string = dateLocale(),
 ): string {
-  const start = parseWhen(invitation.start);
+  const start = invitation.start === NO_TIME ? null : parseWhen(invitation.start);
   if (!start) return "";
   const end = parseWhen(invitation.end);
   const day = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
