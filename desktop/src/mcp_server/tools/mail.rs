@@ -192,6 +192,24 @@ fn list_text(headers: &[AskHeader], limit: usize) -> String {
     join_bounded(&lines)
 }
 
+const STALE_LINE: &str = "These messages are from saved mail and may be out of date.";
+
+/// [`list_text`], with one last line when the server was not read. The result
+/// stays within its byte bound.
+fn recent_text(headers: &[AskHeader], limit: usize, from_cache: bool) -> String {
+    let mut text = list_text(headers, limit);
+    if !from_cache {
+        return text;
+    }
+    while text.len() + 1 + STALE_LINE.len() > MAX_RESULT_BYTES {
+        let Some(end) = text.rfind('\n') else { break };
+        text.truncate(end);
+    }
+    text.push('\n');
+    text.push_str(STALE_LINE);
+    text
+}
+
 /// `account_id | address`, one line per account.
 fn accounts_text(accounts: &[(String, String)]) -> String {
     if accounts.is_empty() {
@@ -364,7 +382,7 @@ impl AppTools for McpMailTools {
                 }
                 LIST => {
                     let args = parse_list(&request.args)?;
-                    let headers = ask_recent(
+                    let recent = ask_recent(
                         &args.account,
                         &args.folder,
                         args.before_uid,
@@ -373,7 +391,7 @@ impl AppTools for McpMailTools {
                     )
                     .await
                     .map_err(refusal_of)?;
-                    list_text(&headers, args.limit)
+                    recent_text(&recent.headers, args.limit, recent.from_cache)
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
@@ -861,6 +879,26 @@ mod tests {
         let text = list_text(&huge, 200);
         assert!(text.len() <= MAX_RESULT_BYTES);
         assert!(text.lines().count() < 200);
+    }
+
+    #[test]
+    fn only_a_cached_answer_says_it_may_be_out_of_date() {
+        let headers = [header(3, "c", "x@y.z")];
+        assert_eq!(recent_text(&headers, 20, false), list_text(&headers, 20));
+        assert_eq!(
+            recent_text(&headers, 20, true),
+            format!("{}\n{STALE_LINE}", list_text(&headers, 20))
+        );
+        assert_eq!(
+            recent_text(&[], 5, true),
+            format!("No messages.\n{STALE_LINE}")
+        );
+        let many: Vec<AskHeader> = (1..=200)
+            .map(|uid| header(uid, &"s".repeat(100), &"f".repeat(100)))
+            .collect();
+        let text = recent_text(&many, 200, true);
+        assert!(text.len() <= MAX_RESULT_BYTES);
+        assert!(text.ends_with(STALE_LINE));
     }
 
     #[test]

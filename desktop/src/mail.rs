@@ -3166,6 +3166,36 @@ pub(crate) async fn mail_sync(caller: WebviewWindow, account: String) -> Reply<V
     outcome.map_err(Into::into)
 }
 
+/// One page of headers from the server, saved in the cache and pruned of
+/// expunged messages. The flag says whether saving worked.
+async fn read_server_page(
+    account: &Account,
+    folder: &str,
+    before_uid: Option<u32>,
+    limit: u32,
+) -> Result<(zephium_mail::model::HeaderPage, bool), MailError> {
+    let (live, timings) = runtime()
+        .engine
+        .headers_timed(account, folder, before_uid, limit)
+        .await?;
+    write_diagnostic(format_args!("{}", phase_diagnostic_line(timings)));
+    let rows: Vec<MailMessageRecord> = live.messages.iter().filter_map(message_record).collect();
+    let (id, path, validity) = (account.id.clone(), folder.to_owned(), live.uid_validity);
+    let present: Vec<u32> = rows.iter().map(|row| row.uid).collect();
+    let range = answered_range(&present, before_uid, live.next_before, live.total);
+    // The cache is an aid; failing to fill it never fails the read.
+    let stored = db(move |cache| {
+        cache.store_headers(&id, &path, validity, &rows)?;
+        if let Some((low, high)) = range {
+            cache.prune_expunged(&id, &path, low, high, &present)?;
+        }
+        Ok(())
+    })
+    .await
+    .is_ok();
+    Ok((live, stored))
+}
+
 /// A page of headers, newest first. Falls back to the cache while offline.
 #[tauri::command]
 #[specta::specta]
@@ -3180,34 +3210,13 @@ pub(crate) async fn mail_messages(
     let outcome = async {
         let account = load_account(&account).await?;
         let limit = page.limit.clamp(1, MAX_PAGE);
-        match runtime()
-            .engine
-            .headers_timed(&account, &folder, page.before_uid, limit)
-            .await
-        {
-            Ok((live, timings)) => {
-                write_diagnostic(format_args!("{}", phase_diagnostic_line(timings)));
-                let rows: Vec<MailMessageRecord> =
-                    live.messages.iter().filter_map(message_record).collect();
-                let (id, path, validity) = (account.id.clone(), folder.clone(), live.uid_validity);
-                let present: Vec<u32> = rows.iter().map(|row| row.uid).collect();
-                let range = answered_range(&present, page.before_uid, live.next_before, live.total);
-                // The cache is an aid; failing to fill it never fails the read.
-                let _ = db(move |cache| {
-                    cache.store_headers(&id, &path, validity, &rows)?;
-                    if let Some((low, high)) = range {
-                        cache.prune_expunged(&id, &path, low, high, &present)?;
-                    }
-                    Ok(())
-                })
-                .await;
-                Ok(MailPageV1 {
-                    messages: live.messages.iter().map(message_out).collect(),
-                    next_before: live.next_before,
-                    total: live.total,
-                    from_cache: false,
-                })
-            }
+        match read_server_page(&account, &folder, page.before_uid, limit).await {
+            Ok((live, _stored)) => Ok(MailPageV1 {
+                messages: live.messages.iter().map(message_out).collect(),
+                next_before: live.next_before,
+                total: live.total,
+                from_cache: false,
+            }),
             Err(error) if cache_fallback(error) => {
                 let (id, path, before) = (account.id.clone(), folder.clone(), page.before_uid);
                 let cached = db(move |cache| cache.cached_headers(&id, &path, before, limit))
@@ -3874,7 +3883,32 @@ pub(crate) mod ask_tools {
         Ok(limit.clamp(1, MAX_ASK_RECENT) as u32)
     }
 
-    /// The newest saved headers of one folder, newest first (no network).
+    /// How long `ask_recent` waits for the server before it answers from the
+    /// cache.
+    const ASK_REFRESH_BOUND: Duration = Duration::from_secs(8);
+
+    /// The headers of one `ask_recent` call.
+    #[derive(Debug, Eq, PartialEq)]
+    pub(crate) struct AskRecent {
+        pub(crate) headers: Vec<AskHeader>,
+        /// The server was not read now, so newer mail may be missing.
+        pub(crate) from_cache: bool,
+    }
+
+    /// Whether `read` filled the cache within `bound`. It runs as its own
+    /// task: a slow read still finishes and fills the cache for the next call.
+    async fn refreshed(
+        read: impl std::future::Future<Output = Result<bool, MailError>> + Send + 'static,
+        bound: Duration,
+    ) -> bool {
+        matches!(
+            tokio::time::timeout(bound, tokio::spawn(read)).await,
+            Ok(Ok(Ok(true)))
+        )
+    }
+
+    /// The newest headers of one folder, newest first. The first page is read
+    /// from the server and falls back to the cache; older pages are cached.
     /// `before_uid` pages back, as `mail_cached_messages` does; `unread_only`
     /// keeps messages without the seen flag.
     pub(crate) async fn ask_recent(
@@ -3883,7 +3917,7 @@ pub(crate) mod ask_tools {
         before_uid: Option<u32>,
         limit: usize,
         unread_only: bool,
-    ) -> Result<Vec<AskHeader>, MailErrorV1> {
+    ) -> Result<AskRecent, MailErrorV1> {
         ask_recent_with(
             crate::private_window::private_in_front(),
             enabled(),
@@ -3902,7 +3936,7 @@ pub(crate) mod ask_tools {
         before_uid: Option<u32>,
         limit: usize,
         unread_only: bool,
-    ) -> Result<Vec<AskHeader>, MailErrorV1> {
+    ) -> Result<AskRecent, MailErrorV1> {
         let _permit = permit_with(private, on)?;
         let outcome = async {
             let limit = recent_args(account, folder, limit)?;
@@ -3912,28 +3946,40 @@ pub(crate) mod ask_tools {
             } else {
                 limit
             };
+            let fresh = before_uid.is_none() && {
+                let (account, folder) = (account.clone(), folder.to_owned());
+                let read = async move {
+                    read_server_page(&account, &folder, None, scan.min(MAX_PAGE))
+                        .await
+                        .map(|(_, stored)| stored)
+                };
+                refreshed(read, ASK_REFRESH_BOUND).await
+            };
             let (id, path) = (account.id.clone(), folder.to_owned());
             let rows = db(move |cache| cache.cached_headers(&id, &path, before_uid, scan))
                 .await
                 .unwrap_or_default();
-            Ok::<_, MailError>(
-                rows.iter()
-                    .filter(|row| !unread_only || row.flags & FLAG_SEEN == 0)
-                    .take(limit as usize)
-                    .map(|row| {
-                        let header = header_from_record(row);
-                        AskHeader {
-                            account: account.id.clone(),
-                            folder: folder.to_owned(),
-                            uid: row.uid,
-                            from: ask::ask_header(&header).from,
-                            subject: header.subject,
-                            date: header.date,
-                            unread: row.flags & FLAG_SEEN == 0,
-                        }
-                    })
-                    .collect(),
-            )
+            let headers = rows
+                .iter()
+                .filter(|row| !unread_only || row.flags & FLAG_SEEN == 0)
+                .take(limit as usize)
+                .map(|row| {
+                    let header = header_from_record(row);
+                    AskHeader {
+                        account: account.id.clone(),
+                        folder: folder.to_owned(),
+                        uid: row.uid,
+                        from: ask::ask_header(&header).from,
+                        subject: header.subject,
+                        date: header.date,
+                        unread: row.flags & FLAG_SEEN == 0,
+                    }
+                })
+                .collect();
+            Ok::<_, MailError>(AskRecent {
+                headers,
+                from_cache: !fresh,
+            })
         }
         .await;
         log("ask_recent", outcome.is_ok());
@@ -4652,6 +4698,28 @@ pub(crate) mod ask_tools {
                 Err(MailErrorV1::Disabled)
             );
             assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        }
+
+        #[tokio::test]
+        async fn the_cache_answers_on_every_failed_or_slow_server_read() {
+            let bound = Duration::from_secs(5);
+            assert!(refreshed(async { Ok(true) }, bound).await);
+            assert!(!refreshed(async { Ok(false) }, bound).await);
+            for error in [
+                MailError::Offline,
+                MailError::Timeout,
+                MailError::Tls,
+                MailError::Busy,
+                MailError::AuthFailed,
+                MailError::NotFound,
+            ] {
+                assert!(
+                    !refreshed(async move { Err(error) }, bound).await,
+                    "{error:?}"
+                );
+            }
+            let slow = std::future::pending::<Result<bool, MailError>>();
+            assert!(!refreshed(slow, Duration::from_millis(10)).await);
         }
 
         fn reference(account: &str, folder: &str, uid: u32) -> MailRefV1 {
