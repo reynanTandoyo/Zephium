@@ -6,12 +6,13 @@
 
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
-  import { Cancel01Icon } from "@hugeicons/core-free-icons";
+  import { Cancel01Icon, StopIcon } from "@hugeicons/core-free-icons";
   import { tabFallbackIcon } from "../lib/tab-icon";
   import { tabAsleep } from "../lib/tab-asleep";
   import type { TabView } from "$shared/ipc/bindings";
   import FavIcon from "$shared/ui/FavIcon";
   import { favicons } from "$domain/favicons";
+  import { mcpAgentTabs } from "$domain/mcp-server";
   import Icon from "$shared/ui/Icon";
   import CaptureControl from "$shared/ui/CaptureControl";
   import AudioControl from "$shared/ui/AudioControl";
@@ -70,6 +71,11 @@
   // this way: it is the one in front, so whatever else is said of it, it is
   // not asleep.
   let asleep = $derived(tabAsleep(tab, active));
+  // The AI app working in this tab, if any.
+  let agentApp = $derived(mcpAgentTabs.appFor(tab.id));
+  $effect(() => {
+    void mcpAgentTabs.start();
+  });
   let indent = $derived(grouped ? 8 : 8 + Math.min(depth, 8) * 13);
 
   let labelEl = $state<HTMLSpanElement | null>(null);
@@ -155,6 +161,7 @@
   data-zephium-tab-url={tab.url ?? ""}
   data-zephium-projection-revision={tab.projection_revision}
   data-audio-host
+  data-agent={agentApp !== null || undefined}
   class={["browse-tab", grouped && "browse-tab-grouped", className]}
   data-selected={active}
   data-asleep={asleep || undefined}
@@ -224,6 +231,29 @@
         capture={tab.capture}
         onOpen={(x, y) => tabs.openMediaMenu(tab.id, x, y)}
       />
+    </span>
+  {/if}
+  {#if agentApp !== null}
+    <span
+      class="tab-agent"
+      data-closable={closable || undefined}
+      data-capture={!!tab.capture || undefined}
+      title={m.mcp_agent_tab_badge({ app: agentApp })}
+    >
+      <span class="tab-agent-dot" role="img" aria-label={m.mcp_agent_tab_badge({ app: agentApp })}
+      ></span>
+      <button
+        type="button"
+        class="tab-agent-stop"
+        aria-label={m.mcp_agent_tab_stop()}
+        onclick={(event) => {
+          event.stopPropagation();
+          void mcpAgentTabs.stop(tab.id);
+        }}
+        onpointerdown={(event) => event.stopPropagation()}
+      >
+        <Icon icon={StopIcon} size={11} />
+      </button>
     </span>
   {/if}
   {#if closable}
@@ -404,6 +434,58 @@
     --label-reserve: 22px;
   }
 
+  .browse-tab[data-agent][data-agent] .tab-label-host {
+    --label-reserve: 26px;
+  }
+
+  .browse-tab[data-agent][data-agent]:has(.tab-close) .tab-label-host {
+    --label-reserve: 50px;
+  }
+
+  /* The badge lies over the title's faded end, like the close control, so the
+     title keeps its box (DEC-022). */
+  .tab-agent {
+    position: absolute;
+    inset-inline-end: 5px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .tab-agent[data-closable] {
+    inset-inline-end: 28px;
+  }
+
+  .tab-agent[data-capture] {
+    inset-inline-end: 56px;
+  }
+
+  .tab-agent-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-capsule);
+    background: var(--color-accent);
+  }
+
+  .tab-agent-stop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-inset);
+    background: transparent;
+    color: var(--color-accent);
+    cursor: default;
+  }
+
+  .tab-agent-stop:hover {
+    background: var(--row-pressed);
+    color: var(--color-text);
+  }
+
   .tab-status {
     display: flex;
     flex: none;
@@ -461,6 +543,10 @@
     .browse-tab[data-multi-selected="true"] {
       outline: 2px solid Highlight;
       outline-offset: -2px;
+    }
+
+    .tab-agent-dot {
+      background: CanvasText;
     }
 
     .tab-label {
