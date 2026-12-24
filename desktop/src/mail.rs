@@ -1635,6 +1635,49 @@ fn log_ms(command: &str, ok: bool, started: std::time::Instant) {
     ));
 }
 
+/// How an account signs in, as a closed word for the log.
+fn account_kind(auth: &AuthKind) -> &'static str {
+    use zephium_oauth::provider::Provider;
+    match auth {
+        AuthKind::Password => "imap",
+        AuthKind::Oauth {
+            provider: Provider::Google,
+            ..
+        } => "gmail",
+        AuthKind::Oauth {
+            provider: Provider::Microsoft,
+            ..
+        } => "outlook",
+    }
+}
+
+/// Why a search failed. Closed words only, never the error's text. A search
+/// the person stopped ends as [`MailError::Busy`], so `busy` is not a fault.
+fn search_failed_line(kind: &'static str, error: MailError) -> String {
+    let cause = match error {
+        MailError::InvalidInput => "invalid_input",
+        MailError::NotFound => "not_found",
+        MailError::Offline => "offline",
+        MailError::Timeout => "timeout",
+        MailError::Tls => "tls",
+        MailError::AuthFailed => "auth_failed",
+        MailError::ServerRejected => "server_rejected",
+        MailError::Protocol => "protocol",
+        MailError::TooLarge => "too_large",
+        MailError::AddressRejected => "address_rejected",
+        MailError::NoTrash => "no_trash",
+        MailError::Credentials => "credentials",
+        MailError::Unsupported => "unsupported",
+        MailError::Busy => "busy",
+        MailError::Internal => "internal",
+        MailError::MissingKey => "missing_key",
+        MailError::CryptoUnavailable => "crypto_unavailable",
+        MailError::CryptoFailed => "crypto_failed",
+        MailError::AlreadyAdded => "already_added",
+    };
+    format!("mail: search_failed kind={kind} cause={cause}")
+}
+
 /// Runs `job` on the storage thread.
 async fn db<R: Send + 'static>(
     job: impl FnOnce(&mut zephium_store::mail_cache::MailCache<'_>) -> CacheResult<R> + Send + 'static,
@@ -5917,13 +5960,18 @@ pub(crate) async fn mail_search(
     // slow server search never makes opening a message or a folder "busy".
     let _permit = gate_on(&caller, "mail_search", &SEARCH_ADMISSION)?;
     let started = std::time::Instant::now();
+    let mut kind = "unknown";
     let outcome = async {
         let account = load_account(&account).await?;
+        kind = account_kind(&account.auth);
         let found = runtime().engine.search(&account, &folder, &query).await?;
         Ok::<_, MailError>(found.iter().map(message_out).collect())
     }
     .await;
     log_ms("search", outcome.is_ok(), started);
+    if let Err(error) = &outcome {
+        write_diagnostic(format_args!("{}", search_failed_line(kind, *error)));
+    }
     outcome.map_err(Into::into)
 }
 
@@ -8044,6 +8092,42 @@ Bcc: x"
         let (start, stop) = watcher_plan(true, &running, &accounts, &restored);
         assert_eq!(start, vec!["acc-2".to_owned()]);
         assert!(stop.is_empty());
+    }
+
+    #[test]
+    fn search_failed_line_holds_only_closed_words() {
+        for error in [
+            MailError::InvalidInput,
+            MailError::NotFound,
+            MailError::Offline,
+            MailError::Timeout,
+            MailError::Tls,
+            MailError::AuthFailed,
+            MailError::ServerRejected,
+            MailError::Protocol,
+            MailError::TooLarge,
+            MailError::AddressRejected,
+            MailError::NoTrash,
+            MailError::Credentials,
+            MailError::Unsupported,
+            MailError::Busy,
+            MailError::Internal,
+            MailError::MissingKey,
+            MailError::CryptoUnavailable,
+            MailError::CryptoFailed,
+            MailError::AlreadyAdded,
+        ] {
+            let line = search_failed_line(account_kind(&AuthKind::Password), error);
+            let cause = line
+                .strip_prefix("mail: search_failed kind=imap cause=")
+                .expect("fixed prefix");
+            assert!(!cause.is_empty());
+            assert!(cause.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
+        }
+        assert_eq!(
+            search_failed_line("unknown", MailError::NotFound),
+            "mail: search_failed kind=unknown cause=not_found"
+        );
     }
 
     #[test]
