@@ -1,7 +1,7 @@
 import * as m from "$shared/i18n/messages";
 import { preferences } from "$domain/preferences";
 import { fields } from "./catalog";
-import { IS_WINDOWS } from "$shared/platform";
+import { IS_MAC, IS_WINDOWS } from "$shared/platform";
 import {
   Settings01Icon,
   PaintBoardIcon,
@@ -140,6 +140,13 @@ const allSections = [
     title: m.section_sites,
     description: m.section_sites_description,
     icon: Globe02Icon,
+  },
+  {
+    id: "mcp-server",
+    group: "ai",
+    title: m.section_mcp_server,
+    description: m.section_mcp_server_description,
+    icon: Plug01Icon,
   },
   {
     id: "mail",
@@ -285,6 +292,8 @@ const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
   skills: preferences.aiEnabled,
   memory: preferences.aiEnabled,
   sites: preferences.aiEnabled,
+  // Fork: the server behind it is Windows only (DEC-121).
+  "mcp-server": () => !IS_MAC && preferences.aiEnabled(),
 };
 export const shownSections = () =>
   sections.filter((section) => featureSections[section.id]?.() ?? true);

@@ -2663,7 +2663,7 @@
   "settings_sites_unavailable": "目前無法變更網站。請稍後再試。",
   "settings_sites_invalid": "這不是網站網址。",
   "settings_sites_known": "{site} 已在清單中。",
-  "section_mcp_server": "使用 Zephium 的 AI 應用程式",
+  "section_mcp_server": "AI 存取權限",
   "section_mcp_server_description": "允許這台電腦上的 AI 應用程式讀取並整理你的郵件、行事曆和分頁",
   "settings_mcp_server_switch": "允許 AI 應用程式使用 Zephium",
   "settings_mcp_server_switch_hint": "預設為關閉。每個應用程式都有自己的連線，你來決定它能做什麼。",

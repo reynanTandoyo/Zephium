@@ -2663,7 +2663,7 @@
   "settings_sites_unavailable": "Les sites ne peuvent pas être modifiés pour le moment. Réessayez dans un instant.",
   "settings_sites_invalid": "Ce n’est pas une adresse de site.",
   "settings_sites_known": "{site} est déjà dans la liste.",
-  "section_mcp_server": "Apps d’IA qui utilisent Zephium",
+  "section_mcp_server": "Accès IA",
   "section_mcp_server_description": "Laissez les apps d’IA de cet ordinateur lire et trier vos e-mails, votre agenda et vos onglets",
   "settings_mcp_server_switch": "Autoriser les apps d’IA à utiliser Zephium",
   "settings_mcp_server_switch_hint": "Désactivé par défaut. Chaque app a sa propre connexion, et vous choisissez ce qu’elle peut faire.",

@@ -2641,7 +2641,7 @@
   "settings_sites_unavailable": "Sites can't be changed right now. Try again in a moment.",
   "settings_sites_invalid": "That isn't a site address.",
   "settings_sites_known": "{site} is already in the list.",
-  "section_mcp_server": "AI apps using Zephium",
+  "section_mcp_server": "AI access",
   "section_mcp_server_description": "Let AI apps on this computer read and sort your mail, calendar and tabs",
   "settings_mcp_server_switch": "Let AI apps use Zephium",
   "settings_mcp_server_switch_hint": "Off by default. Each app gets its own connection, and you choose what it may do.",

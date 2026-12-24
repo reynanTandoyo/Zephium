@@ -34,6 +34,7 @@
     skills: () => import("./sections/SkillsPage.svelte"),
     memory: () => import("./sections/MemoryPage.svelte"),
     sites: () => import("./sections/SitesPage.svelte"),
+    "mcp-server": () => import("./sections/McpServerPage.svelte"),
     mcp: () => import("./sections/ConnectionsPage.svelte"),
     mail: () => import("./sections/MailPage.svelte"),
     "mail-general": () => import("./sections/MailGeneralPage.svelte"),

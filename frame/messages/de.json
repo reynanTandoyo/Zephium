@@ -2663,7 +2663,7 @@
   "settings_sites_unavailable": "Websites können gerade nicht geändert werden. Versuche es gleich noch einmal.",
   "settings_sites_invalid": "Das ist keine Website-Adresse.",
   "settings_sites_known": "{site} steht bereits in der Liste.",
-  "section_mcp_server": "KI-Apps, die Zephium nutzen",
+  "section_mcp_server": "KI-Zugriff",
   "section_mcp_server_description": "KI-Apps auf diesem Computer dürfen deine Mails, deinen Kalender und deine Tabs lesen und sortieren",
   "settings_mcp_server_switch": "KI-Apps dürfen Zephium nutzen",
   "settings_mcp_server_switch_hint": "Standardmäßig aus. Jede App erhält eine eigene Verbindung, und du bestimmst, was sie darf.",

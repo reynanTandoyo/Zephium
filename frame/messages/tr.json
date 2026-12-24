@@ -2663,7 +2663,7 @@
   "settings_sites_unavailable": "Siteler şu anda değiştirilemiyor. Birazdan yeniden deneyin.",
   "settings_sites_invalid": "Bu bir site adresi değil.",
   "settings_sites_known": "{site} zaten listede.",
-  "section_mcp_server": "Zephium kullanan yapay zeka uygulamaları",
+  "section_mcp_server": "Yapay zeka erişimi",
   "section_mcp_server_description": "Bu bilgisayardaki yapay zeka uygulamalarının e-postanızı, takviminizi ve sekmelerinizi okumasına ve düzenlemesine izin verin",
   "settings_mcp_server_switch": "Yapay zeka uygulamaları Zephium’u kullanabilsin",
   "settings_mcp_server_switch_hint": "Varsayılan olarak kapalı. Her uygulamanın kendi bağlantısı olur ve ne yapabileceğini siz seçersiniz.",

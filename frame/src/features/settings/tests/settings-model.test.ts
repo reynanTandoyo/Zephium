@@ -82,7 +82,7 @@ it("groups sections as Profiles, Features, App, Browser, AI, Work, Mail, Calenda
     "about",
   ]);
   expect(listed("browser")).toEqual(["tabs", "newtab", "search"]);
-  expect(listed("ai")).toEqual(["ai", "skills", "memory", "sites"]);
+  expect(listed("ai")).toEqual(["ai", "skills", "memory", "sites", "mcp-server"]);
   expect(listed("work")).toEqual(["work", "mcp"]);
   expect(listed("tools")).toEqual(["focus"]);
   expect(sections).toHaveLength(new Set(sections.map((section) => section.id)).size);
@@ -131,7 +131,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
     ["features", ["features", "notifications", "permissions", "accounts"]],
     ["app", ["general", "appearance", "colours", "privacy", "performance", "shortcuts", "about"]],
     ["browser", ["tabs", "newtab", "search"]],
-    ["ai", ["ai", "skills", "memory", "sites"]],
+    ["ai", ["ai", "skills", "memory", "sites", "mcp-server"]],
     ["work", ["work", "mcp"]],
     ["mail", ["mail", "mail-general", "mail-rules", "mail-contacts", "mail-encryption"]],
     ["calendar", ["calendar", "calendar-time", "calendar-reminders", "calendar-meetings"]],
@@ -139,7 +139,7 @@ it("takes each feature's pages out of navigation and search while its switch is 
   ]);
 
   off.add("ai");
-  const aiPages = new Set(["ai", "skills", "memory", "sites"]);
+  const aiPages = new Set(["ai", "skills", "memory", "sites", "mcp-server"]);
   expect(shown().filter((id) => aiPages.has(id))).toEqual([]);
   expect(shown()).toEqual(expect.arrayContaining(["work", "mcp", "focus"]));
   expect(tree().map(([id]) => id)).not.toContain("ai");
@@ -152,7 +152,9 @@ it("takes each feature's pages out of navigation and search while its switch is 
   off.add("work");
   expect(shown()).not.toContain("work");
   expect(shown()).not.toContain("mcp");
-  expect(shown()).toEqual(expect.arrayContaining(["ai", "skills", "memory", "sites"]));
+  expect(shown()).toEqual(
+    expect.arrayContaining(["ai", "skills", "memory", "sites", "mcp-server"]),
+  );
   expect(tree().map(([id]) => id)).not.toContain("work");
   expect(searchSettings("connections").some((result) => result.section === "mcp")).toBe(false);
   expect(effectiveSection("mcp").id).toBe("features");

@@ -2663,7 +2663,7 @@
   "settings_sites_unavailable": "Сайты сейчас нельзя изменить. Попробуйте через минуту.",
   "settings_sites_invalid": "Это не адрес сайта.",
   "settings_sites_known": "{site} уже есть в списке.",
-  "section_mcp_server": "ИИ-приложения, использующие Zephium",
+  "section_mcp_server": "Доступ ИИ",
   "section_mcp_server_description": "Разрешите ИИ-приложениям на этом компьютере читать и сортировать вашу почту, календарь и вкладки",
   "settings_mcp_server_switch": "Разрешить ИИ-приложениям использовать Zephium",
   "settings_mcp_server_switch_hint": "По умолчанию выключено. У каждого приложения своё подключение, а вы решаете, что ему можно.",

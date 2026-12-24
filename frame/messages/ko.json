@@ -2663,7 +2663,7 @@
   "settings_sites_unavailable": "지금은 사이트를 변경할 수 없어요. 잠시 후 다시 시도하세요.",
   "settings_sites_invalid": "사이트 주소가 아니에요.",
   "settings_sites_known": "이미 목록에 있는 사이트예요: {site}",
-  "section_mcp_server": "Zephium을 사용하는 AI 앱",
+  "section_mcp_server": "AI 액세스",
   "section_mcp_server_description": "이 컴퓨터의 AI 앱이 메일, 캘린더, 탭을 읽고 정리할 수 있게 해요",
   "settings_mcp_server_switch": "AI 앱이 Zephium을 사용하도록 허용",
   "settings_mcp_server_switch_hint": "기본값은 꺼짐이에요. 앱마다 따로 연결되고, 앱이 할 수 있는 일은 직접 정해요.",

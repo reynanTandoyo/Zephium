@@ -2663,7 +2663,7 @@
   "settings_sites_unavailable": "Зараз сайти не можна змінити. Спробуйте за мить.",
   "settings_sites_invalid": "Це не адреса сайту.",
   "settings_sites_known": "{site} уже є в списку.",
-  "section_mcp_server": "ШІ-застосунки, що використовують Zephium",
+  "section_mcp_server": "Доступ ШІ",
   "section_mcp_server_description": "Дозвольте ШІ-застосункам на цьому комп’ютері читати й сортувати вашу пошту, календар і вкладки",
   "settings_mcp_server_switch": "Дозволити ШІ-застосункам використовувати Zephium",
   "settings_mcp_server_switch_hint": "За замовчуванням вимкнено. Кожен застосунок має власне з’єднання, а що йому можна робити, вирішуєте ви.",
