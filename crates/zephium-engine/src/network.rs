@@ -37,12 +37,20 @@ pub(crate) fn current() -> Option<ProxyServer> {
 /// them for as long as its browser process runs.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn browser_arguments() -> String {
+    let mut arguments = private_browser_arguments();
+    arguments.push_str(&qa_debug_arguments(QA_DEBUG_PORT.load(Ordering::Acquire)));
+    arguments
+}
+
+/// The arguments for a private window's environment. Fork (T-1168): it runs
+/// its own browser process, so it never takes the QA debugging port.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn private_browser_arguments() -> String {
     let mut arguments = String::from("--disable-features=msWebOOUI,msPdfOOUI");
     if let Some(proxy) = current() {
         arguments.push(' ');
         arguments.push_str(&proxy.browser_argument());
     }
-    arguments.push_str(&qa_debug_arguments(QA_DEBUG_PORT.load(Ordering::Acquire)));
     arguments
 }
 
@@ -97,6 +105,8 @@ mod tests {
         assert!(arguments.starts_with("--disable-features=msWebOOUI,msPdfOOUI"));
         set(from_settings("socks5", "127.0.0.1:9050"));
         assert!(browser_arguments().contains("--proxy-server=socks5://127.0.0.1:9050"));
+        assert!(!private_browser_arguments().contains("remote-debugging"));
+        assert!(private_browser_arguments().contains("--proxy-server="));
         set_qa_debug_port(None);
         assert!(!browser_arguments().contains("remote-debugging"));
         set(None);

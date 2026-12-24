@@ -1595,7 +1595,11 @@ impl EngineHost {
                 // Wry disables SmartScreen in its default argument set. Keep
                 // only the browser-UI suppressions so content protection stays
                 // enabled in the WebView2 runtime.
-                .with_additional_browser_args(crate::network::browser_arguments())
+                .with_additional_browser_args(if matches!(partition, Partition::Ephemeral(_)) {
+                    crate::network::private_browser_arguments()
+                } else {
+                    crate::network::browser_arguments()
+                })
                 .with_browser_accelerator_keys(false)
                 // A page's bars are Windows 11's own thin overlay ones, as in
                 // Edge with them on, not the classic gutter and arrows. Every
@@ -3331,8 +3335,14 @@ impl EngineHost {
                 .with_download_policy(DownloadPolicy::DenyWithoutMetadata)
                 .with_page_close_policy(wry::PageClosePolicy::Ignore);
             use wry::WebViewBuilderExtWindows;
+            // Fork (T-1168): a private profile's environment opens no QA port.
+            let arguments = if path.starts_with(self.private_runtime.root()) {
+                crate::network::private_browser_arguments()
+            } else {
+                crate::network::browser_arguments()
+            };
             let builder = builder
-                .with_additional_browser_args(crate::network::browser_arguments())
+                .with_additional_browser_args(arguments)
                 .with_browser_accelerator_keys(false)
                 // The same as a page's, or this profile's pages are refused.
                 .with_scroll_bar_style(wry::ScrollBarStyle::FluentOverlay)
