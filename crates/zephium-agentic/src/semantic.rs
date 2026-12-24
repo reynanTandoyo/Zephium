@@ -1280,6 +1280,7 @@ pub struct SemanticSnapshot {
     pub(crate) media: Vec<crate::SemanticMediaEvidence>,
     pub(crate) scroll_sample: Option<crate::semantic_wire::ScrollSample>,
     pub(crate) page_dialog_sample: Option<crate::semantic_wire::PageDialogSample>,
+    pub(crate) card_field: bool,
     invocation: SemanticInvocationId,
     frame: SemanticFrameJoin,
     generation: SemanticSnapshotGeneration,
@@ -1336,6 +1337,12 @@ impl SemanticSnapshot {
                 .is_some_and(|node| node.fields_complete == Some(true)),
         }
     }
+    /// Whether the document has a field for a payment card. Neither the field
+    /// nor anything in it is named.
+    pub const fn has_card_field(&self) -> bool {
+        self.card_field
+    }
+
     /// Exact native invocation correlation.
     pub const fn invocation(&self) -> SemanticInvocationId {
         self.invocation
@@ -1522,6 +1529,7 @@ impl SemanticSnapshot {
             completeness,
             media: Vec::new(),
             page_dialog_sample: None,
+            card_field: false,
             scroll_sample: None,
             nodes,
             references,

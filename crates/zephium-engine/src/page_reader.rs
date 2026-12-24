@@ -355,6 +355,14 @@ impl PageRead {
         &self.observation
     }
 
+    /// Whether the page has a field for a payment card.
+    pub fn has_card_field(&self) -> bool {
+        self.observation
+            .frames()
+            .iter()
+            .any(|frame| frame.has_card_field())
+    }
+
     /// Its main frame's authority.
     pub fn frame(&self) -> &zephium_agentic::SemanticFrameJoin {
         &self.frame
@@ -947,6 +955,25 @@ pub(crate) mod read {
                 .expect("heading");
             assert_eq!(heading.role, PageRole::Heading(1));
             assert!(heading.verbatim);
+        }
+
+        #[test]
+        fn a_read_knows_a_card_field_and_not_from_a_password() {
+            let context = reader_context().expect("context");
+            let has_card = |flag: &str, field: &str| {
+                let (invocation, pending) =
+                    super::invocation(context, "https://shop.example.com/", 6).expect("invocation");
+                let wire = format!(
+                    r#"{{"v":1,"i":6,"g":6,"c":"complete"{flag},"n":[{{"k":1,"r":"document","o":16}},{{"k":2,"p":0,{field},"q":"secret","v":{{"k":"redacted"}}}}]}}"#
+                );
+                let (passages, kept) =
+                    passages(pending, snapshot_for(&invocation, &wire), 1, 7).expect("read");
+                assert!(passages.is_empty(), "a secret field stays out of the read");
+                kept.has_card_field()
+            };
+            assert!(has_card("", r#""r":"textbox","n":"Card number""#));
+            assert!(has_card(r#","cf":true"#, r#""r":"textbox","n":"Number""#));
+            assert!(!has_card("", r#""r":"password","n":"Password""#));
         }
 
         #[test]

@@ -2845,6 +2845,7 @@ media:descriptor.mediaKind||(descriptor.tag==="article"||descriptor.role==="list
 if(!isDocument){
 const sensitivity=sensitivityFor(element);
 if(sensitivity!=="public")setSensitivity(record,sensitivity);
+record.card= /(?:^|\s)cc-/.test(lower(attribute(element,"autocomplete",256)||""));
 let name=descriptor.pageImage===true?"Page image":
 descriptor.pageAddress===true?"Page address":
 descriptor.pageTitle===true?"Page title":
@@ -3627,7 +3628,7 @@ scrollSample=`,"j":${apply(jsonStringify,JSON,[{...sample,after}])}`;
 const encodedNodes=[];
 for(const record of records)encodedNodes.push(apply(jsonStringify,JSON,[record.wire]));
 const compose=(status)=>{
-const header=`{"v":${WIRE_VERSION},"i":${request.i},"g":${request.g},"c":"${status}"${dialogSample}${scrollSample}${approvalNonce===null?"":`,"ap":"${approvalNonce}"`},"n":[`;
+const header=`{"v":${WIRE_VERSION},"i":${request.i},"g":${request.g},"c":"${status}"${dialogSample}${scrollSample}${approvalNonce===null?"":`,"ap":"${approvalNonce}"`}${records.some(record=>record.card)?',"cf":true':""},"n":[`;
 const parts=[];
 let bytes=utf8Length(header,request.b.w+1)+2;
 let truncated=false;

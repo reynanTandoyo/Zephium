@@ -166,6 +166,7 @@ pub fn decode_semantic_snapshot(
     let mut keys = BTreeSet::new();
     let mut depths = Vec::<u8>::with_capacity(raw.nodes.len());
     let mut nodes = Vec::with_capacity(raw.nodes.len());
+    let mut card_field = raw.card_field;
     let mut wire_text_bytes = 0_usize;
     let mut retained_text_bytes = 0_usize;
     for (index, raw_node) in raw.nodes.into_iter().enumerate() {
@@ -291,6 +292,11 @@ pub fn decode_semantic_snapshot(
             decode_value(role, raw_node.value, &mut wire_text_bytes)?;
 
         let mut sensitivity: SemanticSensitivity = raw_node.sensitivity.into();
+        // Before the name is redacted below: only this fact is kept of it.
+        card_field |= (role_accepts_text_value(role) || role == SemanticRole::Listbox)
+            && raw_name
+                .as_ref()
+                .is_some_and(|name| crate::names_payment_card(name.as_str()));
         let declared_secret = sensitivity == SemanticSensitivity::Secret;
         let name_was_secret = raw_name
             .as_ref()
@@ -458,6 +464,7 @@ pub fn decode_semantic_snapshot(
     snapshot.media = crate::semantic_media::decode(raw.media, &snapshot)?;
     snapshot.scroll_sample = raw.scroll_sample;
     snapshot.page_dialog_sample = page_dialog_sample;
+    snapshot.card_field = card_field;
     Ok(snapshot)
 }
 
@@ -820,6 +827,9 @@ struct RawSnapshot {
     scroll_sample: Option<ScrollSample>,
     #[serde(rename = "u", default)]
     page_dialog_sample: Option<PageDialogSample>,
+    /// A field declares `autocomplete=cc-*`.
+    #[serde(rename = "cf", default)]
+    card_field: bool,
     #[serde(rename = "v")]
     version: u16,
     #[serde(rename = "i")]
@@ -1816,6 +1826,32 @@ mod tests {
         for value in ["basic settings", "task-list", "ordinary visible text"] {
             assert!(!looks_like_secret_value(value), "false positive");
         }
+    }
+
+    #[test]
+    fn a_card_field_is_one_fact_and_its_name_stays_redacted() {
+        let decode = |nodes| decode_semantic_snapshot(decode_context(), &payload(nodes)).unwrap();
+        let card = decode(json!([
+            {"k": 1, "r": "textbox", "n": "Card number", "q": "secret", "v": {"k": "redacted"}}
+        ]));
+        assert!(card.has_card_field());
+        assert_eq!(card.nodes()[0].name().unwrap().as_str(), "[redacted]");
+        assert!(decode(json!([{"k": 1, "r": "password", "n": "CVV"}])).has_card_field());
+        // A password, and text about cards, ask for no card.
+        assert!(!decode(json!([
+            {"k": 1, "r": "password", "n": "Password", "q": "secret"},
+            {"k": 2, "r": "link", "n": "Where is my card number?"}
+        ]))
+        .has_card_field());
+        let flagged = |value: serde_json::Value| {
+            let raw = json!({"v": 1, "i": 7, "g": 9, "c": "complete", "cf": value, "n": [
+                {"k": 1, "r": "textbox", "n": "Number", "q": "secret"}
+            ]});
+            decode_semantic_snapshot(decode_context(), &serde_json::to_vec(&raw).unwrap())
+        };
+        assert!(flagged(json!(true)).unwrap().has_card_field());
+        assert!(!flagged(json!(false)).unwrap().has_card_field());
+        assert!(flagged(json!("4111")).is_err());
     }
 
     #[test]

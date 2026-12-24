@@ -120,8 +120,10 @@ mod protocol;
 mod provider_transport;
 #[cfg(feature = "provider-transport")]
 pub use provider_transport::lead;
+mod card_fields;
 #[cfg(feature = "provider-transport")]
 pub mod public_asset;
+pub use card_fields::{names_any, names_payment_card};
 mod semantic;
 mod semantic_media;
 #[cfg(feature = "probe-harness")]

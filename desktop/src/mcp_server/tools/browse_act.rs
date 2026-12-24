@@ -19,8 +19,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use zephium_core::ids::ProfileId;
+use zephium_core::ids::{ItemId, ProfileId};
 use zephium_core::work::model::WorkModelTool;
+use zephium_engine::page_reader::{planned_read, PageRead};
 use zephium_ipc::page_assist::WorkConfirmCategoryV1;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
@@ -33,7 +34,7 @@ use zephium_work_composition::page_assist::port::{
 };
 
 use super::browse::{one_line, passage_line, private_now, render_with};
-use super::browse_classify::{classify, names_card, ActClass, Reason};
+use super::browse_classify::{classify, ActClass, Reason};
 use crate::mcp_server::{agent_tab, line, lock};
 
 const OPEN: &str = "browse_open";
@@ -184,6 +185,8 @@ struct LastRead {
     elements: HashMap<u16, Element>,
     /// The readout without field values, for the class of a step.
     seen: Readout,
+    /// The page has a field for a payment card.
+    card_field: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -201,6 +204,7 @@ impl LastRead {
         }
         Self {
             seen,
+            card_field: false,
             tab: tab.to_owned(),
             epoch: readout.epoch,
             read: readout.read,
@@ -218,6 +222,14 @@ impl LastRead {
                 })
                 .collect(),
         }
+    }
+
+    /// What `act` counts as on this page.
+    fn class_of(&self, act: &Act) -> ActClass {
+        if self.card_field {
+            return ActClass::PaymentPage;
+        }
+        classify(&self.seen, act.target, act.verb)
     }
 
     fn is_of(&self, tab: &str, epoch: u64) -> bool {
@@ -378,7 +390,7 @@ fn weigh(
     let (step, class, action) = {
         let kept = lock(&LAST);
         let last = kept.get(app_id).filter(|last| last.is_of(tab, epoch));
-        let class = last.map(|last| classify(&last.seen, act.target, act.verb));
+        let class = last.map(|last| last.class_of(act));
         // Before the element: no step runs on a payment page, whatever it names.
         if class == Some(ActClass::PaymentPage) {
             return Err(Stop::Payment);
@@ -506,16 +518,11 @@ async fn loaded(
     }
 }
 
-/// The password, card and code fields of the read `read` of `tab`. A readout
-/// leaves them out, so they are taken from the observation behind it: the name
-/// and the kind only, under an id no ref can reach.
-fn secret_fields(tab: &str, read: u64) -> Vec<Passage> {
+/// The password and code fields of `read`. A readout leaves them out, so they
+/// are taken from the observation behind it: the name and the kind only, under
+/// an id no ref can reach.
+fn secret_fields(read: &PageRead) -> Vec<Passage> {
     use zephium_agentic::{SemanticRole, SemanticSensitivity};
-    let Some(read) = zephium_core::ids::ItemId::parse(tab)
-        .and_then(|item| zephium_engine::page_reader::planned_read(item, read))
-    else {
-        return Vec::new();
-    };
     read.observation()
         .frames()
         .iter()
@@ -533,8 +540,6 @@ fn secret_fields(tab: &str, read: u64) -> Vec<Passage> {
             let secret = node.sensitivity() == SemanticSensitivity::Secret;
             let kind = if node.role() == SemanticRole::Password {
                 FieldKind::Password
-            } else if field && names_card(name) {
-                FieldKind::Card
             } else if field && secret {
                 FieldKind::OneTimeCode
             } else {
@@ -565,7 +570,10 @@ async fn read_page(
         .ok_or(Stop::Unavailable)?;
     let readout = page.read(tab, facts.epoch).await.map_err(read_stop)?;
     let mut last = LastRead::new(tab, &readout);
-    last.seen.passages.extend(secret_fields(tab, readout.read));
+    if let Some(read) = ItemId::parse(tab).and_then(|item| planned_read(item, readout.read)) {
+        last.card_field = read.has_card_field();
+        last.seen.passages.extend(secret_fields(&read));
+    }
     lock(&LAST).insert(app_id.to_owned(), last);
     Ok(readout)
 }
@@ -1015,6 +1023,24 @@ mod tests {
         }
         assert_eq!(step_stop(StepFailure::Refused), Stop::Protected);
         assert_eq!(Stop::Protected.refusal(), ToolRefusal::Invalid);
+    }
+
+    #[test]
+    fn a_card_field_makes_the_page_a_payment_page() {
+        let mut readout = page();
+        readout
+            .passages
+            .retain(|it| it.role != Role::Field(FieldKind::Card));
+        let mut last = LastRead::new("t1", &readout);
+        // The page still has a password field: the person decides.
+        assert_eq!(
+            last.class_of(&step(Verb::Click, 2)),
+            ActClass::Outward(Reason::SignIn)
+        );
+        last.card_field = true;
+        for (verb, target) in [(Verb::Click, 2), (Verb::Fill, 4), (Verb::Click, 99)] {
+            assert_eq!(last.class_of(&step(verb, target)), ActClass::PaymentPage);
+        }
     }
 
     #[test]
