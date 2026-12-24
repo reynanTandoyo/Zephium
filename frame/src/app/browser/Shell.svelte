@@ -45,7 +45,7 @@
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
   import { AiAccessSign } from "$features/ai-access";
-  import { ApprovalNotice, ApprovalWaiting } from "$features/mcp-approval";
+  import { loadApprovalNotice, loadApprovalWaiting } from "$features/mcp-approval";
   import { McpApprovals, McpServerSession } from "$domain/mcp-server";
   import * as m from "$shared/i18n/messages";
   import {
@@ -719,11 +719,12 @@
             <div class="notice-layer" data-notice-layer>
               <div class="notice-layer-body">
                 <!-- A mode floats its page over the whole window, sidebar included. -->
-                {#if approvals.current}<ApprovalNotice
-                    approval={approvals.current}
-                    onreview={reviewApproval}
-                    onpresence={(shown) => (approvalNoticeShown = shown)}
-                  />{/if}
+                {#if approvals.current}{@const waiting =
+                    approvals.current}{#await loadApprovalNotice() then { default: ApprovalNotice }}<ApprovalNotice
+                      approval={waiting}
+                      onreview={reviewApproval}
+                      onpresence={(shown) => (approvalNoticeShown = shown)}
+                    />{/await}{/if}
                 {#if !inMode}<SidebarPagePermission />{/if}
                 <HidingBar />
                 {#if translateState.view(tabs.activeId())}{#await loadTranslateBar() then { default: TranslateBar }}<TranslateBar
@@ -818,11 +819,12 @@
                 {m.essential_move_failed()}
               </p>{/if}
           {/snippet}
-        </Dock>{/if}{/snippet}{#snippet sign()}{#if approvals.current && !approvalNoticeShown}<ApprovalWaiting
-          approval={approvals.current}
-          count={approvals.waiting}
-          onreview={reviewApproval}
-        />{/if}<AiAccessSign
+        </Dock>{/if}{/snippet}{#snippet sign()}{#if approvals.current && !approvalNoticeShown}{@const waiting =
+          approvals.current}{#await loadApprovalWaiting() then { default: ApprovalWaiting }}<ApprovalWaiting
+            approval={waiting}
+            count={approvals.waiting}
+            onreview={reviewApproval}
+          />{/await}{/if}<AiAccessSign
         session={aiAccess}
         onsettings={openAiAccessSettings}
       />{/snippet}{#snippet settingsNavigation()}<SettingsNavigation

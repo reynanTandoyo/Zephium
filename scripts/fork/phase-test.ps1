@@ -239,6 +239,12 @@ foreach ($fork in $forks) {
 # All unit tests, as `pnpm run check` ran them: about three minutes beside the
 # cargo lane, and an indirect effect of a change is never missed.
 if ($frameChanged) { Add-Step "frame-unit" "pnpm --dir frame exec vitest run --project unit" "slow" "unit" }
+# The installer build stops when a bundle outgrows its budget; find that here,
+# not after the whole test phase (batch 36).
+if ($frameChanged) {
+  $build = @("build", "check:styles" | ForEach-Object { "pnpm --dir frame run $_" })
+  Add-Step "frame-build" ($build -join " ; ") "quick" "" $build
+}
 # One browser run per folder: one run of every folder together took an hour and
 # timed out unrelated tests under the load (batch 25).
 foreach ($dir in $componentDirs) {

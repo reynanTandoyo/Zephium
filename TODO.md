@@ -22864,8 +22864,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1183-claude): done — affected-tests.mjs selects component tests by import graph; phase-test.ps1 runs cargo and frame lanes side by side. -List and a stubbed runner tried on pwsh and Windows PowerShell; node --test not run (CODE), deferred to the verify check; no real cargo or vitest step run through the new runner.
 
 ### T-1184 · Approval card: write times as the person reads them, and say what the app wants in the person's language
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-992
 - why: The person approves what the card says, so it must be easy to read.
@@ -22878,11 +22878,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: In German the card reads fully in German, and an invitation shows its local time.
 - verify: cargo test -p zephium-desktop --locked assist_tools::calendar_write; pnpm --dir frame exec vitest run --project component src/features/mcp-approval
 - attempts: 1
+- verified: 2026-12-24
 - commit: 5c1815ea54832b9ded88bd29b2f2b794dad75726
 - note (2026-12-24, reynan-claude): added
 - note (2026-12-24, phase-T-1184-claude): verify deferred
 - note (2026-12-24, phase-T-1184-claude): done — Invitation times are local (all-day as dates); card, notice and waiting sign translate the adapters' known words in 13 languages. fmt, typecheck and eslint clean; Rust and component tests run in TEST.
 - note (2026-12-24, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-24, phase): done — verify passed again after give-back
 
 ### T-1185 · Live runner: it cannot reach the float window (approval card, QR card)
 - status: done
@@ -22904,6 +22906,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, reynan-claude): forced set (owner was phase-T-1185-claude)
 - note (2026-12-24, phase-T-1185-claude): verify deferred
 - note (2026-12-24, phase-T-1185-claude): done — Third loopback port panel_port for panel-runtime windows; runner ui.float(). Tests not run (CODE); deferred to phase run test.
+
+### T-1186 · phase-test: narrow the runs after a translation change and after an unhandled error
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: test
+- why: These two cost 25 of 45 test minutes.
+- summary: Batch 36: changed files in frame/messages ran all of app/browser (806 s), and an unhandled error in one file made the next run repeat the whole folder (808 s).
+- files: scripts/fork/phase-test.ps1,scripts/fork/affected-tests.mjs,scripts/fork/affected-tests.test.mjs
+- steps:
+  1. Catalogs: compare the changed message keys with git, and select the tests that reach a file which uses one of the keys (m.key); only a removed key runs whole folders
+  2. Unhandled errors: take the file from the line 'This error originated in "<file>"' as a failed file for the narrow rerun
+  3. Tests for both in affected-tests.test.mjs or a small ps1 self-check
+- accept: The changes of batch 36 select under 15 app/browser files, and the rerun runs only ChromeShortcuts.
+- verify: node --test scripts/fork/affected-tests.test.mjs
+- note (2026-12-25, reynan-claude): added
 
 ## Done
 
