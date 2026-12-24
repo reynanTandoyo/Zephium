@@ -13692,8 +13692,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 (agent): reading pop-out of an invitation shows the invitation card with Accept/Tentative/Decline (after T-818); a web link in the pop-out mail body opened as a new tab in the main window; a new mail popped out keeps its subject, X asks Discard/Save draft/Keep editing, Discard closes the window and sends nothing. Compose pop-out send passed on 2026-12-11.
 
 ### T-735 · QA OpenPGP and S/MIME mail with real keys (T-712)
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · area: mail
 - why: OpenPGP passed live on 2026-12-11 (throwaway key, sign+encrypt to self). Still open: S/MIME, the pinentry passphrase prompt, a tampered message, the decrypted-search switch, Thunderbird interop. Facts checked 2026-12-13: Gpg4win is NOT installed; Zephium finds Git's GnuPG (C:\Program Files\Git\usr\bin\gpg.exe and gpgsm.exe); Thunderbird is NOT installed; OpenSSL is available in Git Bash (/mingw64/bin/openssl). Zephium cannot import a raw .eml, so the tampered test uses an inline OpenPGP clear-signed block pasted into a plain mail (crypto/mime.rs reads inline PGP). Without dirmngr Zephium shows S/MIME signatures as not verified (gnupg.rs untrusted_without_dirmngr): expected with Git's GnuPG.
 - files: TODO.md
@@ -13713,12 +13713,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   12. Read %APPDATA%\app.zephium.custom\zephium-diagnostics.log for the session's mail crypto lines; record all results with `todo note T-735`; add a follow-up task for each failure.
 - accept: S/MIME sign, encrypt and sign+encrypt to self work with the throwaway certificate and show the matching banners (unverified-signer line accepted with Git's GnuPG); the passphrase prompt behaviour is recorded; an inline-signed message with one changed character shows the bad-signature line; decrypted words are found only with the search switch on; Thunderbird recorded as not done with the reason; all throwaway keys, the trustlist line and temp files are removed.
 - verify: Live check on the installed Zephium Custom (no single command); afterwards `gpgsm --list-secret-keys` and `gpg --list-secret-keys` show no 'Zephium QA throwaway' entry.
+- commit: cbacd7997
+- by: Reynan Henry Tandoyo
 - note (2026-12-11, reynan-claude): added
 - note (2026-12-11, reynan-claude): blocked — Hand QA on the installed Zephium Custom app by the person; agents may not launch or read the installed app's profile (CLAUDE.md section 5) and cannot sign in to sites or extensions for them.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): OpenPGP PASS with a throwaway ed25519/cv25519 key (deleted afterwards): Zephium lists the key as 'Your key'; Protection OpenPGP Sign and encrypt from Tandoyo to self sends; the received mail shows 'Encrypted with OpenPGP.' and 'Signed by Zephium QA throwaway <…>' and the decrypted text. Drafts leak plaintext: T-751. S/MIME not tested (no certificate).
 - note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): forced done outside files: frame/src/app/browser/tests/AskEveryMode.component.test.ts, frame/src/app/browser/tests/AskSheet.component.test.ts, frame/src/app/browser/tests/CaptionCorner.component.test.ts, frame/src/app/browser/tests/ToolDock.component.test.ts, frame/src/app/browser/tests/ToolsKeepView.component.test.ts, frame/src/app/browser/tests/ViewsAndMenusSweep.component.test.ts
+- note (2026-12-24, reynan-claude): forced done without verify
+- note (2026-12-24, reynan-claude): unblocked — closed from blocked: Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): done — Passed with throwaway keys: S/MIME sign, encrypt and both are good and readable; an OpenPGP text with one changed digit is reported as bad; words of an encrypted mail are found only with the switch on. No passphrase prompt appeared because the agent had it from the import. Thunderbird interop not done: not installed. Keys, trust line and mails removed.
 
 ### T-736 · Ask Zephium model picker: hover highlight sits between two rows
 - status: done
@@ -16282,8 +16288,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
 
 ### T-838 · QA: create a Teams meeting from a new event in a Microsoft (Outlook) calendar
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: qa · area: calendar
 - why: 'Add a Teams meeting' (frame EventEditor.svelte, message calendar_call_teams) makes crates/zephium-calendar/src/provider/graph.rs create() send isOnlineMeeting=true, which uses the calendar's default online meeting provider. Work/school accounts get teamsForBusiness; personal Outlook.com calendars often list no Teams provider in allowedOnlineMeetingProviders, so Graph may create the event without a link. Blocked until reynan has added his Outlook/Microsoft account in Zephium (he signs in, never the agent).
 - summary: Live check of 'Add a Teams meeting' in the New event panel on a Microsoft calendar. Blocked until reynan signs in with an Outlook/Microsoft account in Zephium (reynan does the sign-in; agent never enters credentials).
@@ -16301,10 +16307,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Delete the test event in Zephium, check it is gone after sync, and record everything with `todo note T-838`.
 - accept: On reynan's Outlook calendar a new event with 'Add a Teams meeting' gets a working Teams link and Join opens it; or, for a personal account, the missing link/refusal is recorded with its exact error and a follow-up task exists to handle it with a clear message; the test event is deleted.
 - verify: Live check on the installed Zephium Custom with reynan's Outlook account (no single command); the diagnostics log shows the create result.
+- commit: cbacd7997
 - said: reynan 2026-12-13: ok then next time Ill login with my outlook account and you can test the add teams meeting functionality
+- by: Reynan Henry Tandoyo
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-14, reynan-claude): 2026-12-14: reynan tried to add reynan.henry.tandoyo@outlook.com; sign-in failed (AADSTS70011, no scope on redemption). Fixed in 086ce40f4; next build lets reynan sign in, then run this check. Personal Outlook.com may offer no Teams provider: record what happens.
 - note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): forced done outside files: frame/src/app/browser/tests/AskEveryMode.component.test.ts, frame/src/app/browser/tests/AskSheet.component.test.ts, frame/src/app/browser/tests/CaptionCorner.component.test.ts, frame/src/app/browser/tests/ToolDock.component.test.ts, frame/src/app/browser/tests/ToolsKeepView.component.test.ts, frame/src/app/browser/tests/ViewsAndMenusSweep.component.test.ts
+- note (2026-12-24, reynan-claude): forced done without verify
+- note (2026-12-24, reynan-claude): unblocked — closed from blocked: Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): done — Passed on the Microsoft calendar: the event was created with a Teams link in url and description; deleted afterwards. No meeting was joined.
 
 ### T-839 · New Settings > App > Colours page: a named default palette (about 24 colours) plus own custom colours
 - status: done
@@ -20499,15 +20511,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, reynan-claude): done — Live check stage 1 passed on the installed build of batch 34 (2026-12-24): real Claude Code and real Antigravity connected and read through Zephium; refusals, private window, Stop all, Disconnect and log are right. Stage 2 to 4 core was tried too; bugs T-1175 to T-1180 filed.
 
 ### T-991 · MCP server stage 2: sort mail and change the calendar
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - milestone: T-989
 - goal: An AI app given 'Read and change' can mark, flag, label, move, archive and trash mail and create or change the person's own events; deleting an event always shows Zephium's approval card (Deny by default, no answer in 2 minutes = No); read, flag and created-event changes can be undone from the activity list.
 - why: Tools: mark read/unread, flag, label, archive, move, delete to Trash; create, move and change own calendar events. Allowed per area once the person grants it; every action in the activity log; undo where the app has undo
 - depends: T-990
+- commit: cbacd7997
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1071, T-1072, T-1073, T-1074, T-1075, T-1076, T-1077, T-1078, T-1079, T-1080, T-1081
+- note (2026-12-24, reynan-claude): done — Stage 2 finished: live check T-1081 passed.
 
 ### T-1071 · Desktop mail: copy to a label folder and read current flags for Undo
 - status: done
@@ -20675,6 +20690,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests (unit): event replaces the list; decide sends the exact decision once; a second decide while in flight sends nothing; undo calls the command and reloads.
 - accept: Approvals and Undo are mirrored from Rust with unit tests for the event, decide and undo paths.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/domain/mcp-server --max-warnings 0
+- verified: 2026-12-24
 - commit: ce9bdd02c734cc0e1a18ca4e87b0b01b92d2fa05
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20702,6 +20718,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Component tests: the card renders app, label, rows and body text literally (HTML in body stays text); Deny has focus on open; a click within 500 ms does nothing; Esc calls decide(id,false); Approve calls decide(id,true); the next event replaces the card; '+1 waiting' shows with two items; the notice does not change the bounding box of the tab list; the float card is opened once per id.
 - accept: The card shows over the visible page exactly what the Rust preview says, defaults to Deny, works by keyboard, never moves other UI, can be opened again while the request waits, and its component tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mcp-approval; pnpm --dir frame run typecheck; pnpm --dir frame exec eslint src/features/mcp-approval src/app/browser/Shell.svelte --max-warnings 0; pnpm --dir frame run check:styles
+- verified: 2026-12-24
 - commit: d5e1af1a05e8d10b4e468268b7a72cb22a35ebbc
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20723,6 +20740,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test: a row with can_undo shows Undo and calls mcpServerUndo with its id; rows without it show no button and keep the same height.
 - accept: Undo appears only where Rust says it can, calls the command, and does not shift rows.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/McpServerPage.component.test.ts; pnpm --dir frame run typecheck
+- verified: 2026-12-24
 - commit: 3c56c18c63d77090278b2a5b58054998e9bdeee7
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20756,8 +20774,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1080-claude): done — Added tests: change rights, destructive approval single-use, args binding, timeout, denial, private-window revoke, undo claim once; mail_send no longer used as an unknown tool. clippy and fmt clean; tests run in TEST.
 
 ### T-1081 · Live check stage 2: sort mail and change the calendar through Claude Code
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-991
 - why: LES-019; DEC-076 (mail only to or from the person's own address; never delete the person's data other than the test items made here).
@@ -20777,8 +20795,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   9. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
 - accept: Every step behaves as written on Windows, or each failure is recorded with its log lines; test items are cleaned up.
 - verify: cmd /c claude mcp list
+- commit: cbacd7997
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): forced done outside files: frame/src/app/browser/tests/AskEveryMode.component.test.ts, frame/src/app/browser/tests/AskSheet.component.test.ts, frame/src/app/browser/tests/CaptionCorner.component.test.ts, frame/src/app/browser/tests/ToolDock.component.test.ts, frame/src/app/browser/tests/ToolsKeepView.component.test.ts, frame/src/app/browser/tests/ViewsAndMenusSweep.component.test.ts
+- note (2026-12-24, reynan-claude): forced done without verify
+- note (2026-12-24, reynan-claude): unblocked — closed from blocked: Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): done — Passed on the installed build of batch 35: mark, flag, label, archive, Undo by the button in Settings; event created, changed, delete denied and approved on the real card; Undo of a created event; Read right refuses changes (batch 34).
 
 ### T-992 · MCP server stage 3: send mail and answer invitations, always with the person's approval
 - status: open
@@ -20880,6 +20904,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Tests: an email approval renders From, To, Cc, Subject in order and the body literally (including '<b>' as text); a 20 000-character body scrolls inside the box and the card height stays within its max; German locale fits.
 - accept: Email approvals read like an email and never overflow; tests pass.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mcp-approval; pnpm --dir frame run typecheck
+- verified: 2026-12-24
 - commit: 6c9458b9066f5bba22c69eb642cf2bda345ed7c3
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -20937,8 +20962,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1087-claude): done — Added tests with a fake send adapter: timeout, deny, approve once with previewed args, args mismatch, second use refused, send limits invalid before approval, Read right refused, injection text, private window and Stop all revoke. fmt clean; tests and clippy run in TEST.
 
 ### T-1088 · Live check stage 3: drafts and sending with approval (own address only)
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-992
 - why: LES-019; DEC-076 (send mail only to or from the person's own address; accept invitations only from the person's own address).
@@ -20959,8 +20984,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   10. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
 - accept: Exactly one approved email arrived at the person's own address; the denied and unanswered sends did not go out; drafts work without approval; results recorded.
 - verify: cmd /c claude mcp list
+- commit: cbacd7997
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): forced done outside files: frame/src/app/browser/tests/AskEveryMode.component.test.ts, frame/src/app/browser/tests/AskSheet.component.test.ts, frame/src/app/browser/tests/CaptionCorner.component.test.ts, frame/src/app/browser/tests/ToolDock.component.test.ts, frame/src/app/browser/tests/ToolsKeepView.component.test.ts, frame/src/app/browser/tests/ViewsAndMenusSweep.component.test.ts
+- note (2026-12-24, reynan-claude): forced done without verify
+- note (2026-12-24, reynan-claude): unblocked — closed from blocked: Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): done — Passed: drafts without a card; send denied with Escape, approved once and arrived once, no answer after 2 minutes = No; a click outside closes the card and Review opens it again; a reply names the original; an invitation answer asks (denied, nothing sent). Mail only to the own address.
 
 ### T-993 · MCP server stage 4: browse and act in a visible agent tab
 - status: open
@@ -21114,6 +21145,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: the badge appears for the agent tab only; Stop calls the command; the title's bounding box is the same with and without the badge.
 - accept: The agent tab shows the app's badge and a working Stop; other rows and the title do not move.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabRowAgentBadge.component.test.ts; pnpm --dir frame exec vitest run --project unit src/domain/mcp-server; pnpm --dir frame run typecheck
+- verified: 2026-12-24
 - commit: 9844eea3a682b0abf22699c53a8fb221686be64b
 - by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
@@ -21146,8 +21178,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1095-claude): done — Added browsing refusal and approval tests with a fake page adapter in mcp_server/tests.rs (password and card refusal, login submit ask/deny/approve once, closed tab, stale epoch, URL schemes, private window, Read right, clean rows and lines). cargo fmt run; not compiled or run (CODE), deferred to TEST. Limit: a tab closed in the real agent-tab registry is faked by the page adapter.
 
 ### T-1096 · Live check stage 4: browse a harmless test form through Claude Code
-- status: blocked
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-993
 - why: LES-019; DEC-076; DEC-107 (never sign in, never buy).
@@ -21166,8 +21198,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Record each result with todo note; a check failing twice for the same reason: stop and report in plain words (LES-019 step 8).
 - accept: The test form flow behaves as written; password typing is refused; Stop and private windows refuse; nothing signed in or bought.
 - verify: cmd /c claude mcp list
+- commit: cbacd7997
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): forced done outside files: frame/src/app/browser/tests/AskEveryMode.component.test.ts, frame/src/app/browser/tests/AskSheet.component.test.ts, frame/src/app/browser/tests/CaptionCorner.component.test.ts, frame/src/app/browser/tests/ToolDock.component.test.ts, frame/src/app/browser/tests/ToolsKeepView.component.test.ts, frame/src/app/browser/tests/ViewsAndMenusSweep.component.test.ts
+- note (2026-12-24, reynan-claude): forced done without verify
+- note (2026-12-24, reynan-claude): unblocked — closed from blocked: Done by hand in LIVE_TEST of batch 35, with the new build installed
+- note (2026-12-24, reynan-claude): done — Passed on local test pages: open, read, type, select, scroll; submit denied and approved exactly once; password field, card field and a payment provider's frame refused; an ordinary frame reads; badge and Stop on the tab; private window refuses; no card while another app is in front, and it opens when Zephium comes back.
 
 ### T-994 · MCP server stage 5: outside agents can start and follow Work
 - status: open
@@ -22567,6 +22605,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: 50 refs of one folder fit; a created event carries an Undo that deletes exactly that uid
 - accept: Marking 50 mails of one folder and creating an event both offer Undo in the activity list.
 - verify: cargo test -p zephium-desktop --locked mcp_server::undo
+- verified: 2026-12-24
 - commit: f5e51824165bc44afb4e10d4e86a4dc645860bfa
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22593,6 +22632,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: schema refusals; an email without an invitation is NotFound; an unverified sender is reported and calendar_respond still refuses it; the preview shows When and Organizer
 - accept: An AI app can read an invitation email, get its id and ask to answer it; the card shows the event, time, organizer, answer and calendar.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo test -p zephium-desktop --locked calendar
+- verified: 2026-12-24
 - commit: 0559613f8af0e4adee0ca9aba918feaa96199370
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22614,6 +22654,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests with fixed readouts
 - accept: A page with a card form in a known provider's frame refuses every step, or at least always asks.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse_classify
+- verified: 2026-12-24
 - commit: 30f5184b7853e50f8ed04ea7349795b015b99b23
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22635,6 +22676,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test: for every catalog row whose inner name an MCP adapter declares, the composite answers with the spec of the MCP adapter (compare description or schema); a second test fails when any two members offer the same name without this being named in a closed list
 - accept: mail_send with reply_to shows In reply to on the card and sends a reply; the test catches a new collision.
 - verify: cargo test -p zephium-desktop --locked mcp_server
+- verified: 2026-12-24
 - commit: 4fcaa20a34c71c86ef1cb602447d29067917cf38
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22655,6 +22697,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: fallback on each error; the note appears only for cached answers
 - accept: A mail that has arrived is in the next mail_list answer; offline answers say they may be old.
 - verify: cargo test -p zephium-desktop --locked mail::
+- verified: 2026-12-24
 - commit: 731b3bdd54c2b171dad18c1aa1122d34bea80266
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22675,6 +22718,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test: a uid of 140 characters comes out whole and is accepted by parse_delete; a uid over the bound prints '-'
 - accept: An Outlook event listed by calendar_list can be changed and deleted with the listed id.
 - verify: cargo test -p zephium-desktop --locked assist_tools::calendar
+- verified: 2026-12-24
 - commit: 6f522dbd251d1f53c8d894aed3bcb06873cef9e2
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22697,6 +22741,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: fixed observation with a card field is a payment page; a page with a password only is not
 - accept: Every step on a page with a card field is refused with 'Zephium leaves payments to you.'.
 - verify: cargo test -p zephium-desktop --locked mcp_server; cargo test -p zephium-engine --locked --features agentic-browser page_reader
+- verified: 2026-12-24
 - commit: 46434c5607db878257e9dbc4dc05e83ad2024728
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22720,6 +22765,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: each variant gives a closed word; the calendar line for a signed-out account
 - accept: A failed calendar write leaves its cause in the log, and the AI app is told what to do.
 - verify: cargo test -p zephium-desktop --locked calendar
+- verified: 2026-12-24
 - commit: b898a979cb7b4f91d1dbeb46928192a41061d59a
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22741,6 +22787,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests with the fake page port: NotReady twice, then ok
 - accept: A read right after open answers with the page.
 - verify: cargo test -p zephium-desktop --locked mcp_server
+- verified: 2026-12-24
 - commit: 113ade2a1a100c33128feef1198ba3f7dc48d683
 - by: Reynan Henry Tandoyo
 - note (2026-12-24, reynan-claude): added
@@ -22784,6 +22831,53 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1078-claude): added
 - note (2026-12-24, reynan-claude): forced done outside files: frame/src/features/mcp-approval/components/ApprovalNotice.svelte
 - note (2026-12-24, reynan-claude): done — Rust refuses the approval card only while another app is in front and announces waiting requests again when the window comes back; ApprovalWaiting is the sign where no tab list is shown. Tests written, run in TEST.
+
+### T-1183 · phase-test: run only the component tests that reach a changed file, and light steps side by side
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: test
+- why: reynan: a cycle must not wait hours for tests.
+- summary: Batch 35: one changed settings page ran all settings component tests (732 s) and a changed Shell.svelte all app/browser tests (657 s); the whole run took 39 minutes, one step after the other.
+- files: scripts/fork/phase-test.ps1
+- steps:
+  1. Probe: does vitest related <changed files> --run --project component pick the right files in browser mode (it follows the import graph)? Compare with the folder rule on the last three batches: every test that failed there must be in the picked set
+  2. Use it for the frame-component steps instead of whole folders; keep the folder rule when a changed file is a test helper, a style or a config
+  3. frame-check runs the whole unit suite once more: drop the unit part there when frame-unit runs the related unit tests
+  4. Run cargo steps and frame steps in two lanes side by side (they share no lock); keep the durations table and the list of all failures
+- accept: The same changes as batch 35 test in under 20 minutes, and the known failures of batches 33 to 35 are still found.
+- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- note (2026-12-24, reynan-claude): added
+
+### T-1184 · Approval card: write times as the person reads them, and say what the app wants in the person's language
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- milestone: T-992
+- why: The person approves what the card says, so it must be easy to read.
+- summary: respond_rows prints described.start and end as stored; ApprovalCard.svelte prints label and row names as they come.
+- files: desktop/src/assist_tools/calendar_write.rs,frame/src/features/mcp-approval/,frame/messages/
+- steps:
+  1. calendar_write.rs respond_rows: local time of the person in the form of when_text, all-day events as dates
+  2. features/mcp-approval: one closed map from the known labels and row names of the adapters (Send this email, Save a draft, Delete a calendar event, Answer a calendar invitation, Click in the app's tab, From, To, Cc, Subject, When, Organizer, Response, Calendar, Site, Action, Reason and the reasons) to messages in 13 languages; an unknown text is shown as it comes, with a small first letter in the title in languages that need it
+  3. Tests: each known label has a message in every language; an unknown label is shown unchanged; the time of a UTC invitation is local
+- accept: In German the card reads fully in German, and an invitation shows its local time.
+- verify: cargo test -p zephium-desktop --locked assist_tools::calendar_write; pnpm --dir frame exec vitest run --project component src/features/mcp-approval
+- note (2026-12-24, reynan-claude): added
+
+### T-1185 · Live runner: it cannot reach the float window (approval card, QR card)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: test
+- why: Live checks of cards need screen captures and real key presses, which is slow and fragile.
+- summary: qa_control.rs hands privileged_browser_args with one frame port to the windows of both privileged runtimes.
+- files: desktop/src/qa_control.rs,desktop/src/float_card.rs,desktop/src/mini.rs,desktop/src/mail_window.rs,scripts/fork/live/lib/app.mjs,scripts/fork/live/lib/connections.mjs,docs/fork-live-qa.md
+- steps:
+  1. qa_control.rs: a third loopback port, panel_port, for the windows of the panel runtime; all windows of one runtime keep identical arguments; qa-control.json gets panel_port
+  2. Runner: connections.mjs gets a panel connection, ui.float() returns the float page; old files without the field still work
+  3. Tests: arguments per runtime; parseQaFile with and without panel_port
+- accept: A checklist can read and click the approval card by element name.
+- verify: cargo test -p zephium-desktop --locked qa_control; node --test scripts/fork/live/lib/live.test.mjs
+- note (2026-12-24, reynan-claude): added
 
 ## Done
 
