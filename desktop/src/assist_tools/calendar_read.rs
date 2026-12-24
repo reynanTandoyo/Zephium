@@ -19,6 +19,7 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
+use super::calendar_write::MAX_UID;
 use super::common::{feature_gate, join_bounded, one_line, private_now, spec};
 
 const LIST: &str = "calendar_list";
@@ -360,7 +361,23 @@ fn when_of(
     (date, Some((start, end)))
 }
 
-/// `<date> <start>-<end or all day> | <title> | <calendar name> | <uid> <calendar id>`.
+/// The uid whole, as `calendar_update` and `calendar_delete` take it, or `-` when
+/// it cannot be given back unchanged: empty, longer than `MAX_UID` characters,
+/// padded with spaces or holding a control character. A uid is never cut, so no
+/// tool is handed the id of a different event.
+fn uid_text(uid: &str) -> &str {
+    let whole = !uid.is_empty()
+        && uid.chars().count() <= MAX_UID
+        && uid.trim() == uid
+        && !uid.chars().any(char::is_control);
+    if whole {
+        uid
+    } else {
+        "-"
+    }
+}
+
+/// `<date> <start>-<end or all day> | <title> | <calendar name> | <uid or -> <calendar id>`.
 fn event_line(
     occurrence: &CalendarOccurrenceV1,
     calendar_name: &str,
@@ -375,7 +392,7 @@ fn event_line(
         "{date} {span} | {} | {} | {} {}",
         one_line(&occurrence.summary, TITLE_CHARS),
         one_line(calendar_name, 60),
-        one_line(&occurrence.uid, 120),
+        uid_text(&occurrence.uid),
         one_line(&occurrence.calendar_id, 64),
     )
 }
@@ -886,6 +903,35 @@ mod tests {
         assert!(event_line(&floating, "Home", &berlin).starts_with("2026-12-07 09:00-10:00 | Walk"));
         let day = occurrence(true, "2026-12-07", "2026-12-08", "Holiday");
         assert!(event_line(&day, "Home", &berlin).starts_with("2026-12-07 all day | Holiday"));
+    }
+
+    #[test]
+    fn a_uid_is_printed_whole_up_to_the_bound_and_a_dash_past_it() {
+        use super::super::calendar_write::parse_delete;
+        let mut event = occurrence(
+            false,
+            "2026-12-07T08:00:00Z",
+            "2026-12-07T09:30:00Z",
+            "Long",
+        );
+        // 140 characters: longer than the old 120-character cut.
+        let long = "u".repeat(140);
+        event.uid = long.clone();
+        let line = event_line(&event, "Work", &utc());
+        assert!(line.ends_with(&format!(" | {long} cal-1")), "{line}");
+        assert_eq!(
+            parse_delete(&json!({"uid": long.clone(), "calendar": "cal-1"})),
+            Ok((long.clone(), "cal-1".to_owned()))
+        );
+        event.uid = "u".repeat(MAX_UID);
+        let bound = event_line(&event, "Work", &utc());
+        assert!(bound.ends_with(&format!(" | {} cal-1", "u".repeat(MAX_UID))));
+        event.uid = "u".repeat(MAX_UID + 1);
+        assert!(event_line(&event, "Work", &utc()).ends_with(" | - cal-1"));
+        event.uid = "a\tb".to_owned();
+        assert!(event_line(&event, "Work", &utc()).ends_with(" | - cal-1"));
+        event.uid = String::new();
+        assert!(event_line(&event, "Work", &utc()).ends_with(" | - cal-1"));
     }
 
     #[test]

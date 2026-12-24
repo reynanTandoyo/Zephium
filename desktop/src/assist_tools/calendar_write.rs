@@ -32,7 +32,7 @@ const MAX_TITLE: usize = 200;
 const MAX_LOCATION: usize = 200;
 const MAX_NOTES: usize = 2_000;
 const MAX_ID: usize = 64;
-const MAX_UID: usize = 255;
+pub(super) const MAX_UID: usize = 255;
 /// Longest event, in days.
 const MAX_DAYS: i64 = 14;
 const REMINDERS: [u32; 6] = [0, 5, 10, 15, 30, 60];
@@ -312,7 +312,7 @@ fn parse_update(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
     Ok(update)
 }
 
-fn parse_delete(args: &Value) -> Result<(String, String), ToolRefusal> {
+pub(super) fn parse_delete(args: &Value) -> Result<(String, String), ToolRefusal> {
     if !only_keys(args, &["uid", "calendar"]) {
         return Err(ToolRefusal::Invalid);
     }
@@ -1079,6 +1079,14 @@ mod tests {
             parse_delete(&json!({"uid": "u", "calendar": "c", "title": "x"})),
             Err(ToolRefusal::Invalid)
         );
+    }
+
+    #[test]
+    fn a_uid_up_to_max_uid_characters_is_accepted_and_one_more_is_refused() {
+        let target = |uid: String| parse_delete(&json!({"uid": uid, "calendar": "cal-1"}));
+        assert!(target("u".repeat(140)).is_ok());
+        assert!(target("u".repeat(MAX_UID)).is_ok());
+        assert_eq!(target("u".repeat(MAX_UID + 1)), Err(ToolRefusal::Invalid));
     }
 
     #[test]
