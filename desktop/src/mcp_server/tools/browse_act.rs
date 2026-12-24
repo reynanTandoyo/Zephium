@@ -57,6 +57,8 @@ const ACTION_CHARS: usize = 80;
 /// How long a page may take to become readable.
 const LOAD_WAIT: Duration = Duration::from_secs(10);
 const LOAD_POLL: Duration = Duration::from_millis(100);
+/// Pause before a page that did not give a readout is read again.
+const READ_RETRY: Duration = Duration::from_millis(200);
 
 /// The browsing tools of the agent tab. It needs no app handle.
 pub(crate) struct McpBrowseActTools;
@@ -565,10 +567,22 @@ async fn read_page(
     tab: &str,
     profile: ProfileId,
 ) -> Result<Readout, Stop> {
-    let facts = loaded(page, tab, profile, None)
+    let end = Instant::now() + LOAD_WAIT;
+    let mut facts = loaded(page, tab, profile, None)
         .await
         .ok_or(Stop::Unavailable)?;
-    let readout = page.read(tab, facts.epoch).await.map_err(read_stop)?;
+    // A page that has just loaded may not be readable yet.
+    let readout = loop {
+        match page.read(tab, facts.epoch).await {
+            Ok(readout) => break readout,
+            Err(ReadFailure::NotReady | ReadFailure::Unavailable) if Instant::now() < end => {}
+            Err(failure) => return Err(read_stop(failure)),
+        }
+        tokio::time::sleep(READ_RETRY).await;
+        if let Some(now) = facts_of(page, tab, profile).filter(|now| !now.loading) {
+            facts = now;
+        }
+    };
     let mut last = LastRead::new(tab, &readout);
     if let Some(read) = ItemId::parse(tab).and_then(|item| planned_read(item, readout.read)) {
         last.card_field = read.has_card_field();
@@ -806,8 +820,9 @@ reuse that tab.",
         spec(
             READ,
             "Read the page in your tab as text. Links, buttons and form fields start with a ref \
-such as e12 for browse_click, browse_type and browse_select. Form values are never included. If \
-nothing is found: Open a page with browse_open first.",
+such as e12 for browse_click, browse_type and browse_select. Form values are never included. It \
+covers the part of the page in view, and some of the main text below it; use browse_scroll and \
+read again for the rest. If nothing is found: Open a page with browse_open first.",
             json!({}),
             json!([]),
             Risk::ReadPrivate,
@@ -893,6 +908,10 @@ impl AppTools for McpBrowseActTools {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zephium_work_composition::page_assist::port::{
+        Glow, Outline, Pick, PickFailure, ResolvedStep,
+    };
+
     fn passage(id: u16, role: Role, text: &str) -> Passage {
         Passage {
             id,
@@ -942,6 +961,141 @@ mod tests {
             7,
             &step(verb, target),
         )
+    }
+
+    /// A page that is not ready for its first `waits` reads.
+    struct SlowPage {
+        waits: Mutex<u32>,
+    }
+
+    impl PagePort for SlowPage {
+        fn supported(&self) -> bool {
+            true
+        }
+
+        fn facts(&self, _tab: &str) -> Option<TabFacts> {
+            Some(TabFacts {
+                profile: ProfileId::from(1),
+                space: None,
+                url: None,
+                title: None,
+                private: false,
+                viewer: false,
+                loading: false,
+                epoch: 7,
+            })
+        }
+
+        fn read<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+        ) -> BoxFuture<'a, Result<Readout, ReadFailure>> {
+            let mut waits = lock(&self.waits);
+            let result = if *waits == 0 {
+                Ok(page())
+            } else {
+                *waits -= 1;
+                Err(ReadFailure::NotReady)
+            };
+            Box::pin(async move { result })
+        }
+
+        // Reading uses none of the rest.
+        fn resolve(
+            &self,
+            _tab: &str,
+            _epoch: u64,
+            _step: &StepRequest,
+        ) -> Result<ResolvedStep, StepFailure> {
+            unimplemented!()
+        }
+
+        fn act<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+            _step: &'a StepRequest,
+        ) -> BoxFuture<'a, Result<(), StepFailure>> {
+            unimplemented!()
+        }
+
+        fn outline<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+        ) -> BoxFuture<'a, Result<Outline, ReadFailure>> {
+            unimplemented!()
+        }
+
+        fn selection<'a>(&'a self, _tab: &'a str, _epoch: u64) -> BoxFuture<'a, Option<String>> {
+            unimplemented!()
+        }
+
+        fn highlight(&self, _tab: &str, _epoch: u64, _text: &str) -> bool {
+            unimplemented!()
+        }
+
+        fn apply_styles(&self, _profile: &ProfileId, _site: &str, _css: &str) {
+            unimplemented!()
+        }
+
+        fn marks<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+            _read: u64,
+            _marks: Vec<(u8, u16)>,
+        ) -> BoxFuture<'a, Vec<u8>> {
+            unimplemented!()
+        }
+
+        fn mark_focus(&self, _tab: &str, _epoch: u64, _n: Option<u8>, _scroll: bool) {
+            unimplemented!()
+        }
+
+        fn marks_clear(&self, _tab: &str) {
+            unimplemented!()
+        }
+
+        fn pick<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+        ) -> BoxFuture<'a, Result<Pick, PickFailure>> {
+            unimplemented!()
+        }
+
+        fn pick_read<'a>(
+            &'a self,
+            _tab: &'a str,
+            _epoch: u64,
+            _pick: u64,
+        ) -> BoxFuture<'a, Option<Pick>> {
+            unimplemented!()
+        }
+
+        fn pick_clear(&self, _tab: &str, _pick: u64) {
+            unimplemented!()
+        }
+
+        fn pick_cancel(&self, _tab: &str) {
+            unimplemented!()
+        }
+
+        fn glow(&self, _tab: &str, _glow: Glow) {
+            unimplemented!()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_page_not_ready_is_read_again() {
+        let slow = SlowPage {
+            waits: Mutex::new(2),
+        };
+        let readout = read_page(&slow, "slow-app", "t1", ProfileId::from(1)).await;
+        assert_eq!(readout.expect("readout").read, 40);
+        assert_eq!(*lock(&slow.waits), 0);
     }
 
     #[test]
