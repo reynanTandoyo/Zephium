@@ -1338,7 +1338,7 @@ impl ImapSession {
                             .clone()
                             .unwrap_or_else(|| format!("attachment-{part_index}")),
                         content_type: part.content_type.clone(),
-                        size: part.octets,
+                        size: shown_attachment_size(&part.encoding, part.octets),
                         content_id: part.content_id.clone(),
                         inline: false,
                         method: None,
@@ -1881,6 +1881,21 @@ fn wire_cap(encoding: &TransferEncoding, max_decoded_bytes: usize) -> usize {
     }
 }
 
+/// The attachment size the list shows: the decoded size, estimated from the
+/// encoded octets the server reports for the part. Base64 is written in
+/// 76-character lines with CRLF (78 octets carry 57 decoded bytes), so the
+/// estimate is `octets * 57 / 78`. Other encodings keep the reported octets.
+/// Limits keep using the encoded octets (see [`wire_cap`]).
+fn shown_attachment_size(encoding: &TransferEncoding, octets: u32) -> u32 {
+    match encoding {
+        TransferEncoding::Base64 => {
+            let decoded = u64::from(octets) * 57 / 78;
+            u32::try_from(decoded).unwrap_or(u32::MAX)
+        }
+        _ => octets,
+    }
+}
+
 /// A Content-ID without its angle brackets; `None` when nothing is left.
 fn bare_content_id(raw: &str) -> Option<String> {
     let id = raw
@@ -2410,6 +2425,42 @@ mod tests {
         assert_eq!(wire_name(""), Err(MailError::InvalidInput));
     }
 
+    #[test]
+    fn a_base64_attachment_is_shown_at_its_decoded_size() {
+        use base64::Engine as _;
+        let real: u64 = 2_119_794;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(vec![7u8; real as usize]);
+        let mut wire = Vec::new();
+        for line in encoded.as_bytes().chunks(76) {
+            wire.extend_from_slice(line);
+            wire.extend_from_slice(b"\r\n");
+        }
+        let octets = u32::try_from(wire.len()).unwrap();
+        let shown = u64::from(shown_attachment_size(&TransferEncoding::Base64, octets));
+        assert!(
+            shown.abs_diff(real) * 1000 <= real,
+            "shown {shown} is more than 0.1 percent from {real}"
+        );
+        assert_eq!(shown_attachment_size(&TransferEncoding::Base64, 0), 0);
+        assert_eq!(
+            u64::from(shown_attachment_size(&TransferEncoding::Base64, u32::MAX)),
+            u64::from(u32::MAX) * 57 / 78
+        );
+    }
+
+    #[test]
+    fn other_encodings_are_shown_at_the_octets_the_server_reports() {
+        for encoding in [
+            TransferEncoding::QuotedPrintable,
+            TransferEncoding::SevenBit,
+            TransferEncoding::Binary,
+        ] {
+            assert_eq!(shown_attachment_size(&encoding, 1234), 1234);
+            assert_eq!(shown_attachment_size(&encoding, 0), 0);
+            assert_eq!(shown_attachment_size(&encoding, u32::MAX), u32::MAX);
+        }
+    }
+
     #[tokio::test]
     async fn fetch_message_skips_attachment_bytes_when_bodystructure_present() {
         use std::sync::{Arc, Mutex};
@@ -2549,7 +2600,8 @@ mod tests {
         assert_eq!(body.text.as_deref(), Some("Hello lazy!"));
         assert_eq!(body.attachments.len(), 1);
         assert_eq!(body.attachments[0].filename, "big.pdf");
-        assert_eq!(body.attachments[0].size, 5_242_880);
+        // 5,242,880 encoded octets in base64 are shown at their decoded size.
+        assert_eq!(body.attachments[0].size, 3_831_335);
         assert_eq!(body.attachments[0].part, 2);
 
         session.logout().await;
