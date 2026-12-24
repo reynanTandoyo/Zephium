@@ -2,6 +2,7 @@
 //! that add them edit separate files.
 
 pub(super) mod browse;
+pub(super) mod browse_act;
 pub(super) mod calendar;
 pub(super) mod mail;
 pub(super) mod mail_write;

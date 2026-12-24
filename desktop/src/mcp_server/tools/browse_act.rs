@@ -1,0 +1,889 @@
+//! Browsing tools for outside AI apps in their own visible agent tab (T-1090):
+//! open, read, scroll, click, type and select. There is no tab argument: a
+//! call always works on the tab `agent_tab` holds for the app, and ends when
+//! the person stops that tab. Steps go through the page port of the Ask
+//! service, which judges each one against the exact read its ref came from.
+//!
+//! A step the page rules judge as a commit (it submits, sends, buys, deletes
+//! or saves, or its effect cannot be told) needs the person's yes. This file
+//! has no way to ask for it yet (T-1091), so such a step is refused.
+//!
+//! Diagnostics lines name the tool and the outcome only.
+#![cfg(feature = "work-product")]
+
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use zephium_core::ids::ProfileId;
+use zephium_core::work::model::WorkModelTool;
+use zephium_work_composition::page_assist::app_tools::{
+    only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
+    ToolRequest, ToolSpec,
+};
+use zephium_work_composition::page_assist::core::actions::{Direction, Verb};
+use zephium_work_composition::page_assist::port::{
+    BoxFuture, PagePort, Passage, ReadFailure, Readout, Role, StepEffect, StepFailure, StepRequest,
+    TabFacts,
+};
+
+use super::browse::{one_line, passage_line, private_now, render_with};
+use crate::mcp_server::{agent_tab, line, lock};
+
+const OPEN: &str = "browse_open";
+const READ: &str = "browse_read";
+const SCROLL: &str = "browse_scroll";
+const CLICK: &str = "browse_click";
+const TYPE: &str = "browse_type";
+const SELECT: &str = "browse_select";
+
+const MAX_URL_CHARS: usize = 8192;
+const MAX_REF_CHARS: usize = 6;
+const MAX_TEXT_CHARS: usize = 2000;
+const MAX_OPTION_CHARS: usize = 200;
+/// Most screens one scroll call moves.
+const MAX_SCROLL: u64 = 10;
+/// Longest host shown in a preview, in characters.
+const HOST_CHARS: usize = 100;
+/// How long a page may take to become readable.
+const LOAD_WAIT: Duration = Duration::from_secs(10);
+const LOAD_POLL: Duration = Duration::from_millis(100);
+
+/// The browsing tools of the agent tab. It needs no app handle.
+pub(crate) struct McpBrowseActTools;
+
+/// A checked call.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Call {
+    Open { url: String },
+    Read,
+    Scroll { direction: Direction, amount: u64 },
+    Act(Act),
+}
+
+/// A step on one element of the last readout.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Act {
+    verb: Verb,
+    target: u16,
+    value: Option<String>,
+}
+
+/// Why a call stopped.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Stop {
+    /// The app has no agent tab.
+    NoTab,
+    /// The page is not the one the ref was read from.
+    Changed,
+    /// A password, card or one-time code field.
+    Protected,
+    /// The step needs the person's yes.
+    NeedsPerson,
+    /// No such ref, or the element cannot take this step.
+    Unsuitable,
+    /// The page cannot be read or used now.
+    Unavailable,
+}
+
+impl Stop {
+    /// The closed refusal the app gets; the tool descriptions say what to do.
+    fn refusal(self) -> ToolRefusal {
+        match self {
+            Self::NoTab => ToolRefusal::NotFound,
+            Self::Changed | Self::Protected | Self::Unsuitable => ToolRefusal::Invalid,
+            Self::NeedsPerson | Self::Unavailable => ToolRefusal::Unavailable,
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Self::NoTab => "no_tab",
+            Self::Changed => "page_changed",
+            Self::Protected => "protected",
+            Self::NeedsPerson => "needs_person",
+            Self::Unsuitable => "unsuitable",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+/// The last readout an app got of its agent tab: what its refs mean.
+#[derive(Clone, Debug)]
+struct LastRead {
+    tab: String,
+    epoch: u64,
+    read: u64,
+    elements: HashMap<u16, Element>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Element {
+    role: Role,
+    /// A link to something that is no web page.
+    opaque_link: bool,
+}
+
+impl LastRead {
+    fn new(tab: &str, readout: &Readout) -> Self {
+        Self {
+            tab: tab.to_owned(),
+            epoch: readout.epoch,
+            read: readout.read,
+            elements: readout
+                .passages
+                .iter()
+                .filter(|passage| actionable(passage.role))
+                .map(|passage| {
+                    let element = Element {
+                        role: passage.role,
+                        opaque_link: passage.role == Role::Link { same_site: false }
+                            && passage.href.is_none(),
+                    };
+                    (passage.id, element)
+                })
+                .collect(),
+        }
+    }
+
+    fn is_of(&self, tab: &str, epoch: u64) -> bool {
+        self.tab == tab && self.epoch == epoch
+    }
+}
+
+/// The last readout of each app, by app id.
+static LAST: LazyLock<Mutex<HashMap<String, LastRead>>> = LazyLock::new(Mutex::default);
+
+/// Whether a passage gets a ref.
+fn actionable(role: Role) -> bool {
+    matches!(
+        role,
+        Role::Link { .. } | Role::Button | Role::Field(_) | Role::Checkbox { .. } | Role::Select
+    )
+}
+
+/// The passage number of a ref such as `e12`, in its one spelling.
+fn parse_ref(text: &str) -> Option<u16> {
+    let digits = text.strip_prefix('e')?;
+    let plain = digits.bytes().all(|b| b.is_ascii_digit());
+    let padded = digits.len() > 1 && digits.starts_with('0');
+    if !plain || padded {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// A passage as `page_read` writes it, with its ref in front when it has one.
+fn ref_line(passage: &Passage) -> Option<String> {
+    let text = passage_line(passage)?;
+    Some(match passage.role {
+        Role::Link { .. } => format!("e{} [link: {text}]", passage.id),
+        role if actionable(role) => format!("e{} {text}", passage.id),
+        _ => text,
+    })
+}
+
+fn parse(name: &str, args: &Value) -> Result<Call, ToolRefusal> {
+    let keys: &[&str] = match name {
+        OPEN => &["url"],
+        READ => &[],
+        SCROLL => &["direction", "amount"],
+        CLICK => &["ref"],
+        TYPE => &["ref", "text"],
+        SELECT => &["ref", "option"],
+        _ => return Err(ToolRefusal::NotFound),
+    };
+    if !only_keys(args, keys) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let act = |verb, value: Option<(&str, usize)>| {
+        let target = str_arg(args, "ref", MAX_REF_CHARS).and_then(|text| parse_ref(&text))?;
+        let value = match value {
+            Some((key, max)) => Some(str_arg(args, key, max)?),
+            None => None,
+        };
+        Some(Call::Act(Act {
+            verb,
+            target,
+            value,
+        }))
+    };
+    match name {
+        OPEN => str_arg(args, "url", MAX_URL_CHARS).map(|url| Call::Open { url }),
+        READ => Some(Call::Read),
+        SCROLL => {
+            let direction = match args.get("direction").and_then(Value::as_str) {
+                Some("up") => Direction::Up,
+                Some("down") => Direction::Down,
+                _ => return Err(ToolRefusal::Invalid),
+            };
+            match args.get("amount") {
+                None => Some(1),
+                Some(_) => uint_arg(args, "amount", 1, MAX_SCROLL),
+            }
+            .map(|amount| Call::Scroll { direction, amount })
+        }
+        CLICK => act(Verb::Click, None),
+        TYPE => act(Verb::Fill, Some(("text", MAX_TEXT_CHARS))),
+        _ => act(Verb::Select, Some(("option", MAX_OPTION_CHARS))),
+    }
+    .ok_or(ToolRefusal::Invalid)
+}
+
+/// The step `act` asks for, when its ref is one of the last readout and that
+/// readout is of the page `tab` shows now. Pure.
+fn admit(last: Option<&LastRead>, tab: &str, epoch: u64, act: &Act) -> Result<StepRequest, Stop> {
+    let last = last
+        .filter(|last| last.is_of(tab, epoch))
+        .ok_or(Stop::Changed)?;
+    let element = last.elements.get(&act.target).ok_or(Stop::Unsuitable)?;
+    if matches!(element.role, Role::Field(kind) if kind.protected()) {
+        return Err(Stop::Protected);
+    }
+    let fits = match act.verb {
+        Verb::Click => !matches!(element.role, Role::Field(_)) && !element.opaque_link,
+        // A search box with suggestions reads as a select; the page rules
+        // tell it from a plain drop-down.
+        Verb::Fill => matches!(element.role, Role::Field(_) | Role::Select),
+        Verb::Select => element.role == Role::Select,
+        _ => false,
+    };
+    if !fits {
+        return Err(Stop::Unsuitable);
+    }
+    Ok(StepRequest {
+        verb: act.verb,
+        read: last.read,
+        target: Some(act.target),
+        direction: None,
+        value: act.value.clone(),
+    })
+}
+
+/// Whether a judged step may run without the person's yes.
+fn allowed(effect: StepEffect) -> Result<(), Stop> {
+    match effect {
+        StepEffect::Read | StepEffect::Draft => Ok(()),
+        StepEffect::Commit(_) => Err(Stop::NeedsPerson),
+    }
+}
+
+fn step_stop(failure: StepFailure) -> Stop {
+    match failure {
+        StepFailure::PageChanged => Stop::Changed,
+        StepFailure::Unsuitable => Stop::Unsuitable,
+        // A secret field, or a page the reader never works on.
+        StepFailure::Refused => Stop::Protected,
+        StepFailure::Failed => Stop::Unavailable,
+    }
+}
+
+fn read_stop(failure: ReadFailure) -> Stop {
+    match failure {
+        ReadFailure::PageChanged => Stop::Changed,
+        ReadFailure::NotReady | ReadFailure::Unavailable => Stop::Unavailable,
+    }
+}
+
+/// What the shell knows of `tab`, if it is a normal tab of `profile`.
+fn facts_of(page: &dyn PagePort, tab: &str, profile: ProfileId) -> Option<TabFacts> {
+    page.facts(tab)
+        .filter(|facts| !facts.private && facts.profile == profile)
+}
+
+/// Waits until `tab` shows a readable page other than the one of `before`.
+async fn loaded(
+    page: &dyn PagePort,
+    tab: &str,
+    profile: ProfileId,
+    before: Option<u64>,
+) -> Option<TabFacts> {
+    let end = Instant::now() + LOAD_WAIT;
+    loop {
+        let facts = facts_of(page, tab, profile)
+            .filter(|facts| !facts.loading && Some(facts.epoch) != before);
+        if facts.is_some() || Instant::now() >= end {
+            return facts;
+        }
+        tokio::time::sleep(LOAD_POLL).await;
+    }
+}
+
+/// Reads the tab and makes the readout the one the app's refs mean.
+async fn read_page(
+    page: &dyn PagePort,
+    app_id: &str,
+    tab: &str,
+    profile: ProfileId,
+) -> Result<Readout, Stop> {
+    let facts = loaded(page, tab, profile, None)
+        .await
+        .ok_or(Stop::Unavailable)?;
+    let readout = page.read(tab, facts.epoch).await.map_err(read_stop)?;
+    lock(&LAST).insert(app_id.to_owned(), LastRead::new(tab, &readout));
+    Ok(readout)
+}
+
+async fn open(
+    page: &dyn PagePort,
+    app_id: &str,
+    profile: ProfileId,
+    url: &str,
+) -> Result<String, ToolRefusal> {
+    let earlier =
+        agent_tab::tab_of(app_id).and_then(|tab| page.facts(&tab).map(|facts| (tab, facts.epoch)));
+    let tab = agent_tab::open_or_reuse(app_id, profile, url).await?;
+    lock(&LAST).remove(app_id);
+    let before = earlier.filter(|(old, _)| *old == tab).map(|(_, e)| e);
+    agent_tab::while_held(app_id, async {
+        let ready = loaded(page, &tab, profile, before).await.is_some();
+        Ok(if ready {
+            "The page is open in your tab. Use browse_read to read it."
+        } else {
+            "The address was sent to your tab, but the page is not ready yet. Use browse_read \
+in a moment."
+        }
+        .to_owned())
+    })
+    .await
+}
+
+async fn scroll(
+    page: &dyn PagePort,
+    app_id: &str,
+    tab: &str,
+    profile: ProfileId,
+    direction: Direction,
+    amount: u64,
+) -> Result<String, Stop> {
+    let epoch = facts_of(page, tab, profile).ok_or(Stop::NoTab)?.epoch;
+    let kept = lock(&LAST)
+        .get(app_id)
+        .filter(|last| last.is_of(tab, epoch))
+        .map(|last| last.read);
+    let (epoch, read) = match kept {
+        Some(read) => (epoch, read),
+        None => {
+            let readout = read_page(page, app_id, tab, profile).await?;
+            (readout.epoch, readout.read)
+        }
+    };
+    let step = StepRequest {
+        verb: Verb::Scroll,
+        read,
+        target: None,
+        direction: Some(direction),
+        value: None,
+    };
+    let mut moved = 0;
+    while moved < amount {
+        match page.act(tab, epoch, &step).await {
+            Ok(()) => moved += 1,
+            Err(StepFailure::Failed) => break,
+            Err(failure) => return Err(step_stop(failure)),
+        }
+    }
+    Ok(if moved == amount {
+        format!("Scrolled {moved} screen(s).")
+    } else {
+        format!("Scrolled {moved} screen(s); the page did not move further.")
+    })
+}
+
+async fn act(
+    page: &dyn PagePort,
+    app_id: &str,
+    tab: &str,
+    profile: ProfileId,
+    act: &Act,
+) -> Result<String, Stop> {
+    let epoch = facts_of(page, tab, profile).ok_or(Stop::NoTab)?.epoch;
+    let step = {
+        let last = lock(&LAST);
+        admit(last.get(app_id), tab, epoch, act)?
+    };
+    let resolved = page.resolve(tab, epoch, &step).map_err(step_stop)?;
+    allowed(resolved.effect)?;
+    match page.act(tab, epoch, &step).await {
+        Ok(()) => Ok("Done. Use browse_read to see the page now.".to_owned()),
+        // The step may have run: saying it did not would invite a repeat.
+        Err(StepFailure::Failed) => {
+            line(format_args!("mcp: browse_act result=unconfirmed"));
+            Ok(
+                "The step was tried, but the page did not show the expected change. Use \
+browse_read before you try again."
+                    .to_owned(),
+            )
+        }
+        Err(failure) => Err(step_stop(failure)),
+    }
+}
+
+/// The app a request came from: its conversation is `mcp-<app id>`.
+fn app_of(request: &ToolRequest) -> Result<&str, ToolRefusal> {
+    request
+        .conversation
+        .strip_prefix("mcp-")
+        .filter(|app_id| !app_id.is_empty())
+        .ok_or(ToolRefusal::NotFound)
+}
+
+/// Writes the outcome of a call on the tab and closes its reason.
+fn settled(name: &str, result: Result<String, Stop>) -> Result<String, ToolRefusal> {
+    let code = result.as_ref().map_or_else(|stop| stop.code(), |_| "ok");
+    line(format_args!("mcp: browse tool={name} result={code}"));
+    result.map_err(Stop::refusal)
+}
+
+async fn run_call(request: &ToolRequest) -> Result<String, ToolRefusal> {
+    let call = parse(&request.name, &request.args)?;
+    private_now()?;
+    let app_id = app_of(request)?;
+    let profile = request.profile;
+    let port: Arc<dyn PagePort> =
+        crate::page_assist::page_port().ok_or(ToolRefusal::Unavailable)?;
+    let page = &*port;
+    if let Call::Open { url } = &call {
+        return open(page, app_id, profile, url).await;
+    }
+    let Some(tab) = agent_tab::tab_of(app_id) else {
+        return settled(&request.name, Err(Stop::NoTab));
+    };
+    agent_tab::while_held(app_id, async {
+        let result = match &call {
+            Call::Scroll { direction, amount } => {
+                scroll(page, app_id, &tab, profile, *direction, *amount).await
+            }
+            Call::Act(step) => act(page, app_id, &tab, profile, step).await,
+            Call::Read | Call::Open { .. } => read_page(page, app_id, &tab, profile)
+                .await
+                .map(|readout| render_with(&readout, ref_line)),
+        };
+        settled(&request.name, result)
+    })
+    .await
+}
+
+/// What the person sees: the action and the site, never typed text.
+fn describe(call: &Call, host: &str) -> ToolPreview {
+    let label = match call {
+        Call::Open { .. } => "Open a page in the app's tab",
+        Call::Read => "Read the page in the app's tab",
+        Call::Scroll { .. } => "Scroll the page in the app's tab",
+        Call::Act(Act {
+            verb: Verb::Click, ..
+        }) => "Click in the app's tab",
+        Call::Act(Act {
+            verb: Verb::Fill, ..
+        }) => "Type in the app's tab",
+        Call::Act(_) => "Choose an option in the app's tab",
+    };
+    ToolPreview {
+        label: label.to_owned(),
+        rows: vec![("Site".to_owned(), one_line(host, HOST_CHARS))],
+        body: None,
+    }
+}
+
+fn host_of(url: &str) -> Option<String> {
+    tauri::Url::parse(url).ok()?.host_str().map(str::to_owned)
+}
+
+fn preview_call(request: &ToolRequest) -> Result<ToolPreview, ToolRefusal> {
+    let call = parse(&request.name, &request.args)?;
+    private_now()?;
+    let host = match &call {
+        Call::Open { url } => host_of(url).ok_or(ToolRefusal::Invalid)?,
+        _ => {
+            let tab = agent_tab::tab_of(app_of(request)?).ok_or(ToolRefusal::NotFound)?;
+            let port = crate::page_assist::page_port().ok_or(ToolRefusal::Unavailable)?;
+            facts_of(&*port, &tab, request.profile)
+                .and_then(|facts| facts.url)
+                .as_deref()
+                .and_then(host_of)
+                .unwrap_or_default()
+        }
+    };
+    Ok(describe(&call, &host))
+}
+
+fn spec(name: &str, description: &str, properties: Value, required: Value, risk: Risk) -> ToolSpec {
+    ToolSpec {
+        def: WorkModelTool {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            schema: json!({
+                "type": "object",
+                "properties": properties,
+                "required": required,
+                "additionalProperties": false,
+            }),
+            strict: false,
+        },
+        source: Source::Browser,
+        risk,
+    }
+}
+
+fn tool_specs() -> Vec<ToolSpec> {
+    let reference = json!({
+        "type": "string",
+        "maxLength": MAX_REF_CHARS,
+        "description": "The element's ref from your last browse_read, such as e12."
+    });
+    vec![
+        spec(
+            OPEN,
+            "Open a web address in your own tab, which the person can see and stop. Later calls \
+reuse that tab.",
+            json!({"url": {
+                "type": "string",
+                "maxLength": MAX_URL_CHARS,
+                "description": "A full http or https address."
+            }}),
+            json!(["url"]),
+            Risk::Change,
+        ),
+        spec(
+            READ,
+            "Read the page in your tab as text. Links, buttons and form fields start with a ref \
+such as e12 for browse_click, browse_type and browse_select. Form values are never included. If \
+nothing is found: Open a page with browse_open first.",
+            json!({}),
+            json!([]),
+            Risk::ReadPrivate,
+        ),
+        spec(
+            SCROLL,
+            "Scroll the page in your tab by whole screens. If nothing is found: Open a page with \
+browse_open first.",
+            json!({
+                "direction": {"type": "string", "enum": ["up", "down"]},
+                "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MAX_SCROLL,
+                    "description": "Screens to move; 1 if left out."
+                }
+            }),
+            json!(["direction"]),
+            Risk::Read,
+        ),
+        spec(
+            CLICK,
+            "Click a link, button or checkbox of the page in your tab. If the call is not valid, \
+the page changed; read it again. A click that may submit, send, buy, delete or save something is \
+not available.",
+            json!({"ref": reference}),
+            json!(["ref"]),
+            Risk::Change,
+        ),
+        spec(
+            TYPE,
+            "Replace the text of a field of the page in your tab. Zephium never types passwords, \
+card numbers or codes. If the call is not valid for another field, the page changed; read it again.",
+            json!({
+                "ref": reference,
+                "text": {"type": "string", "maxLength": MAX_TEXT_CHARS}
+            }),
+            json!(["ref", "text"]),
+            Risk::Change,
+        ),
+        spec(
+            SELECT,
+            "Choose an option of a drop-down of the page in your tab. If the call is not valid, \
+the page changed or has no such option; read it again.",
+            json!({
+                "ref": reference,
+                "option": {
+                    "type": "string",
+                    "maxLength": MAX_OPTION_CHARS,
+                    "description": "The option's visible text."
+                }
+            }),
+            json!(["ref", "option"]),
+            Risk::Change,
+        ),
+    ]
+}
+
+impl AppTools for McpBrowseActTools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        tool_specs()
+    }
+
+    fn preview<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+        Box::pin(async move { preview_call(request) })
+    }
+
+    fn run<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+        Box::pin(async move {
+            run_call(request)
+                .await
+                .map(|content| ToolOutput { content })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zephium_ipc::page_assist::WorkConfirmCategoryV1;
+    use zephium_work_composition::page_assist::port::FieldKind;
+
+    fn passage(id: u16, role: Role, text: &str) -> Passage {
+        Passage {
+            id,
+            role,
+            text: text.to_owned(),
+            verbatim: false,
+            value: Some("secret-value".to_owned()),
+            region: 0,
+            href: None,
+        }
+    }
+
+    fn page() -> Readout {
+        let mut link = passage(3, Role::Link { same_site: false }, "Elsewhere");
+        link.href = Some("https://other.example/?token=1".to_owned());
+        Readout {
+            epoch: 7,
+            read: 40,
+            title: Some("Shop".to_owned()),
+            passages: vec![
+                passage(1, Role::Heading(1), "Welcome"),
+                passage(2, Role::Button, "More"),
+                link,
+                passage(4, Role::Field(FieldKind::Text), "Name"),
+                passage(5, Role::Field(FieldKind::Password), "Password"),
+                passage(6, Role::Field(FieldKind::Card), "Card"),
+                passage(7, Role::Field(FieldKind::OneTimeCode), "Code"),
+                passage(8, Role::Select, "Size"),
+                passage(9, Role::Checkbox { checked: false }, "Gift"),
+                passage(10, Role::Link { same_site: false }, "Write to us"),
+            ],
+        }
+    }
+
+    fn step(verb: Verb, target: u16) -> Act {
+        Act {
+            verb,
+            target,
+            value: (verb != Verb::Click).then(|| "x".to_owned()),
+        }
+    }
+
+    fn admitted(verb: Verb, target: u16) -> Result<StepRequest, Stop> {
+        admit(
+            Some(&LastRead::new("t1", &page())),
+            "t1",
+            7,
+            &step(verb, target),
+        )
+    }
+
+    #[test]
+    fn arguments_outside_the_schema_are_refused() {
+        for (name, args) in [
+            (OPEN, json!({})),
+            (
+                OPEN,
+                json!({"url": format!("https://a.example/{}", "a".repeat(MAX_URL_CHARS))}),
+            ),
+            (OPEN, json!({"url": "https://a.example", "tab": "t1"})),
+            (READ, json!({"tab": "t1"})),
+            (READ, json!([])),
+            (SCROLL, json!({})),
+            (SCROLL, json!({"direction": "left"})),
+            (SCROLL, json!({"direction": "up", "amount": 0})),
+            (SCROLL, json!({"direction": "up", "amount": 11})),
+            (SCROLL, json!({"direction": "up", "amount": "2"})),
+            (CLICK, json!({})),
+            (CLICK, json!({"ref": 12})),
+            (CLICK, json!({"ref": "e12", "text": "x"})),
+            (TYPE, json!({"ref": "e1"})),
+            (TYPE, json!({"ref": "e1", "text": "x".repeat(2001)})),
+            (SELECT, json!({"ref": "e1", "option": "x".repeat(201)})),
+            (SELECT, json!({"ref": "e1", "option": ""})),
+        ] {
+            assert_eq!(parse(name, &args), Err(ToolRefusal::Invalid), "{name}");
+        }
+        assert_eq!(
+            parse("browse_submit", &json!({})),
+            Err(ToolRefusal::NotFound)
+        );
+    }
+
+    #[test]
+    fn arguments_inside_the_schema_are_taken() {
+        assert_eq!(parse(READ, &json!({})), Ok(Call::Read));
+        assert_eq!(
+            parse(SCROLL, &json!({"direction": "down"})),
+            Ok(Call::Scroll {
+                direction: Direction::Down,
+                amount: 1
+            })
+        );
+        assert_eq!(
+            parse(SCROLL, &json!({"direction": "up", "amount": 10})),
+            Ok(Call::Scroll {
+                direction: Direction::Up,
+                amount: 10
+            })
+        );
+        assert_eq!(
+            parse(TYPE, &json!({"ref": "e4", "text": "x".repeat(2000)})),
+            Ok(Call::Act(Act {
+                verb: Verb::Fill,
+                target: 4,
+                value: Some("x".repeat(2000)),
+            }))
+        );
+    }
+
+    #[test]
+    fn a_ref_has_one_spelling() {
+        assert_eq!(parse_ref("e12"), Some(12));
+        assert_eq!(parse_ref("e65535"), Some(65535));
+        for bad in [
+            "", "e", "12", "E12", "e012", "e+1", "e-1", "e1a", "e65536", "a12", "#buy",
+        ] {
+            assert_eq!(parse_ref(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn protected_fields_are_refused_for_every_step() {
+        for target in [5, 6, 7] {
+            for verb in [Verb::Fill, Verb::Click, Verb::Select] {
+                assert_eq!(admitted(verb, target), Err(Stop::Protected), "{target}");
+            }
+        }
+        assert_eq!(step_stop(StepFailure::Refused), Stop::Protected);
+        assert_eq!(Stop::Protected.refusal(), ToolRefusal::Invalid);
+    }
+
+    #[test]
+    fn a_ref_of_another_page_is_stale() {
+        let last = LastRead::new("t1", &page());
+        let click = step(Verb::Click, 2);
+        assert_eq!(admit(Some(&last), "t1", 8, &click), Err(Stop::Changed));
+        assert_eq!(admit(Some(&last), "t2", 7, &click), Err(Stop::Changed));
+        assert_eq!(admit(None, "t1", 7, &click), Err(Stop::Changed));
+        assert_eq!(Stop::Changed.refusal(), ToolRefusal::Invalid);
+        assert_eq!(Stop::NoTab.refusal(), ToolRefusal::NotFound);
+    }
+
+    #[test]
+    fn refs_name_only_elements_of_the_last_readout() {
+        let request = admitted(Verb::Click, 2).expect("button");
+        assert_eq!((request.read, request.target), (40, Some(2)));
+        // A heading has no ref, and 99 was never read.
+        for target in [1, 99] {
+            assert_eq!(admitted(Verb::Click, target), Err(Stop::Unsuitable));
+        }
+        let mut next = page();
+        next.passages.retain(|passage| passage.id != 2);
+        assert_eq!(
+            admit(
+                Some(&LastRead::new("t1", &next)),
+                "t1",
+                7,
+                &step(Verb::Click, 2)
+            ),
+            Err(Stop::Unsuitable)
+        );
+    }
+
+    #[test]
+    fn a_step_must_fit_its_element() {
+        for (verb, target) in [
+            (Verb::Click, 3),
+            (Verb::Click, 9),
+            (Verb::Fill, 4),
+            (Verb::Fill, 8),
+            (Verb::Select, 8),
+        ] {
+            assert!(admitted(verb, target).is_ok(), "{verb:?} {target}");
+        }
+        for (verb, target) in [
+            (Verb::Click, 4),
+            (Verb::Click, 10),
+            (Verb::Fill, 2),
+            (Verb::Select, 4),
+            (Verb::Submit, 4),
+        ] {
+            assert_eq!(admitted(verb, target), Err(Stop::Unsuitable), "{verb:?}");
+        }
+    }
+
+    #[test]
+    fn a_commit_never_runs_without_the_person() {
+        assert_eq!(allowed(StepEffect::Read), Ok(()));
+        assert_eq!(allowed(StepEffect::Draft), Ok(()));
+        for category in [
+            WorkConfirmCategoryV1::Purchase,
+            WorkConfirmCategoryV1::Communication,
+            WorkConfirmCategoryV1::Save,
+        ] {
+            assert_eq!(
+                allowed(StepEffect::Commit(category)),
+                Err(Stop::NeedsPerson)
+            );
+        }
+    }
+
+    #[test]
+    fn the_readout_carries_refs_and_no_values() {
+        let text = render_with(&page(), ref_line);
+        assert_eq!(
+            text,
+            "Title: Shop\n# Welcome\ne2 [button: More]\ne3 [link: Elsewhere]\n\
+e4 [field: Name (text)]\ne5 [field: Password (password)]\ne6 [field: Card (card)]\n\
+e7 [field: Code (one-time code)]\ne8 [select: Size]\ne9 [checkbox: Gift (unchecked)]\n\
+e10 [link: Write to us]"
+        );
+        assert!(!text.contains("secret-value") && !text.contains("other.example"));
+    }
+
+    #[test]
+    fn a_preview_never_shows_typed_text() {
+        let call = parse(TYPE, &json!({"ref": "e4", "text": "private words"})).expect("call");
+        let preview = describe(&call, "a.example");
+        assert_eq!(preview.label, "Type in the app's tab");
+        assert_eq!(preview.rows, [("Site".to_owned(), "a.example".to_owned())]);
+        assert!(!format!("{preview:?}").contains("private words"));
+    }
+
+    #[test]
+    fn the_specs_are_closed_and_classed_as_the_design_says() {
+        let specs = tool_specs();
+        let classes: Vec<(&str, Risk)> = specs
+            .iter()
+            .map(|tool| (tool.def.name.as_str(), tool.risk))
+            .collect();
+        assert_eq!(
+            classes,
+            [
+                (OPEN, Risk::Change),
+                (READ, Risk::ReadPrivate),
+                (SCROLL, Risk::Read),
+                (CLICK, Risk::Change),
+                (TYPE, Risk::Change),
+                (SELECT, Risk::Change),
+            ]
+        );
+        for tool in &specs {
+            assert_eq!(tool.source, Source::Browser);
+            assert_eq!(tool.def.schema["additionalProperties"], json!(false));
+            assert!(tool.def.schema["properties"].get("tab").is_none());
+        }
+    }
+}

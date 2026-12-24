@@ -96,6 +96,13 @@ mod product {
         ENGINE.get().cloned()
     }
 
+    /// The live page port the Ask service reads and acts through (T-1090, the
+    /// agent tab of outside AI apps). `None` before the engine is up.
+    pub(crate) fn page_port() -> Option<Arc<dyn PagePort>> {
+        let engine = ENGINE.get().cloned()?;
+        Some(Arc::new(DesktopPage { engine }))
+    }
+
     /// A fresh read of one normal tab through the same page port the Ask
     /// service reads with (T-1058, outside AI apps). `None` when there is no
     /// engine, the tab is unknown or private, or the read failed.
@@ -1599,7 +1606,8 @@ mod product {
 
 #[cfg(feature = "work-product")]
 pub(crate) use product::{
-    all_tabs, install, observe_items, observe_tab, preference_changed, read_tab_text, TabInfo,
+    all_tabs, install, observe_items, observe_tab, page_port, preference_changed, read_tab_text,
+    TabInfo,
 };
 
 #[cfg(not(feature = "work-product"))]

@@ -33,7 +33,7 @@ pub(crate) struct McpBrowseTools;
 
 /// Text that came from a page, on one line: every control character and every
 /// run of white space becomes one space, and at most `max_chars` stay.
-fn one_line(text: &str, max_chars: usize) -> String {
+pub(super) fn one_line(text: &str, max_chars: usize) -> String {
     let mut out = String::new();
     let mut gap = false;
     for ch in text.chars() {
@@ -104,7 +104,7 @@ fn kind_name(kind: FieldKind) -> &'static str {
 
 /// One passage as one line of plain text, or `None` when it says nothing. No
 /// field value is ever written, so a protected field cannot leak one.
-fn passage_line(passage: &Passage) -> Option<String> {
+pub(super) fn passage_line(passage: &Passage) -> Option<String> {
     let text = one_line(&passage.text, MAX_LINE_CHARS);
     let named = |text: &str| {
         if text.is_empty() {
@@ -134,6 +134,12 @@ fn passage_line(passage: &Passage) -> Option<String> {
 /// readout that still does not fit is cut on a line boundary, and a cut or a
 /// shed ends with a `[cut]` line. At most [`MAX_RESULT_BYTES`] bytes.
 fn render(readout: &Readout) -> String {
+    render_with(readout, passage_line)
+}
+
+/// [`render`] with `line` writing each passage; a passage it answers `None`
+/// for is left out.
+pub(super) fn render_with(readout: &Readout, line: impl Fn(&Passage) -> Option<String>) -> String {
     let title = readout
         .title
         .as_deref()
@@ -150,7 +156,7 @@ fn render(readout: &Readout) -> String {
                 .passages
                 .iter()
                 .filter(|passage| passage.region <= keep_region)
-                .filter_map(passage_line),
+                .filter_map(&line),
         );
         let shed = readout
             .passages
@@ -210,7 +216,7 @@ from tabs_list."
 }
 
 /// A private window in front refuses the call.
-fn private_now() -> Result<(), ToolRefusal> {
+pub(super) fn private_now() -> Result<(), ToolRefusal> {
     if crate::private_window::private_in_front() {
         Err(ToolRefusal::Private)
     } else {

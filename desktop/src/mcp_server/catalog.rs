@@ -21,8 +21,8 @@ use zephium_work_composition::page_assist::app_tools::{self, AppTools, ToolSpec}
 use crate::assist_tools::Composite;
 
 use super::tools::{
-    browse::McpBrowseTools, calendar::McpCalendarTools, mail::McpLabelTools, mail::McpMailTools,
-    mail_write::McpMailWriteTools,
+    browse::McpBrowseTools, browse_act::McpBrowseActTools, calendar::McpCalendarTools,
+    mail::McpLabelTools, mail::McpMailTools, mail_write::McpMailWriteTools,
 };
 
 /// One tool the server offers.
@@ -38,7 +38,8 @@ pub(super) struct Entry {
 }
 
 /// Everything the server offers: stage 1 reads, stage 2 sorts mail and changes
-/// the person's own events, stage 3 writes mail and answers invitations.
+/// the person's own events, stage 3 writes mail and answers invitations, stage 4
+/// browses in the app's agent tab.
 pub(super) const CATALOG: &[Entry] = &[
     // Tab titles and addresses are private, although the Ask spec says Read.
     Entry {
@@ -189,6 +190,43 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Calendar,
         risk: Risk::Outward,
     },
+    // Browsing in the app's own agent tab (T-1090).
+    Entry {
+        name: "browse_open",
+        inner: "browse_open",
+        area: Area::Browse,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "browse_read",
+        inner: "browse_read",
+        area: Area::Browse,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "browse_scroll",
+        inner: "browse_scroll",
+        area: Area::Browse,
+        risk: Risk::Read,
+    },
+    Entry {
+        name: "browse_click",
+        inner: "browse_click",
+        area: Area::Browse,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "browse_type",
+        inner: "browse_type",
+        area: Area::Browse,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "browse_select",
+        inner: "browse_select",
+        area: Area::Browse,
+        risk: Risk::Change,
+    },
 ];
 
 /// The row of the MCP tool `name`, if the server offers it.
@@ -205,6 +243,7 @@ pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
         Arc::new(McpLabelTools::new(app.clone())),
         Arc::new(McpMailWriteTools),
         Arc::new(McpBrowseTools),
+        Arc::new(McpBrowseActTools),
         Arc::new(McpCalendarTools::new(app.clone())),
     ];
     Composite::new(members)
@@ -308,6 +347,12 @@ mod tests {
         "mail_forward",
         "mail_send",
         "calendar_respond",
+        "browse_open",
+        "browse_read",
+        "browse_scroll",
+        "browse_click",
+        "browse_type",
+        "browse_select",
     ];
 
     /// The adapter files that declare those tools, read as source: building
@@ -368,6 +413,7 @@ mod tests {
                     .specs()
                     .into_iter()
                     .chain(McpMailWriteTools.specs())
+                    .chain(McpBrowseActTools.specs())
                     .find(|tool| tool.def.name == name)
                     .map(|tool| risk_of(tool.risk))
             })
