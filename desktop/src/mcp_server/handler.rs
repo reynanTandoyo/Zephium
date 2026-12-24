@@ -164,10 +164,12 @@ pub(super) mod calls {
         cut, AppTools, ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
     };
     use zephium_work_composition::page_assist::core::prompt::tool_block;
+    use zephium_work_composition::page_assist::port::BoxFuture;
 
     use super::{DATA_LINE, UNKNOWN_TOOL};
     use crate::mcp_server::approvals_ui;
     use crate::mcp_server::catalog::{self, Entry};
+    use crate::mcp_server::undo;
 
     const RATE_LIMITED: &str = "Too many calls in a short time. Wait a moment and try again.";
     const BUSY: &str = "Too many calls are running at once. Wait for one to finish.";
@@ -185,6 +187,15 @@ pub(super) mod calls {
         fn find_app(&self, app_id: &str) -> Option<Option<McpApp>>;
         /// Adds one activity row; a row the store refuses is dropped.
         fn record_call(&self, entry: McpActivity);
+        /// The Undo of a change call, read before it runs. Only the real
+        /// store has one.
+        fn undo_before<'a>(
+            &self,
+            _tool: &'a str,
+            _args: &'a Value,
+        ) -> BoxFuture<'a, Option<String>> {
+            Box::pin(async { None })
+        }
     }
 
     impl Records for SqliteStore {
@@ -194,6 +205,10 @@ pub(super) mod calls {
 
         fn record_call(&self, entry: McpActivity) {
             let _ = self.add_mcp_activity(entry);
+        }
+
+        fn undo_before<'a>(&self, tool: &'a str, args: &'a Value) -> BoxFuture<'a, Option<String>> {
+            Box::pin(async move { undo::before(tool, args).await?.to_text() })
         }
     }
 
@@ -232,6 +247,8 @@ pub(super) mod calls {
         result: String,
         text: String,
         ok: bool,
+        /// The Undo text of a change that ran.
+        undo: Option<String>,
     }
 
     impl Outcome {
@@ -242,6 +259,7 @@ pub(super) mod calls {
                 result: code,
                 text: message.to_owned(),
                 ok: false,
+                undo: None,
             }
         }
 
@@ -251,6 +269,7 @@ pub(super) mod calls {
                 result: result.to_owned(),
                 text: message.to_owned(),
                 ok: false,
+                undo: None,
             }
         }
     }
@@ -366,7 +385,7 @@ pub(super) mod calls {
             risk: risk.to_owned(),
             result: outcome.result.clone(),
             duration_ms: ms,
-            undo: None,
+            undo: outcome.undo,
         });
         (gate.log)(&call_line(
             tool,
@@ -432,6 +451,7 @@ pub(super) mod calls {
 
     /// Runs the Ask tool under the call deadline and frames its result as data.
     async fn run(gate: &Gate<'_>, entry: &Entry, request: &ToolRequest, verdict: &str) -> Outcome {
+        let undo = gate.records.undo_before(entry.name, &request.args).await;
         match tokio::time::timeout(gate.deadline, gate.tools.run(request)).await {
             Ok(Ok(output)) => {
                 let content = cut(&output.content, MAX_RESULT_BYTES);
@@ -440,6 +460,7 @@ pub(super) mod calls {
                     result: "ok".to_owned(),
                     text: format!("{DATA_LINE}\n{}", tool_block(entry.name, &content)),
                     ok: true,
+                    undo,
                 }
             }
             Ok(Err(refusal)) => Outcome::failed(

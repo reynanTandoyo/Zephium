@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager as _, WebviewWindow};
 use zephium_core::ids::ProfileId;
+#[cfg(feature = "work-product")]
+use zephium_core::mcp_server::MAX_MCP_ACTIVITY_PER_PROFILE;
 use zephium_core::mcp_server::{McpActivity, McpApp, McpAppKind, McpRight};
 use zephium_core::ports::store::Store as _;
 use zephium_ipc::{
@@ -22,6 +24,8 @@ use zephium_ipc::{
 use zephium_mcp::server::keys::{app_id_ok, new_app_id, AppKey};
 use zephium_mcp::server::limits::MAX_APPS_PER_PROFILE;
 
+#[cfg(feature = "work-product")]
+use super::undo;
 use super::{approvals_ui, credentials, line, lock, now_ms, setup_apps, snippets, State, STATE};
 use crate::{authorize, shutdown_started, CallerPolicy, Handle, MAIN_LABEL};
 
@@ -541,6 +545,61 @@ pub(crate) async fn mcp_server_clear_activity(caller: WebviewWindow, app: AppHan
     })
     .await
     .unwrap_or(false)
+}
+
+/// Puts back what the call of activity row `id` changed, once. `false` when
+/// there was nothing to undo or it did not work.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mcp_server_undo(caller: WebviewWindow, app: AppHandle, id: String) -> bool {
+    // A private window is refused here, before the Undo is taken.
+    let Ok(admitted) = admit(&caller, &app, "mcp_server_undo").await else {
+        return false;
+    };
+    let done = undo_now(&app, admitted, &id).await;
+    line(format_args!(
+        "mcp: undo result={}",
+        if done { "ok" } else { "failed" }
+    ));
+    answer(&app).await;
+    done
+}
+
+#[cfg(feature = "work-product")]
+async fn undo_now(app: &AppHandle, admitted: Admitted, id: &str) -> bool {
+    let Admitted { state, profile } = admitted;
+    let Ok(id) = id.parse::<i64>() else {
+        return false;
+    };
+    let claimed = blocking(move || {
+        let rows = state
+            .store
+            .list_mcp_activity(profile, MAX_MCP_ACTIVITY_PER_PROFILE)?;
+        undo::claim(id, &rows, |id| state.store.take_mcp_undo(profile, id))
+    })
+    .await;
+    let Ok(Some((row, op))) = claimed else {
+        return false;
+    };
+    let started = Instant::now();
+    let done = undo::apply(app, &op).await;
+    let entry = McpActivity {
+        id: 0,
+        at: now_ms(),
+        tool: "undo".to_owned(),
+        result: if done { "ok" } else { "failed" }.to_owned(),
+        duration_ms: i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX),
+        undo: None,
+        ..row
+    };
+    let _ = blocking(move || state.store.add_mcp_activity(entry)).await;
+    done
+}
+
+/// Without the Ask tool layer no call leaves an Undo.
+#[cfg(not(feature = "work-product"))]
+async fn undo_now(_app: &AppHandle, _admitted: Admitted, _id: &str) -> bool {
+    false
 }
 
 /// The cards waiting for the person; none in a private window.

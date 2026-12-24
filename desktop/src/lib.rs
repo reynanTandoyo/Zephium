@@ -2418,6 +2418,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mcp_server::commands::mcp_server_stop_all,
             mcp_server::commands::mcp_server_approvals,
             mcp_server::commands::mcp_server_decide,
+            mcp_server::commands::mcp_server_undo,
             time_call,
             zoom_call,
             focus_control,

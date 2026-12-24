@@ -18,6 +18,8 @@ mod sessions;
 mod setup_apps;
 mod snippets;
 mod tools;
+#[cfg(feature = "work-product")]
+mod undo;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
