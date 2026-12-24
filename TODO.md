@@ -22838,14 +22838,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P2 · difficulty: 2 · type: chore · area: test
 - why: reynan: a cycle must not wait hours for tests.
 - summary: Batch 35: one changed settings page ran all settings component tests (732 s) and a changed Shell.svelte all app/browser tests (657 s); the whole run took 39 minutes, one step after the other.
-- files: scripts/fork/phase-test.ps1
+- files: scripts/fork/phase-test.ps1,scripts/fork/affected-tests.mjs,scripts/fork/affected-tests.test.mjs
+- read: C:/Project/Zephium/target/plan33/graph.mjs
 - steps:
-  1. Probe: does vitest related <changed files> --run --project component pick the right files in browser mode (it follows the import graph)? Compare with the folder rule on the last three batches: every test that failed there must be in the picked set
-  2. Use it for the frame-component steps instead of whole folders; keep the folder rule when a changed file is a test helper, a style or a config
-  3. frame-check runs the whole unit suite once more: drop the unit part there when frame-unit runs the related unit tests
-  4. Run cargo steps and frame steps in two lanes side by side (they share no lock); keep the durations table and the list of all failures
+  1. Probe results (2026-12-24, do not repeat): vitest related, --changed and list run out of memory on this project. An own import graph works: C:/Project/Zephium/target/plan33/graph.mjs reads all of frame/src in 0.4 s and finds for batch 35 10 of 74 settings test files, 10 of 18 tabs files and 45 of 52 app/browser files, among them all six files that failed.
+  2. scripts/fork/affected-tests.mjs: that graph as a clean script without dependencies. Input: changed files (arguments or stdin); output: one component test file per line. A changed test file selects itself; a changed tests/ helper selects the tests that import it. Dynamic import(...) and vi.mock paths count as imports; import type does not. src/shared/ipc/bindings.ts and native-events.ts are registries that nearly everything imports: they select only their own tests, and one line says so.
+  3. Whole folder rule stays (print why) when a changed file is a style, a config, a message catalog, or in src/shared/testing, or when the script fails.
+  4. phase-test.ps1: use the list for the frame-component steps, still one step per folder so that the names and the memory of passed steps stay as they are; the run of only the failed files after a failure stays.
+  5. frame-check runs the whole unit suite (pnpm run check ends with test): run its parts typecheck, lint, stylelint, format:check and knip instead, and leave the unit tests to frame-unit; keep the step name.
+  6. Two lanes side by side: cargo steps and frame steps. Each lane stops for nothing and collects its failures; output of a step is printed in one piece when it ends; the durations table and the exit code stay. PowerShell 5.1 and 7 must both work.
+  7. scripts/fork/affected-tests.test.mjs (node --test): alias, relative, index.ts, dynamic import, type import, helper, registry rule.
 - accept: The same changes as batch 35 test in under 20 minutes, and the known failures of batches 33 to 35 are still found.
-- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- verify: node --test scripts/fork/affected-tests.test.mjs; pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-24, reynan-claude): added
 
 ### T-1184 · Approval card: write times as the person reads them, and say what the app wants in the person's language
