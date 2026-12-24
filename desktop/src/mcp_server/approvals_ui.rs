@@ -13,6 +13,7 @@ use zephium_mcp::server::approvals::Broker;
 use zephium_mcp::server::policy::{Area, Risk};
 
 use super::STATE;
+use crate::float_card::FLOAT_LABEL;
 use crate::MAIN_LABEL;
 
 const EVENT: &str = "zephium:mcp-server-approvals";
@@ -99,7 +100,8 @@ pub(super) fn views(_now: Instant) -> Vec<McpServerApprovalV1> {
     Vec::new()
 }
 
-/// Sends the current list to the main window. It is queued, so it is safe to
+/// Sends the current list to the main window, which announces it, and to the
+/// float window, which shows the card (DEC-119). It is queued, so it is safe to
 /// call from a session task, a command or the actor's thread.
 pub(super) fn emit() {
     let Some(state) = STATE.get() else {
@@ -107,7 +109,12 @@ pub(super) fn emit() {
     };
     tauri::async_runtime::spawn(async move {
         let list = views(Instant::now());
-        crate::emit_to_privileged(&state.app, MAIN_LABEL, EVENT, &McpServerApprovals(list));
+        let list = McpServerApprovals(list);
+        crate::emit_to_privileged(&state.app, MAIN_LABEL, EVENT, &list);
+        // The float window is built on first use.
+        if state.app.get_webview_window(FLOAT_LABEL).is_some() {
+            crate::emit_to_privileged(&state.app, FLOAT_LABEL, EVENT, &list);
+        }
         super::commands::emit_changed(&state.app);
     });
 }

@@ -55,6 +55,11 @@ pub(crate) const MAX_CARD_HEIGHT: f64 = 720.0;
 pub(crate) enum FloatCardV1 {
     /// A QR code for an address.
     Qr { url: String },
+    /// The question of an outside AI app that waits for the person (T-1078).
+    /// It carries nothing: the float page reads the waiting list from
+    /// `mcp_server_approvals`. Closing the card is no answer; the request
+    /// keeps waiting until it is decided or runs out.
+    Approval,
 }
 
 impl FloatCardV1 {
@@ -62,6 +67,7 @@ impl FloatCardV1 {
     pub(crate) fn kind(&self) -> &'static str {
         match self {
             Self::Qr { .. } => "qr",
+            Self::Approval => "approval",
         }
     }
 
@@ -72,6 +78,7 @@ impl FloatCardV1 {
     pub(crate) fn admitted(&self) -> bool {
         match self {
             Self::Qr { url } => qr_url_admitted(url),
+            Self::Approval => true,
         }
     }
 }
@@ -1030,6 +1037,16 @@ mod tests {
         ] {
             assert!(qr(url).admitted(), "{url}");
         }
+    }
+
+    #[test]
+    fn an_approval_card_carries_nothing_but_its_kind() {
+        assert!(FloatCardV1::Approval.admitted());
+        assert_eq!(FloatCardV1::Approval.kind(), "approval");
+        assert_eq!(
+            serde_json::to_value(FloatCardV1::Approval).unwrap(),
+            serde_json::json!({"kind": "approval"})
+        );
     }
 
     #[test]

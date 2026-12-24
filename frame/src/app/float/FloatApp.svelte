@@ -89,7 +89,7 @@
   // the card: nothing half drawn may take the window's place.
   $effect(() => {
     const wanted = kind;
-    if (!wanted || bodies[wanted]) return;
+    if (wanted !== "qr" || bodies[wanted]) return;
     let current = true;
     loaders[wanted]().then(
       (module) => {

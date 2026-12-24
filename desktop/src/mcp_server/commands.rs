@@ -612,14 +612,16 @@ async fn undo_now(_app: &AppHandle, _admitted: Admitted, _id: &str) -> bool {
     false
 }
 
-/// The cards waiting for the person; none in a private window.
+/// The cards waiting for the person; none in a private window. The card itself
+/// floats over the page in the float window, so that window may ask, answer
+/// and stop all as well (DEC-119).
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn mcp_server_approvals(
     caller: WebviewWindow,
     app: AppHandle,
 ) -> Vec<McpServerApprovalV1> {
-    if !authorize(&caller, CallerPolicy::Main, "mcp_server_approvals")
+    if !authorize(&caller, CallerPolicy::MainOrFloat, "mcp_server_approvals")
         || shutdown_started(&app)
         || crate::private_window::private_in_front()
     {
@@ -638,7 +640,8 @@ pub(crate) async fn mcp_server_decide(
     app: AppHandle,
     decision: McpServerDecisionV1,
 ) -> bool {
-    if !authorize(&caller, CallerPolicy::Main, "mcp_server_decide") || shutdown_started(&app) {
+    if !authorize(&caller, CallerPolicy::MainOrFloat, "mcp_server_decide") || shutdown_started(&app)
+    {
         return false;
     }
     let Some(state) = STATE.get() else {
@@ -701,7 +704,9 @@ pub(crate) async fn mcp_server_stop_agent_tab(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn mcp_server_stop_all(caller: WebviewWindow, app: AppHandle) -> McpServerStateV1 {
-    if !authorize(&caller, CallerPolicy::Main, "mcp_server_stop_all") || shutdown_started(&app) {
+    if !authorize(&caller, CallerPolicy::MainOrFloat, "mcp_server_stop_all")
+        || shutdown_started(&app)
+    {
         return closed_state();
     }
     let handle = app.clone();
