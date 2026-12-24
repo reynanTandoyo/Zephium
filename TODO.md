@@ -13692,7 +13692,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-13, reynan-claude): done — Live QA 2026-12-13 (agent): reading pop-out of an invitation shows the invitation card with Accept/Tentative/Decline (after T-818); a web link in the pop-out mail body opened as a new tab in the main window; a new mail popped out keeps its subject, X asks Discard/Save draft/Keep editing, Discard closes the window and sends nothing. Compose pop-out send passed on 2026-12-11.
 
 ### T-735 · QA OpenPGP and S/MIME mail with real keys (T-712)
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · area: mail
 - why: OpenPGP passed live on 2026-12-11 (throwaway key, sign+encrypt to self). Still open: S/MIME, the pinentry passphrase prompt, a tampered message, the decrypted-search switch, Thunderbird interop. Facts checked 2026-12-13: Gpg4win is NOT installed; Zephium finds Git's GnuPG (C:\Program Files\Git\usr\bin\gpg.exe and gpgsm.exe); Thunderbird is NOT installed; OpenSSL is available in Git Bash (/mingw64/bin/openssl). Zephium cannot import a raw .eml, so the tampered test uses an inline OpenPGP clear-signed block pasted into a plain mail (crypto/mime.rs reads inline PGP). Without dirmngr Zephium shows S/MIME signatures as not verified (gnupg.rs untrusted_without_dirmngr): expected with Git's GnuPG.
@@ -13718,6 +13718,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-11, reynan-claude): reynan 2026-12-11: already signed in on the installed batch14 Zephium Custom (company mail, Teams, Google, Bitwarden). Runs there; the agent needs the person's OK to drive the installed app (CLAUDE.md section 5).
 - note (2026-12-11, reynan-claude): unblocked — reynan 2026-12-11: rule removed (DEC-076); the agent runs this on the installed Zephium Custom where reynan is signed in.
 - note (2026-12-11, reynan-claude): QA 2026-12-11 on installed batch14 (agent): OpenPGP PASS with a throwaway ed25519/cv25519 key (deleted afterwards): Zephium lists the key as 'Your key'; Protection OpenPGP Sign and encrypt from Tandoyo to self sends; the received mail shows 'Encrypted with OpenPGP.' and 'Signed by Zephium QA throwaway <…>' and the decrypted text. Drafts leak plaintext: T-751. S/MIME not tested (no certificate).
+- note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
 
 ### T-736 · Ask Zephium model picker: hover highlight sits between two rows
 - status: done
@@ -16281,7 +16282,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-14, reynan-claude): done — batch18 (fix/batch18): merged; Windows checks: cargo test changed crates, fmt, clippy -D warnings, frame typecheck/eslint/stylelint/knip/unit + touched component tests, frame build, pnpm build:custom 1.0.5 installed; live QA on installed Zephium Custom 2026-12-14 passed. macOS not tested.
 
 ### T-838 · QA: create a Teams meeting from a new event in a Microsoft (Outlook) calendar
-- status: open
+- status: blocked
 - owner: —
 - priority: P3 · difficulty: 2 · type: qa · area: calendar
 - why: 'Add a Teams meeting' (frame EventEditor.svelte, message calendar_call_teams) makes crates/zephium-calendar/src/provider/graph.rs create() send isOnlineMeeting=true, which uses the calendar's default online meeting provider. Work/school accounts get teamsForBusiness; personal Outlook.com calendars often list no Teams provider in allowedOnlineMeetingProviders, so Graph may create the event without a link. Blocked until reynan has added his Outlook/Microsoft account in Zephium (he signs in, never the agent).
@@ -16303,6 +16304,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - said: reynan 2026-12-13: ok then next time Ill login with my outlook account and you can test the add teams meeting functionality
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-14, reynan-claude): 2026-12-14: reynan tried to add reynan.henry.tandoyo@outlook.com; sign-in failed (AADSTS70011, no scope on redemption). Fixed in 086ce40f4; next build lets reynan sign in, then run this check. Personal Outlook.com may offer no Teams provider: record what happens.
+- note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
 
 ### T-839 · New Settings > App > Colours page: a named default palette (about 24 colours) plus own custom colours
 - status: done
@@ -19814,15 +19816,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-15, reynan-claude): added
 
 ### T-990 · MCP server stage 1: settings, connecting an AI app, and read-only tools
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone
 - milestone: T-989
 - goal: Zephium Custom has an off-by-default 'AI access' setting; Claude Code and Antigravity on this PC connect through Zephium's own program with their own key and can list tabs, read page text, list, search and read mail and read the calendar in the areas the person allowed; every call is in the activity list, Stop all ends everything, and private windows refuse it (Windows checked live; Windows-only, DEC-121).
 - why: Settings > AI: off by default, connect an app with its own key (shows the config snippet for Claude Code / Claude Desktop / Antigravity), rights per area (Mail, Calendar, Browse), activity log, Stop all; refused with a private window in front. Read tools: list/search/read mail, read calendar events, list tabs, read page text. Mail and page text returned as untrusted data. Builds on crates/zephium-mcp/src/local_server.rs (T-632)
 - depends: T-988
+- commit: ab43dc0cc
+- by: Reynan Henry Tandoyo
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1047, T-1048, T-1049, T-1050, T-1051, T-1052, T-1053, T-1054, T-1055, T-1056, T-1057, T-1058, T-1059, T-1060, T-1061, T-1062, T-1063, T-1064, T-1065, T-1066, T-1067, T-1068, T-1069, T-1070
+- note (2026-12-24, reynan-claude): forced done (1 entries below unfinished)
+- note (2026-12-24, reynan-claude): done — Stage 1 is finished: live check T-1070 passed with the real Claude Code and Antigravity.
 
 ### T-1047 · Probe: Zephium's program as a stdio MCP server for Claude Code and Antigravity
 - status: done
@@ -20737,7 +20743,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1080-claude): done — Added tests: change rights, destructive approval single-use, args binding, timeout, denial, private-window revoke, undo claim once; mail_send no longer used as an unknown tool. clippy and fmt clean; tests run in TEST.
 
 ### T-1081 · Live check stage 2: sort mail and change the calendar through Claude Code
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-991
@@ -20759,6 +20765,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every step behaves as written on Windows, or each failure is recorded with its log lines; test items are cleaned up.
 - verify: cmd /c claude mcp list
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
 
 ### T-992 · MCP server stage 3: send mail and answer invitations, always with the person's approval
 - status: open
@@ -20767,7 +20774,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-989
 - goal: An AI app with 'Read and change' on Mail can save drafts, replies and forwards, and can send mail or answer invitations only after the person approves the exact email or answer in Zephium's card; a denied or unanswered request never goes out.
 - why: Tools: draft, reply, forward, send; accept/decline invitations. Every outward step shows a preview in Zephium and waits for the person's yes; refused if nobody answers; drafts stay as drafts
-- depends: T-991
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1082, T-1083, T-1084, T-1085, T-1086, T-1087, T-1088
 
@@ -20914,13 +20920,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1087-claude): done — Added tests with a fake send adapter: timeout, deny, approve once with previewed args, args mismatch, second use refused, send limits invalid before approval, Read right refused, injection text, private window and Stop all revoke. fmt clean; tests and clippy run in TEST.
 
 ### T-1088 · Live check stage 3: drafts and sending with approval (own address only)
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-992
 - why: LES-019; DEC-076 (send mail only to or from the person's own address; accept invitations only from the person's own address).
 - summary: One pass on the installed Zephium Custom: Claude Code drafts a reply to a test mail, then sends one email to the person's own address after approval; a denied and an unanswered send do not go out.
-- depends: T-1082,T-1083,T-1084,T-1085,T-1086,T-1087,T-1173
+- depends: T-1082,T-1083,T-1084,T-1085,T-1086,T-1087,T-1173,T-1175
 - files: TODO.md
 - read: docs/fork-mcp-server-plan.md
 - steps:
@@ -20937,6 +20943,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Exactly one approved email arrived at the person's own address; the denied and unanswered sends did not go out; drafts work without approval; results recorded.
 - verify: cmd /c claude mcp list
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
 
 ### T-993 · MCP server stage 4: browse and act in a visible agent tab
 - status: open
@@ -20945,7 +20952,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-989
 - goal: An AI app with 'Read and change' on Tabs and pages can open, read, scroll, click, type and select in one visible agent tab marked with its name and a Stop button; form submits, sign-ins and purchases always wait for the person's approval, payment pages and password, card and code fields are refused, and private windows refuse everything.
 - why: Tools: open URL, click, type, scroll, read the result, in a tab the person can see and stop. Form submits, purchases and sign-ins ask first; never enters passwords or 2FA; no private windows
-- depends: T-992
 - note (2026-12-15, reynan-claude): added
 - note (2026-12-15, reynan-claude): split into T-1089, T-1090, T-1091, T-1092, T-1093, T-1094, T-1095, T-1096
 
@@ -21119,7 +21125,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1095-claude): done — Added browsing refusal and approval tests with a fake page adapter in mcp_server/tests.rs (password and card refusal, login submit ask/deny/approve once, closed tab, stale epoch, URL schemes, private window, Read right, clean rows and lines). cargo fmt run; not compiled or run (CODE), deferred to TEST. Limit: a tab closed in the real agent-tab registry is faked by the page adapter.
 
 ### T-1096 · Live check stage 4: browse a harmless test form through Claude Code
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: test · area: mcp
 - milestone: T-993
@@ -21140,6 +21146,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The test form flow behaves as written; password typing is refused; Stop and private windows refuse; nothing signed in or bought.
 - verify: cmd /c claude mcp list
 - note (2026-12-15, reynan-claude): added
+- note (2026-12-24, reynan-claude): blocked — Done by hand in LIVE_TEST of batch 35, with the new build installed
 
 ### T-994 · MCP server stage 5: outside agents can start and follow Work
 - status: open
@@ -22531,6 +22538,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-991
 - why: The person should be able to undo every simple change of an AI app from the activity list.
 - summary: T-1074 stores each message with its own account and folder, so about 25 messages reach the 2048-byte limit, and calendar_create answers without a uid, so UndoOp::DeleteCreated is never made.
+- depends: T-1179
 - files: desktop/src/mcp_server/undo.rs,desktop/src/mcp_server/handler.rs,desktop/src/assist_tools/calendar_write.rs
 - steps:
   1. undo.rs: store refs grouped as account, folder and a list of uids, so a call of 50 messages of one folder fits in the limit; keep reading rows in the old form or drop their Undo safely
@@ -22539,6 +22547,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Marking 50 mails of one folder and creating an event both offer Undo in the activity list.
 - verify: cargo test -p zephium-desktop --locked mcp_server::undo
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, reynan-claude): T-1179 changes the same places in calendar_write.rs just before this task: take main first. The uid handed over must be the whole uid (T-1177).
 
 ### T-1173 · AI access: an outside app has no way to get an invitation id, so it cannot answer an invitation
 - status: open
@@ -22547,6 +22556,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-992
 - why: calendar_respond needs an invitation_id, and only the commands calendar_invitation_parse and mail_invitation_parse of Zephium's own window make one. Every call of an outside app therefore ends as not found.
 - summary: Adds a read tool mail_invitation that reads the invitation in one email and answers its id, event, time, organizer and whether the sender was verified; the approval card of an answer also shows the time and the organizer.
+- depends: T-1172,T-1175,T-1176
 - files: desktop/src/mcp_server/tools/invitation.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/mcp_server/catalog.rs,desktop/src/calendar.rs,desktop/src/mail.rs,desktop/src/assist_tools/calendar_write.rs
 - read: docs/fork-mcp-server-plan.md,desktop/src/mcp_server/tools/mail_write.rs
 - steps:
@@ -22567,6 +22577,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-993
 - why: DEC-107: payments stay with the person.
 - summary: Many shops put the card form in an iframe of the payment provider. The page reader does not see its fields, so browse_classify cannot call the page a payment page. A purchase click still asks the person, because of its wording or the page rules.
+- depends: T-1180
 - files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs
 - steps:
   1. Probe with a local test page: which facts of a cross-site frame does the readout or the observation behind it have (frame count, host)?
@@ -22575,6 +22586,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A page with a card form in a known provider's frame refuses every step, or at least always asks.
 - verify: cargo test -p zephium-desktop --locked mcp_server::tools::browse_classify
 - note (2026-12-24, reynan-claude): added
+- note (2026-12-24, reynan-claude): T-1178 carries a page fact from the page runtime to the readout: use the same way for a frame of a payment provider.
 
 ### T-1175 · AI access: mail_send runs Ask Zephium's older send tool, not the one made for AI apps
 - status: open
@@ -22595,7 +22607,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: mail
-- milestone: T-990
+- milestone: T-991
 - why: 'What is new in my inbox' gets an old answer without a hint.
 - summary: ask_recent in ask_tools reads cached_headers and never asks the server.
 - files: desktop/src/mail.rs
@@ -22647,6 +22659,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-991
 - why: Nobody can tell a signed-out account from a fault, and the AI app is sent to calendars that cannot work.
 - summary: calendar_write.rs maps every service error to Unavailable and drops it.
+- depends: T-1177
 - files: desktop/src/assist_tools/calendar_write.rs,desktop/src/mcp_server/tools/calendar.rs,desktop/src/mcp_server/handler.rs
 - steps:
   1. calendar_write.rs: on a failed create, update, delete or answer write one closed line: calendar: ask_write_failed op=<create|update|delete|respond> kind=<google|microsoft|caldav|local> cause=<closed word per CalendarError variant>
@@ -22664,6 +22677,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-993
 - why: An AI app gives up or guesses.
 - summary: read_page waits for the shell to report the page loaded, but one NotReady from the page reader ends the call.
+- depends: T-1178
 - files: desktop/src/mcp_server/tools/browse_act.rs
 - steps:
   1. read_page: repeat the read on ReadFailure::NotReady and Unavailable every 200 ms within LOAD_WAIT, on the same epoch or the newer one
