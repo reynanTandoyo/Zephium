@@ -12,8 +12,6 @@ import { observe } from "$shared/lib/observe";
 
 const TIMEOUT = 9000;
 
-export type McpServerSessionError = McpServerErrorV1;
-
 type Result<T> = { status: "ok"; data: T } | { status: "error"; error: McpServerErrorV1 };
 
 /**
@@ -27,7 +25,7 @@ export class McpServerSession {
   /** A change is in flight. */
   busy = $state(false);
   /** Why the last request did not succeed. */
-  error = $state<McpServerSessionError | null>(null);
+  error = $state<McpServerErrorV1 | null>(null);
   lastSnippet = $state.raw<McpServerSnippetV1 | null>(null);
   private active = false;
   private generation = 0;

@@ -35,6 +35,7 @@ const PAGES = [
   "skills",
   "memory",
   "sites",
+  "mcp-server",
   "mcp",
   "mail",
   "mail-general",
