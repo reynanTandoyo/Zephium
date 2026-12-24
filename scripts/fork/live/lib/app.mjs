@@ -1,8 +1,8 @@
 // Starts, finds and closes the installed Zephium Custom for live QA.
 // Contract with desktop/src/qa_control.rs (T-1161, DEC-124): started with
 // --qa-control, Zephium writes <profile dir>/qa-control.json =
-// { frame_port, page_port, pid } and deletes it at exit. Both ports listen on
-// 127.0.0.1 only.
+// { frame_port, page_port, panel_port, pid } and deletes it at exit. The ports
+// listen on 127.0.0.1 only; panel_port is absent from older builds.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -32,11 +32,13 @@ export function parseQaFile(text) {
   } catch {
     throw new Error("qa-control.json is not valid JSON");
   }
-  const { frame_port: framePort, page_port: pagePort, pid } = data ?? {};
+  const { frame_port: framePort, page_port: pagePort, panel_port: panelPort, pid } = data ?? {};
   if (!validPort(framePort)) throw new Error("qa-control.json: frame_port is missing or not a port");
   if (!validPort(pagePort)) throw new Error("qa-control.json: page_port is missing or not a port");
   if (!Number.isInteger(pid) || pid <= 0) throw new Error("qa-control.json: pid is missing");
-  return { framePort, pagePort, pid };
+  if (panelPort === undefined) return { framePort, pagePort, pid };
+  if (!validPort(panelPort)) throw new Error("qa-control.json: panel_port is not a port");
+  return { framePort, pagePort, panelPort, pid };
 }
 
 /** Process ids of the installed Zephium Custom (not the dev build, which has the same exe name). */

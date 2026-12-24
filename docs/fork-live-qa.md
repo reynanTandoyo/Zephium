@@ -14,11 +14,13 @@ never enters credentials and never deletes profile data.
    debugging ports, on `127.0.0.1` only, and show a visible "QA control on"
    sign. A normal start never opens a port.
 2. Zephium writes `%APPDATA%\app.zephium.custom\qa-control.json`
-   (`{ "frame_port", "page_port", "pid" }`) and deletes it at exit. The runner
+   (`{ "frame_port", "page_port", "panel_port", "pid" }`) and deletes it at exit. The runner
    waits for a fresh file whose process is alive.
 3. Playwright (`frame/package.json` devDependency, `connectOverCDP`, no
-   browser download) attaches lazily: `frame_port` is the Zephium interface,
-   `page_port` is web pages. Linked worktrees have no `node_modules`, so the
+   browser download) attaches lazily: `frame_port` is the main window,
+   `panel_port` the panel runtime's windows (panel, float card, mini, mail),
+   `page_port` is web pages. A build without `panel_port` still works, minus
+   those windows. Linked worktrees have no `node_modules`, so the
    main checkout's `frame/` is used as a fallback (or set `ZEPHIUM_FRAME_DIR`).
 4. Each check of the checklist runs with `ui`, `log`, `app`, `note`, `sleep`.
    The runner prints `PASS`/`FAIL` with the duration, takes a screenshot of
@@ -107,6 +109,9 @@ pass `{ first: true }` / `{ nth: 2 }`. Other options: `exact`, `timeoutMs`
 | `waitFor(target, { state })` | wait for visible / hidden / attached |
 | `expect(target, what, opts)` | wait until `{ visible }`, `{ count }`, `{ text }`, `{ enabled }` or `{ checked }` holds, else fail |
 | `raw()` | the Playwright `Page`, for anything else |
+
+`ui.float()` returns the same helpers for the float card window (approval
+card, QR card).
 
 `ui.page("example")` returns the same helpers for the web page whose title or
 address contains the text (`{ nth }` picks a later match).

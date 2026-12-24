@@ -9115,7 +9115,7 @@ fn finish_browser_setup(
         #[cfg(target_os = "windows")]
         let panel_builder = panel_builder
             .data_directory(privileged_runtime.panel.clone())
-            .additional_browser_args(qa_control::privileged_browser_args());
+            .additional_browser_args(qa_control::panel_browser_args());
         #[cfg(not(all(unix, not(target_os = "macos"))))]
         let panel_builder = panel_builder.on_download(|_, _| false);
         #[cfg(target_os = "windows")]

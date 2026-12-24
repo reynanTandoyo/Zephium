@@ -164,6 +164,8 @@ export function createUi(connections) {
       const resolver = () => connections.pageTarget(match, { nth, timeoutMs });
       return createHelpers(resolver, `page target`);
     },
+    /** Helpers for the float card window (approval card, QR card). */
+    float: () => createHelpers(() => connections.floatPage(), "float window"),
     /** Titles of the open page targets (never their addresses). */
     pageTargets: () => connections.pageTitles(),
     /** Titles of the Zephium interface windows (main, mail, float, mini). */

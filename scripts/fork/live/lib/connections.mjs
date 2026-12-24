@@ -1,5 +1,6 @@
-// CDP connections to the two WebView2 debugging ports of a --qa-control start:
-// frame_port = the privileged Zephium interface, page_port = web pages.
+// CDP connections to the WebView2 debugging ports of a --qa-control start:
+// frame_port = the main window, panel_port = the panel runtime's windows
+// (panel, float card, mini, mail), page_port = web pages.
 // Connections open lazily on first use. Addresses are used for matching only.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +28,7 @@ async function titleOf(page) {
   }
 }
 
-export function createConnections({ playwright, framePort, pagePort, connectTimeoutMs = 20_000 }) {
+export function createConnections({ playwright, framePort, pagePort, panelPort, connectTimeoutMs = 20_000 }) {
   const browsers = new Map();
   let frameSelector = 0;
 
@@ -66,20 +67,40 @@ export function createConnections({ playwright, framePort, pagePort, connectTime
     }
   }
 
+  // Every Zephium interface window: the main runtime first, then the panel one.
+  async function interfacePages() {
+    const main = livePages(await connect("frame", framePort));
+    if (panelPort === undefined) return main;
+    return [...main, ...livePages(await connect("panel", panelPort))];
+  }
+
   const connections = {
     async framePage() {
-      const page = await waitForPages("frame", framePort, 20_000, async (pages) => {
-        if (typeof frameSelector === "number") return pages[frameSelector];
-        const test = matcher(frameSelector);
-        for (const candidate of pages) if (test(await titleOf(candidate))) return candidate;
-        return undefined;
-      });
-      if (!page) throw new Error("no Zephium interface window is open on the frame port");
+      const deadline = Date.now() + 20_000;
+      for (;;) {
+        if (typeof frameSelector === "number") {
+          // Index 0 is the main window; only later indexes need the panel port.
+          const main = livePages(await connect("frame", framePort));
+          const page = main[frameSelector] ?? (frameSelector > 0 ? (await interfacePages())[frameSelector] : undefined);
+          if (page) return page;
+        } else {
+          const test = matcher(frameSelector);
+          for (const candidate of await interfacePages()) if (test(await titleOf(candidate))) return candidate;
+        }
+        if (Date.now() >= deadline) throw new Error("no matching Zephium interface window is open");
+        await sleep(300);
+      }
+    },
+    async floatPage() {
+      if (panelPort === undefined) throw new Error("this Zephium reports no panel_port: the float window is out of reach");
+      const page = await waitForPages("panel", panelPort, 20_000, async (pages) =>
+        pages.find((candidate) => candidate.url().includes("/float.html")),
+      );
+      if (!page) throw new Error("the float window is not open on the panel port");
       return page;
     },
     async frameTitles() {
-      const browser = await connect("frame", framePort);
-      return Promise.all(livePages(browser).map(titleOf));
+      return Promise.all((await interfacePages()).map(titleOf));
     },
     selectFrame(match) {
       frameSelector = match;

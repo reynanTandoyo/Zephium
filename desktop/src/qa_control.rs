@@ -7,10 +7,12 @@
 //! is (FND-243); this switch is Zephium's own and goes through the browser
 //! arguments of the environments Zephium builds itself.
 //!
-//! Two ports, because each WebView2 browser process binds its own: the
-//! privileged chrome (`frame_port`, every privileged window's arguments) and
-//! the normal-profile page environments (`page_port`, handed to the engine).
-//! `<profile dir>/qa-control.json` tells the runner both and the process id;
+//! Three ports, because each WebView2 browser process binds its own: the main
+//! window (`frame_port`), the windows of the panel runtime (`panel_port`:
+//! panel, float card, mini and mail windows; all with identical arguments, as
+//! one environment requires) and the normal-profile page environments
+//! (`page_port`, handed to the engine).
+//! `<profile dir>/qa-control.json` tells the runner all three and the process id;
 //! it is written after the main window exists and deleted at exit. The
 //! profile folder sits in the person's own roaming profile, whose access list
 //! the file inherits (the person, SYSTEM and administrators).
@@ -30,10 +32,12 @@ const MAIN_WINDOW_TITLE: &str = "Zephium (QA control on)";
 struct Ports {
     frame: u16,
     page: u16,
+    panel: u16,
 }
 
 static STATE: OnceLock<Option<Ports>> = OnceLock::new();
 static PRIVILEGED_ARGS: OnceLock<String> = OnceLock::new();
+static PANEL_ARGS: OnceLock<String> = OnceLock::new();
 static PUBLISHED: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// True when the flag is one of the arguments after the program name.
@@ -48,14 +52,16 @@ where
         .any(|argument| argument.as_ref() == std::ffi::OsStr::new(FLAG))
 }
 
-/// Two different free loopback ports. Both listeners are held until both
-/// ports are known, so they cannot be the same one.
+/// Three different free loopback ports. All listeners are held until all
+/// ports are known, so no two can be the same one.
 fn pick_ports() -> std::io::Result<Ports> {
     let first = TcpListener::bind(("127.0.0.1", 0))?;
     let second = TcpListener::bind(("127.0.0.1", 0))?;
+    let third = TcpListener::bind(("127.0.0.1", 0))?;
     Ok(Ports {
         frame: first.local_addr()?.port(),
         page: second.local_addr()?.port(),
+        panel: third.local_addr()?.port(),
     })
 }
 
@@ -77,9 +83,9 @@ fn state() -> Option<Ports> {
 /// The privileged windows' browser arguments for a debugging port: the
 /// shared constant exactly, plus the port and the loopback address only when
 /// one is given.
-fn privileged_arguments(frame_port: Option<u16>) -> String {
+fn privileged_arguments(debug_port: Option<u16>) -> String {
     let mut arguments = String::from(crate::PRIVILEGED_WEBVIEW2_BROWSER_ARGS);
-    if let Some(port) = frame_port {
+    if let Some(port) = debug_port {
         arguments.push_str(&format!(
             " --remote-debugging-port={port} --remote-debugging-address=127.0.0.1"
         ));
@@ -95,15 +101,23 @@ pub(crate) fn start() {
     };
     zephium_engine::set_qa_debug_port(Some(ports.page));
     crate::write_diagnostic(format_args!(
-        "qa: control on frame_port={} page_port={}",
-        ports.frame, ports.page
+        "qa: control on frame_port={} page_port={} panel_port={}",
+        ports.frame, ports.page, ports.panel
     ));
 }
 
-/// The browser arguments of every privileged window, built once.
+/// The browser arguments of the main window, built once.
 pub(crate) fn privileged_browser_args() -> &'static str {
     PRIVILEGED_ARGS
         .get_or_init(|| privileged_arguments(state().map(|ports| ports.frame)))
+        .as_str()
+}
+
+/// The browser arguments of every window of the panel runtime, built once.
+/// That runtime is its own browser process, so it binds its own port.
+pub(crate) fn panel_browser_args() -> &'static str {
+    PANEL_ARGS
+        .get_or_init(|| privileged_arguments(state().map(|ports| ports.panel)))
         .as_str()
 }
 
@@ -114,8 +128,8 @@ pub(crate) fn main_window_title() -> Option<&'static str> {
 
 fn control_json(ports: Ports, pid: u32) -> String {
     format!(
-        "{{\"frame_port\":{},\"page_port\":{},\"pid\":{}}}",
-        ports.frame, ports.page, pid
+        "{{\"frame_port\":{},\"page_port\":{},\"panel_port\":{},\"pid\":{}}}",
+        ports.frame, ports.page, ports.panel, pid
     )
 }
 
@@ -208,32 +222,69 @@ mod tests {
             privileged_browser_args(),
             crate::PRIVILEGED_WEBVIEW2_BROWSER_ARGS
         );
+        assert_eq!(panel_browser_args(), privileged_browser_args());
     }
 
     #[test]
-    fn two_different_loopback_ports_are_picked() {
+    fn each_runtime_gets_the_shared_arguments_with_only_its_own_port() {
+        let ports = pick_ports().expect("loopback ports");
+        let main = privileged_arguments(Some(ports.frame));
+        let panel = privileged_arguments(Some(ports.panel));
+        assert_ne!(main, panel);
+        assert_eq!(
+            main.replace(&ports.frame.to_string(), &ports.panel.to_string()),
+            panel
+        );
+    }
+
+    #[test]
+    fn every_window_of_the_panel_runtime_uses_the_panel_arguments() {
+        for source in [
+            include_str!("float_card.rs"),
+            include_str!("mini.rs"),
+            include_str!("mail_window.rs"),
+        ] {
+            assert!(source.contains("crate::qa_control::panel_browser_args()"));
+            assert!(!source.contains("qa_control::privileged_browser_args()"));
+        }
+        let shell = include_str!("lib.rs");
+        assert_eq!(shell.matches("qa_control::panel_browser_args()").count(), 1);
+        assert_eq!(
+            shell
+                .matches("qa_control::privileged_browser_args()")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn three_different_loopback_ports_are_picked() {
         let ports = pick_ports().expect("loopback ports");
         assert_ne!(ports.frame, ports.page);
         assert_ne!(ports.frame, 0);
         assert_ne!(ports.page, 0);
+        assert_ne!(ports.panel, 0);
+        assert_ne!(ports.panel, ports.frame);
+        assert_ne!(ports.panel, ports.page);
     }
 
     #[test]
-    fn the_control_file_names_both_ports_and_the_process_then_goes() {
+    fn the_control_file_names_the_ports_and_the_process_then_goes() {
         let ports = Ports {
             frame: 41001,
             page: 41002,
+            panel: 41003,
         };
         assert_eq!(
             control_json(ports, 77),
-            r#"{"frame_port":41001,"page_port":41002,"pid":77}"#
+            r#"{"frame_port":41001,"page_port":41002,"panel_port":41003,"pid":77}"#
         );
         let directory = tempfile::tempdir().expect("temp dir");
         let path = write_control_file(directory.path(), ports, 77).expect("written");
         assert_eq!(path, directory.path().join("qa-control.json"));
         assert_eq!(
             std::fs::read_to_string(&path).expect("read"),
-            r#"{"frame_port":41001,"page_port":41002,"pid":77}"#
+            r#"{"frame_port":41001,"page_port":41002,"panel_port":41003,"pid":77}"#
         );
         std::fs::remove_file(&path).expect("removed");
         assert!(!path.exists());

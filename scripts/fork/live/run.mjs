@@ -70,7 +70,7 @@ async function main() {
   const app = await startApp({ attach: args.attach, note });
   const log = createLog({ file: LOG_FILE, pid: app.pid, sessionStartMs: app.attached ? Date.now() - 5 * 60_000 : app.startedAtMs - 50 });
   const playwright = loadPlaywright();
-  const connections = createConnections({ playwright, framePort: app.framePort, pagePort: app.pagePort });
+  const connections = createConnections({ playwright, framePort: app.framePort, pagePort: app.pagePort, panelPort: app.panelPort });
   const ui = createUi(connections);
 
   let closing = false;

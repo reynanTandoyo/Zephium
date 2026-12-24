@@ -56,6 +56,13 @@ test("parseQaFile validates the T-1161 contract", () => {
     pagePort: 51001,
     pid: 77,
   });
+  assert.deepEqual(parseQaFile('{"frame_port":51000,"page_port":51001,"panel_port":51002,"pid":77}'), {
+    framePort: 51000,
+    pagePort: 51001,
+    panelPort: 51002,
+    pid: 77,
+  });
+  assert.throws(() => parseQaFile('{"frame_port":1,"page_port":2,"panel_port":0,"pid":1}'), /panel_port/);
   assert.throws(() => parseQaFile("nope"), /not valid JSON/);
   assert.throws(() => parseQaFile('{"frame_port":0,"page_port":1,"pid":1}'), /frame_port/);
   assert.throws(() => parseQaFile('{"frame_port":1,"page_port":70000,"pid":1}'), /page_port/);
