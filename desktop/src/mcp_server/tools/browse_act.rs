@@ -4,31 +4,36 @@
 //! the person stops that tab. Steps go through the page port of the Ask
 //! service, which judges each one against the exact read its ref came from.
 //!
-//! A step the page rules judge as a commit (it submits, sends, buys, deletes
-//! or saves, or its effect cannot be told) needs the person's yes. This file
-//! has no way to ask for it yet (T-1091), so such a step is refused.
+//! A step that signs in, buys or submits by `browse_classify`, or that the page
+//! rules judge as a commit (it submits, sends, buys, deletes or saves, or its
+//! effect cannot be told), needs the person's yes (T-1091). The handler asks
+//! [`judge`] first and shows the card; the yes counts for that one element of
+//! that one readout. On a payment page no step runs at all.
 //!
 //! Diagnostics lines name the tool and the outcome only.
 #![cfg(feature = "work-product")]
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use zephium_core::ids::ProfileId;
 use zephium_core::work::model::WorkModelTool;
+use zephium_ipc::page_assist::WorkConfirmCategoryV1;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
     ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::core::actions::{Direction, Verb};
 use zephium_work_composition::page_assist::port::{
-    BoxFuture, PagePort, Passage, ReadFailure, Readout, Role, StepEffect, StepFailure, StepRequest,
-    TabFacts,
+    BoxFuture, FieldKind, PagePort, Passage, ReadFailure, Readout, Role, StepEffect, StepFailure,
+    StepRequest, TabFacts,
 };
 
 use super::browse::{one_line, passage_line, private_now, render_with};
+use super::browse_classify::{classify, names_card, ActClass, Reason};
 use crate::mcp_server::{agent_tab, line, lock};
 
 const OPEN: &str = "browse_open";
@@ -46,6 +51,8 @@ const MAX_OPTION_CHARS: usize = 200;
 const MAX_SCROLL: u64 = 10;
 /// Longest host shown in a preview, in characters.
 const HOST_CHARS: usize = 100;
+/// Longest button or field text shown in a preview, in characters.
+const ACTION_CHARS: usize = 80;
 /// How long a page may take to become readable.
 const LOAD_WAIT: Duration = Duration::from_secs(10);
 const LOAD_POLL: Duration = Duration::from_millis(100);
@@ -70,6 +77,62 @@ struct Act {
     value: Option<String>,
 }
 
+/// The one element of the one readout a yes of the person is for.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Pinned {
+    tab: String,
+    epoch: u64,
+    read: u64,
+    target: u16,
+}
+
+/// A step that waits for the person, and what the card shows.
+#[derive(Clone, Debug)]
+pub(crate) struct Asked {
+    pub(crate) preview: ToolPreview,
+    pub(crate) pinned: Pinned,
+}
+
+#[cfg(test)]
+impl Asked {
+    /// A card labelled `label`, for the tests of the call path.
+    pub(crate) fn sample(label: &str) -> Self {
+        Self {
+            preview: ToolPreview {
+                label: label.to_owned(),
+                ..ToolPreview::default()
+            },
+            pinned: Pinned {
+                tab: "t1".to_owned(),
+                epoch: 1,
+                read: 1,
+                target: 1,
+            },
+        }
+    }
+}
+
+/// What the handler does with a call before the access rules decide.
+#[derive(Clone, Debug)]
+pub(crate) enum Judged {
+    /// Nothing special: the class of its catalog row counts.
+    Plain,
+    /// It counts as outward, so the person is asked.
+    Ask(Box<Asked>),
+    /// The page takes a payment: refused.
+    Payment,
+}
+
+tokio::task_local! {
+    /// The yes the running call was given.
+    static APPROVED: Pinned;
+}
+
+/// Runs `work`, a call the person approved for `pinned`.
+pub(crate) async fn approved<T>(pinned: Pinned, work: impl Future<Output = T>) -> T {
+    APPROVED.scope(pinned, work).await
+}
+
 /// Why a call stopped.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Stop {
@@ -81,6 +144,8 @@ enum Stop {
     Protected,
     /// The step needs the person's yes.
     NeedsPerson,
+    /// The page takes a payment card.
+    Payment,
     /// No such ref, or the element cannot take this step.
     Unsuitable,
     /// The page cannot be read or used now.
@@ -93,7 +158,7 @@ impl Stop {
         match self {
             Self::NoTab => ToolRefusal::NotFound,
             Self::Changed | Self::Protected | Self::Unsuitable => ToolRefusal::Invalid,
-            Self::NeedsPerson | Self::Unavailable => ToolRefusal::Unavailable,
+            Self::NeedsPerson | Self::Payment | Self::Unavailable => ToolRefusal::Unavailable,
         }
     }
 
@@ -103,6 +168,7 @@ impl Stop {
             Self::Changed => "page_changed",
             Self::Protected => "protected",
             Self::NeedsPerson => "needs_person",
+            Self::Payment => "payment_page",
             Self::Unsuitable => "unsuitable",
             Self::Unavailable => "unavailable",
         }
@@ -116,6 +182,8 @@ struct LastRead {
     epoch: u64,
     read: u64,
     elements: HashMap<u16, Element>,
+    /// The readout without field values, for the class of a step.
+    seen: Readout,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -127,7 +195,12 @@ struct Element {
 
 impl LastRead {
     fn new(tab: &str, readout: &Readout) -> Self {
+        let mut seen = readout.clone();
+        for passage in &mut seen.passages {
+            passage.value = None;
+        }
         Self {
+            seen,
             tab: tab.to_owned(),
             epoch: readout.epoch,
             read: readout.read,
@@ -261,11 +334,134 @@ fn admit(last: Option<&LastRead>, tab: &str, epoch: u64, act: &Act) -> Result<St
     })
 }
 
-/// Whether a judged step may run without the person's yes.
-fn allowed(effect: StepEffect) -> Result<(), Stop> {
-    match effect {
-        StepEffect::Read | StepEffect::Draft => Ok(()),
-        StepEffect::Commit(_) => Err(Stop::NeedsPerson),
+/// The class of a step once the page rules have judged it too.
+fn with_effect(class: ActClass, effect: StepEffect) -> ActClass {
+    match (class, effect) {
+        (ActClass::Plain, StepEffect::Commit(WorkConfirmCategoryV1::Purchase)) => {
+            ActClass::Outward(Reason::Purchase)
+        }
+        (ActClass::Plain, StepEffect::Commit(_)) => ActClass::Outward(Reason::Submit),
+        (class, _) => class,
+    }
+}
+
+/// Whether a step of `class` on `pinned` may run, given the yes the call has.
+/// A yes for another element or readout never counts.
+fn allowed(class: ActClass, pinned: &Pinned, yes: Option<&Pinned>) -> Result<(), Stop> {
+    match (class, yes) {
+        (ActClass::PaymentPage, _) => Err(Stop::Payment),
+        (_, Some(yes)) if yes != pinned => Err(Stop::Changed),
+        (ActClass::Outward(_), None) => Err(Stop::NeedsPerson),
+        (ActClass::Outward(_), Some(_)) | (ActClass::Plain, _) => Ok(()),
+    }
+}
+
+/// A step judged against the page `tab` shows now.
+struct Weighed {
+    step: StepRequest,
+    class: ActClass,
+    pinned: Pinned,
+    /// The element's text, for the card.
+    action: String,
+    host: String,
+}
+
+fn weigh(
+    page: &dyn PagePort,
+    app_id: &str,
+    tab: &str,
+    profile: ProfileId,
+    act: &Act,
+) -> Result<Weighed, Stop> {
+    let facts = facts_of(page, tab, profile).ok_or(Stop::NoTab)?;
+    let epoch = facts.epoch;
+    let (step, class, action) = {
+        let kept = lock(&LAST);
+        let last = kept.get(app_id).filter(|last| last.is_of(tab, epoch));
+        let class = last.map(|last| classify(&last.seen, act.target, act.verb));
+        // Before the element: no step runs on a payment page, whatever it names.
+        if class == Some(ActClass::PaymentPage) {
+            return Err(Stop::Payment);
+        }
+        let step = admit(last, tab, epoch, act)?;
+        let action = last
+            .map(|last| action_text(&last.seen, act))
+            .unwrap_or_default();
+        (step, class.ok_or(Stop::Changed)?, action)
+    };
+    let resolved = page.resolve(tab, epoch, &step).map_err(step_stop)?;
+    Ok(Weighed {
+        class: with_effect(class, resolved.effect),
+        pinned: Pinned {
+            tab: tab.to_owned(),
+            epoch,
+            read: step.read,
+            target: act.target,
+        },
+        step,
+        action,
+        host: facts.url.as_deref().and_then(host_of).unwrap_or_default(),
+    })
+}
+
+/// The element a step acts on, in the page's words, and the option it
+/// chooses. Text to type is left out.
+fn action_text(seen: &Readout, act: &Act) -> String {
+    let name = seen
+        .passages
+        .iter()
+        .find(|passage| passage.id == act.target)
+        .map(|passage| one_line(&passage.text, ACTION_CHARS))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "(no name)".to_owned());
+    match (&act.value, act.verb) {
+        (Some(option), Verb::Select) => one_line(&format!("{option} ({name})"), ACTION_CHARS),
+        _ => name,
+    }
+}
+
+/// What the handler does with `request` before the access rules decide. A
+/// call that cannot be judged is plain: its run finds the same reason and
+/// refuses, and never runs a step that needs a yes it was not given.
+pub(crate) fn judge(request: &ToolRequest) -> Judged {
+    let (Ok(app_id), Some(port)) = (app_of(request), crate::page_assist::page_port()) else {
+        return Judged::Plain;
+    };
+    match agent_tab::tab_of(app_id) {
+        Some(tab) if private_now().is_ok() => judge_on(&*port, &tab, request),
+        _ => Judged::Plain,
+    }
+}
+
+/// [`judge`] on the page `tab` shows through `page`.
+pub(crate) fn judge_on(page: &dyn PagePort, tab: &str, request: &ToolRequest) -> Judged {
+    let Ok(app_id) = app_of(request) else {
+        return Judged::Plain;
+    };
+    let Ok(call) = parse(&request.name, &request.args) else {
+        return Judged::Plain;
+    };
+    let Call::Act(act) = &call else {
+        return Judged::Plain;
+    };
+    match weigh(page, app_id, tab, request.profile, act) {
+        Ok(weighed) => match weighed.class {
+            ActClass::Plain => Judged::Plain,
+            ActClass::PaymentPage => Judged::Payment,
+            ActClass::Outward(reason) => {
+                let mut preview = describe(&call, &weighed.host);
+                preview.rows.push(("Action".to_owned(), weighed.action));
+                preview
+                    .rows
+                    .push(("Reason".to_owned(), reason.text().to_owned()));
+                Judged::Ask(Box::new(Asked {
+                    preview,
+                    pinned: weighed.pinned,
+                }))
+            }
+        },
+        Err(Stop::Payment) => Judged::Payment,
+        Err(_) => Judged::Plain,
     }
 }
 
@@ -310,6 +506,53 @@ async fn loaded(
     }
 }
 
+/// The password, card and code fields of the read `read` of `tab`. A readout
+/// leaves them out, so they are taken from the observation behind it: the name
+/// and the kind only, under an id no ref can reach.
+fn secret_fields(tab: &str, read: u64) -> Vec<Passage> {
+    use zephium_agentic::{SemanticRole, SemanticSensitivity};
+    let Some(read) = zephium_core::ids::ItemId::parse(tab)
+        .and_then(|item| zephium_engine::page_reader::planned_read(item, read))
+    else {
+        return Vec::new();
+    };
+    read.observation()
+        .frames()
+        .iter()
+        .flat_map(|frame| frame.nodes())
+        .filter_map(|node| {
+            let field = matches!(
+                node.role(),
+                SemanticRole::Textbox
+                    | SemanticRole::Searchbox
+                    | SemanticRole::Spinbutton
+                    | SemanticRole::Combobox
+                    | SemanticRole::Listbox
+            );
+            let name = node.name().map(|name| name.as_str()).unwrap_or_default();
+            let secret = node.sensitivity() == SemanticSensitivity::Secret;
+            let kind = if node.role() == SemanticRole::Password {
+                FieldKind::Password
+            } else if field && names_card(name) {
+                FieldKind::Card
+            } else if field && secret {
+                FieldKind::OneTimeCode
+            } else {
+                return None;
+            };
+            Some(Passage {
+                id: 0,
+                role: Role::Field(kind),
+                text: name.to_owned(),
+                verbatim: false,
+                value: None,
+                region: 0,
+                href: None,
+            })
+        })
+        .collect()
+}
+
 /// Reads the tab and makes the readout the one the app's refs mean.
 async fn read_page(
     page: &dyn PagePort,
@@ -321,7 +564,9 @@ async fn read_page(
         .await
         .ok_or(Stop::Unavailable)?;
     let readout = page.read(tab, facts.epoch).await.map_err(read_stop)?;
-    lock(&LAST).insert(app_id.to_owned(), LastRead::new(tab, &readout));
+    let mut last = LastRead::new(tab, &readout);
+    last.seen.passages.extend(secret_fields(tab, readout.read));
+    lock(&LAST).insert(app_id.to_owned(), last);
     Ok(readout)
 }
 
@@ -398,14 +643,10 @@ async fn act(
     profile: ProfileId,
     act: &Act,
 ) -> Result<String, Stop> {
-    let epoch = facts_of(page, tab, profile).ok_or(Stop::NoTab)?.epoch;
-    let step = {
-        let last = lock(&LAST);
-        admit(last.get(app_id), tab, epoch, act)?
-    };
-    let resolved = page.resolve(tab, epoch, &step).map_err(step_stop)?;
-    allowed(resolved.effect)?;
-    match page.act(tab, epoch, &step).await {
+    let weighed = weigh(page, app_id, tab, profile, act)?;
+    let yes = APPROVED.try_with(Pinned::clone).ok();
+    allowed(weighed.class, &weighed.pinned, yes.as_ref())?;
+    match page.act(tab, weighed.pinned.epoch, &weighed.step).await {
         Ok(()) => Ok("Done. Use browse_read to see the page now.".to_owned()),
         // The step may have run: saying it did not would invite a repeat.
         Err(StepFailure::Failed) => {
@@ -450,19 +691,28 @@ async fn run_call(request: &ToolRequest) -> Result<String, ToolRefusal> {
     let Some(tab) = agent_tab::tab_of(app_id) else {
         return settled(&request.name, Err(Stop::NoTab));
     };
-    agent_tab::while_held(app_id, async {
-        let result = match &call {
-            Call::Scroll { direction, amount } => {
-                scroll(page, app_id, &tab, profile, *direction, *amount).await
-            }
-            Call::Act(step) => act(page, app_id, &tab, profile, step).await,
-            Call::Read | Call::Open { .. } => read_page(page, app_id, &tab, profile)
-                .await
-                .map(|readout| render_with(&readout, ref_line)),
-        };
-        settled(&request.name, result)
-    })
-    .await
+    agent_tab::while_held(app_id, run_on(page, &tab, request)).await
+}
+
+/// A call other than `browse_open` on the page `tab` shows through `page`.
+pub(crate) async fn run_on(
+    page: &dyn PagePort,
+    tab: &str,
+    request: &ToolRequest,
+) -> Result<String, ToolRefusal> {
+    let app_id = app_of(request)?;
+    let profile = request.profile;
+    let result = match &parse(&request.name, &request.args)? {
+        Call::Scroll { direction, amount } => {
+            scroll(page, app_id, tab, profile, *direction, *amount).await
+        }
+        Call::Act(step) => act(page, app_id, tab, profile, step).await,
+        Call::Read => read_page(page, app_id, tab, profile)
+            .await
+            .map(|readout| render_with(&readout, ref_line)),
+        Call::Open { .. } => return Err(ToolRefusal::Invalid),
+    };
+    settled(&request.name, result)
 }
 
 /// What the person sees: the action and the site, never typed text.
@@ -573,8 +823,8 @@ browse_open first.",
         spec(
             CLICK,
             "Click a link, button or checkbox of the page in your tab. If the call is not valid, \
-the page changed; read it again. A click that may submit, send, buy, delete or save something is \
-not available.",
+the page changed; read it again. A click that may submit, sign in, buy, send, delete or save \
+something waits for the person's approval. Payment pages are left to the person.",
             json!({"ref": reference}),
             json!(["ref"]),
             Risk::Change,
@@ -635,9 +885,6 @@ impl AppTools for McpBrowseActTools {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zephium_ipc::page_assist::WorkConfirmCategoryV1;
-    use zephium_work_composition::page_assist::port::FieldKind;
-
     fn passage(id: u16, role: Role, text: &str) -> Passage {
         Passage {
             id,
@@ -826,18 +1073,57 @@ mod tests {
 
     #[test]
     fn a_commit_never_runs_without_the_person() {
-        assert_eq!(allowed(StepEffect::Read), Ok(()));
-        assert_eq!(allowed(StepEffect::Draft), Ok(()));
-        for category in [
-            WorkConfirmCategoryV1::Purchase,
-            WorkConfirmCategoryV1::Communication,
-            WorkConfirmCategoryV1::Save,
-        ] {
-            assert_eq!(
-                allowed(StepEffect::Commit(category)),
-                Err(Stop::NeedsPerson)
-            );
+        let here = Pinned {
+            tab: "t1".to_owned(),
+            epoch: 7,
+            read: 40,
+            target: 2,
+        };
+        for effect in [StepEffect::Read, StepEffect::Draft] {
+            let class = with_effect(ActClass::Plain, effect);
+            assert_eq!(allowed(class, &here, None), Ok(()));
         }
+        for (category, reason) in [
+            (WorkConfirmCategoryV1::Purchase, Reason::Purchase),
+            (WorkConfirmCategoryV1::Communication, Reason::Submit),
+            (WorkConfirmCategoryV1::Save, Reason::Submit),
+        ] {
+            let class = with_effect(ActClass::Plain, StepEffect::Commit(category));
+            assert_eq!(class, ActClass::Outward(reason));
+            assert_eq!(allowed(class, &here, None), Err(Stop::NeedsPerson));
+            assert_eq!(allowed(class, &here, Some(&here)), Ok(()));
+            // A yes for the same ref of an earlier readout.
+            let earlier = Pinned {
+                read: 39,
+                ..here.clone()
+            };
+            assert_eq!(allowed(class, &here, Some(&earlier)), Err(Stop::Changed));
+        }
+        let harmless = with_effect(ActClass::Outward(Reason::SignIn), StepEffect::Read);
+        assert_eq!(harmless, ActClass::Outward(Reason::SignIn));
+        assert_eq!(
+            allowed(ActClass::PaymentPage, &here, Some(&here)),
+            Err(Stop::Payment)
+        );
+    }
+
+    #[test]
+    fn the_card_names_the_element_and_never_the_typed_text() {
+        let mut seen = page();
+        seen.passages[1].text = format!("Place\norder {}", "x".repeat(200));
+        let text = action_text(&seen, &step(Verb::Click, 2));
+        assert!(text.starts_with("Place order x"));
+        assert_eq!(text.chars().count(), ACTION_CHARS);
+        let mut typed = step(Verb::Fill, 4);
+        typed.value = Some("private words".to_owned());
+        assert_eq!(action_text(&seen, &typed), "Name");
+        assert_eq!(action_text(&seen, &step(Verb::Select, 8)), "x (Size)");
+    }
+
+    #[test]
+    fn a_kept_readout_holds_no_values() {
+        let last = LastRead::new("t1", &page());
+        assert!(!format!("{last:?}").contains("secret-value"));
     }
 
     #[test]

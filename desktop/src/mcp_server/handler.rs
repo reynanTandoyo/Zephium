@@ -6,7 +6,9 @@
 //! at most `MAX_MESSAGE_BYTES` (`invalid`), the app within its call rate
 //! (`rate_limited`) and its calls in flight (`busy`), the app row still there
 //! (`unknown_app`), then the access rules with the live switch, Stop all,
-//! private window and right. A call that runs goes to the Ask tool layer
+//! private window and right. A step in the agent tab that submits, signs in or
+//! buys counts as outward there, so it asks; one on a payment page is refused
+//! (`payment_page`). A call that runs goes to the Ask tool layer
 //! under `CALL_DEADLINE`; a call that asks waits for the person through the
 //! approval broker and Zephium's approval card (no answer in time counts as
 //! No). A call still running when its session ends (Stop all,
@@ -149,6 +151,7 @@ impl Handler {
 /// The call path, apart from the server state so tests can drive it.
 #[cfg(feature = "work-product")]
 pub(super) mod calls {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
     use serde_json::Value;
@@ -169,6 +172,7 @@ pub(super) mod calls {
     use super::{DATA_LINE, UNKNOWN_TOOL};
     use crate::mcp_server::approvals_ui;
     use crate::mcp_server::catalog::{self, Entry};
+    use crate::mcp_server::tools::browse_act::{self, Asked, Judged};
     use crate::mcp_server::undo;
 
     const RATE_LIMITED: &str = "Too many calls in a short time. Wait a moment and try again.";
@@ -181,7 +185,10 @@ pub(super) mod calls {
     const TOO_SLOW: &str = "The call took too long and was stopped.";
     const SESSION_ENDED: &str = "The session ended, so the call was stopped.";
 
-    /// The two store calls of the call path.
+    const PAYMENT: &str = "Zephium leaves payments to you.";
+
+    /// What the call path reads and writes beside the tools: the app row, the
+    /// activity row, the Undo and the class of a step on the live page.
     pub(in crate::mcp_server) trait Records: Sync {
         /// The app row; the outer `None` means it could not be read.
         fn find_app(&self, app_id: &str) -> Option<Option<McpApp>>;
@@ -196,6 +203,11 @@ pub(super) mod calls {
         ) -> BoxFuture<'a, Option<String>> {
             Box::pin(async { None })
         }
+        /// What a step in the agent tab counts as. Only the real store judges
+        /// the live page.
+        fn judge_step(&self, _request: &ToolRequest) -> Judged {
+            Judged::Plain
+        }
     }
 
     impl Records for SqliteStore {
@@ -209,6 +221,10 @@ pub(super) mod calls {
 
         fn undo_before<'a>(&self, tool: &'a str, args: &'a Value) -> BoxFuture<'a, Option<String>> {
             Box::pin(async move { undo::before(tool, args).await?.to_text() })
+        }
+
+        fn judge_step(&self, request: &ToolRequest) -> Judged {
+            browse_act::judge(request)
         }
     }
 
@@ -356,17 +372,21 @@ pub(super) mod calls {
         let found = catalog::entry(name).and_then(|entry| {
             catalog::inner_spec(entry, &specs).map(|spec| (entry, catalog::risk(entry, spec)))
         });
+        let raised = AtomicBool::new(false);
         let (tool, area, risk, outcome) = match found {
-            Some((entry, risk)) => (
-                entry.name,
-                entry.area.as_str(),
-                risk.as_str(),
-                tokio::select! {
+            Some((entry, risk)) => {
+                let outcome = tokio::select! {
                     biased;
                     () = ended => Outcome::failed("revoked", "revoked", SESSION_ENDED),
-                    outcome = checked(gate, caller, entry, risk, arguments) => outcome,
-                },
-            ),
+                    outcome = checked(gate, caller, entry, risk, &raised, arguments) => outcome,
+                };
+                let risk = if raised.load(Ordering::Relaxed) {
+                    Risk::Outward
+                } else {
+                    risk
+                };
+                (entry.name, entry.area.as_str(), risk.as_str(), outcome)
+            }
             None => (
                 "unknown",
                 "unknown",
@@ -403,12 +423,14 @@ pub(super) mod calls {
         }
     }
 
-    /// The checks after the name, then the run or the ask.
+    /// The checks after the name, then the run or the ask. `raised` is set when
+    /// the call counts as outward although its row does not.
     async fn checked(
         gate: &Gate<'_>,
         caller: &Caller<'_>,
         entry: &Entry,
         risk: Risk,
+        raised: &AtomicBool,
         arguments: Option<JsonObject>,
     ) -> Outcome {
         let args = Value::Object(arguments.unwrap_or_default());
@@ -427,6 +449,24 @@ pub(super) mod calls {
             Some(None) => return Outcome::refused("unknown_app", UNKNOWN_APP),
             None => return Outcome::refused("unavailable", ToolRefusal::Unavailable.message()),
         };
+        let request = ToolRequest {
+            profile: app.profile,
+            space: String::new(),
+            conversation: format!("mcp-{}", caller.app_id),
+            name: entry.inner.to_owned(),
+            args,
+        };
+        let judged = if entry.area == Area::Browse {
+            gate.records.judge_step(&request)
+        } else {
+            Judged::Plain
+        };
+        let risk = if matches!(judged, Judged::Ask(_)) {
+            raised.store(true, Ordering::Relaxed);
+            Risk::Outward
+        } else {
+            risk
+        };
         let live = (gate.live)();
         let verdict = policy::decide(&Inputs {
             enabled: live.enabled,
@@ -435,17 +475,14 @@ pub(super) mod calls {
             right: right_of(&app, entry.area),
             risk,
         });
-        let request = ToolRequest {
-            profile: app.profile,
-            space: String::new(),
-            conversation: format!("mcp-{}", caller.app_id),
-            name: entry.inner.to_owned(),
-            args,
-        };
-        match verdict {
-            Verdict::Refuse(refusal) => Outcome::refused(refusal.code(), refusal.message()),
-            Verdict::Run => run(gate, entry, &request, "run").await,
-            Verdict::Ask => ask(gate, caller, entry, &request).await,
+        match (verdict, judged) {
+            (Verdict::Refuse(refusal), _) => Outcome::refused(refusal.code(), refusal.message()),
+            (_, Judged::Payment) => Outcome::refused("payment_page", PAYMENT),
+            (Verdict::Ask, Judged::Ask(asked)) => {
+                ask(gate, caller, entry, &request, Some(*asked)).await
+            }
+            (Verdict::Ask, Judged::Plain) => ask(gate, caller, entry, &request, None).await,
+            (Verdict::Run, _) => run(gate, entry, &request, "run").await,
         }
     }
 
@@ -517,20 +554,26 @@ pub(super) mod calls {
     }
 
     /// Previews the call, waits for the person and runs it only when they
-    /// approved exactly this tool with exactly these arguments.
+    /// approved exactly this tool with exactly these arguments. A step in the
+    /// agent tab comes with its card, `asked`, and runs only on the element the
+    /// card showed.
     async fn ask(
         gate: &Gate<'_>,
         caller: &Caller<'_>,
         entry: &Entry,
         request: &ToolRequest,
+        asked: Option<Asked>,
     ) -> Outcome {
-        let preview = match tokio::time::timeout(gate.deadline, gate.tools.preview(request)).await {
-            Ok(Ok(preview)) => preview,
-            Ok(Err(refusal)) => {
-                let result = format!("refused:{}", tool_code(refusal));
-                return Outcome::failed("ask", &result, refusal.message());
-            }
-            Err(_) => return Outcome::failed("ask", "timeout", TOO_SLOW),
+        let (preview, pinned) = match asked {
+            Some(asked) => (asked.preview, Some(asked.pinned)),
+            None => match tokio::time::timeout(gate.deadline, gate.tools.preview(request)).await {
+                Ok(Ok(preview)) => (preview, None),
+                Ok(Err(refusal)) => {
+                    let result = format!("refused:{}", tool_code(refusal));
+                    return Outcome::failed("ask", &result, refusal.message());
+                }
+                Err(_) => return Outcome::failed("ask", "timeout", TOO_SLOW),
+            },
         };
         let preview = Preview {
             label: preview.label,
@@ -577,7 +620,13 @@ pub(super) mod calls {
         (gate.log)(&format!("mcp: approval result={}", approval.code()));
         approvals_ui::emit();
         match approval {
-            Approval::Approved => run(gate, entry, request, "ask").await,
+            Approval::Approved => {
+                let run = run(gate, entry, request, "ask");
+                match pinned {
+                    Some(pinned) => browse_act::approved(pinned, run).await,
+                    None => run.await,
+                }
+            }
             Approval::Denied => Outcome::failed("ask", "denied", DENIED),
             Approval::Timeout => Outcome::failed("ask", "timeout", NO_ANSWER),
             Approval::Revoked => Outcome::failed("ask", "revoked", REVOKED),
@@ -704,6 +753,7 @@ pub(super) mod calls {
         struct FakeRecords {
             app: Mutex<Option<McpApp>>,
             rows: Mutex<Vec<McpActivity>>,
+            judged: Mutex<Judged>,
         }
 
         impl FakeRecords {
@@ -711,6 +761,7 @@ pub(super) mod calls {
                 Self {
                     app: Mutex::new(app),
                     rows: Mutex::new(Vec::new()),
+                    judged: Mutex::new(Judged::Plain),
                 }
             }
 
@@ -726,6 +777,10 @@ pub(super) mod calls {
 
             fn record_call(&self, entry: McpActivity) {
                 self.rows.lock().unwrap().push(entry);
+            }
+
+            fn judge_step(&self, _request: &ToolRequest) -> Judged {
+                self.judged.lock().unwrap().clone()
             }
         }
 
@@ -983,6 +1038,65 @@ pub(super) mod calls {
             assert_eq!(text(&result), policy::Refusal::ChangesNotAllowed.message());
             assert_eq!(rig.last_result(), "refused:changes_not_allowed");
             assert!(rig.tools.previewed.lock().unwrap().is_empty());
+        }
+
+        /// A rig whose app calls `browse_click`, judged as `judged`.
+        fn click_rig(right: McpRight, judged: Judged) -> Rig {
+            let rig = Rig::new(
+                Some(all(right)),
+                FakeTools::new(&[("browse_click", app_tools::Risk::Change)], "clicked"),
+            );
+            *rig.records.judged.lock().unwrap() = judged;
+            rig
+        }
+
+        fn asked() -> Judged {
+            Judged::Ask(Box::new(Asked::sample("Place order")))
+        }
+
+        #[tokio::test]
+        async fn a_plain_step_runs_and_an_outward_one_asks_first() {
+            let rig = click_rig(McpRight::Change, Judged::Plain);
+            assert!(!failed(&rig.call("browse_click", json!({})).await));
+            assert_eq!(rig.records.rows()[0].risk, "change");
+
+            let rig = click_rig(McpRight::Change, asked());
+            let result = rig.call("browse_click", json!({})).await;
+            assert_eq!(text(&result), NO_ANSWER);
+            assert!(rig.tools.ran().is_empty(), "no answer means No");
+            assert_eq!(rig.records.rows()[0].risk, "outward");
+
+            let mut rig = click_rig(McpRight::Change, asked());
+            rig.ttl = Duration::from_secs(5);
+            let yes = async {
+                loop {
+                    if let Some(card) = rig.broker.pending(Instant::now()).pop() {
+                        assert_eq!(card.preview.label, "Place order");
+                        assert!(rig.tools.ran().is_empty());
+                        let _ = rig.broker.decide(&card.id, true, Instant::now());
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let (result, ()) = tokio::join!(rig.call("browse_click", json!({})), yes);
+            assert!(!failed(&result));
+            assert_eq!(rig.tools.ran(), ["browse_click"]);
+        }
+
+        #[tokio::test]
+        async fn a_payment_page_is_refused_without_asking() {
+            let rig = click_rig(McpRight::Change, Judged::Payment);
+            let result = rig.call("browse_click", json!({})).await;
+            assert_eq!(text(&result), PAYMENT);
+            assert_eq!(rig.last_result(), "refused:payment_page");
+            assert!(rig.tools.ran().is_empty());
+            // The access rules speak first.
+            for judged in [Judged::Payment, asked()] {
+                let rig = click_rig(McpRight::Read, judged);
+                rig.call("browse_click", json!({})).await;
+                assert_eq!(rig.last_result(), "refused:changes_not_allowed");
+            }
         }
 
         #[tokio::test]

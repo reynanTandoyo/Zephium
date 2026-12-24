@@ -3,6 +3,7 @@
 
 pub(super) mod browse;
 pub(super) mod browse_act;
+pub(super) mod browse_classify;
 pub(super) mod calendar;
 pub(super) mod mail;
 pub(super) mod mail_write;
