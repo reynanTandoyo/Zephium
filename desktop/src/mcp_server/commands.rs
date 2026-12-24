@@ -17,15 +17,15 @@ use zephium_core::mcp_server::MAX_MCP_ACTIVITY_PER_PROFILE;
 use zephium_core::mcp_server::{McpActivity, McpApp, McpAppKind, McpRight};
 use zephium_core::ports::store::Store as _;
 use zephium_ipc::{
-    McpServerActivityV1, McpServerAppKindV1, McpServerAppV1, McpServerApprovalV1,
-    McpServerConnectV1, McpServerDecisionV1, McpServerErrorV1, McpServerRightV1, McpServerRightsV1,
-    McpServerSnippetV1, McpServerStateV1,
+    McpServerActivityV1, McpServerAgentTabV1, McpServerAppKindV1, McpServerAppV1,
+    McpServerApprovalV1, McpServerConnectV1, McpServerDecisionV1, McpServerErrorV1,
+    McpServerRightV1, McpServerRightsV1, McpServerSnippetV1, McpServerStateV1,
 };
 use zephium_mcp::server::keys::{app_id_ok, new_app_id, AppKey};
 use zephium_mcp::server::limits::MAX_APPS_PER_PROFILE;
 
 #[cfg(feature = "work-product")]
-use super::undo;
+use super::{agent_tab, undo};
 use super::{approvals_ui, credentials, line, lock, now_ms, setup_apps, snippets, State, STATE};
 use crate::{authorize, shutdown_started, CallerPolicy, Handle, MAIN_LABEL};
 
@@ -44,6 +44,14 @@ const TRANSPORT_RISK: &str = "transport";
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "zephium:mcp-server-changed")]
 pub(crate) struct McpServerChanged(McpServerStateV1);
+
+#[cfg(feature = "work-product")]
+pub(super) const AGENT_TABS_EVENT: &str = "zephium:mcp-server-agent-tabs";
+
+/// The agent tabs changed; this is the whole list.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "zephium:mcp-server-agent-tabs")]
+pub(crate) struct McpServerAgentTabs(pub(super) Vec<McpServerAgentTabV1>);
 
 // ---- pure helpers ----
 
@@ -337,6 +345,8 @@ fn disconnect_now(
     let app = find_app(state, profile, app_id)?;
     let sessions = state.sessions.end_app(&app.id);
     let approvals = state.broker.revoke_app(&app.id);
+    #[cfg(feature = "work-product")]
+    agent_tab::forget(&app.id);
     approvals_ui::emit();
     let key_deleted = credentials::delete_key(&state.identity, &app.id);
     match state.store.remove_mcp_app(profile, app.id.clone()) {
@@ -640,6 +650,51 @@ pub(crate) async fn mcp_server_decide(
         approvals_ui::emit();
     }
     counted
+}
+
+/// The tabs outside AI apps work in, for the tab badge; none in a private
+/// window.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mcp_server_agent_tabs(
+    caller: WebviewWindow,
+    app: AppHandle,
+) -> Vec<McpServerAgentTabV1> {
+    if !authorize(&caller, CallerPolicy::Main, "mcp_server_agent_tabs")
+        || shutdown_started(&app)
+        || crate::private_window::private_in_front()
+    {
+        return Vec::new();
+    }
+    #[cfg(feature = "work-product")]
+    let tabs = blocking(agent_tab::views).await.unwrap_or_default();
+    #[cfg(not(feature = "work-product"))]
+    let tabs = Vec::new();
+    tabs
+}
+
+/// The Stop button of an agent tab. The tab stays open; `false` when no app
+/// holds it. Stopping is always safe, so it works in a private window too.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mcp_server_stop_agent_tab(
+    caller: WebviewWindow,
+    app: AppHandle,
+    tab: String,
+) -> bool {
+    if !authorize(&caller, CallerPolicy::Main, "mcp_server_stop_agent_tab")
+        || shutdown_started(&app)
+    {
+        return false;
+    }
+    #[cfg(feature = "work-product")]
+    let stopped = agent_tab::stop(&tab);
+    #[cfg(not(feature = "work-product"))]
+    let stopped = {
+        let _ = tab;
+        false
+    };
+    stopped
 }
 
 /// Stop all works in a private window too: ending everything is always safe.

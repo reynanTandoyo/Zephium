@@ -7,6 +7,8 @@
 //! Diagnostics lines name outcomes only, never keys, ids, tool arguments,
 //! text or URLs.
 
+#[cfg(feature = "work-product")]
+mod agent_tab;
 pub(crate) mod approvals_ui;
 pub(crate) mod bridge;
 #[cfg(feature = "work-product")]
@@ -283,8 +285,22 @@ fn changed() {
     }
 }
 
+/// Follows each sidebar projection, after `page_assist` did: which Space is in
+/// front, and which agent tabs the person closed.
+pub(crate) fn observe_items(state: &zephium_ipc::ItemsState) {
+    #[cfg(feature = "work-product")]
+    agent_tab::observe_items(state);
+    #[cfg(not(feature = "work-product"))]
+    let _ = state;
+}
+
+/// Ends the sessions and denies the approvals; the apps also lose their agent
+/// tabs, which stay open for the person.
 fn end_everything(sessions: &Sessions, broker: &Broker) -> (usize, usize) {
-    (sessions.end_all(), broker.revoke_all())
+    let ended = (sessions.end_all(), broker.revoke_all());
+    #[cfg(feature = "work-product")]
+    agent_tab::forget_all();
+    ended
 }
 
 fn stop_all_parts(switch: &Switch, sessions: &Sessions, broker: &Broker) -> (usize, usize) {

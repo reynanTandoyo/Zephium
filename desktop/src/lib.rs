@@ -2419,6 +2419,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mcp_server::commands::mcp_server_approvals,
             mcp_server::commands::mcp_server_decide,
             mcp_server::commands::mcp_server_undo,
+            mcp_server::commands::mcp_server_agent_tabs,
+            mcp_server::commands::mcp_server_stop_agent_tab,
             time_call,
             zoom_call,
             focus_control,
@@ -2464,6 +2466,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::MailShowInbox,
             mcp_server::commands::McpServerChanged,
             mcp_server::approvals_ui::McpServerApprovals,
+            mcp_server::commands::McpServerAgentTabs,
             voice::VoiceChanged,
             voice::VoiceLevels,
             page_assist::PageAssistChanged,
@@ -8436,6 +8439,7 @@ fn finish_browser_setup(
             blocker_bench::items(&state);
             spaces::follow(&emit_handle, &state);
             page_assist::observe_items(&state);
+            mcp_server::observe_items(&state);
             userscripts::observe_items(&state);
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_ITEMS, &state)
         }
