@@ -124,7 +124,30 @@ impl Handler {
             app_id: &self.app_id,
             profile: self.profile,
         };
-        calls::call_until(&gate, &caller, &request.name, request.arguments, ended).await
+        let args = serde_json::Value::Object(request.arguments.clone().unwrap_or_default());
+        let result =
+            calls::call_until(&gate, &caller, &request.name, request.arguments, ended).await;
+        explained(result, || {
+            super::tools::calendar::refused_write(&state.app, &request.name, &args)
+        })
+    }
+}
+
+/// `result` with the sentence of `why` in place of a bare "not valid" or "not
+/// available" refusal. `why` is only asked then, and the activity row and the
+/// diagnostics line keep their codes.
+#[cfg(feature = "work-product")]
+fn explained(result: CallToolResult, why: impl FnOnce() -> Option<&'static str>) -> CallToolResult {
+    use zephium_work_composition::page_assist::app_tools::ToolRefusal;
+    let bare = [ToolRefusal::Invalid, ToolRefusal::Unavailable]
+        .into_iter()
+        .any(|refusal| {
+            result.is_error == Some(true)
+                && result.content == [ContentBlock::text(refusal.message())]
+        });
+    match bare.then(why).flatten() {
+        Some(sentence) => CallToolResult::error(vec![ContentBlock::text(sentence)]),
+        None => result,
     }
 }
 

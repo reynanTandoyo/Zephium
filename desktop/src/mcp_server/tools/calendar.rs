@@ -1,6 +1,7 @@
 //! Calendar tools for outside AI apps: `calendar_calendars` lists the
 //! calendars (T-1059), so the app has an id to give `calendar_list`. One line
-//! per calendar: `calendar_id | name | read-only or writable`. The account
+//! per calendar: `calendar_id | name | read-only, sign-in needed or writable`.
+//! The account
 //! address and the colour are never part of the answer. The tool refuses while
 //! a private window is in front.
 
@@ -73,14 +74,62 @@ fn check(name: &str, args: &Value) -> Result<(), ToolRefusal> {
     }
 }
 
+/// What a refused calendar write says when the account must sign in again.
+const SIGN_IN: &str = "The person has to sign in to this calendar account again.";
+/// What a refused calendar write says when the calendar is read-only.
+const READ_ONLY: &str = "This calendar cannot be changed.";
+
+/// The sentence for a refused write to the calendar `wanted`, or to the one a
+/// new event takes when none is named; `None` keeps the refusal's own.
+fn write_reason(
+    calendars: &[CalendarV1],
+    signed_out: &[String],
+    wanted: Option<&str>,
+) -> Option<&'static str> {
+    let calendar = match wanted {
+        Some(id) => calendars.iter().find(|calendar| calendar.id == id),
+        None => calendars
+            .iter()
+            .find(|calendar| !calendar.read_only && calendar.visible),
+    }?;
+    if calendar.read_only {
+        Some(READ_ONLY)
+    } else if signed_out.contains(&calendar.account_id) {
+        Some(SIGN_IN)
+    } else {
+        None
+    }
+}
+
+/// [`write_reason`] for one call of an AI app, from the calendar module.
+pub(crate) fn refused_write(
+    app: &tauri::AppHandle,
+    tool: &str,
+    args: &Value,
+) -> Option<&'static str> {
+    let wanted = args.get("calendar").and_then(Value::as_str);
+    let applies = match tool {
+        "calendar_create" => true,
+        "calendar_update" | "calendar_delete" | "calendar_respond" => wanted.is_some(),
+        _ => false,
+    };
+    if !applies {
+        return None;
+    }
+    let service = crate::calendar::ask_service(app).ok()?;
+    write_reason(&service.calendars(), &service.sign_in_failed(), wanted)
+}
+
 /// One line of the answer, with no account address and no colour.
-fn calendar_line(calendar: &CalendarV1) -> String {
+fn calendar_line(calendar: &CalendarV1, signed_out: &[String]) -> String {
     format!(
         "{} | {} | {}",
         one_line(&calendar.id, ID_CHARS),
         one_line(&calendar.name, NAME_CHARS),
         if calendar.read_only {
             "read-only"
+        } else if signed_out.contains(&calendar.account_id) {
+            "sign-in needed"
         } else {
             "writable"
         }
@@ -89,10 +138,10 @@ fn calendar_line(calendar: &CalendarV1) -> String {
 
 /// The answer: at most [`MAX_LINES`] lines within [`MAX_RESULT_BYTES`]; a line
 /// that does not fit whole is left out, never cut.
-fn calendar_lines(calendars: &[CalendarV1]) -> String {
+fn calendar_lines(calendars: &[CalendarV1], signed_out: &[String]) -> String {
     let mut out = String::new();
     for calendar in calendars.iter().take(MAX_LINES) {
-        let line = calendar_line(calendar);
+        let line = calendar_line(calendar, signed_out);
         let extra = line.len() + usize::from(!out.is_empty());
         if out.len() + extra > MAX_RESULT_BYTES {
             break;
@@ -114,7 +163,7 @@ fn tool_specs() -> Vec<ToolSpec> {
         def: WorkModelTool {
             name: CALENDARS.to_owned(),
             description: "List the calendars: one line per calendar with its id, its name and \
-                          whether it is read-only or writable. Use the id with calendar_list."
+                          whether it is read-only, writable or needs a new sign-in. Use the id with calendar_list."
                 .to_owned(),
             schema: json!({
                 "type": "object",
@@ -167,11 +216,13 @@ impl AppTools for McpCalendarTools {
             check(&request.name, &request.args)?;
             let service =
                 crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
-            let calendars = tokio::task::spawn_blocking(move || service.calendars())
-                .await
-                .map_err(|_| ToolRefusal::Unavailable)?;
+            let (calendars, signed_out) = tokio::task::spawn_blocking(move || {
+                (service.calendars(), service.sign_in_failed())
+            })
+            .await
+            .map_err(|_| ToolRefusal::Unavailable)?;
             Ok(ToolOutput {
-                content: calendar_lines(&calendars),
+                content: calendar_lines(&calendars, &signed_out),
             })
         })
     }
@@ -200,14 +251,14 @@ mod tests {
             calendar("cal-2", "Holidays", true),
         ];
         assert_eq!(
-            calendar_lines(&list),
+            calendar_lines(&list, &[]),
             "cal-1 | Work | writable\ncal-2 | Holidays | read-only"
         );
     }
 
     #[test]
     fn no_account_address_url_or_colour_is_in_the_answer() {
-        let text = calendar_lines(&[calendar("cal-1", "Work", false)]);
+        let text = calendar_lines(&[calendar("cal-1", "Work", false)], &[]);
         assert!(!text.contains("someone@example.com"));
         assert!(!text.contains("dav.example.com"));
         assert!(!text.contains("FF8800"));
@@ -216,13 +267,13 @@ mod tests {
     #[test]
     fn long_names_are_cut_and_control_characters_are_removed() {
         let long = "n".repeat(200);
-        let line = calendar_line(&calendar("cal-1", &long, false));
+        let line = calendar_line(&calendar("cal-1", &long, false), &[]);
         assert_eq!(line, format!("cal-1 | {} | writable", "n".repeat(80)));
 
-        let line = calendar_line(&calendar("cal-2", "a\r\nb\tc\u{7}d\u{0}e", true));
+        let line = calendar_line(&calendar("cal-2", "a\r\nb\tc\u{7}d\u{0}e", true), &[]);
         assert_eq!(line, "cal-2 | a b c d e | read-only");
         assert_eq!(
-            calendar_lines(&[calendar("c", "x\ny", true)])
+            calendar_lines(&[calendar("c", "x\ny", true)], &[])
                 .lines()
                 .count(),
             1
@@ -234,10 +285,28 @@ mod tests {
         let many: Vec<CalendarV1> = (0..150)
             .map(|n| calendar(&format!("cal-{n}"), "Name", false))
             .collect();
-        let text = calendar_lines(&many);
+        let text = calendar_lines(&many, &[]);
         assert_eq!(text.lines().count(), MAX_LINES);
         assert!(text.len() <= MAX_RESULT_BYTES);
-        assert_eq!(calendar_lines(&[]), "No calendars.");
+        assert_eq!(calendar_lines(&[], &[]), "No calendars.");
+    }
+
+    #[test]
+    fn a_signed_out_account_is_not_listed_as_writable() {
+        let out = ["someone@example.com".to_owned()];
+        let list = [
+            calendar("cal-1", "Work", false),
+            calendar("cal-2", "Holidays", true),
+        ];
+        assert_eq!(
+            calendar_lines(&list, &out),
+            "cal-1 | Work | sign-in needed\ncal-2 | Holidays | read-only"
+        );
+        assert_eq!(write_reason(&list, &out, Some("cal-1")), Some(SIGN_IN));
+        assert_eq!(write_reason(&list, &out, None), Some(SIGN_IN));
+        assert_eq!(write_reason(&list, &out, Some("cal-2")), Some(READ_ONLY));
+        assert_eq!(write_reason(&list, &[], Some("cal-1")), None);
+        assert_eq!(write_reason(&list, &out, Some("cal-9")), None);
     }
 
     #[test]

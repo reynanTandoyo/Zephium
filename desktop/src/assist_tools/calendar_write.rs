@@ -11,11 +11,12 @@
 use std::sync::Arc;
 
 use serde_json::{json, Value};
-use zephium_calendar::api::CalendarEventDraftV1;
+use zephium_calendar::api::{CalendarAccountKindV1, CalendarEventDraftV1};
 use zephium_calendar::jiff::civil::{Date, DateTime};
 use zephium_calendar::jiff::tz::TimeZone;
 use zephium_calendar::jiff::{Span, Timestamp};
 use zephium_calendar::model::{Event, EventTime, TimeKind};
+use zephium_calendar::CalendarError;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, opt_str_arg, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
     ToolRefusal, ToolRequest, ToolSpec,
@@ -604,6 +605,66 @@ fn when_text(when: &When) -> String {
     }
 }
 
+/// The closed word of a failure in the diagnostics line.
+fn cause_word(error: CalendarError) -> &'static str {
+    match error {
+        CalendarError::InvalidInput => "invalid_input",
+        CalendarError::TooLarge => "too_large",
+        CalendarError::Limit => "limit",
+        CalendarError::Parse => "parse",
+        CalendarError::Network => "network",
+        CalendarError::Timeout => "timeout",
+        CalendarError::Insecure => "insecure",
+        CalendarError::Unauthorized => "unauthorized",
+        CalendarError::Forbidden => "forbidden",
+        CalendarError::NotFound => "not_found",
+        CalendarError::Conflict => "conflict",
+        CalendarError::Server => "server",
+        CalendarError::Unsupported => "unsupported",
+        CalendarError::ReadOnly => "read_only",
+        CalendarError::Storage => "storage",
+        CalendarError::Credentials => "credentials",
+    }
+}
+
+/// The kind word of the account a calendar belongs to. A calendar with no
+/// account is `local`; a subscription counts as `local` too, since it has no
+/// server to write to.
+fn kind_word(kind: Option<CalendarAccountKindV1>) -> &'static str {
+    match kind {
+        Some(CalendarAccountKindV1::Google) => "google",
+        Some(CalendarAccountKindV1::Microsoft) => "microsoft",
+        Some(CalendarAccountKindV1::Caldav) => "caldav",
+        Some(CalendarAccountKindV1::Subscription) | None => "local",
+    }
+}
+
+/// The diagnostics line of a failed write. Closed words only.
+fn failed_line(op: &str, kind: Option<CalendarAccountKindV1>, error: CalendarError) -> String {
+    format!(
+        "calendar: ask_write_failed op={op} kind={} cause={}",
+        kind_word(kind),
+        cause_word(error)
+    )
+}
+
+/// Logs a failed write of `calendar` and gives the refusal of it.
+fn write_failed(
+    service: &zephium_calendar::service::CalendarService,
+    op: &str,
+    calendar: &zephium_calendar::api::CalendarV1,
+    error: CalendarError,
+) -> ToolRefusal {
+    let kind = service
+        .accounts()
+        .into_iter()
+        .find(|account| account.id == calendar.account_id)
+        .map(|account| account.kind);
+    let line = failed_line(op, kind, error);
+    crate::write_diagnostic(format_args!("{line}"));
+    ToolRefusal::Unavailable
+}
+
 // -- the calendar module -----------------------------------------------------
 
 impl CalendarWriteTools {
@@ -754,7 +815,7 @@ impl AppTools for CalendarWriteTools {
                     service
                         .create_event(&calendar.id, &draft)
                         .await
-                        .map_err(|_| ToolRefusal::Unavailable)?;
+                        .map_err(|error| write_failed(&service, "create", &calendar, error))?;
                     "Event created.".to_owned()
                 }
                 UPDATE => {
@@ -765,7 +826,7 @@ impl AppTools for CalendarWriteTools {
                     service
                         .update_event(&calendar.id, &update.uid, &draft)
                         .await
-                        .map_err(|_| ToolRefusal::Unavailable)?;
+                        .map_err(|error| write_failed(&service, "update", &calendar, error))?;
                     "Event changed.".to_owned()
                 }
                 DELETE => {
@@ -776,7 +837,7 @@ impl AppTools for CalendarWriteTools {
                     service
                         .delete_event(&calendar.id, &uid)
                         .await
-                        .map_err(|_| ToolRefusal::Unavailable)?;
+                        .map_err(|error| write_failed(&service, "delete", &calendar, error))?;
                     "Event deleted.".to_owned()
                 }
                 RESPOND => {
@@ -803,7 +864,7 @@ impl AppTools for CalendarWriteTools {
                             decline,
                         )
                         .await
-                        .map_err(|_| ToolRefusal::Unavailable)?;
+                        .map_err(|error| write_failed(&service, "respond", &calendar, error))?;
                     if !reply.to.is_empty() {
                         crate::mail::ask_tools::ask_send_invitation_reply(
                             respond.account.as_deref(),
@@ -1218,6 +1279,43 @@ mod tests {
         floating.end.kind = TimeKind::Floating;
         let draft = draft_of_event(&floating).unwrap();
         assert!(draft.tzid.is_none() && draft.start == "2026-12-08T09:00:00");
+    }
+
+    #[test]
+    fn every_failure_has_its_own_closed_word() {
+        use CalendarError as E;
+        let all = [
+            E::InvalidInput,
+            E::TooLarge,
+            E::Limit,
+            E::Parse,
+            E::Network,
+            E::Timeout,
+            E::Insecure,
+            E::Unauthorized,
+            E::Forbidden,
+            E::NotFound,
+            E::Conflict,
+            E::Server,
+            E::Unsupported,
+            E::ReadOnly,
+            E::Storage,
+            E::Credentials,
+        ];
+        let words: std::collections::HashSet<_> = all.into_iter().map(cause_word).collect();
+        assert_eq!(words.len(), all.len());
+        assert!(words
+            .iter()
+            .all(|word| word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
+        assert_eq!(
+            failed_line(
+                "create",
+                Some(CalendarAccountKindV1::Google),
+                E::Unauthorized
+            ),
+            "calendar: ask_write_failed op=create kind=google cause=unauthorized"
+        );
+        assert_eq!(kind_word(None), "local");
     }
 
     #[test]
