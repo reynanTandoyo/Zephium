@@ -369,6 +369,8 @@ pub(crate) fn watch_owner(main: &WebviewWindow) {
             // the system showed without a card (see `hide_if_idle`).
             tauri::WindowEvent::Focused(true) => {
                 schedule_hide_if_idle(&app);
+                // A question that came while another app was in front.
+                crate::mcp_server::approvals_ui::owner_active();
                 return;
             }
             _ => return,
@@ -557,6 +559,33 @@ async fn on_main<T: Send + 'static>(
     answer.await.ok()
 }
 
+/// Whether the main window is the window the person works in. The keyboard may
+/// be in a web page inside it, which the window toolkit reports as no focus, so
+/// Windows is asked for the foreground window itself.
+pub(crate) async fn in_front(app: &tauri::AppHandle) -> bool {
+    let handle = app.clone();
+    on_main(app, move || {
+        handle
+            .get_webview_window(MAIN_LABEL)
+            .is_some_and(|main| is_foreground(&main))
+    })
+    .await
+    .unwrap_or(false)
+}
+
+#[cfg(target_os = "windows")]
+fn is_foreground(main: &WebviewWindow) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: the call takes no argument and only reads which window is in front.
+    let front = unsafe { GetForegroundWindow() };
+    main.hwnd().is_ok_and(|own| own.0 == front.0)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_foreground(main: &WebviewWindow) -> bool {
+    main.is_focused().unwrap_or(false)
+}
+
 /// Names the card and keeps where it floats. `None` when the request is not
 /// admitted or the controller is not installed.
 fn begin(app: &tauri::AppHandle, card: FloatCardV1, anchor: FloatAnchorV1) -> Option<u64> {
@@ -623,6 +652,12 @@ pub(crate) async fn float_card_open(
     }
     if !anchor.admitted() {
         refused("anchor");
+        return false;
+    }
+    // An approval card opens by itself, so it must never take the keyboard
+    // from another app. The frame asks again once Zephium is in front.
+    if card == FloatCardV1::Approval && !in_front(&app).await {
+        refused("background");
         return false;
     }
     let kind = card.kind();
@@ -1380,6 +1415,9 @@ mod tests {
         assert!(open.contains("shutdown_started(&app)"));
         assert!(open.contains("card.admitted()"));
         assert!(open.contains("anchor.admitted()"));
+        // An approval card is refused while another app is in front.
+        assert!(open.contains("card == FloatCardV1::Approval && !in_front(&app).await"));
+        assert!(open.contains(r#"refused("background")"#));
         let authorized = open.find("authorize(").expect("caller check");
         let shutdown = open.find("shutdown_started(&app)").expect("shutdown check");
         let admitted = open.find("card.admitted()").expect("card check");

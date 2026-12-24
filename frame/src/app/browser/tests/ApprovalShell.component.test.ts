@@ -56,7 +56,6 @@ const waiting = (id: string): McpServerApprovalV1 => ({
   expires_in_ms: 120_000,
 });
 
-let focused = true;
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
 
 beforeEach(async () => {
@@ -64,8 +63,6 @@ beforeEach(async () => {
   native.open.mockResolvedValue(true);
   vi.stubGlobal("requestIdleCallback", () => 0);
   vi.stubGlobal("cancelIdleCallback", () => {});
-  focused = true;
-  vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
   await page.viewport(900, 700);
   await surface.init();
   await tabs.init();
@@ -122,18 +119,50 @@ test("each request opens the card once, and Review opens it again", async () => 
   await expect.poll(() => native.open.mock.calls.length).toBe(3);
 });
 
-test("without the focus the card waits until the window has it", async () => {
+test("a card refused behind another app opens at the next announcement, once", async () => {
   const screen = await render(Shell);
   await expect.element(screen.getByText("Tab a")).toBeVisible();
-  focused = false;
+  native.open.mockResolvedValue(false);
   emitNativeEvent("mcpServerApprovals", [waiting("a")]);
   await expect.element(screen.getByText("Claude Code asks: Send a")).toBeVisible();
-  await frame();
-  expect(native.open).not.toHaveBeenCalled();
-
-  focused = true;
-  window.dispatchEvent(new FocusEvent("focus"));
   await expect.poll(() => native.open.mock.calls.length).toBe(1);
+
+  // Zephium is in front again: Rust announces the list once more.
+  native.open.mockResolvedValue(true);
+  emitNativeEvent("mcpServerApprovals", [waiting("a")]);
+  await expect.poll(() => native.open.mock.calls.length).toBe(2);
+  emitNativeEvent("mcpServerApprovals", [waiting("a")]);
+  await frame();
+  await frame();
+  expect(native.open).toHaveBeenCalledTimes(2);
+});
+
+test("a request that arrives while the card is being opened is offered too", async () => {
+  await render(Shell);
+  let taken: (value: boolean) => void = () => {};
+  native.open.mockReturnValueOnce(new Promise<boolean>((resolve) => (taken = resolve)));
+  emitNativeEvent("mcpServerApprovals", [waiting("a")]);
+  await expect.poll(() => native.open.mock.calls.length).toBe(1);
+  emitNativeEvent("mcpServerApprovals", [waiting("a"), waiting("b")]);
+  await frame();
+  expect(native.open).toHaveBeenCalledOnce();
+  taken(true);
+  await expect.poll(() => native.open.mock.calls.length).toBe(2);
+});
+
+test("without a tab list a small sign opens the card again", async () => {
+  const screen = await render(Shell);
+  await expect.element(screen.getByText("Tab a")).toBeVisible();
+  emitNativeEvent("mcpServerApprovals", [waiting("a")]);
+  await expect.element(screen.getByRole("button", { name: "Review" })).toBeVisible();
+  expect(screen.container.querySelector("[data-mcp-approval-waiting]")).toBeNull();
+  await expect.poll(() => native.open.mock.calls.length).toBe(1);
+
+  sidebar.setMode("compact");
+  const sign = screen.getByRole("button", { name: "Claude Code asks: Send a" });
+  await expect.element(sign).toBeVisible();
+  await sign.click();
+  await expect.poll(() => native.open.mock.calls.length).toBe(2);
 });
 
 test("the notice comes and goes over the tab list without moving it", async () => {

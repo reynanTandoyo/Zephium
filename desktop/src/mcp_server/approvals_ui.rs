@@ -130,6 +130,17 @@ pub(super) fn emit() {
     });
 }
 
+/// The main window came to the front: announce requests that still wait, so a
+/// card refused while another app was in front opens now.
+pub(crate) fn owner_active() {
+    let waits = STATE
+        .get()
+        .is_some_and(|state| !state.broker.pending(Instant::now()).is_empty());
+    if waits {
+        emit();
+    }
+}
+
 /// A new request waits: show it, ask for attention when Zephium is not in
 /// front, and watch it run out.
 #[cfg(feature = "work-product")]

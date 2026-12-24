@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import * as attention from "$session/attention.svelte";
   import * as m from "$shared/i18n/messages";
   import type { McpServerApprovalV1 } from "$shared/ipc/bindings";
@@ -10,17 +11,25 @@
   let {
     approval,
     onreview,
+    onpresence,
   }: {
     /** The first request waiting. */
     approval: McpServerApprovalV1;
     /** Opens the card again. */
     onreview: () => void;
+    /** Told when the line is on screen and when it is gone. */
+    onpresence?: (shown: boolean) => void;
   } = $props();
 
   let text = $derived(m.mcp_approval_notice({ app: approval.app_label, action: approval.label }));
 
   // A hidden column comes out while the question waits.
   $effect(() => attention.hold());
+
+  onMount(() => {
+    onpresence?.(true);
+    return () => onpresence?.(false);
+  });
 </script>
 
 <div class="approval-notice" data-mcp-approval-notice>

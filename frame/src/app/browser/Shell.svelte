@@ -45,7 +45,7 @@
   import { events } from "$shared/ipc/native-events";
   import { handleNativeSection } from "$features/settings";
   import { AiAccessSign } from "$features/ai-access";
-  import { ApprovalNotice } from "$features/mcp-approval";
+  import { ApprovalNotice, ApprovalWaiting } from "$features/mcp-approval";
   import { McpApprovals, McpServerSession } from "$domain/mcp-server";
   import * as m from "$shared/i18n/messages";
   import {
@@ -417,12 +417,13 @@
   }
 
   // Requests of outside AI apps that wait for the person (T-1078). The card
-  // floats in its own window; each request brings it up once, and only while
-  // this window has the focus, so it never takes the keyboard from another
-  // app. After that the notice over the tab list opens it again. Declared after
+  // floats in its own window; each request brings it up once. After that the
+  // notice over the tab list, or the small sign where there is no such list,
+  // opens it again. Declared after
   // the closing effect above: a change of page closes first, then this opens.
   const approvals = new McpApprovals();
   let offered: string[] = [];
+  let approvalNoticeShown = $state(false);
   onMount(() => {
     void approvals.start().catch(() => {});
     return () => approvals.stop();
@@ -430,16 +431,28 @@
   function reviewApproval() {
     void openFloatCard({ kind: "approval" }, { type: "page" });
   }
-  function offerApprovals() {
-    const waiting = approvals.list.map((approval) => approval.id);
-    const fresh = waiting.some((id) => !offered.includes(id));
-    if (!fresh || !document.hasFocus()) return;
-    offered = waiting;
-    reviewApproval();
+  // Rust refuses the card while another app is in front and announces the list
+  // again once this window is back, so an id counts as offered only when its
+  // card was taken. A page in front has the keyboard, not this document, so the
+  // document's own focus says nothing here.
+  let offering = false;
+  async function offerApprovals() {
+    if (offering) return;
+    offering = true;
+    try {
+      for (;;) {
+        const waiting = approvals.list.map((approval) => approval.id);
+        if (!waiting.some((id) => !offered.includes(id))) return;
+        if (!(await openFloatCard({ kind: "approval" }, { type: "page" }))) return;
+        offered = waiting;
+      }
+    } finally {
+      offering = false;
+    }
   }
   $effect(() => {
     void approvals.list;
-    untrack(offerApprovals);
+    void untrack(offerApprovals);
   });
 
   let handledCommand = 0;
@@ -621,7 +634,7 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={escapeSplit} onfocus={offerApprovals} />
+<svelte:window onkeydowncapture={escapeSplit} onfocus={() => void offerApprovals()} />
 
 <!-- The player of a tab playing behind the page in front; its code loads the
      first time there is one. -->
@@ -709,6 +722,7 @@
                 {#if approvals.current}<ApprovalNotice
                     approval={approvals.current}
                     onreview={reviewApproval}
+                    onpresence={(shown) => (approvalNoticeShown = shown)}
                   />{/if}
                 {#if !inMode}<SidebarPagePermission />{/if}
                 <HidingBar />
@@ -804,7 +818,11 @@
                 {m.essential_move_failed()}
               </p>{/if}
           {/snippet}
-        </Dock>{/if}{/snippet}{#snippet sign()}<AiAccessSign
+        </Dock>{/if}{/snippet}{#snippet sign()}{#if approvals.current && !approvalNoticeShown}<ApprovalWaiting
+          approval={approvals.current}
+          count={approvals.waiting}
+          onreview={reviewApproval}
+        />{/if}<AiAccessSign
         session={aiAccess}
         onsettings={openAiAccessSettings}
       />{/snippet}{#snippet settingsNavigation()}<SettingsNavigation
