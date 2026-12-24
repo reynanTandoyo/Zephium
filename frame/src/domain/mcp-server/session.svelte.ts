@@ -28,6 +28,7 @@ export class McpServerSession {
   error = $state<McpServerErrorV1 | null>(null);
   lastSnippet = $state.raw<McpServerSnippetV1 | null>(null);
   private active = false;
+  private activityLimit = 50;
   private generation = 0;
   private unsubscribe: (() => void) | null = null;
   private lifetime = new AbortController();
@@ -115,10 +116,27 @@ export class McpServerSession {
   }
 
   loadActivity(limit: number) {
+    this.activityLimit = limit;
     return this.settle(
       () => commands.mcpServerActivity(limit),
       (activity) => (this.activity = activity),
     );
+  }
+
+  /** Puts back what one activity row changed; the list is read again either way. */
+  async undo(id: string) {
+    if (this.busy) return false;
+    const generation = this.generation;
+    const ok = await this.change(
+      () => commands.mcpServerUndo(id),
+      (done) => done,
+    );
+    if (generation !== this.generation) return false;
+    const failed = ok ? null : (this.error ?? "unavailable");
+    await this.loadActivity(this.activityLimit);
+    // The reload clears the error; a failed Undo must stay visible.
+    if (failed && generation === this.generation) this.error = failed;
+    return ok;
   }
 
   clearActivity() {
