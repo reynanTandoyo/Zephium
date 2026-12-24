@@ -20,7 +20,9 @@ use zephium_work_composition::page_assist::app_tools::{self, AppTools, ToolSpec}
 
 use crate::assist_tools::Composite;
 
-use super::tools::{browse::McpBrowseTools, calendar::McpCalendarTools, mail::McpMailTools};
+use super::tools::{
+    browse::McpBrowseTools, calendar::McpCalendarTools, mail::McpLabelTools, mail::McpMailTools,
+};
 
 /// One tool the server offers.
 #[derive(Debug)]
@@ -34,7 +36,8 @@ pub(super) struct Entry {
     pub(super) risk: Risk,
 }
 
-/// Everything the server offers. Stage 1: reading only.
+/// Everything the server offers: stage 1 reads, stage 2 sorts mail and changes
+/// the person's own events. Sending and answering invitations are not offered.
 pub(super) const CATALOG: &[Entry] = &[
     // Tab titles and addresses are private, although the Ask spec says Read.
     Entry {
@@ -98,6 +101,61 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Calendar,
         risk: Risk::ReadPrivate,
     },
+    // Sorting mail and changing events (T-1072).
+    Entry {
+        name: "mail_mark_read",
+        inner: "mail_mark_read",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "mail_flag",
+        inner: "mail_flag",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "mail_move",
+        inner: "mail_move",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "mail_archive",
+        inner: "mail_archive",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "mail_trash",
+        inner: "mail_trash",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "mail_label",
+        inner: "mail_label",
+        area: Area::Mail,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "calendar_create",
+        inner: "calendar_create",
+        area: Area::Calendar,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "calendar_update",
+        inner: "calendar_update",
+        area: Area::Calendar,
+        risk: Risk::Change,
+    },
+    Entry {
+        name: "calendar_delete",
+        inner: "calendar_delete",
+        area: Area::Calendar,
+        risk: Risk::Destructive,
+    },
 ];
 
 /// The row of the MCP tool `name`, if the server offers it.
@@ -111,6 +169,7 @@ pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
     let members: Vec<Arc<dyn AppTools>> = vec![
         Arc::new(crate::assist_tools::build(app, store)),
         Arc::new(McpMailTools),
+        Arc::new(McpLabelTools::new(app.clone())),
         Arc::new(McpBrowseTools),
         Arc::new(McpCalendarTools::new(app.clone())),
     ];
@@ -189,7 +248,7 @@ mod tests {
     use zephium_core::work::model::WorkModelTool;
     use zephium_work_composition::page_assist::app_tools::Source;
 
-    /// The Ask tools and the MCP-only tools the stage-1 rows run on.
+    /// The Ask tools and the MCP-only tools the rows run on.
     const INNER: &[&str] = &[
         "list_all_tabs",
         "mail_search",
@@ -201,6 +260,15 @@ mod tests {
         "mail_list",
         "page_read",
         "calendar_calendars",
+        "mail_mark_read",
+        "mail_flag",
+        "mail_move",
+        "mail_archive",
+        "mail_trash",
+        "mail_label",
+        "calendar_create",
+        "calendar_update",
+        "calendar_delete",
     ];
 
     /// The adapter files that declare those tools, read as source: building
@@ -210,6 +278,9 @@ mod tests {
         include_str!("../assist_tools/browser.rs"),
         include_str!("../assist_tools/mail_read.rs"),
         include_str!("../assist_tools/calendar_read.rs"),
+        include_str!("../assist_tools/mail_org.rs"),
+        include_str!("../assist_tools/calendar_write.rs"),
+        include_str!("tools/mail.rs"),
         include_str!("tools/browse.rs"),
         include_str!("tools/calendar.rs"),
     ];
@@ -320,6 +391,14 @@ mod tests {
         }
         let tabs = entry("tabs_list").expect("row");
         assert_eq!(tabs.risk, Risk::ReadPrivate, "tab titles are private");
+    }
+
+    #[test]
+    fn sending_closing_tabs_and_answering_invitations_are_not_offered() {
+        for name in ["mail_send", "close_tab", "calendar_respond"] {
+            assert!(entry(name).is_none(), "{name}");
+            assert!(CATALOG.iter().all(|row| row.inner != name), "{name}");
+        }
     }
 
     #[test]

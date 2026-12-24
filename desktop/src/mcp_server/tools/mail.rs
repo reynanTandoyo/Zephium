@@ -10,18 +10,22 @@
 //!
 //! Diagnostics are written by the `ask_*` functions (outcome only); nothing
 //! here logs an address, a folder, a subject or an argument.
+//!
+//! [`McpLabelTools`] is the one change here (T-1072): `mail_label` copies
+//! messages into another folder of their account, so the originals stay.
 
 #![cfg(feature = "work-product")]
 
 use serde_json::{json, Value};
 use zephium_core::work::model::WorkModelTool;
+use zephium_ipc::page_assist::{MailRefV1, MailScopeV1};
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, opt_str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
     ToolRequest, ToolSpec, MAX_RESULT_BYTES,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
-use crate::mail::ask_tools::{ask_accounts, ask_folders, ask_recent, AskFolder};
+use crate::mail::ask_tools::{ask_accounts, ask_copy, ask_folders, ask_recent, AskFolder};
 use crate::mail::{AskHeader, MailErrorV1};
 
 const ACCOUNTS: &str = "mail_accounts";
@@ -34,6 +38,12 @@ const SUBJECT_CHARS: usize = 100;
 const FROM_CHARS: usize = 100;
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: u64 = 50;
+const LABEL: &str = "mail_label";
+/// Most messages one `mail_label` call names.
+const MAX_REFS: usize = 50;
+/// The id bounds of a message reference, as the Ask Mail tools have them.
+const MAX_REF_ACCOUNT: usize = 64;
+const MAX_REF_FOLDER: usize = 256;
 
 /// The mail list tools of the AI apps server, registered in the catalog.
 pub(crate) struct McpMailTools;
@@ -372,6 +382,198 @@ impl AppTools for McpMailTools {
     }
 }
 
+// -- labels ------------------------------------------------------------------
+
+/// The `mail_label` tool. Copying tells the interface, so it needs the app.
+pub(crate) struct McpLabelTools {
+    app: tauri::AppHandle,
+}
+
+impl McpLabelTools {
+    pub(crate) fn new(app: tauri::AppHandle) -> Self {
+        Self { app }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct LabelArgs {
+    refs: Vec<MailRefV1>,
+    label: String,
+}
+
+/// One message reference `{account, folder, uid}`, as `assist_tools::mail_read`
+/// parses it: exactly those keys, bounded ids and a uid of 1 or more.
+fn parse_ref(value: &Value) -> Result<MailRefV1, ToolRefusal> {
+    if !only_keys(value, &["account", "folder", "uid"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let uid = uint_arg(value, "uid", 1, u64::from(u32::MAX)).ok_or(ToolRefusal::Invalid)?;
+    let reference = MailRefV1 {
+        account: id_arg(value, "account", MAX_REF_ACCOUNT)?,
+        folder: id_arg(value, "folder", MAX_REF_FOLDER)?,
+        uid: u32::try_from(uid).map_err(|_| ToolRefusal::Invalid)?,
+    };
+    zephium_ipc::page_assist::mail_refs_ok(MailScopeV1::Message, std::slice::from_ref(&reference))
+        .then_some(reference)
+        .ok_or(ToolRefusal::Invalid)
+}
+
+/// 1 to [`MAX_REFS`] messages (duplicates merged) and a target folder that is
+/// none of their own folders.
+fn parse_label(args: &Value) -> Result<LabelArgs, ToolRefusal> {
+    if !only_keys(args, &["refs", "label"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let label = id_arg(args, "label", MAX_FOLDER)?;
+    let list = args
+        .get("refs")
+        .and_then(Value::as_array)
+        .filter(|list| (1..=MAX_REFS).contains(&list.len()))
+        .ok_or(ToolRefusal::Invalid)?;
+    let mut refs: Vec<MailRefV1> = Vec::with_capacity(list.len());
+    for value in list {
+        let reference = parse_ref(value)?;
+        if reference.folder == label {
+            return Err(ToolRefusal::Invalid);
+        }
+        if !refs.contains(&reference) {
+            refs.push(reference);
+        }
+    }
+    Ok(LabelArgs { refs, label })
+}
+
+/// The messages grouped by account and folder, in the order first named. One
+/// group is one server call.
+fn groups(refs: &[MailRefV1]) -> Vec<Vec<MailRefV1>> {
+    let mut groups: Vec<Vec<MailRefV1>> = Vec::new();
+    for reference in refs {
+        match groups.iter_mut().find(|group| {
+            group.first().is_some_and(|first| {
+                first.account == reference.account && first.folder == reference.folder
+            })
+        }) {
+            Some(group) => group.push(reference.clone()),
+            None => groups.push(vec![reference.clone()]),
+        }
+    }
+    groups
+}
+
+fn label_specs() -> Vec<ToolSpec> {
+    vec![ToolSpec {
+        def: WorkModelTool {
+            name: LABEL.to_owned(),
+            description: "Add a label to up to 50 emails: copy them into another folder of the \
+                          same account. The originals stay. Use a path from mail_folders."
+                .to_owned(),
+            schema: json!({
+                "type": "object",
+                "properties": {
+                    "refs": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": MAX_REFS,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "account": {"type": "string", "maxLength": MAX_REF_ACCOUNT},
+                                "folder": {"type": "string", "maxLength": MAX_REF_FOLDER},
+                                "uid": {"type": "integer", "minimum": 1}
+                            },
+                            "required": ["account", "folder", "uid"],
+                            "additionalProperties": false
+                        }
+                    },
+                    "label": {"type": "string", "maxLength": MAX_FOLDER}
+                },
+                "required": ["refs", "label"],
+                "additionalProperties": false,
+            }),
+            strict: false,
+        },
+        source: Source::Mail,
+        risk: Risk::Change,
+    }]
+}
+
+/// Gates first, then the arguments; the preview and the run start here. The
+/// card says how many messages, never a subject or a folder name in its label.
+fn label_check(
+    private: bool,
+    enabled: bool,
+    tool: &str,
+    args: &Value,
+) -> Result<(LabelArgs, ToolPreview), ToolRefusal> {
+    if private {
+        return Err(ToolRefusal::Private);
+    }
+    if !enabled {
+        return Err(ToolRefusal::Disabled);
+    }
+    if tool != LABEL {
+        return Err(ToolRefusal::Invalid);
+    }
+    let label = parse_label(args)?;
+    let preview = ToolPreview {
+        label: format!("Add a label to {} messages", label.refs.len()),
+        rows: vec![
+            ("Messages".to_owned(), label.refs.len().to_string()),
+            ("To".to_owned(), one_line(&label.label, SUBJECT_CHARS)),
+        ],
+        body: None,
+    };
+    Ok((label, preview))
+}
+
+fn live_label_check(request: &ToolRequest) -> Result<(LabelArgs, ToolPreview), ToolRefusal> {
+    label_check(
+        crate::private_window::private_in_front(),
+        crate::mail::ask_enabled(),
+        &request.name,
+        &request.args,
+    )
+}
+
+impl AppTools for McpLabelTools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        label_specs()
+    }
+
+    fn preview<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
+        Box::pin(async move { Ok(live_label_check(request)?.1) })
+    }
+
+    fn run<'a>(
+        &'a self,
+        request: &'a ToolRequest,
+    ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
+        Box::pin(async move {
+            let (args, _) = live_label_check(request)?;
+            let mut done = 0_usize;
+            for group in groups(&args.refs) {
+                match ask_copy(&self.app, &group, &args.label).await {
+                    Ok(()) => done += group.len(),
+                    // Nothing was done: the refusal itself. Some was done: say
+                    // how many, so the app does not repeat them.
+                    Err(error) if done == 0 => return Err(refusal_of(error)),
+                    Err(_) => {
+                        return Ok(ToolOutput {
+                            content: format!("Done: {done} message(s); the rest was not done."),
+                        })
+                    }
+                }
+            }
+            Ok(ToolOutput {
+                content: format!("Done: {done} message(s)"),
+            })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -576,6 +778,39 @@ mod tests {
             MailErrorV1::AuthFailed,
         ] {
             assert_eq!(refusal_of(error), ToolRefusal::Unavailable);
+        }
+    }
+
+    #[test]
+    fn a_label_call_is_checked_and_grouped() {
+        let one = |folder: &str, uid: u32| json!({"account": "m1", "folder": folder, "uid": uid});
+        let args = json!({"refs": [one("INBOX", 1), one("Sent", 2), one("INBOX", 3), one("INBOX", 1)], "label": "Taxes"});
+        let (label, preview) = label_check(false, true, LABEL, &args).unwrap();
+        assert_eq!(preview.label, "Add a label to 3 messages");
+        let sizes: Vec<usize> = groups(&label.refs).iter().map(Vec::len).collect();
+        assert_eq!(sizes, [2, 1]);
+        assert_eq!(
+            label_check(true, true, LABEL, &args).map(|_| ()),
+            Err(ToolRefusal::Private)
+        );
+        assert_eq!(
+            label_check(false, false, LABEL, &args).map(|_| ()),
+            Err(ToolRefusal::Disabled)
+        );
+        for bad in [
+            json!({"refs": [], "label": "Taxes"}),
+            json!({"refs": vec![one("INBOX", 1); 51], "label": "Taxes"}),
+            json!({"refs": [one("Taxes", 1)], "label": "Taxes"}),
+            json!({"refs": [one("INBOX", 0)], "label": "Taxes"}),
+            json!({"refs": [one("INBOX", 1)], "label": "a".repeat(513)}),
+            json!({"refs": [one("INBOX", 1)]}),
+            json!({"refs": [one("INBOX", 1)], "label": "Taxes", "move": true}),
+        ] {
+            assert_eq!(
+                label_check(false, true, LABEL, &bad).map(|_| ()),
+                Err(ToolRefusal::Invalid),
+                "{bad}"
+            );
         }
     }
 
