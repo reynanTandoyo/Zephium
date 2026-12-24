@@ -1,6 +1,13 @@
-// Sample checklist (T-1162 acceptance): open Settings, read a heading, switch a
-// harmless view, check the log is clean. Names are the English strings of
-// frame/messages/en.json; copy this file per batch and adjust them.
+// Sample checklist (T-1162 acceptance; names fixed in T-1169): open Settings
+// from the Tools menu, leave it, switch to Mail and back to Browse, and check
+// the log is clean. Names are the English strings of frame/messages/en.json.
+// The Settings row is a menuitem that exists only while the Tools menu is open,
+// and the mode switch is a radio group named by mode ("Browse", "Mail", ...).
+// Find names: list what the window exposes, then copy one into a target:
+//   const names = await ui.raw().evaluate(() =>
+//     [...document.querySelectorAll("button, [role]")].map((el) =>
+//       `${el.getAttribute("role") ?? el.tagName}:${el.getAttribute("aria-label") ?? el.title ?? el.textContent.trim()}`));
+//   note(names.slice(0, 80).join(" | "));
 //   node scripts/fork/live/run.mjs scripts/fork/live/checklists/sample.mjs
 export const name = "sample: settings round trip";
 
@@ -15,32 +22,13 @@ export const checks = [
     },
   },
   {
-    name: "open Settings",
+    name: "open Settings from the Tools menu",
     async run({ ui }) {
-      // The entry point differs by layout: a menu item first, else a button.
-      const viaMenu = await ui.click("menuitem:Settings", { first: true, timeoutMs: 3_000 }).then(
-        () => true,
-        () => false,
-      );
-      if (!viaMenu) await ui.click("button:Settings", { first: true });
-      await ui.expect("heading:Settings", { visible: true }, { first: true });
-    },
-  },
-  {
-    name: "read the Settings heading",
-    async run({ ui, note }) {
-      const heading = await ui.text("heading:Settings", { first: true });
-      if (!/settings/i.test(heading)) throw new Error("the Settings heading does not say Settings");
-      note(`heading reads "${heading}"`);
-    },
-  },
-  {
-    name: "switch to the Appearance view and back to General (harmless)",
-    async run({ ui }) {
-      await ui.click("button:Appearance", { first: true });
-      await ui.expect("button:Appearance", { visible: true }, { first: true });
-      await ui.click("button:General", { first: true });
-      await ui.expect("button:General", { visible: true }, { first: true });
+      // The Tools button is named "Tools — <profile>". Its menu also holds
+      // "<profile> — Profile Settings", so the Settings row is matched by its start.
+      await ui.click({ role: "button", name: /^Tools\b/ }, { first: true });
+      await ui.click({ role: "menuitem", name: /^Settings/ }, { first: true, timeoutMs: 5_000 });
+      await ui.expect({ role: "button", name: "Back to browsing" }, { visible: true }, { first: true });
     },
   },
   {
@@ -48,6 +36,16 @@ export const checks = [
     async run({ ui }) {
       await ui.click("button:Back to browsing", { first: true });
       await ui.expect("button:Back to browsing", { visible: false }, { first: true });
+    },
+  },
+  {
+    name: "switch to Mail and back to Browse (harmless)",
+    async run({ ui }) {
+      // The mode switch stays on screen while Mail is open, so Browse is clicked there too.
+      await ui.click("radio:Mail", { first: true });
+      await ui.waitFor("All inboxes", { state: "visible", first: true });
+      await ui.click("radio:Browse", { first: true });
+      await ui.expect("radio:Browse", { checked: true }, { first: true });
     },
   },
   {

@@ -65,8 +65,10 @@ export const checks = [
     critical: true,                  // optional: skip the rest when it fails
     timeoutMs: 30_000,               // optional, default 30 s
     async run({ ui, log, app, note, sleep }) {
-      await ui.click("button:Settings", { first: true });
-      await ui.expect("heading:Settings", { visible: true }, { first: true });
+      // Settings is a menuitem in the Tools menu; the menu must open first.
+      await ui.click({ role: "button", name: /^Tools\b/ }, { first: true });
+      await ui.click({ role: "menuitem", name: /^Settings/ }, { first: true });
+      await ui.expect("button:Back to browsing", { visible: true }, { first: true });
     },
   },
 ];
@@ -75,9 +77,20 @@ export const checks = [
 A check passes when `run` returns and fails when it throws. Unless disabled,
 the runner adds a last check "log: session is clean".
 
+Find the names of a screen before you write a target: list the roles and
+names (or titles) it exposes, then copy one into a target. Menu rows appear
+in this list only once their menu is open.
+
+```js
+const names = await ui.raw().evaluate(() =>
+  [...document.querySelectorAll("button, [role]")].map((el) =>
+    `${el.getAttribute("role") ?? el.tagName}:${el.getAttribute("aria-label") ?? el.title ?? el.textContent.trim()}`));
+note(names.slice(0, 80).join(" | "));
+```
+
 ### `ui` (interface) and `ui.page(match)` (web page)
 
-Targets: `"button:Settings"` (ARIA role, then accessible name), `"Some text"`,
+Targets: `"radio:Mail"` (ARIA role, then accessible name), `"Some text"`,
 or `{ role, name }`, `{ text }`, `{ label }`, `{ placeholder }`, `{ testId }`,
 `{ css }`. Names are the strings of `frame/messages/en.json`. A target that
 matches several elements is an error (Playwright strict mode): narrow it or
@@ -123,5 +136,6 @@ in the batch checklist.
 
 ## Offline tests
 
-`node --test scripts/fork/live/lib` covers the log parsing, redaction, QA file
-contract, checklist validation and target parsing without Zephium.
+`node --test scripts/fork/live/lib/*.test.mjs` covers the log parsing, redaction,
+QA file contract, checklist validation and target parsing without Zephium. Pass
+the glob, not the folder: `node --test scripts/fork/live/lib` fails on Windows.
