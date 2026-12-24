@@ -3581,6 +3581,7 @@ pub(crate) use ask_tools::{
 #[cfg(feature = "work-product")]
 pub(crate) mod ask_tools {
     use super::*;
+    use zephium_ipc::page_assist::{mail_refs_ok, MailRefV1, MailScopeV1};
 
     /// Most cached rows one search reads before the unread filter.
     const MAX_SEARCH_SCAN: usize = 200;
@@ -4032,6 +4033,119 @@ pub(crate) mod ask_tools {
         Ok(())
     }
 
+    /// The account, source folder and uids of a copy, checked before the cache
+    /// is read: 1..=50 refs of one account and one folder, and a clean target
+    /// that is not the source.
+    fn copy_args(
+        refs: &[MailRefV1],
+        target_folder: &str,
+    ) -> Result<(String, String, Vec<u32>), MailError> {
+        if !mail_refs_ok(MailScopeV1::Selection, refs) {
+            return Err(MailError::InvalidInput);
+        }
+        let first = &refs[0];
+        if !mail::id_ok(&first.account)
+            || refs.iter().any(|reference| {
+                reference.uid == 0
+                    || reference.account != first.account
+                    || reference.folder != first.folder
+            })
+        {
+            return Err(MailError::InvalidInput);
+        }
+        folder_path_input(&first.folder)?;
+        folder_path_input(target_folder)?;
+        if target_folder == first.folder {
+            return Err(MailError::InvalidInput);
+        }
+        let uids = refs.iter().map(|reference| reference.uid).collect();
+        Ok((first.account.clone(), first.folder.clone(), uids))
+    }
+
+    /// Copies messages into another folder of the same account (a label); the
+    /// originals stay. The target must be in the saved folder list.
+    pub(crate) async fn ask_copy(
+        app: &tauri::AppHandle,
+        refs: &[MailRefV1],
+        target_folder: &str,
+    ) -> Result<(), MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            let (account, folder, uids) = copy_args(refs, target_folder)?;
+            let account = load_account(&account).await?;
+            let id = account.id.clone();
+            let cached = db(move |cache| cache.folders(&id)).await?;
+            if !cached
+                .iter()
+                .any(|record| record.selectable && record.path == target_folder)
+            {
+                return Err(MailError::NotFound);
+            }
+            let runtime = runtime();
+            runtime
+                .engine
+                .copy_messages(&account, &folder, &uids, target_folder)
+                .await?;
+            let _ = refresh_folders(app, &runtime, &account).await;
+            emit(
+                app,
+                &MailChanged {
+                    account: account.id.clone(),
+                    kind: MailChangeKindV1::Counts,
+                    folder: Some(target_folder.to_owned()),
+                    unread: 0,
+                    new_messages: 0,
+                },
+            );
+            Ok::<_, MailError>(())
+        }
+        .await;
+        log("ask_copy", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    /// The saved flags of the named messages as `(uid, seen, flagged)`, in the
+    /// order of `refs` (no network). A message not in the cache is left out.
+    pub(crate) async fn ask_flag_state(
+        refs: &[MailRefV1],
+    ) -> Result<Vec<(u32, bool, bool)>, MailErrorV1> {
+        live_admission()?;
+        let outcome =
+            async {
+                if !mail_refs_ok(MailScopeV1::Selection, refs) {
+                    return Err(MailError::InvalidInput);
+                }
+                let refs = refs.to_vec();
+                db(move |cache| {
+                    let mut states = Vec::with_capacity(refs.len());
+                    for reference in &refs {
+                        // `before_uid` is exclusive: the first row is this uid or
+                        // an older one.
+                        let rows = cache.cached_headers(
+                            &reference.account,
+                            &reference.folder,
+                            reference.uid.checked_add(1),
+                            1,
+                        )?;
+                        states.extend(rows.iter().filter(|row| row.uid == reference.uid).map(
+                            |row| {
+                                (
+                                    row.uid,
+                                    row.flags & FLAG_SEEN != 0,
+                                    row.flags & FLAG_FLAGGED != 0,
+                                )
+                            },
+                        ));
+                    }
+                    Ok(states)
+                })
+                .await
+            }
+            .await;
+        log("ask_flag_state", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
     /// Sends one plain-text message: no Bcc, attachment, HTML or reply header.
     /// The caller has checked the addresses; the engine checks them again.
     pub(crate) async fn ask_send(
@@ -4216,6 +4330,41 @@ pub(crate) mod ask_tools {
                 Err(MailErrorV1::Disabled)
             );
             assert_eq!(admission(true, true), Err(MailErrorV1::Private));
+        }
+
+        fn reference(account: &str, folder: &str, uid: u32) -> MailRefV1 {
+            MailRefV1 {
+                account: account.to_owned(),
+                folder: folder.to_owned(),
+                uid,
+            }
+        }
+
+        #[test]
+        fn copy_arguments_are_checked_without_touching_the_cache() {
+            let one = reference("m01", "INBOX", 7);
+            assert_eq!(
+                copy_args(std::slice::from_ref(&one), "Work"),
+                Ok(("m01".to_owned(), "INBOX".to_owned(), vec![7]))
+            );
+            let too_many: Vec<_> = (1..=51).map(|uid| reference("m01", "INBOX", uid)).collect();
+            assert!(copy_args(&too_many[..50], "Work").is_ok());
+            for (refs, target) in [
+                (Vec::new(), "Work"),
+                (too_many.clone(), "Work"),
+                (vec![one.clone(), reference("m02", "INBOX", 8)], "Work"),
+                (vec![one.clone(), reference("m01", "Sent", 8)], "Work"),
+                (vec![reference("m01", "INBOX", 0)], "Work"),
+                (vec![one.clone()], "INBOX"),
+                (vec![one.clone()], "Wo\nrk"),
+                (vec![one.clone()], ""),
+            ] {
+                assert_eq!(
+                    copy_args(&refs, target),
+                    Err(MailError::InvalidInput),
+                    "{refs:?} {target:?}"
+                );
+            }
         }
 
         #[tokio::test]
