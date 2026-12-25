@@ -23136,8 +23136,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator; clippy, typecheck and eslint pass
 
 ### T-1196 · Mail: the Sent folder shows the person's own name on every row instead of the recipient
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1196-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23150,12 +23150,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Sent lists who the mail went to.
 - verify: pnpm --dir frame run check
 - commit: ce771c2cf
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): forced set (owner was phase-T-1196-claude)
 - note (2026-12-25, reynan-claude): forced done (owner was phase-T-1196-claude)
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Landed by the orchestrator: the worker's land check had passed, only the main checkout was busy
 - note (2026-12-25, reynan-claude): reopened — Reopened: the dispatched worker has to finish it
+- note (2026-12-25, phase-T-1196-claude): verify deferred
+- note (2026-12-25, phase-T-1196-claude): done — Checked against the task: on main as ce771c2cf
 
 ### T-1197 · Mail: a failed sign-in shows only deep in Settings
 - status: done
