@@ -23000,6 +23000,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — walkTo(name) replaces the counted clicks. The page only closed after a test had timed out; with the fix all 13 pass, and a probe kept the Work step open for 60 s with constant elements, animations and memory. Why the test tool loses the page after that timeout was not found.
 
+### T-1190 · Bitwarden passkey and unlock page opens floating over the website instead of as a new tab
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: crates/zephium-app
+- why: reynan asked on 2026-12-25 whether the passkey page can float instead of opening a new tab. The float card window (DEC-119) cannot hold it: it shows only Zephium's own cards. Glance (T-948) already floats a real page over a tab.
+- summary: An extension's popout (passkey choice, unlock) is shown in the Glance overlay above the page that asked, small and centred, and closes back to that page.
+- files: crates/zephium-app/src/shell/extension_popouts.rs,crates/zephium-app/src/shell/glance.rs,crates/zephium-engine/src/host/page_open.rs,crates/zephium-webext/src/windows/worker-compat.js,frame/src/features/glance
+- steps:
+  1. Waits for reynan's go. Then split into level 2 tasks.
+  2. Probe first (10 minutes, unlocked vault needed): open Bitwarden's popout as a Glance page on the installed build or a dev build; check that it renders (T-650: adopted native popups were blank), that the extension sees the tab (a Glance page lives outside every space) and that its messages arrive (T-769)
+  3. Shell: a popout asked for by an extension page opens as a Glance over its opener, about 400 x 640, instead of a tab; too small a window keeps today's tab
+  4. Bar above it: the extension's name and Close only; no Split; Open as tab stays as the way out
+  5. Keep T-796: closing it fires windows.onRemoved for the synthetic window id, focus returns to the opener; tab switch must not lose an unfinished request without telling the site
+  6. Keep T-780: never the Windows passkey dialog. Only installed extensions' own pages qualify, never a web page
+  7. Tests: opens as overlay, closes with Escape and Close, falls back to a tab; worker-compat tests stay green
+- accept: GitHub > Sign in with a passkey shows Bitwarden's choice floating over GitHub; choosing signs in, closing makes GitHub offer Retry; unlock works the same way; no new tab appears.
+- verify: cargo test -p zephium-app --locked extension_popouts
+- note (2026-12-25, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
