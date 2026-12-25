@@ -490,7 +490,11 @@
 
   <!-- A private window has no figures; what it promises stands in their place. -->
   {#if incognito}
-    <p class="note">{m.ntp_private()}</p>
+    <ul class="note">
+      <li>{m.ntp_private_not_kept()}</li>
+      <li>{m.ntp_private_kept()}</li>
+      <li>{m.ntp_private_seen()}</li>
+    </ul>
   {:else if figures.length}
     <!-- The day in figures, along the foot of the page; they step aside
          while a search is open. -->
@@ -793,8 +797,9 @@
     inset-inline: 0;
     inset-block-end: 28px;
     margin: 0 auto;
-    padding-inline: 24px;
-    color: var(--color-faint);
+    padding: 0 24px;
+    list-style: none;
+    color: var(--color-label-secondary);
     font-size: var(--text-label);
     line-height: 1.5;
     text-align: center;

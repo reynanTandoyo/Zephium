@@ -103,6 +103,18 @@ button {
   background: var(--color-chrome);
 }
 
+/* A private window has a ground of its own in every tier, so it is known at a
+   glance beside a normal one (T-1224). */
+.shell[data-private],
+:root[data-material="none"] .shell[data-caption][data-private] {
+  background: rgb(38 20 62 / 0.88);
+}
+
+:root[data-theme="light"] .shell[data-private],
+:root[data-material="none"][data-theme="light"] .shell[data-caption][data-private] {
+  background: rgb(217 205 242 / 0.88);
+}
+
 /* Stands in for the content WebView when a tab has no page yet, so switching
    between a live page and the new tab never changes the window's shape.
    Solid, and deliberately: a live page is opaque, so a translucent new tab or

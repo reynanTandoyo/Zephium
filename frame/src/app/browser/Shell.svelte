@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { IncognitoIcon } from "@hugeicons/core-free-icons";
+  import Icon from "$shared/ui/Icon";
   const loadWorkWorkspace = () => import("./WorkWorkspace.svelte");
   // Dynamic like the panel's own path to Notes, so the feature's entry is
   // never a startup request.
@@ -689,6 +691,8 @@
       {:else if compact}<AddressField {compact} /><StoreInstallRail />
       {:else if !incognito && browserPage.enabledModes().length > 1}<div class="sidebar-head">
           <ModeTabs />
+        </div>{:else if incognito}<div class="private-head" data-tauri-drag-region>
+          <Icon icon={IncognitoIcon} size={16} /><span>{m.private_title()}</span>
         </div>{/if}
       <!-- One column in both environments: only what it lists changes, and the
            new list settles in where the old one was. -->
@@ -1145,6 +1149,22 @@
   .stage-column > :global(main) {
     flex: 1;
     min-height: 0;
+  }
+
+  /* Names the window where the modes stand in a normal one (T-1224). */
+  .private-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    block-size: 32px;
+    margin-block-end: 6px;
+    border-radius: var(--radius-row);
+    background: var(--color-fill);
+    color: var(--color-text);
+    font-size: var(--text-body);
+    font-weight: 600;
   }
 
   .rail-search {
