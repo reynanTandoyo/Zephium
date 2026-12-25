@@ -22928,6 +22928,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: node --test scripts/fork/affected-tests.test.mjs
 - note (2026-12-25, reynan-claude): added
 
+### T-1187 · phase-test: run the slow main window component tests in two browsers at once
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: test
+- why: TEST is 49% of the cycle time of batches 33 to 36, and this folder is the largest part of a run.
+- summary: The app/browser component folder took 13.4 of the 22 minutes of the last batch 36 test run (52 files, 360 tests, one file after another); only 7.1 minutes were test time. Split a large folder into two groups of files and run each in its own vitest process with its own browser.
+- files: scripts/fork/phase-test.ps1,scripts/fork/affected-tests.mjs,scripts/fork/affected-tests.test.mjs
+- steps:
+  1. Trial first, at most 10 minutes: two vitest processes with half of the app/browser files each, at the same time; compare the results and the wall time with one process
+  2. Keep fileParallelism: false in frame/vitest.config.ts: parallel files in one browser overflow Playwright's request window (comment there). Two processes have a window each
+  3. If the trial is clean: split a folder with more than about 20 selected files into two groups balanced by the last run's file times, each with its own step name, log and json, so a rerun repeats only the group that failed
+  4. If tests fail only when run side by side, drop the idea and note which ones; never loosen a test for it
+- accept: The app/browser folder runs in two groups with the same tests and results as before, and in clearly less wall time.
+- verify: node --test scripts/fork/affected-tests.test.mjs
+- note (2026-12-25, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
