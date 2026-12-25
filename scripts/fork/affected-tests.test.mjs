@@ -1,9 +1,11 @@
 // Fork-owned (T-1183). node --test scripts/fork/affected-tests.test.mjs
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { affectedTests } from "./affected-tests.mjs";
 
 const frame = mkdtempSync(join(tmpdir(), "affected-"));
@@ -62,7 +64,7 @@ test("a registry selects only its own tests", () => {
   assert.equal(result.notes.length, 1);
 });
 
-test("styles, configuration, catalogs and test support are not narrowed", () => {
+test("styles, configuration, uncompared catalogs and test support are not narrowed", () => {
   for (const path of [
     "frame/src/styles/a.css",
     "frame/vitest.config.ts",
@@ -71,4 +73,64 @@ test("styles, configuration, catalogs and test support are not narrowed", () => 
   ]) {
     assert.ok(affectedTests(frame, [path]).whole, path);
   }
+});
+
+const catalog = (messages) => {
+  mkdirSync(join(frame, "messages"), { recursive: true });
+  writeFileSync(join(frame, "messages/en.json"), JSON.stringify(messages));
+};
+const compare = (before) =>
+  affectedTests(frame, ["frame/messages/en.json"], { readBase: () => before });
+
+test("a catalog selects the tests of the files that name a changed key", () => {
+  writeFileSync(join(frame, "src/features/y/y.ts"), "export const y = m.new_tab();");
+  writeFileSync(join(frame, "src/features/x/x.ts"), "export const x = m.new_tab_long();");
+  const mock = ["src/features/y/tests/mock.component.test.ts"];
+  const before = { new_tab: "New tab", new_tab_long: "Long" };
+  for (const now of [
+    { ...before, new_tab: "Tab" },
+    { new_tab_long: "Long" },
+  ]) {
+    catalog(now);
+    assert.deepEqual(compare(JSON.stringify(before)).tests, mock);
+  }
+  catalog(before);
+  assert.deepEqual(compare(JSON.stringify({ new_tab_long: "Long" })).tests, mock);
+  assert.deepEqual(compare(JSON.stringify(before)).tests, []);
+});
+
+test("a catalog that cannot be read or parsed is not narrowed", () => {
+  catalog({});
+  assert.ok(compare("{").whole);
+  writeFileSync(join(frame, "messages/en.json"), "{");
+  assert.ok(compare("{}").whole);
+  rmSync(join(frame, "messages/en.json"));
+  assert.ok(compare("{}").whole);
+});
+
+// Runs Get-VitestFailedFiles of phase-test.ps1 on the given output lines.
+function failedFiles(lines) {
+  const script = fileURLToPath(new URL("./phase-test.ps1", import.meta.url));
+  const command = `
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:SCRIPT, [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-VitestFailedFiles' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $root = 'C:/repo'
+    Get-VitestFailedFiles 'none.json' @($env:LINES | ConvertFrom-Json)`;
+  const output = execFileSync("pwsh", ["-NoProfile", "-Command", command], {
+    encoding: "utf8",
+    env: { ...process.env, SCRIPT: script, LINES: JSON.stringify(lines) },
+  });
+  return output.split(/\r?\n/).filter(Boolean);
+}
+
+test("unhandled errors name the files to rerun", { skip: process.platform !== "win32" }, () => {
+  const caught = (count) => `Vitest caught ${count} unhandled errors during the test run.`;
+  const origin = (file) => `This error originated in "${file}" test file. It doesn't mean`;
+  const a = "src/features/x/a.component.test.ts";
+  const b = "src/features/x/b.component.test.ts";
+  assert.deepEqual(failedFiles([caught(2), origin(a), origin(`C:/repo/frame/${b}`)]), [a, b]);
+  assert.deepEqual(failedFiles([caught(1), origin(a), ` FAIL  ${b} > x`]), [b, a].sort());
+  assert.deepEqual(failedFiles([caught(2), origin(a), ` FAIL  ${b} > x`]), []);
+  assert.deepEqual(failedFiles([caught(1)]), []);
 });

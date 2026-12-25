@@ -5,14 +5,16 @@
 # at the end, and the exit code is 1 if any step failed.
 # Component tests (T-1183): affected-tests.mjs follows the import graph and each
 # folder step runs only the files that reach a changed file. Styles, config,
-# message catalogs, shared/testing or a failing script run the whole folders.
+# shared/testing or a failing script run the whole folders. A message catalog
+# counts as a change of the files that name one of its changed keys (T-1186).
 # Two lanes run side by side, cargo steps and frame steps; neither stops at a
 # failure. A step's output is printed in one piece when it ends.
 # Every step prints its duration, and the end shows a table of all steps.
 # Rerun only what failed (DEC-068 rule 3): when a Vitest step fails, the failed
 # test files are recorded (target\phase-test\failed-vitest.txt). The next run of
 # that step runs only those files; when they pass, the step counts as passed.
-# -Full runs the whole Vitest step again instead.
+# -Full runs the whole Vitest step again instead. An unhandled error counts
+# against the test file Vitest names for it; without a name the whole step reruns.
 # A changed vendored fork (vendor/<name>, excluded from the root workspace with
 # its own manifest and lockfile) gets the unit tests of its own manifest.
 # A step that already passed on the same inputs is skipped (DEC-068 rule 3):
@@ -168,9 +170,10 @@ foreach ($module in (@($modules) + @($importers))) {
 
 # --- Component tests that reach a change --------------------------------------
 # Returns $null when the graph cannot narrow the change (or the script fails).
-function Get-AffectedTests([string[]]$files, [switch]$Quiet) {
+# $since is the commit the files changed since; message catalogs are compared to it.
+function Get-AffectedTests([string[]]$files, [string]$since, [switch]$Quiet) {
   try {
-    $lines = @($files | node (Join-Path $root "scripts/fork/affected-tests.mjs"))
+    $lines = @($files | node (Join-Path $root "scripts/fork/affected-tests.mjs") --base $since)
     $code = $LASTEXITCODE
   } catch {
     $lines = @("# whole folders: affected-tests.mjs could not run: $_")
@@ -190,7 +193,7 @@ function Get-TestFolder([string]$test) {
 }
 $componentFiles = @{}
 $affected = $null
-if ($frameChanged) { $affected = Get-AffectedTests $changed }
+if ($frameChanged) { $affected = Get-AffectedTests $changed $mergeBase }
 if ($null -ne $affected) {
   $componentDirs.Clear()
   foreach ($test in $affected) {
@@ -301,7 +304,9 @@ function Get-NarrowedFiles($step) {
   if (-not $step.Project -or $Full) { return @() }
   return @($failedFiles[$step.Name] | Where-Object { $_ -and (Test-Path (Join-Path "frame" $_)) })
 }
-# Failed test files from Vitest's JSON report, else from FAIL lines of its output.
+# Failed test files from Vitest's JSON report, else from FAIL lines of its output,
+# plus the files named for unhandled errors (the report lists none of those).
+# Nothing when an unhandled error names no file: the whole step must run again.
 function Get-VitestFailedFiles([string]$jsonFile, $outputLines) {
   $found = New-Object System.Collections.Generic.SortedSet[string]
   $prefix = ($root -replace '\\', '/').TrimEnd('/') + "/frame/"
@@ -316,11 +321,24 @@ function Get-VitestFailedFiles([string]$jsonFile, $outputLines) {
       }
     } catch { }
   }
+  $errors = 0
+  $named = @()
+  foreach ($line in @($outputLines)) {
+    $text = $line -replace '\x1b\[[0-9;]*m', ''
+    if ($text -match 'Vitest caught (\d+) unhandled error') { $errors += [int]$Matches[1] }
+    if ($text -match 'This error originated in "([^"]+)" test file') {
+      $path = $Matches[1] -replace '\\', '/'
+      if ($path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { $path = $path.Substring($prefix.Length) }
+      $named += $path.TrimStart('/')
+    }
+  }
+  if ($named.Count -lt $errors) { return @() }
   if ($found.Count -eq 0) {
     foreach ($line in @($outputLines)) {
       if ($line -match 'FAIL\s+(?:\|[^|]+\|\s+)?(src/[^\s>]+?\.test\.ts)') { [void]$found.Add($Matches[1]) }
     }
   }
+  foreach ($path in $named) { [void]$found.Add($path) }
   return @($found)
 }
 # The commits a component folder passed at: its keys hold the frame tree it
@@ -349,7 +367,7 @@ function Test-UnchangedSincePass($step) {
     $since = @(git diff --name-only $sha HEAD -- frame | Where-Object { $_ })
     if ($since.Count -eq 0) { return $sha }
     if ($null -ne $affected) {
-      $again = Get-AffectedTests $since -Quiet
+      $again = Get-AffectedTests $since $sha -Quiet
       if ($null -eq $again) { continue }
       if (@($again | Where-Object { (Get-TestFolder $_) -eq "src/$dir" }).Count -eq 0) { return $sha }
       continue
