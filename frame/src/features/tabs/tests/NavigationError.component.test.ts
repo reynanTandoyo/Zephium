@@ -8,6 +8,9 @@ import NavigationError from "../components/NavigationError.svelte";
 const continued = vi.hoisted(() => vi.fn(async () => ({ outcome: "accepted" })));
 const relaunched = vi.hoisted(() => vi.fn(async () => true));
 const left = vi.hoisted(() => vi.fn(async () => ({ accepted: true, operation_id: null })));
+const navigated = vi.hoisted(() =>
+  vi.fn(async (_id: string, _input: string) => ({ accepted: true })),
+);
 const unblocked = vi.hoisted(() =>
   vi.fn(async (_id: string, _url: string) => ({ accepted: true, operation_id: null })),
 );
@@ -19,6 +22,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     appRelaunch: relaunched,
     tabsLeaveBlockedPage: left as never,
     tabsContinuePastBlock: unblocked as never,
+    tabsNavigate: navigated as never,
   });
 });
 
@@ -27,6 +31,7 @@ afterEach(() => {
   relaunched.mockClear();
   left.mockClear();
   unblocked.mockClear();
+  navigated.mockClear();
 });
 
 function show(failure: TabFailure) {
@@ -151,4 +156,29 @@ test("a page the other lists refuse says it is an ad or tracking redirect", asyn
   await expect
     .element(page.getByRole("alert"))
     .toHaveTextContent("a known ad or tracking redirect, blocked by your filter lists");
+});
+
+test("an address that leads nowhere can be searched for as words (T-1223)", async () => {
+  show({
+    url: "https://www.cloud-atlas.example/page?q=1",
+    reason: "host_not_found",
+    can_continue: false,
+  });
+  await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await page.getByRole("button", { name: "Search for “cloud atlas example”" }).click();
+  expect(navigated).toHaveBeenCalledExactlyOnceWith("tab-7", "cloud atlas example");
+});
+
+test("no search is offered for a number address or a secure-connection failure", async () => {
+  const first = await show({
+    url: "http://192.168.1.77/",
+    reason: "unreachable",
+    can_continue: false,
+  });
+  await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /Search for/u })).not.toBeInTheDocument();
+  await first.unmount();
+  show({ url: "https://bank.example/", reason: "insecure", can_continue: false });
+  await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /Search for/u })).not.toBeInTheDocument();
 });

@@ -9,7 +9,14 @@
   } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import { settle } from "$domain/operations";
+  import {
+    Alert02Icon,
+    Globe02Icon,
+    ShieldAlertIcon,
+    WifiDisconnected01Icon,
+  } from "@hugeicons/core-free-icons";
   import Button from "$shared/ui/Button";
+  import Icon from "$shared/ui/Icon";
 
   let { tab, failure }: { tab: TabView; failure: TabFailure } = $props();
   let details = $state(false);
@@ -24,6 +31,29 @@
       return failure.url;
     }
   });
+
+  const icon = $derived(
+    failure.reason === "offline"
+      ? WifiDisconnected01Icon
+      : failure.reason === "insecure" || failure.reason === "blocked"
+        ? ShieldAlertIcon
+        : failure.reason === "crashed" || failure.reason === "restart_required"
+          ? Alert02Icon
+          : Globe02Icon,
+  );
+  /** The address as words to search for, where the address itself leads nowhere.
+   *  Several words always mean a search, never another address. */
+  const words = $derived(
+    ["host_not_found", "unreachable", "timed_out"].includes(failure.reason)
+      ? host
+          .replace(/:\d+$/u, "")
+          .replace(/^www\./u, "")
+          .split(/[.-]+/u)
+          .filter(Boolean)
+          .join(" ")
+      : "",
+  );
+  const searchable = $derived(words.includes(" ") && !/^[\d ]+$/u.test(words));
 
   const help: Record<TabFailure["reason"], () => string> = {
     offline: m.navigation_error_offline,
@@ -99,6 +129,7 @@
     data-zephium-blocked-tab={tab.id}
     data-zephium-blocked-url={failure.url}
   >
+    <span class="mark" aria-hidden="true"><Icon {icon} size={26} /></span>
     <h1>{m.navigation_blocked_title({ host })}</h1>
     <p>{blocked[failure.blocked ?? "filter_lists"]()}</p>
     <Button variant="primary" pending={acting} onclick={leaveBlocked}
@@ -113,6 +144,7 @@
   </div>
 {:else}
   <div class="failed-page" role="alert">
+    <span class="mark" aria-hidden="true"><Icon {icon} size={26} /></span>
     <h1>
       {failure.reason === "restart_required"
         ? m.navigation_error_restart_required_title()
@@ -125,12 +157,19 @@
     <p>{help[failure.reason]()}</p>
     {#if failure.certificate}<p>{certificate[failure.certificate]()}</p>{/if}
     {#if failure.reason === "restart_required"}
-      <Button pending={restarting} onclick={restart}>{m.navigation_error_restart()}</Button>
+      <Button variant="primary" pending={restarting} onclick={restart}
+        >{m.navigation_error_restart()}</Button
+      >
       {#if restartFailed}<p>{m.navigation_error_restart_failed()}</p>{/if}
     {:else}
-      <Button onclick={() => tabs.navigate(tab.id, failure.url)}
-        >{failure.reason === "crashed" ? m.navigation_error_reload() : m.surface_retry()}</Button
-      >
+      <div class="ways">
+        <Button variant="primary" onclick={() => tabs.navigate(tab.id, failure.url)}
+          >{failure.reason === "crashed" ? m.navigation_error_reload() : m.surface_retry()}</Button
+        >
+        {#if searchable}<Button onclick={() => tabs.navigate(tab.id, words)}
+            >{m.navigation_error_search({ text: words })}</Button
+          >{/if}
+      </div>
     {/if}
     {#if failure.certificate && failure.can_continue}
       <Button
@@ -165,6 +204,25 @@
     text-align: center;
   }
 
+  .mark {
+    display: grid;
+    place-items: center;
+    inline-size: 60px;
+    block-size: 60px;
+    margin-block-end: 6px;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: var(--color-muted);
+  }
+
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-block-start: 6px;
+  }
+
   h1 {
     margin: 0;
     max-inline-size: 48ch;
@@ -182,7 +240,8 @@
 
   p {
     margin: 0;
-    max-inline-size: 40ch;
+    max-inline-size: 56ch;
+    text-wrap: balance;
     color: var(--color-muted);
     font-size: var(--text-body);
   }
