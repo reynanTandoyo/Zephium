@@ -23001,10 +23001,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — walkTo(name) replaces the counted clicks. The page only closed after a test had timed out; with the fix all 13 pass, and a probe kept the Work step open for 60 s with constant elements, animations and memory. Why the test tool loses the page after that timeout was not found.
 
 ### T-1190 · Bitwarden's passkey page ('Log in with passkey?') opens floating over the website instead of as a new tab
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-25T14:20+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 4 · type: feature · area: crates/zephium-app
 - why: reynan asked on 2026-12-25 whether the passkey page can float instead of opening a new tab. The float card window (DEC-119) cannot hold it: it shows only Zephium's own cards. Glance (T-948) already floats a real page over a tab.
 - summary: The passkey page a website's sign-in opens is shown in the Glance overlay above that website, small and centred, and closes back to it. The toolbar popup does not change.
@@ -23017,8 +23015,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Live: locked vault first (the unlock step of the same request), then reynan picks a passkey
 - accept: GitHub > Sign in with a passkey shows Bitwarden's passkey choice floating over GitHub; choosing signs in, closing makes GitHub offer Retry; no new tab appears. With a locked vault the unlock step of the same request floats too. The toolbar popup and other extension pages behave as before.
 - verify: cargo test -p zephium-app --locked extension_popouts
+- commit: a81bf7dde
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): reynan 2026-12-25: only the passkey page, not the extension. Scope: popouts of a passkey request (Bitwarden: singleActionPopout=vault_Fido2Popout_..., route /fido2, and the unlock step of that request). An unlock page opened for another reason and all other extension pages stay tabs.
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Passkey page floats as a Glance popout (420 x 640), named by the extension, no split; other extension pages stay tabs. fmt, clippy (app, ipc), lint, styles pass; tests and bindings run in TEST.
 
 ## Done
 
