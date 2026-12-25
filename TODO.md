@@ -23001,20 +23001,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — walkTo(name) replaces the counted clicks. The page only closed after a test had timed out; with the fix all 13 pass, and a probe kept the Work step open for 60 s with constant elements, animations and memory. Why the test tool loses the page after that timeout was not found.
 
 ### T-1190 · Bitwarden's passkey page ('Log in with passkey?') opens floating over the website instead of as a new tab
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-25T14:20+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 4 · type: feature · area: crates/zephium-app
 - why: reynan asked on 2026-12-25 whether the passkey page can float instead of opening a new tab. The float card window (DEC-119) cannot hold it: it shows only Zephium's own cards. Glance (T-948) already floats a real page over a tab.
 - summary: The passkey page a website's sign-in opens is shown in the Glance overlay above that website, small and centred, and closes back to it. The toolbar popup does not change.
-- files: crates/zephium-app/src/shell/extension_popouts.rs,crates/zephium-app/src/shell/glance.rs,crates/zephium-engine/src/host/page_open.rs,crates/zephium-webext/src/windows/worker-compat.js,frame/src/features/glance
+- files: crates/zephium-app/src/shell/extension_popouts.rs,crates/zephium-app/src/shell/glance.rs,crates/zephium-app/src/shell/overlay_layout.rs,crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/tests/extension_popouts.rs,crates/zephium-ipc/src/lib.rs,frame/src/domain/layout/layout.svelte.ts,frame/src/features/glance/components/GlanceBar.svelte,frame/src/features/glance/tests/GlanceBar.component.test.ts,frame/src/shared/ipc/bindings.ts
 - steps:
-  1. Waits for reynan's go. Then split into level 2 tasks.
-  2. Probe first (10 minutes, unlocked vault needed): open Bitwarden's popout as a Glance page on the installed build or a dev build; check that it renders (T-650: adopted native popups were blank), that the extension sees the tab (a Glance page lives outside every space) and that its messages arrive (T-769)
-  3. Shell: a popout asked for by an extension page opens as a Glance over its opener, about 400 x 640, instead of a tab; too small a window keeps today's tab
-  4. Bar above it: the extension's name and Close only; no Split; Open as tab stays as the way out
-  5. Keep T-796: closing it fires windows.onRemoved for the synthetic window id, focus returns to the opener; tab switch must not lose an unfinished request without telling the site
-  6. Keep T-780: never the Windows passkey dialog. Only installed extensions' own pages qualify, never a web page
-  7. Tests: opens as overlay, closes with Escape and Close, falls back to a tab; worker-compat tests stay green
+  1. Shell: a passkey popout asked for by the page in front opens as a Glance over it, 420 x 640 at most; without room, in a private window or behind another page it stays a tab
+  2. Closing by the page, Escape, Close or a tab switch ends it, so the extension hears windows.onRemoved (T-796); focus returns to the website
+  3. Bar: the extension's name, Open as tab, Close; no split
+  4. Regenerate the bindings in TEST
+  5. Live: locked vault first (the unlock step of the same request), then reynan picks a passkey
 - accept: GitHub > Sign in with a passkey shows Bitwarden's passkey choice floating over GitHub; choosing signs in, closing makes GitHub offer Retry; no new tab appears. With a locked vault the unlock step of the same request floats too. The toolbar popup and other extension pages behave as before.
 - verify: cargo test -p zephium-app --locked extension_popouts
 - note (2026-12-25, reynan-claude): added
