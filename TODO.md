@@ -23106,6 +23106,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Do not loosen what the tests check
 - accept: Both pass 20 times in a row while a build runs.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/PermissionToggle.component.test.ts src/features/mail/tests/MessageListSelect.component.test.ts
+- verified: 2026-12-25
 - commit: 4a009a62917e857d4f3acc78e046f8bdfba1aacd
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23113,8 +23114,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, phase-T-1194-claude): done — PermissionToggle waits for the menu's queued focus move before ArrowDown; MessageListSelect parks the pointer on an empty spot before comparing colours. Tests not run in CODE (deferred).
 
 ### T-1195 · The ad blocker's filter lists have not updated since 4 December: its cleanup refuses the fork's own folder
-- status: done
-- owner: reynan-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-blocker-update
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23127,17 +23128,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Settings and site menu: 'Lists from <date>' and a plain warning when they are older than 7 days
   5. Live: the profile's folder stays as it is; after the start the lists refresh and the warning goes
 - accept: Lists refresh again on the installed app without touching the profile folder; a failure leaves its kind in the log.
-- verify: cargo test -p zephium-blocker-update --locked official_store
+- verify: $env:AWS_LC_SYS_PREBUILT_NASM = '1'; cargo test --config scripts/fork/user-folder-runner.toml -p zephium-blocker-update --features official-https --locked official_store
+- attempts: 1
 - commit: f677ee82ae14f642769bf4b026dce7aa37430246
-- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): forced claim (files held by T-1220)
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator; clippy, typecheck and eslint pass
+- note (2026-12-25, phase): stuck — verify failed after done: NASM command not found! Build cannot continue. | note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace | warning: build failed, waiting for other jobs to finish...
 
 ### T-1196 · Mail: the Sent folder shows the person's own name on every row instead of the recipient
-- status: done
-- owner: phase-T-1196-claude
+- status: blocked
+- owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23148,9 +23150,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Read that commit against the accept line; change something only if it is wrong
   3. Then finish with phase land T-1196 (no commits of your own are needed) and phase leave T-1196
 - accept: Sent lists who the mail went to.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MessageListRecipient.component.test.ts
+- attempts: 1
 - commit: ce771c2cf
-- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): forced set (owner was phase-T-1196-claude)
 - note (2026-12-25, reynan-claude): forced done (owner was phase-T-1196-claude)
@@ -23159,10 +23161,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): reopened — Reopened: the dispatched worker has to finish it
 - note (2026-12-25, phase-T-1196-claude): verify deferred
 - note (2026-12-25, phase-T-1196-claude): done — Checked against the task: on main as ce771c2cf
+- note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
 
 ### T-1197 · Mail: a failed sign-in shows only deep in Settings
-- status: done
-- owner: phase-T-1197-claude
+- status: blocked
+- owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23173,16 +23176,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Accounts list: the same mark and action on the row
   3. Test folded, unfolded and after a successful sign-in
 - accept: A failed account is visible in Mail without opening anything.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/FolderTreeSignIn.component.test.ts src/features/accounts/tests/AccountsList.component.test.ts
+- attempts: 1
 - commit: 3eaea6415d7353caf59cd3841becf66537f76678
-- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, phase-T-1197-claude): verify deferred
 - note (2026-12-25, phase-T-1197-claude): done — Warning mark with spoken label on the failed account's own row in Mail sidebar (folded too) and in Settings > Accounts; click lands on Sign in again. Component tests added, not run (CODE); check deferred.
+- note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
 
 ### T-1198 · Calendar: Save and Cancel of a new event are cut off at the bottom of the window
-- status: done
-- owner: phase-T-1198-claude
+- status: blocked
+- owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23191,13 +23195,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - steps:
   1. Keep the buttons in a fixed foot of the panel; the fields scroll above it
 - accept: Save is visible at every window height.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/EventEditorFoot.component.test.ts
+- attempts: 1
 - commit: 60536d37431d242e335879273cbf222204d796b3
-- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): forced set (owner was phase-T-1198-claude)
 - note (2026-12-25, phase-T-1198-claude): verify deferred
 - note (2026-12-25, phase-T-1198-claude): done — EventEditor: Save, Cancel and a save error sit in a sticky foot at the panel's bottom; fields scroll above it. Not run in CODE; live look pending.
+- note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
 
 ### T-1199 · Reader view loses headings, pictures and links and puts spaces before commas
 - status: open
@@ -23241,8 +23246,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1201 · Calendar month: '1 more' although the day has room for it
-- status: done
-- owner: reynan-claude
+- status: blocked
+- owner: —
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23253,12 +23258,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Keep one row for 'n more' only when something is hidden
   3. Tests: 4 events in a high cell all show; in a low cell the count is right
 - accept: Events are hidden only when the cell is full.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/MonthGridRows.component.test.ts
+- attempts: 1
 - commit: 7428b57cfc19a5864559e369dcc79c524e198066
-- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator; quick checks (typecheck, eslint, prettier) pass
+- note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
 
 ### T-1202 · Small wording and format mistakes from the UI review
 - status: open
@@ -23309,8 +23315,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1205 · The Resources page is the heaviest page: about 45% of a core while it is open
-- status: done
-- owner: reynan-claude
+- status: blocked
+- owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: Performance check of 2026-12-25: every other page rests at 0 to 4% of a core.
@@ -23320,12 +23326,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Set the bars without a transition (or in a few steps), sample every 2 s
   2. Measure again with target/plan33/gpu.ps1: before 47% of a core, gpu 4.8%
 - accept: The page stays under 8% of a core while open.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project unit src/features/resources
+- attempts: 1
 - commit: 3e7463261eaa9b0ccf294d31354253fcf5e1a75f
-- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator; quick checks (typecheck, eslint, prettier) pass
+- note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
 
 ### T-1206 · Mail: one load in seven waits longer than 2 seconds for the server
 - status: done
@@ -23341,6 +23348,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Fetch only what is new since the last load
 - accept: 90% of the loads take under 1 s on the installed app.
 - verify: cargo test -p zephium-mail --locked
+- verified: 2026-12-25
 - commit: db01aeee5c83aa1b836557240fc2a6717fa4cdec
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23542,8 +23550,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): added
 
 ### T-1220 · Settings: search finds everyday words and every page
-- status: done
-- owner: phase-T-1220-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
@@ -23554,15 +23562,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Add entries for the 14 pages; a result opens the page and marks the setting
   3. Test with about 40 words a person would type, each with the page it must open
 - accept: Every word of the test list finds its setting; no page is missing from search.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project unit src/features/settings/tests/settings-words.test.ts src/features/settings/tests/settings-model.test.ts
+- attempts: 1
 - commit: 2535834f22a668a93dde0248b3c937949c08a911
-- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, phase-T-1220-claude): verify deferred
 - note (2026-12-25, phase-T-1220-claude): done — Everyday search words for 15+ pages and common settings, English messages; test added, not run (CODE); other languages fall back to English
 - note (2026-12-25, phase-T-1220-claude): reopened — Land the words named in the summary that the first commit missed
 - note (2026-12-25, phase-T-1220-claude): verify deferred
 - note (2026-12-25, phase-T-1220-claude): done — Also Bitwarden, extension, voice, incognito, 24-hour, working hours; test not run (CODE)
+- note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
 
 ### T-1221 · Mail: writing a mail is easy to read and starts with formatting
 - status: done
@@ -23711,6 +23720,38 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. File what is below 8 as new tasks; record the result with dossier found
 - accept: New scores for all areas are in the dossier, each fault has a task.
 - verify: todo check
+- note (2026-12-25, reynan-claude): added
+
+### T-1230 · The notice 'Old browsing data' never goes away after Zephium was ended by force
+- status: dropped
+- owner: —
+- priority: P3 · difficulty: 3 · type: bug · area: crates/zephium-engine
+- milestone: T-1208
+- why: UI review of 2026-12-25; the text itself was simplified in T-1202
+- summary: Leftover folders in privileged-runtime from runs that were ended by force (installs and live checks on 2026-12-25) have no complete process record, so the cleanup rightly refuses them, at every start again, and the notice stays for good.
+- files: crates/zephium-engine/src/
+- steps:
+  1. Read how a run records its processes and why the record of a killed run is incomplete
+  2. After a restart of Windows no process of an earlier boot can live: compare the boot time with the folder's age and let the cleanup take folders older than this boot
+  3. Never touch a folder of the running boot without a complete record; tests for both
+- accept: After a Windows restart the old folders are gone and so is the notice.
+- verify: cargo test -p zephium-engine --features agentic-browser --locked privileged
+- note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): dropped — Not a fault: webview2_runtime.rs already clears folders of an earlier Windows boot (boot registry key, 'until reboot' rule). The four folders are all from 2026-12-25, after the last boot; they go with the next Windows restart. Only the text was simplified (T-1202).
+
+### T-1231 · Reader view: show the article's pictures
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: feature · area: desktop
+- milestone: T-1208
+- why: UI review of 2026-12-25
+- summary: Split from T-1199: text, headings and links are kept; pictures are still missing because the page read has no picture addresses and the frame may not load from websites.
+- files: desktop/src/reader.rs,frame/src/features/reader/
+- steps:
+  1. Decide how a picture reaches the frame without opening the frame to websites, for example read from the page's own loaded pictures as bounded data
+  2. Only pictures inside the article, with their description; a limit for size and number
+- accept: A Wikipedia article shows its pictures in the reader; the frame's security rules are unchanged.
+- verify: cargo test -p zephium-desktop --locked reader
 - note (2026-12-25, reynan-claude): added
 
 ## Done

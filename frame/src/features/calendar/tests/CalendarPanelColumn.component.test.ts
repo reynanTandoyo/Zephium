@@ -238,12 +238,12 @@ describe("Calendar side panel look (T-794)", () => {
     const background = look.backgroundColor;
     expect(background).toBe(surface());
 
-    // Held off the page's edges by the 8px gutter, and off the grid beside it.
+    // A third panel beside the grid: as tall as the page, 8px off the grid (T-1200).
     const pageBox = rect(host.querySelector(".page")!);
     const details = rect(panel);
-    expect(details.y - pageBox.y).toBeCloseTo(8, 0);
-    expect(pageBox.y + pageBox.height - (details.y + details.height)).toBeCloseTo(8, 0);
-    expect(pageBox.x + pageBox.width - (details.x + details.width)).toBeCloseTo(8, 0);
+    expect(details.y - pageBox.y).toBeCloseTo(0, 0);
+    expect(pageBox.y + pageBox.height - (details.y + details.height)).toBeCloseTo(0, 0);
+    expect(pageBox.x + pageBox.width - (details.x + details.width)).toBeCloseTo(0, 0);
     const main = rect(host.querySelector(".main")!);
     expect(details.x - (main.x + main.width)).toBeCloseTo(8, 0);
 
@@ -279,7 +279,7 @@ describe("Calendar side panel look (T-794)", () => {
     const scroller = column()!.querySelector<HTMLElement>("aside.panel")!;
     expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
     // The panel scrolls; the column around it does not grow past the page.
-    expect(box.height).toBeCloseTo(360 - 16, 0);
+    expect(box.height).toBeCloseTo(360, 0);
     scroller.scrollTop = scroller.scrollHeight;
     await nextFrame();
     expect(rect(column()!)).toEqual(box);
