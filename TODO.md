@@ -23024,6 +23024,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Passkey page floats as a Glance popout (420 x 640), named by the extension, no split; other extension pages stay tabs. fmt, clippy (app, ipc), lint, styles pass; tests and bindings run in TEST.
 - note (2026-12-25, reynan-claude): Live check 2026-12-25 found: Bitwarden's passkey page calls chrome.windows.update({width: 480}) as it loads; WebView2 moved the page inside its frame (native window at twice its offset), so the floating page showed nothing. Fixed with windows/page-windows.js; proven on the installed app by injecting the script before the rebuild.
 
+### T-1191 · Build the installer with all processor cores instead of one per crate
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: scripts/fork
+- why: reynan 2026-12-25: 'You currently only use 1 core. Why not 16'. The build is about 13 of the minutes of every batch.
+- summary: The release profile compiles each crate as one unit (codegen-units = 1), so the big Zephium crates near the end keep one core busy.
+- files: scripts/fork/phase-build.ps1
+- steps:
+  1. In phase-build.ps1 set CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 for the build only; Cargo.toml stays as upstream has it
+  2. The first build recompiles everything once; compare the second one with the 13.5 minutes of 2026-12-25 (same kind of change)
+  3. Compare installer and exe size, start time (log: window shown after) and a live check; take the setting back if the app gets clearly bigger or slower
+- accept: A usual build is clearly shorter, and the app is not noticeably bigger or slower.
+- verify: pwsh -NoProfile -Command "if (-not (Select-String -Path scripts/fork/phase-build.ps1 -Pattern CODEGEN_UNITS -Quiet)) { exit 1 }"
+- note (2026-12-25, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
