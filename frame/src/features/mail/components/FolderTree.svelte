@@ -6,6 +6,7 @@
   under "All inboxes" as virtual folders; their menu removes one.
 -->
 <script lang="ts">
+  import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
   import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
   import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
   import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
@@ -19,12 +20,14 @@
   import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
   import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
   import type { IconSvgElement } from "@hugeicons/svelte";
+  import { tick } from "svelte";
   import type { MailAccountV1, MailFolderRoleV1, MailFolderV1 } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import { ALL_INBOXES, folderFold, type MailStore } from "$domain/mail";
   import { colours } from "$domain/colours";
   import { SwatchGrid } from "$shared/ui/SwatchPicker";
   import Icon from "$shared/ui/Icon";
+  import { tooltip } from "$shared/ui/Tooltip";
   import {
     ContextMenu,
     contextMenuTrigger,
@@ -184,6 +187,17 @@
       aliases: account.aliases ?? [],
     });
     editingAccount = null;
+  }
+
+  /** The warning mark on an account's row: unfold it and land on "Sign in again". */
+  async function openSignIn(account: string) {
+    if (folderFold.isCollapsed(account)) folderFold.toggleAccount(account);
+    await tick();
+    const button = treeEl?.querySelector<HTMLElement>(
+      `section[data-account-id="${CSS.escape(account)}"] .failed-sign-in button`,
+    );
+    button?.scrollIntoView({ block: "nearest" });
+    button?.focus();
   }
 
   /** "Try again" beside a failed sign-in: the server is asked once more, nothing changes. */
@@ -484,6 +498,19 @@
           <span class="dot" style:background={account.colour} aria-hidden="true"></span>
           <span class="who">{account.display_name}</span>
         </button>
+        {#if account.sign_in_failed}
+          {@const warning = `${account.display_name || account.email}: ${m.accounts_sign_in_failed()}`}
+          <button
+            type="button"
+            class="sign-in-mark"
+            data-tauri-drag-region="false"
+            aria-label={warning}
+            use:tooltip={{ label: m.accounts_sign_in_failed() }}
+            onclick={() => void openSignIn(account.id)}
+          >
+            <Icon icon={Alert02Icon} size={14} />
+          </button>
+        {/if}
       </h3>
       {#if editingAccount?.id === account.id}
         {#if editingAccount.mode === "rename"}
@@ -669,6 +696,8 @@
   }
 
   h3 {
+    display: flex;
+    align-items: center;
     margin: 0;
     color: var(--color-faint);
     font-size: var(--text-caption);
@@ -697,6 +726,32 @@
     user-select: none;
     touch-action: none;
     cursor: grab;
+  }
+
+  /* No taller than the header text, so the row keeps its height (DEC-022). */
+  .sign-in-mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 24px;
+    block-size: 20px;
+    margin-inline-end: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control-compact);
+    background: transparent;
+    color: var(--color-danger);
+    cursor: pointer;
+  }
+
+  .sign-in-mark:hover {
+    background: var(--color-fill-hover);
+  }
+
+  .sign-in-mark:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
   }
 
   .account-toggle.account-dragging {

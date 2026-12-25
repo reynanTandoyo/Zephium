@@ -194,6 +194,26 @@ test("both buttons work from the keyboard", async () => {
   await vi.waitFor(() => expect(native.sync).toHaveBeenCalledOnce());
 });
 
+test("the account's own row carries a warning mark, folded too, until the sign-in succeeds", async () => {
+  const { row } = await mount(google);
+  const mark = page.getByRole("button", { name: "Work: Sign-in failed" });
+  const toggle = () => page.getByRole("button", { name: /^(Expand|Collapse) .*Work/u });
+  await expect.element(mark).toBeVisible();
+  const height = box(toggle().element()).height;
+  await toggle().click();
+  await expect.element(mark).toBeVisible();
+  await expect.element(signInButton()).not.toBeInTheDocument();
+  // The mark unfolds the account and lands on "Sign in again".
+  await mark.click();
+  await vi.waitFor(() => expect(document.activeElement).toBe(signInButton().element()));
+  native.signIn.mockResolvedValue(ok(grant));
+  native.update.mockResolvedValue(ok({ ...google, sign_in_failed: false }));
+  await signInButton().click();
+  await vi.waitFor(() => expect(row()).toBeNull());
+  await expect.element(mark).not.toBeInTheDocument();
+  expect(box(toggle().element()).height).toBe(height);
+});
+
 // T-789: the block is one aligned unit under the account's name. The status
 // line and both actions start on the folder icons' edge, the two actions sit
 // in one row at one height, the status cell holds no empty lines, and the

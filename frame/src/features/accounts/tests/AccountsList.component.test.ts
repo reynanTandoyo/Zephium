@@ -428,3 +428,25 @@ test("a password account whose sign-in failed asks for its password; a feed has 
   await expect.element(page.getByRole("button", { name: "Remove" })).toBeVisible();
   expect(page.getByRole("button", { name: /Sign in again/u }).elements()).toHaveLength(0);
 });
+
+test("a failed account's row carries the warning mark until the sign-in succeeds", async () => {
+  native.mailAccounts.mockResolvedValue(
+    ok([{ ...googleMail("m1", "me@gmail.com"), sign_in_failed: true }]),
+  );
+  native.calendarAccounts.mockResolvedValue(ok([]));
+  native.refused.mockResolvedValue(ok([]));
+  render(AccountsList);
+  const mark = page.getByRole("button", { name: "me@gmail.com: Sign-in failed" });
+  await expect.element(mark).toBeVisible();
+  // The mark opens the account and lands on "Sign in again".
+  await mark.click();
+  await vi.waitFor(() => expect(document.activeElement).toBe(signInAgainButton().element()));
+  native.signInAgain.mockResolvedValue(ok(grant));
+  native.update.mockResolvedValue(ok(googleMail("m1", "me@gmail.com")));
+  native.mailAccounts.mockResolvedValue(ok([googleMail("m1", "me@gmail.com")]));
+  await signInAgainButton().click();
+  await expect.element(signInAgainButton()).toBeDisabled();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect.element(page.getByText("me@gmail.com")).toBeVisible();
+  await expect.element(mark).not.toBeInTheDocument();
+});

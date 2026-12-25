@@ -9,9 +9,10 @@
   reports the sign-in valid, usable when its mail or calendar sign-in failed.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     Add01Icon,
+    Alert02Icon,
     ArrowLeft02Icon,
     ArrowRight01Icon,
     Calendar01Icon,
@@ -25,6 +26,7 @@
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import Switch from "$shared/ui/Switch";
+  import { tooltip } from "$shared/ui/Tooltip";
   import { faultText } from "../lib/text";
   import AddAccountForm from "./AddAccountForm.svelte";
   import SignInAgain from "./SignInAgain.svelte";
@@ -82,6 +84,15 @@
     notice = null;
     confirming = null;
     selectedKey = entry.key;
+  }
+
+  let root = $state<HTMLElement | undefined>();
+
+  /** The warning mark on a row: open the account and land on "Sign in again". */
+  async function openSignIn(entry: AccountEntry) {
+    openDetail(entry);
+    await tick();
+    root?.querySelector<HTMLElement>(".detail-actions .actions > button")?.focus();
   }
 
   function backToList() {
@@ -187,7 +198,7 @@
   </span>
 {/snippet}
 
-<div class="accounts">
+<div class="accounts" bind:this={root}>
   {#if adding}
     <AddAccountForm
       embedded
@@ -314,10 +325,12 @@
   {:else}
     <ul class="list">
       {#each directory.entries as entry (entry.key)}
+        {@const signInFailed = hasSignIn(entry) && directory.signInFailed(entry)}
         <li class="entry" data-kind={entry.kind}>
           <button
             type="button"
             class="row-button"
+            class:marked={signInFailed}
             disabled={directory.changing}
             onclick={() => openDetail(entry)}
           >
@@ -330,6 +343,18 @@
               <Icon icon={ArrowRight01Icon} size={16} />
             </span>
           </button>
+          {#if signInFailed}
+            <button
+              type="button"
+              class="sign-in-mark"
+              aria-label={`${rowTitle(entry)}: ${m.accounts_sign_in_failed()}`}
+              use:tooltip={{ label: m.accounts_sign_in_failed() }}
+              disabled={directory.changing}
+              onclick={() => void openSignIn(entry)}
+            >
+              <Icon icon={Alert02Icon} size={16} />
+            </button>
+          {/if}
         </li>
       {/each}
       <li class="entry add-entry">
@@ -407,6 +432,43 @@
 
   .row-button:hover:not(:disabled) {
     background: var(--color-fill);
+  }
+
+  /* Room for the warning mark, which lies beside the chevron. */
+  .row-button.marked {
+    padding-inline-end: 72px;
+  }
+
+  .row-button.marked .chevron {
+    position: absolute;
+    inset-inline-end: 12px;
+  }
+
+  .sign-in-mark {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 28px;
+    block-size: 28px;
+    margin-block: auto;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control-compact);
+    background: transparent;
+    color: var(--color-danger);
+    cursor: pointer;
+  }
+
+  .sign-in-mark:hover:not(:disabled) {
+    background: var(--color-fill);
+  }
+
+  .sign-in-mark:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
   }
 
   .mark {
