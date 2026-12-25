@@ -134,3 +134,48 @@ test("unhandled errors name the files to rerun", { skip: process.platform !== "w
   assert.deepEqual(failedFiles([caught(2), origin(a), ` FAIL  ${b} > x`]), []);
   assert.deepEqual(failedFiles([caught(1)]), []);
 });
+
+// Runs Split-VitestFiles of phase-test.ps1; reports are file paths.
+function splitFiles(files, reports = []) {
+  const script = fileURLToPath(new URL("./phase-test.ps1", import.meta.url));
+  const command = `
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:SCRIPT, [ref]$null, [ref]$null)
+    $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Split-VitestFiles' }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+    $in = $env:INPUT_JSON | ConvertFrom-Json
+    $groups = Split-VitestFiles $in.files $in.reports 'C:\\repo\\frame'
+    ConvertTo-Json -InputObject $groups -Depth 3 -Compress`;
+  const output = execFileSync("pwsh", ["-NoProfile", "-Command", command], {
+    encoding: "utf8",
+    env: { ...process.env, SCRIPT: script, INPUT_JSON: JSON.stringify({ files, reports }) },
+  });
+  return JSON.parse(output);
+}
+
+const specs = (count) =>
+  Array.from({ length: count }, (_, i) => `src/features/x/t${String(i).padStart(2, "0")}.component.test.ts`);
+
+test("a large folder splits into two balanced halves", { skip: process.platform !== "win32" }, () => {
+  const files = specs(21);
+  assert.deepEqual(splitFiles(files.slice(0, 20)), [files.slice(0, 20)]);
+
+  // Without a report every file weighs the same.
+  const even = splitFiles(files, ["none.json"]);
+  assert.equal(even.length, 2);
+  assert.deepEqual(even.flat().sort(), files);
+  assert.ok(Math.abs(even[0].length - even[1].length) <= 1);
+
+  const dir = mkdtempSync(join(tmpdir(), "split-"));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  const report = join(dir, "report.json");
+  const broken = join(dir, "broken.json");
+  writeFileSync(broken, "{");
+  // One file of 200 s: it gets a half that holds far fewer files.
+  writeFileSync(report, JSON.stringify({ testResults: [{ name: `C:/repo/frame/${files[20]}`, startTime: 1000, endTime: 201000 }] }));
+  const timed = splitFiles(files, [broken, report]);
+  assert.deepEqual(timed.flat().sort(), files);
+  assert.equal(timed[0][0], files[20]);
+  // 208 s against 20 files of 8 s: all others go into the second half.
+  assert.equal(timed[0].length, 1);
+  assert.equal(timed[1].length, 20);
+});

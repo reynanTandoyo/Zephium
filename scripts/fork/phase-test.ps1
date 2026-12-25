@@ -15,6 +15,8 @@
 # that step runs only those files; when they pass, the step counts as passed.
 # -Full runs the whole Vitest step again instead. An unhandled error counts
 # against the test file Vitest names for it; without a name the whole step reruns.
+# A component step of more than 20 test files runs as two Vitest processes, each
+# with half of the files, when the cargo lane is idle as it starts (T-1187).
 # A changed vendored fork (vendor/<name>, excluded from the root workspace with
 # its own manifest and lockfile) gets the unit tests of its own manifest.
 # A step that already passed on the same inputs is skipped (DEC-068 rule 3):
@@ -341,6 +343,65 @@ function Get-VitestFailedFiles([string]$jsonFile, $outputLines) {
   foreach ($path in $named) { [void]$found.Add($path) }
   return @($found)
 }
+# Splits the test files of a component step into two halves of about equal run
+# time; 20 files or fewer stay one group. A file weighs its time in the newest
+# report that names it plus 8 s of loading, an unknown file 8 s. Longest first,
+# each into the lighter half. $frameDir is the absolute frame folder, which the
+# reports' file names start with. A missing or broken report is ignored.
+function Split-VitestFiles([string[]]$files, [string[]]$reportFiles, [string]$frameDir) {
+  $files = @($files | Sort-Object -Unique)
+  if ($files.Count -le 20) { return , @(, $files) }
+  $prefix = ($frameDir -replace '\\', '/').TrimEnd('/') + "/"
+  $times = @{}
+  $reports = @($reportFiles | Where-Object { $_ -and (Test-Path $_) } | Get-Item | Sort-Object LastWriteTimeUtc)
+  foreach ($file in $reports) {
+    try {
+      $report = Get-Content $file.FullName -Raw | ConvertFrom-Json
+      foreach ($result in @($report.testResults)) {
+        $path = ([string]$result.name) -replace '\\', '/'
+        if ($path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { $path = $path.Substring($prefix.Length) }
+        $secs = ([double]$result.endTime - [double]$result.startTime) / 1000
+        if ($secs -gt 0) { $times[$path] = $secs }
+      }
+    } catch { }
+  }
+  $sorted = @($files | Sort-Object @{ Expression = { [double]$times[$_] }; Descending = $true }, @{ Expression = { $_ } })
+  $halves = @([System.Collections.Generic.List[string]]::new(), [System.Collections.Generic.List[string]]::new())
+  $loads = @(0.0, 0.0)
+  foreach ($path in $sorted) {
+    $i = if ($loads[1] -lt $loads[0]) { 1 } else { 0 }
+    $halves[$i].Add($path)
+    $loads[$i] += 8 + [double]$times[$path]
+  }
+  return , @($halves[0].ToArray(), $halves[1].ToArray())
+}
+# The two commands of a component step that runs in two processes, or nothing
+# when it runs in one: 20 files or fewer, or a command too long for cmd.exe.
+# Call it before the step's old reports are removed.
+function Get-HalfRuns($step, [string[]]$narrow, [string]$safeName) {
+  $base = "pnpm --dir frame exec vitest run --project component "
+  $files = @($narrow)
+  if ($files.Count -eq 0) {
+    foreach ($arg in @($step.Command.Substring($base.Length) -split ' ' | Where-Object { $_ })) {
+      if ($arg -like "*.component.test.ts") { $files += $arg; continue }
+      $files += @(Get-ChildItem (Join-Path "frame" $arg) -Recurse -File -Filter *.component.test.ts |
+          ForEach-Object { ($_.FullName.Substring((Join-Path $root "frame").Length + 1)) -replace '\\', '/' })
+    }
+  }
+  $stem = (Join-Path $cacheDir $safeName) -replace '\\', '/'
+  if ($stem -match '\s') { return @() }
+  $groups = Split-VitestFiles $files @("$stem.json", "$stem-1.json", "$stem-2.json") (Join-Path $root "frame")
+  if ($groups.Count -lt 2) { return @() }
+  $halves = @(for ($i = 0; $i -lt 2; $i++) {
+      $json = "$stem-$($i + 1).json"
+      [pscustomobject]@{
+        Commands = @("$base$($groups[$i] -join ' ') --reporter=default --reporter=json --outputFile.json=$json")
+        Part = 0; Code = 0; Process = $null; Log = "$stem-$($i + 1).log"; Json = $json
+      }
+    })
+  if (@($halves | Where-Object { $_.Commands[0].Length -ge 7000 }).Count -gt 0) { return @() }
+  return $halves
+}
 # The commits a component folder passed at: its keys hold the frame tree it
 # passed on, matched here to the commits of this branch with that frame tree.
 $treeCommit = @{}
@@ -429,7 +490,7 @@ function Start-Part($run) {
   $run.Process = [System.Diagnostics.Process]::Start($info)
 }
 # Starts a step, or records it as skipped and returns $null.
-function Start-Step($step) {
+function Start-Step($step, [bool]$cargoIdle) {
   $key = Get-StepKey $step
   if ($key -and $passed.ContainsKey($key)) {
     Write-Host "=== $($step.Name): passed before on the same inputs; skipped"
@@ -446,6 +507,17 @@ function Start-Step($step) {
   $run = [pscustomobject]@{
     Step = $step; Key = $key; Commands = @($step.Parts); Part = 0; Code = 0; Process = $null
     Log = Join-Path $cacheDir "$safeName.log"; Json = $null; Narrow = @(Get-NarrowedFiles $step); Started = Get-Date
+    Halves = @()
+  }
+  if ($step.Project -eq "component" -and $cargoIdle) { $run.Halves = @(Get-HalfRuns $step $run.Narrow $safeName) }
+  if ($run.Halves.Count -gt 0) {
+    $run.Commands = @($run.Halves | ForEach-Object { $_.Commands[0] })
+    Write-Host "=== $($step.Name): started in two processes"
+    foreach ($half in $run.Halves) {
+      Remove-Item $half.Log, $half.Json -ErrorAction SilentlyContinue
+      Start-Part $half
+    }
+    return $run
   }
   if ($step.Project) {
     if ($run.Narrow.Count -gt 0) {
@@ -468,12 +540,17 @@ function Start-Step($step) {
 function Complete-Step($run) {
   $step = $run.Step
   $secs = [int]((Get-Date) - $run.Started).TotalSeconds
-  $output = @()
-  if (Test-Path $run.Log) { $output = @(Get-Content $run.Log -Encoding UTF8 | Where-Object { $_ -notmatch 'SECRET' }) }
+  # One part per process: a split step has two, each with its own log and report.
+  $parts = @(if ($run.Halves.Count -gt 0) { $run.Halves } else { $run })
+  $outputs = @(foreach ($part in $parts) {
+      $lines = @()
+      if (Test-Path $part.Log) { $lines = @(Get-Content $part.Log -Encoding UTF8 | Where-Object { $_ -notmatch 'SECRET' }) }
+      , $lines
+    })
   Write-Host ""
   if ($run.Narrow.Count -gt 0) { Write-Host "=== $($step.Name): reran only the $($run.Narrow.Count) file(s) that failed last time (-Full runs all)" }
   Write-Host "=== $($step.Name): $($run.Commands -join ' ; ')"
-  foreach ($line in $output) { Write-Host $line }
+  foreach ($output in $outputs) { foreach ($line in $output) { Write-Host $line } }
   if ($run.Code -eq 0) {
     Write-Host "=== $($step.Name): ok (${secs}s)"
     if ($run.Key) { Add-Content -Path $cacheFile -Value $run.Key; $passed[$run.Key] = $true }
@@ -483,7 +560,15 @@ function Complete-Step($run) {
   }
   Write-Host "=== $($step.Name): FAILED exit $($run.Code) (${secs}s)"
   if ($step.Project) {
-    $files = @(Get-VitestFailedFiles $run.Json $output)
+    # A failed process that names no file records nothing for the whole step.
+    $files = @()
+    for ($i = 0; $i -lt $parts.Count; $i++) {
+      if ($run.Halves.Count -gt 0 -and $parts[$i].Code -eq 0) { continue }
+      $found = @(Get-VitestFailedFiles $parts[$i].Json $outputs[$i])
+      if ($found.Count -eq 0) { $files = @(); break }
+      $files += $found
+    }
+    $files = @($files | Sort-Object -Unique)
     Save-FailedFiles $step.Name $files
     if ($files.Count -gt 0) { Write-Host "=== $($step.Name): failed files recorded for the next run: $($files -join ' ')" }
     else { Write-Host "=== $($step.Name): no failed test file found in the output; the next run runs the whole step" }
@@ -503,9 +588,20 @@ try {
       $run = $running[$lane]
       if ($null -eq $run) {
         if ($queues[$lane].Count -gt 0) {
-          $run = Start-Step $queues[$lane].Dequeue()
+          $cargoIdle = $queues["cargo"].Count -eq 0 -and -not $running.ContainsKey("cargo")
+          $run = Start-Step $queues[$lane].Dequeue() $cargoIdle
           if ($run) { $running[$lane] = $run }
         }
+        continue
+      }
+      if ($run.Halves.Count -gt 0) {
+        if (@($run.Halves | Where-Object { -not $_.Process.HasExited }).Count -gt 0) { continue }
+        foreach ($half in $run.Halves) {
+          $half.Code = $half.Process.ExitCode
+          if ($run.Code -eq 0) { $run.Code = $half.Code }
+        }
+        Complete-Step $run
+        $running.Remove($lane)
         continue
       }
       if (-not $run.Process.HasExited) { continue }
@@ -521,7 +617,9 @@ try {
 finally {
   # An interrupted run leaves no build or browser behind.
   foreach ($run in @($running.Values)) {
-    if (-not $run.Process.HasExited) { taskkill /T /F /PID $run.Process.Id | Out-Null }
+    foreach ($part in @(if ($run.Halves.Count -gt 0) { $run.Halves } else { $run })) {
+      if ($part.Process -and -not $part.Process.HasExited) { taskkill /T /F /PID $part.Process.Id | Out-Null }
+    }
   }
 }
 $failed = @($steps | Where-Object { $results[$_.Name].Status -eq "FAILED" } | ForEach-Object { $_.Name })
