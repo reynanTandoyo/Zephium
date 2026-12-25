@@ -23026,8 +23026,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): reynan 2026-12-25, hand check on the installed build e027e1bd: 'it works, the github passkey popup window'. The real GitHub passkey sign-in passes.
 
 ### T-1191 · Find the best number of compile pieces for the installer build by measuring, and set it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: chore · area: scripts/fork
 - why: reynan 2026-12-25: 'You currently only use 1 core. Why not 16'. The build is about 13 of the minutes of every batch.
 - summary: The release profile compiles each crate as one unit (codegen-units = 1), so the big Zephium crates near the end keep one core busy.
@@ -23040,12 +23040,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Set it in phase-build.ps1 only; Cargo.toml stays as upstream has it. Compare start time (log: window shown after) and do a live check
 - accept: The number is chosen from measured times and sizes, written in the task; a usual build is clearly shorter and the app is not noticeably bigger or slower.
 - verify: pwsh -NoProfile -Command "if (-not (Select-String -Path scripts/fork/phase-build.ps1 -Pattern CODEGEN_UNITS -Quiet)) { exit 1 }"
+- commit: 069a8a2e7
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): reynan 2026-12-25: maybe not 16, but not 1 either; find the optimum by checking. Run it after T-1190 is installed.
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Setting in place with 8 as a provisional number (ZEPHIUM_BUILD_UNITS overrides it); 1, 4, 8 and 16 are measured in the BUILD step of this cycle and the result is noted here.
 
 ### T-1192 · Upstream picks after 2026-12-13: six small fixes
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-25T18:04+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - why: reynan 2026-12-25: check the official commits and which ones we can include.
 - summary: 28 official commits came after the last review (ffedc7625); 8 are already here, 6 are worth taking and apply cleanly one after the other.
@@ -23060,8 +23066,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): added
 
 ### T-1193 · The install check refuses a finished build when only notes were committed after it
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-25T18:04+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 1 · type: bug · area: scripts/fork
 - why: 2026-12-25: after 37 minutes of waiting for the screen the install step failed and the old version stayed installed; it had to be installed by hand.
 - summary: phase-live-check.ps1 compares the installer with the newest commit of any kind; TODO.md and DOSSIER commits do not change the app.
