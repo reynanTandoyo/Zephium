@@ -250,6 +250,8 @@
   "settings_protection_enabled": "Werbung und Tracker blockieren",
   "settings_protection_lists": "Filterlisten",
   "settings_protection_lists_help": "Filter und Schnellkorrekturen von EasyList, EasyPrivacy und uBlock Origin von ihren offiziellen HTTPS-Herausgebern. Updates werden vor der Aktivierung geprüft, mit einer eingebauten Offline-Reserve.",
+  "settings_protection_lists_from": "Jetzt im Einsatz: die Listen vom {date}.",
+  "settings_protection_lists_old": "Die verwendeten Listen sind vom {date} und wurden seit mehr als einer Woche nicht aktualisiert. Websites werden weiter gefiltert, aber neue Werbung kann durchkommen.",
   "settings_protection_updating": "Wird aktualisiert…",
   "settings_protection_check_updates": "Nach Updates suchen",
   "settings_protection_retry": "Schutz erneut versuchen",

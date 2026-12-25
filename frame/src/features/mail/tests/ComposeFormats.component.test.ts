@@ -37,9 +37,15 @@ const FORMAT_KEY = "zephium.mail.compose-format.v1";
 // Send goes out at once here; the undo window has its own tests (SendLater).
 beforeEach(async () => {
   native.settingGet.mockImplementation(async (key: string) =>
-    key === "mail.undo_send" ? "0" : null,
+    key === "mail.undo_send"
+      ? "0"
+      : key === "ui.remembered"
+        ? JSON.stringify({ [FORMAT_KEY]: "plain" })
+        : null,
   );
   native.keymap.mockResolvedValue([]);
+  // The page of the test before may have read the reset mock once more.
+  remembered.dispose();
   await preferences.init();
 });
 
@@ -65,7 +71,22 @@ async function compose(signature = "") {
 const format = (name: string) => page.getByRole("radio", { name, exact: true });
 const sent = () => native.send.mock.calls[0]![1] as { text: string; html: string | null };
 
-test("plain text is the default and sends no HTML part", async () => {
+test("without an earlier choice a new message starts with formatting (T-1221)", async () => {
+  native.settingGet.mockImplementation(async (key: string) =>
+    key === "mail.undo_send" ? "0" : null,
+  );
+  remembered.dispose();
+  await compose("Best, Me");
+  await expect.element(format("Rich text")).toBeChecked();
+  await expect.element(page.getByRole("button", { name: "Bold" })).toBeVisible();
+  await expect
+    .element(page.getByRole("textbox", { name: "Message", exact: true }))
+    .toHaveTextContent("Best, Me");
+  // Only a choice the person makes is kept.
+  expect(remembered.get(FORMAT_KEY)).toBeNull();
+});
+
+test("plain text, once chosen, stays and sends no HTML part", async () => {
   await compose();
   await expect.element(format("Plain text")).toBeChecked();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Just text");

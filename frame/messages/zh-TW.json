@@ -250,6 +250,8 @@
   "settings_protection_enabled": "封鎖廣告和追蹤器",
   "settings_protection_lists": "篩選清單",
   "settings_protection_lists_help": "來自官方發布者、透過 HTTPS 提供的 EasyList、EasyPrivacy 和 uBlock Origin 的篩選規則與快速修正。更新在啟用前會經過驗證,並內建離線備援。",
+  "settings_protection_lists_from": "目前使用：{date} 的清單。",
+  "settings_protection_lists_old": "目前使用的清單日期為 {date}，已超過一週未更新。網站仍會被過濾，但可能會出現新的廣告。",
   "settings_protection_updating": "正在更新……",
   "settings_protection_check_updates": "檢查更新",
   "settings_protection_retry": "重試防護",

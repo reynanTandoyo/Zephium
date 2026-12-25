@@ -250,6 +250,8 @@
   "settings_protection_enabled": "Reklamları ve izleyicileri engelle",
   "settings_protection_lists": "Filtre listeleri",
   "settings_protection_lists_help": "EasyList, EasyPrivacy ve uBlock Origin'in filtreleri ve hızlı düzeltmeleri, resmî HTTPS yayıncılarından alınır. Güncellemeler etkinleştirilmeden önce doğrulanır; yerleşik bir çevrimdışı yedek vardır.",
+  "settings_protection_lists_from": "Şu anda kullanılan: {date} tarihli listeler.",
+  "settings_protection_lists_old": "Kullanılan listeler {date} tarihli ve bir haftadan uzun süredir güncellenmedi. Web siteleri hâlâ filtreleniyor, ancak yeni reklamlar görünebilir.",
   "settings_protection_updating": "Güncelleniyor…",
   "settings_protection_check_updates": "Güncellemeleri denetle",
   "settings_protection_retry": "Korumayı yeniden dene",

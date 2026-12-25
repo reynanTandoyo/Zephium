@@ -1,4 +1,5 @@
 import * as m from "$shared/i18n/messages";
+import { searchWords } from "./search-words";
 import { preferences } from "$domain/preferences";
 import { fields } from "./catalog";
 import { IS_MAC, IS_WINDOWS } from "$shared/platform";
@@ -56,7 +57,7 @@ const allSections = [
     title: m.section_colours,
     description: m.section_colours_description,
     icon: ColorsIcon,
-    words: m.search_words_page_colours,
+    words: searchWords.pageColours,
   },
   {
     id: "tabs",
@@ -85,7 +86,7 @@ const allSections = [
     title: m.section_privacy,
     description: m.section_privacy_description,
     icon: Shield01Icon,
-    words: m.search_words_page_privacy,
+    words: searchWords.pagePrivacy,
   },
   {
     id: "focus",
@@ -107,7 +108,7 @@ const allSections = [
     title: m.section_profiles,
     description: m.section_profiles_description,
     icon: UserMultiple02Icon,
-    words: m.search_words_page_profiles,
+    words: searchWords.pageProfiles,
   },
   {
     id: "work",
@@ -115,7 +116,7 @@ const allSections = [
     title: m.section_work,
     description: m.ai_switch_section_description,
     icon: Briefcase02Icon,
-    words: m.search_words_page_work,
+    words: searchWords.pageWork,
   },
   {
     id: "ai",
@@ -130,7 +131,7 @@ const allSections = [
     title: m.section_skills,
     description: m.section_skills_description,
     icon: Mortarboard02Icon,
-    words: m.search_words_page_skills,
+    words: searchWords.pageSkills,
   },
   {
     id: "memory",
@@ -138,7 +139,7 @@ const allSections = [
     title: m.section_memory,
     description: m.section_memory_description,
     icon: Brain01Icon,
-    words: m.search_words_page_memory,
+    words: searchWords.pageMemory,
   },
   {
     id: "sites",
@@ -146,7 +147,7 @@ const allSections = [
     title: m.section_sites,
     description: m.section_sites_description,
     icon: Globe02Icon,
-    words: m.search_words_page_sites,
+    words: searchWords.pageSites,
   },
   {
     id: "mcp-server",
@@ -154,7 +155,7 @@ const allSections = [
     title: m.section_mcp_server,
     description: m.section_mcp_server_description,
     icon: Plug01Icon,
-    words: m.search_words_page_mcp_server,
+    words: searchWords.pageMcpServer,
   },
   {
     id: "mail",
@@ -162,7 +163,7 @@ const allSections = [
     title: m.section_mail_mailboxes,
     description: m.section_mail_mailboxes_description,
     icon: Mail01Icon,
-    words: m.search_words_page_mail,
+    words: searchWords.pageMail,
   },
   {
     id: "mail-general",
@@ -177,7 +178,7 @@ const allSections = [
     title: m.section_mail_rules,
     description: m.section_mail_rules_description,
     icon: FilterIcon,
-    words: m.search_words_page_mail_rules,
+    words: searchWords.pageMailRules,
   },
   {
     id: "mail-contacts",
@@ -185,7 +186,7 @@ const allSections = [
     title: m.section_mail_contacts,
     description: m.section_mail_contacts_description,
     icon: ContactBookIcon,
-    words: m.search_words_page_mail_contacts,
+    words: searchWords.pageMailContacts,
   },
   {
     id: "mail-encryption",
@@ -193,7 +194,7 @@ const allSections = [
     title: m.section_mail_encryption,
     description: m.section_mail_encryption_description,
     icon: SquareLock02Icon,
-    words: m.search_words_page_mail_encryption,
+    words: searchWords.pageMailEncryption,
   },
   {
     id: "calendar",
@@ -201,7 +202,7 @@ const allSections = [
     title: m.section_calendar_calendars,
     description: m.section_calendar_calendars_description,
     icon: Calendar01Icon,
-    words: m.search_words_page_calendar,
+    words: searchWords.pageCalendar,
   },
   {
     id: "calendar-time",
@@ -230,7 +231,7 @@ const allSections = [
     title: m.section_mcp,
     description: m.section_mcp_description,
     icon: Plug01Icon,
-    words: m.search_words_page_mcp,
+    words: searchWords.pageMcp,
   },
   {
     id: "features",
@@ -259,7 +260,7 @@ const allSections = [
     title: m.section_accounts,
     description: m.section_accounts_description,
     icon: UserAccountIcon,
-    words: m.search_words_page_accounts,
+    words: searchWords.pageAccounts,
   },
   {
     id: "shortcuts",
@@ -267,7 +268,7 @@ const allSections = [
     title: m.section_shortcuts,
     description: m.section_shortcuts_description,
     icon: KeyboardIcon,
-    words: m.search_words_page_shortcuts,
+    words: searchWords.pageShortcuts,
   },
   {
     id: "about",
@@ -346,7 +347,7 @@ export const shownGroups = () => {
 };
 /** Everyday words a person might type for a page or a setting. */
 const everyday = (entry: object) =>
-  "words" in entry ? ` ${(entry as { words: () => string }).words()}` : "";
+  "words" in entry ? ` ${(entry as { words: string }).words}` : "";
 export function searchSettings(query: string) {
   const words = query.trim().toLocaleLowerCase().split(/\s+/u);
   const matches = (text: string) => words.every((word) => text.toLocaleLowerCase().includes(word));

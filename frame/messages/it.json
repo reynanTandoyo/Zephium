@@ -250,6 +250,8 @@
   "settings_protection_enabled": "Blocca annunci e tracker",
   "settings_protection_lists": "Elenchi di filtri",
   "settings_protection_lists_help": "I filtri e le correzioni rapide di EasyList, EasyPrivacy e uBlock Origin dai loro editori ufficiali via HTTPS. Gli aggiornamenti vengono convalidati prima dell’attivazione, con un’alternativa offline integrata.",
+  "settings_protection_lists_from": "In uso ora: gli elenchi del {date}.",
+  "settings_protection_lists_old": "Gli elenchi in uso sono del {date} e non vengono aggiornati da più di una settimana. I siti web sono ancora filtrati, ma possono comparire nuovi annunci.",
   "settings_protection_updating": "Aggiornamento…",
   "settings_protection_check_updates": "Verifica aggiornamenti",
   "settings_protection_retry": "Riprova la protezione",

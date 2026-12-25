@@ -250,6 +250,8 @@
   "settings_protection_enabled": "Блокировать рекламу и трекеры",
   "settings_protection_lists": "Списки фильтров",
   "settings_protection_lists_help": "Фильтры и быстрые исправления EasyList, EasyPrivacy и uBlock Origin от их официальных издателей по HTTPS. Обновления проверяются перед включением; есть встроенный автономный резерв.",
+  "settings_protection_lists_from": "Сейчас используются списки от {date}.",
+  "settings_protection_lists_old": "Используемые списки от {date} не обновлялись больше недели. Сайты по-прежнему фильтруются, но новая реклама может появляться.",
   "settings_protection_updating": "Обновление…",
   "settings_protection_check_updates": "Проверить обновления",
   "settings_protection_retry": "Повторить запуск защиты",

@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
 import { mailtoInbox } from "$domain/mail";
 import { preferences } from "$domain/preferences";
+import { remembered } from "$domain/remembered";
 import MailPage from "../components/MailPage.svelte";
 import { account, body, failed, folders, message, ok, pageOf } from "./fixtures";
 
@@ -42,9 +43,16 @@ vi.mock("$shared/ipc/bindings", async () => {
 /** Settings these tests read: Send goes out at once unless a test asks for the undo window. */
 async function settings(values: Record<string, string> = {}) {
   preferences.dispose();
-  const all: Record<string, string> = { "mail.undo_send": "0", ...values };
+  const all: Record<string, string> = {
+    "mail.undo_send": "0",
+    // These tests read the plain text field; the formats have their own tests.
+    "ui.remembered": JSON.stringify({ "zephium.mail.compose-format.v1": "plain" }),
+    ...values,
+  };
   native.settingGet.mockImplementation(async (key: string) => all[key] ?? null);
   native.keymap.mockResolvedValue([]);
+  // The page of the test before may have read the reset mock once more.
+  remembered.dispose();
   await preferences.init();
 }
 
@@ -53,6 +61,7 @@ beforeEach(() => settings());
 afterEach(() => {
   for (const mock of Object.values(native)) mock.mockReset();
   mailtoInbox.take();
+  remembered.dispose();
   preferences.dispose();
 });
 

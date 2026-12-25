@@ -250,6 +250,8 @@
   "settings_protection_enabled": "広告とトラッカーをブロック",
   "settings_protection_lists": "フィルターリスト",
   "settings_protection_lists_help": "EasyList、EasyPrivacy、uBlock Originのフィルターとクイック修正を、各公式の配布元からHTTPSで取得します。更新は有効化の前に検証され、オフライン用の内蔵フォールバックもあります。",
+  "settings_protection_lists_from": "現在使用中: {date} のリスト。",
+  "settings_protection_lists_old": "使用中のリストは {date} のもので、1 週間以上更新されていません。Web サイトは引き続きフィルターされますが、新しい広告が表示される場合があります。",
   "settings_protection_updating": "更新中…",
   "settings_protection_check_updates": "更新を確認",
   "settings_protection_retry": "保護を再試行",

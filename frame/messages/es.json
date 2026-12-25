@@ -250,6 +250,8 @@
   "settings_protection_enabled": "Bloquear anuncios y rastreadores",
   "settings_protection_lists": "Listas de filtros",
   "settings_protection_lists_help": "Los filtros y correcciones rápidas de EasyList, EasyPrivacy y uBlock Origin, de sus editores oficiales por HTTPS. Las actualizaciones se validan antes de activarse, con una alternativa integrada sin conexión.",
+  "settings_protection_lists_from": "En uso ahora: las listas del {date}.",
+  "settings_protection_lists_old": "Las listas en uso son del {date} y no se actualizan desde hace más de una semana. Los sitios web se siguen filtrando, pero puede aparecer publicidad nueva.",
   "settings_protection_updating": "Actualizando…",
   "settings_protection_check_updates": "Buscar actualizaciones",
   "settings_protection_retry": "Reintentar la protección",
