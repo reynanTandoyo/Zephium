@@ -864,14 +864,13 @@
     position: absolute;
     inset-inline-end: 8px;
     transform: translateY(-50%);
-    color: var(--color-faint);
+    color: var(--color-muted);
     font-size: var(--text-caption);
     white-space: nowrap;
   }
 
   .hour-label.second {
     inset-inline: 4px auto;
-    opacity: 0.8;
   }
 
   .zones {
@@ -879,7 +878,7 @@
     align-items: end;
     justify-content: space-between;
     padding: 0 8px 4px 4px;
-    color: var(--color-faint);
+    color: var(--color-muted);
     font-size: var(--text-caption);
   }
 
@@ -957,9 +956,13 @@
   }
 
   /* Fork (T-977): an event that has ended fades, as in Google Calendar. */
-  .event[data-past]:not([data-selected], [data-dragging]),
-  .chip[data-past]:not([data-selected], [data-dragging]) {
-    opacity: 0.6;
+
+  /* The fill fades toward the page and the text stays readable (T-1200). */
+  .event[data-past]:not([data-selected], [data-dragging], [data-kind]),
+  .chip[data-past]:not([data-selected], [data-dragging], [data-kind]) {
+    --event-ink: var(--color-text);
+
+    background: color-mix(in srgb, var(--event-color) 35%, var(--color-page));
   }
 
   .event[data-movable] {
@@ -980,6 +983,16 @@
       135deg,
       var(--event-color) 0 6px,
       color-mix(in srgb, var(--event-color) 60%, var(--color-surface)) 6px 12px
+    );
+  }
+
+  .event[data-past][data-kind="out_of_office"]:not([data-selected], [data-dragging]) {
+    --event-ink: var(--color-text);
+
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--event-color) 35%, var(--color-page)) 0 6px,
+      color-mix(in srgb, var(--event-color) 20%, var(--color-page)) 6px 12px
     );
   }
 

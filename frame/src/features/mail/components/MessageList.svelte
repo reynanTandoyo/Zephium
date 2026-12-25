@@ -858,7 +858,7 @@
 
   .sub-snippet {
     overflow: hidden;
-    color: color-mix(in srgb, var(--color-text) 55%, var(--color-surface));
+    color: color-mix(in srgb, var(--color-text) 68%, var(--color-page));
     font-weight: 400;
     font-size: var(--text-caption);
     text-overflow: ellipsis;
@@ -926,7 +926,7 @@
   .snippet {
     flex: 1;
     overflow: hidden;
-    color: color-mix(in srgb, var(--color-text) 55%, var(--color-surface));
+    color: color-mix(in srgb, var(--color-text) 68%, var(--color-page));
     font-weight: 400;
     font-size: var(--text-label);
     text-overflow: ellipsis;

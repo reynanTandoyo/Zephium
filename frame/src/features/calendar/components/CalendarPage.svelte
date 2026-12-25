@@ -1118,8 +1118,11 @@
 </section>
 
 <style>
+  /* Two plain panels, as on Tasks and Notes; the window's colour shows only
+     around them (T-1200). */
   .page {
     display: flex;
+    gap: 8px;
     block-size: 100%;
     min-block-size: 0;
     color: var(--color-text);
@@ -1133,7 +1136,8 @@
     inline-size: 232px;
     padding: 16px;
     overflow-y: auto;
-    border-inline-end: 1px solid var(--color-border);
+    border-radius: var(--content-radius);
+    background: var(--color-page);
   }
 
   .main {
@@ -1141,6 +1145,9 @@
     flex: 1 1 0;
     flex-direction: column;
     min-inline-size: 0;
+    overflow: clip;
+    border-radius: var(--content-radius);
+    background: var(--color-page);
   }
 
   .toolbar {

@@ -27,7 +27,7 @@ const entries = new SvelteMap<string, string>();
 /** Local changes the native setting does not hold yet; null removes the key. */
 const dirty = new SvelteMap<string, string | null>();
 let loading: Promise<void> | null = null;
-let loaded = false;
+let loaded = $state(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let writing: Promise<void> | null = null;
 let hooked = false;
@@ -136,6 +136,12 @@ async function flush(merge: boolean): Promise<void> {
 function schedule() {
   clearTimeout(timer);
   timer = setTimeout(() => void flush(true), WRITE_DELAY_MS);
+}
+
+/** The stored values have arrived: a missing key really means "no choice yet". */
+export function ready(): boolean {
+  void start();
+  return loaded;
 }
 
 /** A remembered value, or null when there is none. Reactive. */

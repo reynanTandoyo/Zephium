@@ -117,7 +117,10 @@
   /** The format the last message was written in, read once when the pane opens. */
   function keptFormat(): ComposeFormat | null {
     const kept = remembered.get(FORMAT_KEY);
-    return kept === "rich" || kept === "markdown" ? kept : null;
+    if (kept) return kept === "rich" || kept === "markdown" ? kept : null;
+    // Nothing chosen yet: a new message starts with formatting (T-1221). An
+    // answer and a stored draft keep the format they come with.
+    return remembered.ready() && compose.isNew ? "rich" : null;
   }
   // The remembered values may still be loading: the kept format is applied
   // once, when it arrives, unless the person has picked a format meanwhile.

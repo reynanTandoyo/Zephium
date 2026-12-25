@@ -350,8 +350,16 @@
   }
 
   /* Fork (T-977): an event that has ended fades, as in Google Calendar. */
-  .bar[data-past]:not([data-selected], [data-dragging]) {
-    opacity: 0.6;
+
+  /* The fill fades toward the page and the text stays readable (T-1200). */
+  .bar[data-past]:not([data-selected], [data-dragging], [data-timed], [data-kind]) {
+    --event-ink: var(--color-text);
+
+    background: color-mix(in srgb, var(--event-color) 35%, var(--color-page));
+  }
+
+  .bar[data-past][data-timed]:not([data-selected], [data-dragging]) {
+    color: var(--color-muted);
   }
 
   /* Solid calendar colour (like Google Calendar): the text is near-white on dark
@@ -434,6 +442,16 @@
       135deg,
       var(--event-color) 0 6px,
       color-mix(in srgb, var(--event-color) 60%, var(--color-surface)) 6px 12px
+    );
+  }
+
+  .bar[data-past][data-kind="out_of_office"]:not([data-selected], [data-dragging]) {
+    --event-ink: var(--color-text);
+
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--event-color) 35%, var(--color-page)) 0 6px,
+      color-mix(in srgb, var(--event-color) 20%, var(--color-page)) 6px 12px
     );
   }
 

@@ -699,7 +699,7 @@
     display: flex;
     align-items: center;
     margin: 0;
-    color: var(--color-faint);
+    color: var(--color-muted);
     font-size: var(--text-caption);
     font-weight: 600;
     letter-spacing: 0.04em;

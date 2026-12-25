@@ -138,6 +138,19 @@
   let sourceOpener: HTMLElement | null = null;
   let sourceClose = $state<HTMLButtonElement | undefined>();
   let snoozeTrigger = $state<HTMLElement | undefined>();
+
+  // In a small window the folder column folds by itself, so the message keeps
+  // the room; the person can still open it (T-1204). The kept choice is not
+  // changed by the window's size.
+  let pageWidth = $state(untrack(() => window.innerWidth));
+  let openedNarrow = $state(false);
+  const narrow = $derived(pageWidth > 900 && pageWidth < 1080);
+  const sideCompact = $derived(mailSidebar.compact || (narrow && !openedNarrow));
+  function toggleSide() {
+    if (!narrow) return mailSidebar.toggle();
+    if (sideCompact && mailSidebar.compact) mailSidebar.toggle();
+    openedNarrow = !openedNarrow;
+  }
   // The slim rail (T-716) offers the open account's role folders, or the first account's.
   const railAccount = $derived(
     store.selection.account === ALL_INBOXES ? store.accounts[0]?.id : store.selection.account,
@@ -678,12 +691,14 @@
   }
 
   /** Gives the menu trigger inside `box` the shared tooltip, keeping its own name. */
-  function triggerTooltip(box: HTMLElement, label: string) {
+  type Tip = string | { label: string; keys?: string };
+  const tipOf = (tip: Tip) => (typeof tip === "string" ? { label: tip } : tip);
+  function triggerTooltip(box: HTMLElement, tip: Tip) {
     const button = box.querySelector<HTMLElement>("button");
     if (!button) return;
-    const handle = tooltip(button, { label });
+    const handle = tooltip(button, tipOf(tip));
     return {
-      update: (next: string) => handle.update({ label: next }),
+      update: (next: Tip) => handle.update(tipOf(next)),
       destroy: () => handle.destroy(),
     };
   }
@@ -902,7 +917,7 @@
 <!-- Keys work with focus anywhere on the page, including after the focused row left. -->
 <svelte:window {onkeydown} />
 
-<section class="page" aria-label={m.mode_mail()}>
+<section class="page" aria-label={m.mode_mail()} bind:clientWidth={pageWidth}>
   {#if store.accountsState === "idle" || store.accountsState === "loading"}
     <p class="center" role="status">{m.mail_loading()}</p>
   {:else if store.accountsState === "failed"}
@@ -924,8 +939,8 @@
     </div>
   {:else}
     <div class="mail" data-detail={detailShown}>
-      <aside class="side" data-compact={mailSidebar.compact || undefined}>
-        {#if mailSidebar.compact}
+      <aside class="side" data-compact={sideCompact || undefined}>
+        {#if sideCompact}
           <div
             class="rail"
             role="toolbar"
@@ -935,7 +950,7 @@
             <IconButton
               icon={SidebarLeftIcon}
               label={m.mail_sidebar_expand()}
-              onclick={() => mailSidebar.toggle()}
+              onclick={toggleSide}
             />
             <IconButton
               icon={PencilEdit02Icon}
@@ -998,7 +1013,7 @@
             <IconButton
               icon={SidebarLeftIcon}
               label={m.mail_sidebar_collapse()}
-              onclick={() => mailSidebar.toggle()}
+              onclick={toggleSide}
             />
           </div>
           <FolderTree
@@ -1137,13 +1152,20 @@
             <Icon icon={ArrowLeft01Icon} size={16} />
             {m.mail_settings_back()}
           </Button>
-          <IconButton
-            icon={MailReply01Icon}
-            label={m.mail_action_reply()}
-            keys={KEYS.reply}
-            disabled={!row || several}
-            onclick={() => store.startCompose("reply")}
-          />
+          <span
+            class="reply"
+            use:triggerTooltip={{ label: m.mail_action_reply(), keys: KEYS.reply }}
+          >
+            <Button
+              variant="ghost"
+              size="compact"
+              disabled={!row || several}
+              onclick={() => store.startCompose("reply")}
+            >
+              <Icon icon={MailReply01Icon} size={16} />
+              {m.mail_action_reply()}
+            </Button>
+          </span>
           <IconButton
             icon={MailReplyAll01Icon}
             label={m.mail_action_reply_all()}
@@ -1462,6 +1484,8 @@
     gap: 12px;
     flex: 1;
     margin: 0;
+    border-radius: var(--content-radius);
+    background: var(--color-page);
     color: var(--color-muted);
     font-size: var(--text-body);
   }
@@ -1470,11 +1494,15 @@
     flex: 1;
     min-block-size: 0;
     overflow-y: auto;
+    border-radius: var(--content-radius);
+    background: var(--color-page);
   }
 
+  /* Folders are one plain panel; the list and the message share the other, as
+     on Tasks and Notes. The window's colour shows only around them (T-1200). */
   .mail {
     display: grid;
-    grid-template-columns: 220px minmax(280px, 380px) minmax(0, 1fr);
+    grid-template-columns: 228px minmax(280px, 380px) minmax(0, 1fr);
     flex: 1;
     min-block-size: 0;
   }
@@ -1483,12 +1511,14 @@
     display: flex;
     flex-direction: column;
     min-block-size: 0;
-    border-inline-end: 1px solid var(--color-border);
+    margin-inline-end: 8px;
+    border-radius: var(--content-radius);
+    background: var(--color-page);
   }
 
   /* Folded to a slim icon rail (T-716); the list and reading columns keep their place. */
   .mail:has(.side[data-compact]) {
-    grid-template-columns: 52px minmax(280px, 380px) minmax(0, 1fr);
+    grid-template-columns: 60px minmax(280px, 380px) minmax(0, 1fr);
   }
 
   .rail {
@@ -1510,6 +1540,8 @@
   .side :global(.tree) {
     flex: 1;
     min-block-size: 0;
+    border-end-start-radius: var(--content-radius);
+    border-end-end-radius: var(--content-radius);
   }
 
   /* New message spans the column; the icon tools sit on one row below it. */
@@ -1539,10 +1571,18 @@
     flex-direction: column;
     min-block-size: 0;
     min-inline-size: 0;
+    border-start-start-radius: var(--content-radius);
+    border-end-start-radius: var(--content-radius);
+    background: var(--color-page);
   }
 
   .listcol :global(.list) {
     flex: 1;
+    border-end-start-radius: inherit;
+  }
+
+  .listcol :global(.list > .scroll) {
+    border-end-start-radius: inherit;
   }
 
   .list-head {
@@ -1660,6 +1700,9 @@
     flex-direction: column;
     min-block-size: 0;
     min-inline-size: 0;
+    border-start-end-radius: var(--content-radius);
+    border-end-end-radius: var(--content-radius);
+    background: var(--color-page);
   }
 
   /* Read-only source of one message, over the reading pane (T-363). */
@@ -1671,6 +1714,7 @@
     grid-template-rows: auto auto minmax(0, 1fr);
     gap: 8px;
     padding: 12px 16px;
+    border-radius: inherit;
     background: var(--color-raised);
   }
 
@@ -1739,6 +1783,7 @@
   .detail > :global(.pane) {
     flex: 1 1 auto;
     min-block-size: 0;
+    border-end-end-radius: inherit;
   }
 
   .bar {
@@ -1760,6 +1805,11 @@
 
   .move-tip {
     display: contents;
+  }
+
+  .reply {
+    display: inline-flex;
+    flex: none;
   }
 
   .bar :global(.mail-move) {
@@ -1824,11 +1874,16 @@
 
   @container (max-width: 900px) {
     .mail {
-      grid-template-columns: 180px minmax(0, 1fr);
+      grid-template-columns: 188px minmax(0, 1fr);
     }
 
     .mail:has(.side[data-compact]) {
-      grid-template-columns: 52px minmax(0, 1fr);
+      grid-template-columns: 60px minmax(0, 1fr);
+    }
+
+    .listcol,
+    .detail {
+      border-radius: var(--content-radius);
     }
 
     .mail[data-detail="true"] .listcol,

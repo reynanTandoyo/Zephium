@@ -58,48 +58,82 @@
 </script>
 
 <div class="year" role="region" aria-label={m.calendar_view_year()}>
-  {#each months as month (month.getMonth())}
-    {@const grid = monthGrid(month, firstDay, 6)}
-    <section class="month" aria-label={monthTitle(month)}>
-      <button type="button" class="month-name" onclick={() => onpickmonth(month)}>
-        {monthTitle(month)}
-      </button>
-      <div class="days">
-        {#each grid.slice(0, 7) as day (dayKey(day))}
-          <span class="weekday" aria-hidden="true">{weekdayShort(day).slice(0, 2)}</span>
-        {/each}
-        {#each grid as day (dayKey(day))}
-          {#if day.getMonth() === month.getMonth()}
-            <button
-              type="button"
-              class="day"
-              aria-label={busy[dayKey(day)]
-                ? m.calendar_year_day_busy({ day: dayTitle(day) })
-                : dayTitle(day)}
-              aria-current={sameDay(day, today) ? "date" : undefined}
-              data-red={isRedDay(day) || undefined}
-              data-busy={busy[dayKey(day)] || undefined}
-              onclick={() => onpickday(day)}>{dayOfMonth(day)}</button
-            >
-          {:else}
-            <span class="day blank" aria-hidden="true"></span>
-          {/if}
-        {/each}
-      </div>
-    </section>
-  {/each}
+  <div class="months">
+    {#each months as month (month.getMonth())}
+      {@const grid = monthGrid(month, firstDay, 6)}
+      <section class="month" aria-label={monthTitle(month)}>
+        <button type="button" class="month-name" onclick={() => onpickmonth(month)}>
+          {monthTitle(month)}
+        </button>
+        <div class="days">
+          {#each grid.slice(0, 7) as day (dayKey(day))}
+            <span class="weekday" aria-hidden="true">{weekdayShort(day).slice(0, 2)}</span>
+          {/each}
+          {#each grid as day (dayKey(day))}
+            {#if day.getMonth() === month.getMonth()}
+              <button
+                type="button"
+                class="day"
+                aria-label={busy[dayKey(day)]
+                  ? m.calendar_year_day_busy({ day: dayTitle(day) })
+                  : dayTitle(day)}
+                aria-current={sameDay(day, today) ? "date" : undefined}
+                data-red={isRedDay(day) || undefined}
+                data-busy={busy[dayKey(day)] || undefined}
+                onclick={() => onpickday(day)}>{dayOfMonth(day)}</button
+              >
+            {:else}
+              <span class="day blank" aria-hidden="true"></span>
+            {/if}
+          {/each}
+        </div>
+      </section>
+    {/each}
+  </div>
 </div>
 
 <style>
   .year {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    align-content: start;
-    gap: 16px 20px;
     block-size: 100%;
-    box-sizing: border-box;
     overflow: auto;
+    container-type: inline-size;
+  }
+
+  /* Always full rows of months (T-1222): four, three, two or one beside each
+     other, and the rows share the height, so no half-empty row is left. */
+  .months {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: minmax(224px, 1fr);
+    gap: 16px 28px;
+    min-block-size: 100%;
+    box-sizing: border-box;
     padding: 8px 16px 16px;
+  }
+
+  @container (max-width: 920px) {
+    .months {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @container (max-width: 640px) {
+    .months {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container (max-width: 420px) {
+    .months {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .month {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-inline-size: 0;
   }
 
   .month-name {
@@ -120,7 +154,10 @@
 
   .days {
     display: grid;
+    flex: 1;
+    grid-template-rows: auto repeat(6, minmax(26px, 1fr));
     grid-template-columns: repeat(7, 1fr);
+    align-self: stretch;
     gap: 1px;
   }
 
@@ -132,7 +169,9 @@
 
   .day {
     position: relative;
-    aspect-ratio: 1;
+    place-self: center;
+    inline-size: min(100%, 32px);
+    block-size: min(100%, 32px);
     padding: 0;
     border: 0;
     border-radius: 50%;

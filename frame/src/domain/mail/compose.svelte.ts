@@ -17,6 +17,7 @@ import {
   safeFilename,
   signatureText,
   swapSignature,
+  withSignature,
   type ComposeFields,
   type DraftCheck,
 } from "./compose";
@@ -105,6 +106,8 @@ export class ComposeSession {
   /** The Message-ID of the copy in Drafts, replaced by the next save and removed after sending. */
   private draftId = $state<string | null>(null);
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Started empty but for the signature: no answer, no forward, no written draft. */
+  readonly isNew: boolean;
   private readonly inReplyTo: string | null;
   private readonly references: string[];
   private signature: string;
@@ -125,6 +128,10 @@ export class ComposeSession {
     this.references = fields.references;
     const own = this.accounts().find((a) => a.id === fields.account);
     this.signature = own ? signatureText(own) : "";
+    this.isNew =
+      fields.in_reply_to === null &&
+      fields.references.length === 0 &&
+      fields.text === withSignature("", this.signature);
   }
 
   get busy() {

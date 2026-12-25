@@ -57,12 +57,19 @@
   const calendarLine = $derived(
     occurrence.recurring ? `${calendarName} · ${m.calendar_repeats()}` : calendarName,
   );
+  // Google names the calendar itself as organizer of an event on a shared or
+  // resource calendar; that is no person to ask, so the line is left out.
+  const organizer = $derived(
+    /@(group|resource)\.calendar\.google\.com$/iu.test(occurrence.organizer?.email ?? "")
+      ? null
+      : occurrence.organizer,
+  );
   // Anything for the second card: where, notes, reminders and who.
   const facts = $derived(
     occurrence.location !== "" ||
       occurrence.description !== "" ||
       occurrence.reminders.length > 0 ||
-      occurrence.organizer !== null ||
+      organizer !== null ||
       occurrence.attendees.length > 0,
   );
   // Another event was picked: the question was about the last one.
@@ -121,10 +128,10 @@
           <dd>{occurrence.reminders.map(reminderLabel).join(", ")}</dd>
         </div>
       {/if}
-      {#if occurrence.organizer}
+      {#if organizer}
         <div>
           <dt>{m.calendar_organizer()}</dt>
-          <dd>{occurrence.organizer.name || occurrence.organizer.email}</dd>
+          <dd>{organizer.name || organizer.email}</dd>
         </div>
       {/if}
       {#if occurrence.attendees.length > 0}
