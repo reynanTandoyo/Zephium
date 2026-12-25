@@ -246,7 +246,7 @@ const allSections = [
   },
   {
     id: "ask",
-    title: m.ask2_settings_group,
+    title: m.panel_ask_zephium,
     description: m.ask2_settings_group_note,
     icon: SparklesIcon,
   },

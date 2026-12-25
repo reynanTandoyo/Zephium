@@ -92,7 +92,7 @@
 
 {#if !profile || profile.kind === "incognito"}<p class="ai-note">{m.work_regular_profile()}</p>
 {:else}
-  <SettingsGroup title={m.ask2_settings_group()} description={m.ask2_settings_group_note()}>
+  <SettingsGroup title={m.ask2_settings_group()}>
     <div class="notice-slot">
       {#if confirmingEmail}<div class="notice-card">
           <AutoSendConfirm onconfirm={confirmEmail} oncancel={cancelEmail} />

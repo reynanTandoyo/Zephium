@@ -13,7 +13,7 @@
   import SiteSettings from "../SiteSettings.svelte";
 </script>
 
-<SettingsGroup title={m.site_settings_title()} description={m.site_settings_help()}>
+<SettingsGroup title={m.permissions_per_site_title()}>
   <SiteSettings />
 </SettingsGroup>
 <SettingsGroup title={m.settings_browsing_data()}>

@@ -62,7 +62,7 @@
   import { layout } from "$domain/layout";
   import * as toolHost from "$session/tools.svelte";
   import * as notices from "$session/notice.svelte";
-  import { SettingsNavigation } from "$features/settings";
+  import { loadSettingsNavigation } from "$features/settings";
   import { loadLibraryPage } from "$features/library";
   import { loadHistoryPage } from "$features/history";
   import { loadSourcePage } from "$features/source";
@@ -144,7 +144,7 @@
   // cascade-order tie in UtilityTray, fixed there, T-226.)
   onMount(() => {
     const warm = () => {
-      for (const load of [loadSettings, loadMailPage, loadCalendarPage])
+      for (const load of [loadSettings, loadSettingsNavigation, loadMailPage, loadCalendarPage])
         void load().catch(() => {});
     };
     const idle = window.requestIdleCallback;
@@ -852,8 +852,8 @@
           />{/await}{/if}<AiAccessSign
         session={aiAccess}
         onsettings={openAiAccessSettings}
-      />{/snippet}{#snippet settingsNavigation()}<SettingsNavigation
-      />{/snippet}{#snippet toolPanel(kind)}<LazyView
+      />{/snippet}{#snippet settingsNavigation()}{#await loadSettingsNavigation() then { default: SettingsNavigation }}<SettingsNavigation
+        />{/await}{/snippet}{#snippet toolPanel(kind)}<LazyView
         loader={loadToolSlot}
         loadingLabel={m.surface_loading()}
         failureLabel={m.surface_render_failed()}

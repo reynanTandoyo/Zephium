@@ -4,7 +4,7 @@ import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import { loadCalendarPage } from "$features/calendar";
-import { SettingsNavigation } from "$features/settings";
+import { loadSettingsNavigation } from "$features/settings";
 import { SidebarSearch } from "$features/sidebar";
 import { hideTooltip } from "$shared/ui/Tooltip";
 
@@ -81,6 +81,7 @@ test("Calendar toolbar IconButton shows the shared tooltip on hover and focus wi
 });
 
 test("Settings navigation IconButton shows the shared tooltip on hover without moving neighbours", async () => {
+  const { default: SettingsNavigation } = await loadSettingsNavigation();
   const screen = await render(SettingsNavigation, {});
   const closeBtn = screen.container.querySelector("button.icon-button") as HTMLButtonElement;
   expect(closeBtn).not.toBeNull();
