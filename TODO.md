@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.9.0 -->
+<!-- todo-tool: 1.10.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -22914,8 +22914,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-24, phase-T-1185-claude): done — Third loopback port panel_port for panel-runtime windows; runner ui.float(). Tests not run (CODE); deferred to phase run test.
 
 ### T-1186 · phase-test: narrow the runs after a translation change and after an unhandled error
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1186-claude
 - priority: P3 · difficulty: 2 · type: chore · area: test
 - why: These two cost 25 of 45 test minutes.
 - summary: Batch 36: changed files in frame/messages ran all of app/browser (806 s), and an unhandled error in one file made the next run repeat the whole folder (808 s).
@@ -22928,23 +22928,52 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests for both in affected-tests.test.mjs or a small ps1 self-check
 - accept: The changes of batch 36 (064ec8eab..f7e2e8e36) no longer run whole folders: 52 test files are selected, 42 of them in app/browser. A rerun after an unhandled error runs only the files it names.
 - verify: node --test scripts/fork/affected-tests.test.mjs
+- verified: 2026-12-25
+- commit: 8ed2c3763cad4b3d6b5d8e20339266152a8ec6c6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, phase-T-1186-claude): verify deferred
+- note (2026-12-25, phase-T-1186-claude): done — Message catalogs are narrowed by changed key; unhandled errors rerun the named test files, or the whole step if unnamed. Tests added, not run in CODE.
 
-### T-1187 · phase-test: run the slow main window component tests in two browsers at once
-- status: open
-- owner: —
+### T-1187 · phase-test: run a large component test folder in two browsers at once
+- status: done
+- owner: phase-T-1187-claude
 - priority: P3 · difficulty: 2 · type: chore · area: test
 - why: TEST is 49% of the cycle time of batches 33 to 36, and this folder is the largest part of a run.
-- summary: The app/browser component folder took 13.4 of the 22 minutes of the last batch 36 test run (52 files, 360 tests, one file after another); only 7.1 minutes were test time. Split a large folder into two groups of files and run each in its own vitest process with its own browser.
+- summary: The app/browser component folder takes 13.4 minutes in one Vitest process (52 files). Trial of 2026-12-25 with two processes side by side: the same 360 tests with the same results in 10.5 minutes, about 9 when nothing else runs. While cargo runs beside it, loading a file takes 15 to 20 s instead of 10, so split only while the cargo lane is idle.
 - depends: T-1186
 - files: scripts/fork/phase-test.ps1,scripts/fork/affected-tests.mjs,scripts/fork/affected-tests.test.mjs
 - steps:
-  1. Trial first, at most 10 minutes: two vitest processes with half of the app/browser files each, at the same time; compare the results and the wall time with one process
-  2. Keep fileParallelism: false in frame/vitest.config.ts: parallel files in one browser overflow Playwright's request window (comment there). Two processes have a window each
-  3. If the trial is clean: split a folder with more than about 20 selected files into two groups balanced by the last run's file times, each with its own step name, log and json, so a rerun repeats only the group that failed
-  4. If tests fail only when run side by side, drop the idea and note which ones; never loosen a test for it
-- accept: The app/browser folder runs in two groups with the same tests and results as before, and in clearly less wall time.
+  1. The trial is done and clean; do not repeat it in CODE
+  2. Keep it ONE step (same name, key, log and skip rules): in Start-Step, a step of project component with more than 20 test files starts two Vitest processes at the same time, each with half of the files. Only when the cargo lane is idle at that moment (its queue is empty and nothing runs in it); otherwise one process as now
+  3. The files are those of the step's command or of the narrowed rerun; when the command names the folder, list its *.component.test.ts files. Every file goes into exactly one half. Keep each command under 7000 characters, else run one process
+  4. Balance: sort by the last known time in the step's json report(s) plus 8 s loading per file, unknown files count 8 s, longest first into the lighter half. A missing or broken report must not stop the run
+  5. Each process writes its own log and json. The step ends when both have ended, fails when either fails (also a non-zero exit without a failed file), prints both outputs, and records the failed files of both. If one half failed and names no file, record nothing, so the whole step runs again
+  6. An interrupted run kills both processes (the finally block)
+  7. Keep fileParallelism: false in frame/vitest.config.ts: parallel files in one browser overflow Playwright's request window (comment there)
+  8. Put the splitting into a function that a test can call, and test it as T-1186 did for Get-VitestFailedFiles: every file once, balanced, 20 files or fewer give one group, no report
+- accept: With an idle cargo lane app/browser runs in two processes with the same 360 tests as before and in clearly less than 13 minutes; beside cargo steps it runs in one. Skipping, narrowed reruns and failure reports work as before.
 - verify: node --test scripts/fork/affected-tests.test.mjs
+- verified: 2026-12-25
+- commit: 4f525f70d0db7febf4ac6983d62b1781efb5da08
+- by: Reynan Henry Tandoyo
+- note (2026-12-25, reynan-claude): added
+- note (2026-12-25, phase-T-1187-claude): verify deferred
+- note (2026-12-25, phase-T-1187-claude): done — A component step with more than 20 test files runs as two Vitest processes with balanced halves when the cargo lane is idle. Test added for the split function, not run in CODE.
+
+### T-1188 · Component tests: find out why every test file loads for 7 seconds
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: chore · area: test
+- why: It is the largest part of the test phase that tests nothing; two processes (T-1187) only share it out.
+- summary: In the app/browser folder every test file costs about 7 s before its first test, even a file with one test of 0.1 s: 6 of 13.4 minutes for 52 files.
+- files: frame/vitest.config.ts,scripts/fork/phase-test.ps1
+- steps:
+  1. Probe first, at most 10 minutes, with 4 small files of app/browser: how many module requests one file makes, how long they take, and whether the browser may cache them between files (request interception for mocks may switch the cache off)
+  2. Compare one or two settings on the same 4 files, for example pre-bundling more dependencies or reaching fewer modules from the shell tests
+  3. Do not turn off the isolation between test files and do not weaken a test; if nothing safe helps, write down the finding and close the task
+- accept: A measured cause, and either a safe change with clearly less loading time per file or a finding that says why not.
+- verify: manual: compare the loading time per file before and after
 - note (2026-12-25, reynan-claude): added
 
 ## Done
