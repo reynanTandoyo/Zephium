@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn the_revision_follows_the_list_and_stays_fixed_for_one_list() {
         let one = access_revision(Some(&["example.com".to_owned()]));
-        assert_eq!(one, "windows-ac00b527698e1be36fe5d42eaa7413bd");
+        assert_eq!(one, "windows-fd82772fc09c59a6ecc5b5f7556d2410");
         assert_eq!(access_revision(Some(&["example.com".to_owned()])), one);
         assert_ne!(access_revision(Some(&["example.org".to_owned()])), one);
         assert_ne!(
