@@ -171,6 +171,16 @@ const next = () =>
     .getByRole("navigation")
     .getByRole("button", { name: /^(Continue|Skip|Not now)/u })
     .click();
+/** Walks on to a step by its name, so a step added on the way changes nothing. */
+async function walkTo(name: string) {
+  const step = () => document.querySelector(".onboarding")?.getAttribute("data-step");
+  for (let clicks = 0; step() !== name && clicks < 12; clicks++) {
+    const from = step();
+    await next();
+    await expect.poll(step).not.toBe(from);
+  }
+  expect(step()).toBe(name);
+}
 /** The name has formed: only then does welcome answer. */
 const formed = () =>
   expect
@@ -436,7 +446,7 @@ for (const failure of ["fault", "invoke"] as const) {
       render(OnboardingApp);
       await formed();
       await page.getByRole("button", { name: /Get started/u }).click();
-      for (let step = 0; step < 5; step++) await next();
+      await walkTo("ai");
       await page.getByRole("radio", { name: /A local model/u }).click();
       await next();
       await page.getByRole("button", { name: /Start browsing/u }).click();
@@ -467,7 +477,7 @@ for (const result of ["found", "empty", "failed"] as const) {
     render(OnboardingApp);
     await formed();
     await page.getByRole("button", { name: /Get started/u }).click();
-    for (let step = 0; step < 5; step++) await next();
+    await walkTo("ai");
     await expect.element(page.getByRole("status")).toHaveTextContent("Looking for local models…");
     await expect.element(page.getByRole("status")).toBeVisible();
     await page.getByRole("radio", { name: /A local model/u }).click();
