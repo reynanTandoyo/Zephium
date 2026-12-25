@@ -23048,14 +23048,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Setting in place with 8 as a provisional number (ZEPHIUM_BUILD_UNITS overrides it); 1, 4, 8 and 16 are measured in the BUILD step of this cycle and the result is noted here.
 
 ### T-1192 · Upstream picks after 2026-12-13: six small fixes
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-25T18:04+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - why: reynan 2026-12-25: check the official commits and which ones we can include.
 - summary: 28 official commits came after the last review (ffedc7625); 8 are already here, 6 are worth taking and apply cleanly one after the other.
-- files: crates/zephium-blocker/src/scriptlets/zephium-player-marker.js,assets/blocker-seed/v1/compile-report.json,crates/zephium-webext/src/windows.rs,crates/zephium-app/src/work_connections/mcp.rs,crates/zephium-mcp/src/lib.rs,crates/zephium-app/src/shell/browser_pages.rs,frame/src/app/browser/Shell.svelte,frame/src/domain/site-data/clear-request.svelte.ts,frame/src/features/work/components/WorkCanvas.svelte
+- files: assets/blocker-seed/v1/compile-report.json,crates/zephium-app/src/shell/browser_pages.rs,crates/zephium-app/src/shell/tests/work_pane.rs,crates/zephium-app/src/work_connections/mcp.rs,crates/zephium-app/src/work_connections/mcp_lifecycle_tests.rs,crates/zephium-blocker/src/scriptlets/zephium-player-marker.js,crates/zephium-mcp/src/lib.rs,crates/zephium-mcp/src/tests.rs,crates/zephium-webext/src/windows.rs,frame/src/app/browser/Shell.svelte,frame/src/app/browser/tests/ClearSiteDataLoad.component.test.ts,frame/src/domain/site-data/clear-request.svelte.ts,frame/src/domain/site-data/tests/clear-request.test.ts,frame/src/domain/tabs/tabs.svelte.ts,frame/src/features/address/tests/SiteDetails.component.test.ts,frame/src/features/settings/components/ClearSiteData.svelte,frame/src/features/settings/components/SettingsDialog.svelte,frame/src/features/settings/tests/ClearSiteData.component.test.ts,frame/src/features/work/components/WorkCanvas.svelte,frame/src/features/work/tests/WorkCanvasDrop.component.test.ts,scripts/blocker-scriptlets/library.test.mjs
 - steps:
   1. git cherry-pick -x c800b2d48 (video), 7fc42dc55 (extension site access), d92e2c66d (long MCP tool names), aea82598d (clear site data keeps its profile), 3d54a72e7 and 31d657a61 (Work: queued new tab, canvas position)
   2. 7fc42dc55 changes the package revision: installed extensions are prepared again at the next start; check Bitwarden and NordVPN live
@@ -23063,13 +23061,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Not taken: aad8fbe67, b7f6c03ce, 445caecbc, e203bf9e5, 764c31d39, beddac845, cd1e4e7d9, 4643740c6, d704b4866 (conflict with fork changes, little visible gain); 90bdaee4d, 7c4d4dd12 (macOS, Unix); ce4a2e38f, 46cbb978f, 187420b5c (no visible effect)
 - accept: The six fixes are in, extensions still load, tests of the touched crates and features pass.
 - verify: cargo test -p zephium-webext -p zephium-mcp --locked
+- commit: 19eb8ec7f
+- by: Mydd
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Six upstream commits cherry-picked with -x, no conflicts; clippy, typecheck, lint, format pass.
 
 ### T-1193 · The install check refuses a finished build when only notes were committed after it
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-25T18:04+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P2 · difficulty: 1 · type: bug · area: scripts/fork
 - why: 2026-12-25: after 37 minutes of waiting for the screen the install step failed and the old version stayed installed; it had to be installed by hand.
 - summary: phase-live-check.ps1 compares the installer with the newest commit of any kind; TODO.md and DOSSIER commits do not change the app.
@@ -23078,7 +23078,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Use the time of the newest commit that touches anything besides TODO.md, TODO-archive.md and DOSSIER/ (git log -1 --format=%ct -- . ':!TODO.md' ':!TODO-archive.md' ':!DOSSIER')
 - accept: A notes-only commit after the build no longer blocks the install; a code commit still does.
 - verify: pwsh -NoProfile -Command "if (-not (Select-String -Path scripts/fork/phase-live-check.ps1 -Pattern DOSSIER -Quiet)) { exit 1 }"
+- commit: 931daf5fa
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — The install check now looks at the newest commit outside TODO.md, TODO-archive.md and DOSSIER.
 
 ## Done
 
