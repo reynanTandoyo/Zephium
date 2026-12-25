@@ -26,6 +26,7 @@ const glance = (patch: Record<string, unknown> = {}) => ({
   toolbar: { x: 8, y: 60, width: 380, height: 40 },
   loading: false,
   generation: 7,
+  popout: false,
   ...patch,
 });
 
@@ -65,6 +66,21 @@ test("each way out names the glance it was drawn for", async () => {
     ["open_as_tab", 11],
     ["open_in_split", 11],
     ["close", 11],
+  ]);
+});
+
+test("an extension's passkey page goes by the extension's name and has no split", async () => {
+  await show(glance({ title: "Log in with passkey?", host: "Bitwarden", popout: true }));
+  const screen = await render(GlanceBar);
+  await expect.element(screen.getByRole("toolbar", { name: "Bitwarden" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Open in split" }))
+    .not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Open as tab" }).click();
+  await screen.getByRole("button", { name: "Close" }).click();
+  expect(native.act.mock.calls).toEqual([
+    ["open_as_tab", 7],
+    ["close", 7],
   ]);
 });
 

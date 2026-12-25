@@ -23,6 +23,12 @@ const MIN_GLANCE_CONTENT: Size = Size {
     width: 600.0,
     height: 420.0,
 };
+/// Fork (T-1190): the largest page of an extension's popout, the size such a
+/// page is made for. It never grows with the window.
+const POPOUT_PAGE: Size = Size {
+    width: 420.0,
+    height: 640.0,
+};
 
 #[derive(Debug)]
 pub(super) struct Glance {
@@ -35,6 +41,17 @@ pub(super) struct Glance {
     pub(super) profile: ProfileId,
     pub(super) space: SpaceId,
     pub(super) generation: u32,
+    /// Fork (T-1190): an extension's passkey popout instead of a link.
+    pub(super) popout: bool,
+}
+
+/// The page in front a Glance opens over.
+#[derive(Clone, Copy)]
+struct GlanceBase {
+    window: WindowId,
+    profile: ProfileId,
+    space: SpaceId,
+    tab: ItemId,
 }
 
 /// Where the Glance's page and toolbar stand in a content area.
@@ -74,6 +91,20 @@ pub(crate) fn glance_rects(content: Rect) -> Option<GlanceRects> {
     Some(GlanceRects { page, toolbar })
 }
 
+/// Fork (T-1190): an extension's popout in the middle of where a Glance would
+/// stand, no larger than such a page is made for.
+pub(crate) fn popout_rects(content: Rect) -> Option<GlanceRects> {
+    let room = glance_rects(content)?;
+    let width = room.page.width.min(POPOUT_PAGE.width);
+    let height = room.page.height.min(POPOUT_PAGE.height);
+    let x = (content.x + (content.width - width) / 2.0).round();
+    let down = ((room.page.height - height) / 2.0).round();
+    Some(GlanceRects {
+        page: Rect::new(x, room.page.y + down, width, height),
+        toolbar: Rect::new(x, room.toolbar.y + down, width, room.toolbar.height),
+    })
+}
+
 impl Shell {
     #[cfg(test)]
     pub(super) fn glance_tab(&self) -> Option<ItemId> {
@@ -87,41 +118,53 @@ impl Shell {
 
     /// The page in front that a link may be previewed over: the focused
     /// window's active tab, with no browser page standing over it.
-    fn glance_base(&self) -> Option<(WindowId, ProfileId, SpaceId, ItemId)> {
+    fn glance_base(&self) -> Option<GlanceBase> {
         let win = self.windows.focused()?;
         let active = win.active?;
         (self.active_browser_page().is_none()
             && self.window_visible
             && self.item_in_scope(active, win.profile, win.space))
-        .then_some((win.id, win.profile, win.space, active))
+        .then_some(GlanceBase {
+            window: win.id,
+            profile: win.profile,
+            space: win.space,
+            tab: active,
+        })
     }
 
-    /// The engine reports "Open in Glance" chosen on a link of `source`.
-    pub(super) fn on_glance_requested(&mut self, source: ItemId, url: &str) {
-        let Some((window, profile, space, base)) = self.glance_base() else {
-            crate::diagnostic!("glance: outcome=refused reason=no_base source={source}");
-            return;
-        };
-        // Only a link of the page in front, or of its split, is previewed.
-        let from_front = source == base
+    /// Whether `source` is the page in front, or shares its split.
+    fn glance_source_in_front(&self, source: ItemId, base: ItemId) -> bool {
+        source == base
             || self
                 .windows
                 .focused()
                 .and_then(|win| win.splits.as_ref())
-                .is_some_and(|tree| tree.contains(source) && tree.contains(base));
-        if !from_front {
+                .is_some_and(|tree| tree.contains(source) && tree.contains(base))
+    }
+
+    /// Whether a page of `profile` can float over the window right now.
+    fn glance_can_float(&self, profile: ProfileId) -> bool {
+        self.engine.hosts_overlays()
+            && !self.incognito_profile(profile)
+            && !self.profile_deletion_quarantines(profile)
+            && self.glance_rects_now().is_some()
+    }
+
+    /// The engine reports "Open in Glance" chosen on a link of `source`.
+    pub(super) fn on_glance_requested(&mut self, source: ItemId, url: &str) {
+        let Some(base) = self.glance_base() else {
+            crate::diagnostic!("glance: outcome=refused reason=no_base source={source}");
+            return;
+        };
+        // Only a link of the page in front, or of its split, is previewed.
+        if !self.glance_source_in_front(source, base.tab) {
             crate::diagnostic!("glance: outcome=refused reason=not_in_front source={source}");
             return;
         }
         let allowed = url::Url::parse(url).ok().is_some_and(|parsed| {
             matches!(parsed.scheme(), "http" | "https") && navigation::is_allowed(&parsed)
         });
-        if !allowed
-            || !self.engine.hosts_overlays()
-            || self.incognito_profile(profile)
-            || self.profile_deletion_quarantines(profile)
-            || self.glance_rects_now().is_none()
-        {
+        if !allowed || !self.glance_can_float(base.profile) {
             // Too small, private or unsupported: the link opens as a tab, as
             // the page's own "open in new tab" would.
             crate::diagnostic!("glance: outcome=fallback reason=unavailable source={source}");
@@ -130,24 +173,52 @@ impl Shell {
             }
             return;
         }
+        let _ = self.show_glance(base, source, url, false);
+    }
+
+    /// Fork (T-1190): floats an extension's popout over the page that asked
+    /// for it. `false` when it cannot, and the caller opens it as a tab.
+    pub(super) fn open_popout_glance(&mut self, source: ItemId, url: &str) -> bool {
+        let base = self.glance_base().filter(|base| {
+            self.glance_source_in_front(source, base.tab) && self.glance_can_float(base.profile)
+        });
+        let Some(base) = base else {
+            crate::diagnostic!(
+                "glance: outcome=fallback reason=popout_unavailable source={source}"
+            );
+            return false;
+        };
+        self.show_glance(base, source, url, true)
+    }
+
+    /// Opens `url` as the window's Glance; `false` when no page came up.
+    fn show_glance(&mut self, base: GlanceBase, source: ItemId, url: &str, popout: bool) -> bool {
         // One Glance at a time: a new link replaces the one showing.
         if self.overlay.glance.is_some() {
             self.close_glance("replaced");
         }
         let tab = ItemId::generate();
-        if !self.items.insert_tab(tab, Placement::Mini { profile }) {
+        let placement = Placement::Mini {
+            profile: base.profile,
+        };
+        if !self.items.insert_tab(tab, placement) {
             crate::diagnostic!("glance: outcome=refused reason=item_limit source={source}");
-            return;
+            return false;
         }
         let generation = self.next_glance_generation();
         self.overlay.glance = Some(Glance {
-            window,
+            window: base.window,
             tab,
-            opener: base,
-            profile,
-            space,
+            opener: base.tab,
+            profile: base.profile,
+            space: base.space,
             generation,
+            popout,
         });
+        if popout {
+            // Kept as a tab, it still hands back to the page that asked.
+            self.note_extension_popout(source, tab, url);
+        }
         self.cancel_page_permission_if_not_foreground();
         let effects = self.items.navigate(tab, url);
         let native = self.commit(effects);
@@ -155,17 +226,29 @@ impl Shell {
             crate::diagnostic!("glance: focus not scheduled tab={tab}");
         }
         crate::diagnostic!(
-            "glance: outcome=opened tab={tab} source={source} generation={generation} rejected={}",
+            "glance: outcome=opened popout={popout} tab={tab} source={source} generation={generation} rejected={}",
             native.rejected
         );
         if native.rejected && self.items.tab(tab).is_some_and(|state| !state.has_view()) {
             self.close_glance("view_refused");
+            return false;
         }
+        true
     }
 
     /// The Glance's page and toolbar in the focused window right now.
     pub(super) fn glance_rects_now(&self) -> Option<GlanceRects> {
-        glance_rects(self.content_region())
+        let content = self.content_region();
+        if self
+            .overlay
+            .glance
+            .as_ref()
+            .is_some_and(|glance| glance.popout)
+        {
+            popout_rects(content)
+        } else {
+            glance_rects(content)
+        }
     }
 
     /// The toolbar's choice. A press drawn for an earlier Glance is ignored.
@@ -214,10 +297,20 @@ impl Shell {
         let mut native = NativeWork::default();
         if self.items.tab(glance.tab).is_some() {
             self.forget_mini_page(glance.tab);
+            self.forget_extension_popout(glance.tab);
             let effects = self.items.remove(glance.tab);
             native = self.commit(effects);
         } else {
             native.record(self.relayout());
+        }
+        // Fork (T-1190): the website that asked goes on where it stood.
+        if glance.popout
+            && self
+                .glance_base()
+                .is_some_and(|base| base.tab == glance.opener)
+            && self.engine.focus_page(glance.opener) != NativeDispatch::Scheduled
+        {
+            crate::diagnostic!("glance: focus not scheduled tab={}", glance.opener);
         }
         crate::diagnostic!("glance: outcome=closed reason={reason} tab={}", glance.tab);
         mutation_result(native)
@@ -231,6 +324,8 @@ impl Shell {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         };
         let (opener, profile, space) = (glance.opener, glance.profile, glance.space);
+        // An extension's popout is kept as a tab only.
+        let split = split && !glance.popout;
         let in_front = self.windows.focused().is_some_and(|win| {
             win.profile == profile && win.space == space && win.active == Some(opener)
         });
@@ -323,6 +418,26 @@ mod tests {
         let above = bar.y - content.y;
         let below = content.y + content.height - (page.y + page.height);
         assert!((above - below).abs() <= 1.0, "{above} {below}");
+    }
+
+    #[test]
+    fn a_popout_stands_in_the_middle_at_its_own_size() {
+        let content = Rect::new(250.0, 8.0, 1600.0, 1000.0);
+        let rects = popout_rects(content).expect("room for a popout");
+        assert_eq!((rects.page.width, rects.page.height), (420.0, 640.0));
+        assert_eq!(rects.toolbar.width, rects.page.width);
+        assert_eq!(rects.toolbar.x, rects.page.x);
+        assert_eq!(
+            rects.page.x + rects.page.width / 2.0,
+            content.x + content.width / 2.0
+        );
+        assert!(rects.toolbar.y + rects.toolbar.height < rects.page.y);
+        // A low window gives it the height a Glance has there.
+        let low = Rect::new(0.0, 0.0, 700.0, 460.0);
+        let (popout, glance) = (popout_rects(low).unwrap(), glance_rects(low).unwrap());
+        assert_eq!(popout.page.height, glance.page.height);
+        assert_eq!(popout.toolbar.y, glance.toolbar.y);
+        assert!(popout_rects(Rect::new(0.0, 0.0, 599.0, 800.0)).is_none());
     }
 
     #[test]

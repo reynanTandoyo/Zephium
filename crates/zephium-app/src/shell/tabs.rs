@@ -982,7 +982,12 @@ impl Shell {
         let Some(opener) = self.native_openers.remove(&child) else {
             #[cfg(target_os = "windows")]
             if self.extension_document_may_close(child) {
-                self.close_in_any_space(child);
+                // Fork (T-1190): a floating passkey page that is done ends its Glance.
+                if self.overlay_page(child) {
+                    self.close_glance("page_closed");
+                } else {
+                    self.close_in_any_space(child);
+                }
             }
             return;
         };
@@ -1043,7 +1048,7 @@ impl Shell {
         else {
             return;
         };
-        if !self.item_in_scope(source, profile, space) {
+        if !self.item_in_scope(source, profile, space) || self.float_passkey_popout(source, url) {
             return;
         }
         let id = ItemId::generate();

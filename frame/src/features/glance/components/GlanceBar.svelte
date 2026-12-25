@@ -14,7 +14,8 @@
    * out by Rust in its own rounded rect over the dimmed page; only this bar is
    * drawn here, in the cut-out Rust gives the chrome above it. It names the
    * page and offers the three ways out: keep it as a tab, keep it beside the
-   * page it came from, or close it, which ends the page.
+   * page it came from, or close it, which ends the page. An extension's
+   * passkey page (T-1190) goes by the extension's name and has no split.
    */
   const bar = $derived(layout.glance());
 
@@ -31,7 +32,7 @@
   <div
     class="glance-bar"
     role="toolbar"
-    aria-label={m.glance_label()}
+    aria-label={bar.popout ? bar.host || bar.title : m.glance_label()}
     data-glance={bar.tab}
     style:left={`${bar.x}px`}
     style:top={`${bar.y}px`}
@@ -49,14 +50,16 @@
       label={m.glance_open_tab()}
       onclick={() => glanceCommands.act("open_as_tab", bar.generation)}
     />
-    <IconButton
-      icon={LayoutTwoColumnIcon}
-      label={m.glance_open_split()}
-      onclick={() => glanceCommands.act("open_in_split", bar.generation)}
-    />
+    {#if !bar.popout}
+      <IconButton
+        icon={LayoutTwoColumnIcon}
+        label={m.glance_open_split()}
+        onclick={() => glanceCommands.act("open_in_split", bar.generation)}
+      />
+    {/if}
     <IconButton
       icon={Cancel01Icon}
-      label={m.glance_close()}
+      label={bar.popout ? m.window_close() : m.glance_close()}
       keys="Esc"
       onclick={() => glanceCommands.act("close", bar.generation)}
     />

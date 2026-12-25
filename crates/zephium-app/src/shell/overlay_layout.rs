@@ -73,17 +73,21 @@ impl Shell {
                 layouts.plan.scrim = true;
                 layouts.toolbar = Some(rects.toolbar);
                 let tab = self.items.tab(glance.tab);
+                let url = tab.and_then(|tab| tab.url.as_ref());
                 layouts.glance = Some(zephium_ipc::GlanceLayout {
                     tab: glance.tab.to_string(),
                     title: tab.map(|tab| tab.title.clone()).unwrap_or_default(),
-                    host: tab
-                        .and_then(|tab| tab.url.as_ref())
-                        .and_then(|url| url.host_str())
-                        .unwrap_or_default()
-                        .to_owned(),
+                    // An extension's page is named by the extension, never by its id.
+                    host: url
+                        .and_then(|url| {
+                            self.extension_page_name(glance.tab, url)
+                                .or_else(|| url.host_str().map(str::to_owned))
+                        })
+                        .unwrap_or_default(),
                     toolbar: ipc_rect(rects.toolbar),
                     loading: tab.is_some_and(|tab| tab.loading),
                     generation: glance.generation,
+                    popout: glance.popout,
                 });
             }
         }

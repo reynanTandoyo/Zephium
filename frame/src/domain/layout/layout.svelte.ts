@@ -39,6 +39,7 @@ type GlanceBar = {
   height: number;
   loading: boolean;
   generation: number;
+  popout: boolean;
 };
 
 function glanceBar(glance: GlanceLayout | null | undefined): GlanceBar | null {
@@ -57,6 +58,7 @@ function glanceBar(glance: GlanceLayout | null | undefined): GlanceBar | null {
     height,
     loading: glance.loading,
     generation: glance.generation,
+    popout: glance.popout,
   };
 }
 

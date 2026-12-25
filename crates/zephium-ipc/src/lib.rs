@@ -1438,6 +1438,9 @@ pub struct GlanceLayout {
     pub toolbar: WorkPaneRect,
     pub loading: bool,
     pub generation: u32,
+    /// An extension's passkey page instead of a link: `host` is then the
+    /// extension's name, and the page cannot go beside another one.
+    pub popout: bool,
 }
 
 /// What the Glance toolbar can ask for.
