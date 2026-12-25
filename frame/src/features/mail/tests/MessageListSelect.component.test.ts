@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import { tick } from "svelte";
@@ -226,6 +226,11 @@ test("in German and Russian chosen rows keep their size and every label fits or 
 test("chosen rows use the same highlight in light and dark themes and nothing moves", async () => {
   render(MessageList, { store: storeWith(3), onopen: vi.fn() });
   await expect.element(page.getByText("Subject 1")).toBeVisible();
+  // A pointer an earlier test left over a row would give it the hover colour.
+  const empty = document.body.appendChild(document.createElement("div"));
+  empty.style.cssText = "position:fixed;right:0;bottom:0;width:8px;height:8px;z-index:2147483647";
+  onTestFinished(() => empty.remove());
+  await userEvent.hover(empty);
 
   for (const theme of ["dark", "light"] as const) {
     document.documentElement.dataset.theme = theme;

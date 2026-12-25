@@ -235,6 +235,12 @@ test("the keyboard opens, chooses and closes the menu, and focus returns to the 
   // would land on the item (or trigger) focus is leaving.
   const item = (name: string) => page.getByRole("menuitemradio", { name });
   await expect.element(item(m.ask2_permission_ask())).toHaveFocus();
+  // The menu's focus trap moves focus once more on the frame after it opens; a
+  // key sent before that is undone when focus returns to the first row. The
+  // second frame covers the move that follows from it.
+  await settle();
+  await settle();
+  await expect.element(item(m.ask2_permission_ask())).toHaveFocus();
   await userEvent.keyboard("{ArrowDown}");
   await expect.element(item(m.ask2_permission_allow())).toHaveFocus();
   await userEvent.keyboard("{Enter}");
