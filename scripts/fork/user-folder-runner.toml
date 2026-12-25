@@ -1,0 +1,5 @@
+# Cargo config for one test step of phase-test.ps1: starts test programs from a
+# folder of the user profile (see run-in-user-folder.ps1). Arguments of a runner
+# are relative to the package folder cargo starts it in.
+[target.x86_64-pc-windows-msvc]
+runner = ["pwsh", "-NoProfile", "-File", "../../scripts/fork/run-in-user-folder.ps1"]

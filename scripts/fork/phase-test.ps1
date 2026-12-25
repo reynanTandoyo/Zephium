@@ -231,7 +231,9 @@ foreach ($crate in $crates) {
 }
 foreach ($crate in $crates) {
   $features = if ($workspaceFeatures.ContainsKey($crate)) { " --features $($workspaceFeatures[$crate])" } else { "" }
-  Add-Step "test:$crate" "cargo test -p $crate$features --locked"
+  # The blocker's cache tests need a folder whose owner they may change (FND-027).
+  $runner = if ($crate -eq "zephium-blocker") { " --config scripts/fork/user-folder-runner.toml" } else { "" }
+  Add-Step "test:$crate" "cargo test -p $crate$features --locked$runner"
 }
 if ($crates.Contains("zephium-desktop")) {
   # cargo test -p zephium-desktop regenerates the bindings; a drift means they were not committed.
