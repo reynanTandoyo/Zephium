@@ -19,8 +19,20 @@ if ($freeGb -lt 50) {
   Write-Output "phase-build: now $freeGb GB free."
 }
 
+# T-1191: upstream's release profile compiles each crate as one unit, which keeps
+# one core busy for minutes on the largest crates. Those five are split here, for
+# this build only; Cargo.toml and every other crate stay as upstream has them.
+# ZEPHIUM_BUILD_UNITS sets another number for a measurement.
+$units = 8
+if ($env:ZEPHIUM_BUILD_UNITS) { $units = [int]$env:ZEPHIUM_BUILD_UNITS }
+$crates = "zephium-desktop", "zephium-app", "zephium-engine", "zephium-agentic", "zephium-work-composition"
+New-Item -ItemType Directory -Force "target\phase-build" | Out-Null
+$config = (Join-Path $root "target/phase-build/cargo.toml").Replace("\", "/")
+Set-Content -Path $config -Value ($crates | ForEach-Object { "[profile.release.package.$_]`ncodegen-units = $units`n" })
+Write-Output "phase-build: $($crates.Count) largest crates in $units units each."
+
 $started = Get-Date
-cmd /c "pnpm build:custom 2>&1" | ForEach-Object { if ($_ -notmatch 'SECRET') { $_ } }
+cmd /c "pnpm build:custom -- --config `"$config`" 2>&1" | ForEach-Object { if ($_ -notmatch 'SECRET') { $_ } }
 $code = $LASTEXITCODE
 if ($code -ne 0) {
   Write-Output "phase-build: FAILED exit $code"
