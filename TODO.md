@@ -23015,6 +23015,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Live: locked vault first (the unlock step of the same request), then reynan picks a passkey
 - accept: GitHub > Sign in with a passkey shows Bitwarden's passkey choice floating over GitHub; choosing signs in, closing makes GitHub offer Retry; no new tab appears. With a locked vault the unlock step of the same request floats too. The toolbar popup and other extension pages behave as before.
 - verify: cargo test -p zephium-app --locked extension_popouts
+- verified: 2026-12-25
 - commit: a81bf7dde
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
