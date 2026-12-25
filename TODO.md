@@ -22921,10 +22921,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Batch 36: changed files in frame/messages ran all of app/browser (806 s), and an unhandled error in one file made the next run repeat the whole folder (808 s).
 - files: scripts/fork/phase-test.ps1,scripts/fork/affected-tests.mjs,scripts/fork/affected-tests.test.mjs
 - steps:
-  1. Catalogs: compare the changed message keys with git, and select the tests that reach a file which uses one of the keys (m.key); only a removed key runs whole folders
-  2. Unhandled errors: take the file from the line 'This error originated in "<file>"' as a failed file for the narrow rerun
-  3. Tests for both in affected-tests.test.mjs or a small ps1 self-check
-- accept: The changes of batch 36 select under 15 app/browser files, and the rerun runs only ChromeShortcuts.
+  1. Unhandled errors first, it is the bigger win: Vitest exits 1 while its json report has no failed file. Take the files from the lines 'This error originated in "<file>" test file' as failed files for the narrow rerun; if no file is named, repeat the whole step as now
+  2. Catalogs: compare the message keys of frame/messages/*.json at the merge base and now; the files under frame/src (without shared/i18n) that contain a changed, added or removed key as a whole word become changed files of the graph walk. A catalog that cannot be read or parsed on either side still runs whole folders
+  3. Do not aim lower than the graph gives: 40 of the 52 app/browser tests render Shell.svelte, which reaches nearly every feature, and batch 35 showed that they do break (92 failures)
+  4. Test-UnchangedSincePass calls the same script with the changes since an earlier pass, so the base commit must be an argument, not fixed
+  5. Tests for both in affected-tests.test.mjs or a small ps1 self-check
+- accept: The changes of batch 36 (064ec8eab..f7e2e8e36) no longer run whole folders: 52 test files are selected, 42 of them in app/browser. A rerun after an unhandled error runs only the files it names.
 - verify: node --test scripts/fork/affected-tests.test.mjs
 - note (2026-12-25, reynan-claude): added
 
@@ -22934,6 +22936,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P3 · difficulty: 2 · type: chore · area: test
 - why: TEST is 49% of the cycle time of batches 33 to 36, and this folder is the largest part of a run.
 - summary: The app/browser component folder took 13.4 of the 22 minutes of the last batch 36 test run (52 files, 360 tests, one file after another); only 7.1 minutes were test time. Split a large folder into two groups of files and run each in its own vitest process with its own browser.
+- depends: T-1186
 - files: scripts/fork/phase-test.ps1,scripts/fork/affected-tests.mjs,scripts/fork/affected-tests.test.mjs
 - steps:
   1. Trial first, at most 10 minutes: two vitest processes with half of the app/browser files each, at the same time; compare the results and the wall time with one process
