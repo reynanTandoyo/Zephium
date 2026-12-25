@@ -23049,6 +23049,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Setting in place with 8 as a provisional number (ZEPHIUM_BUILD_UNITS overrides it); 1, 4, 8 and 16 are measured in the BUILD step of this cycle and the result is noted here.
 - note (2026-12-25, phase): stuck — verify failed after done: no output (exit code 1)
 - note (2026-12-25, phase): done — verify passed again after give-back
+- note (2026-12-25, reynan-claude): Result 2026-12-25: 8 units kept. Compile times: 1 unit 12m03s (alone); 8 units 8m52s (started under phase 1.4, no neighbour in the lane, more crates to compile); 4 units 11m15s and 8 units again 11m13s (both beside airline-ops-web); 16 units stopped after 21 min beside other compilers with memory nearly full. exe 58,953,216 -> 62,966,784 bytes (six upstream fixes included), start 1.3 s against 0.8 to 1.6 s before. No clean second measurement: phase 1.5 lets builds share the computer.
 
 ### T-1192 · Upstream picks after 2026-12-13: six small fixes
 - status: done
