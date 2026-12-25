@@ -22962,18 +22962,37 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, phase-T-1187-claude): done — A component step with more than 20 test files runs as two Vitest processes with balanced halves when the cargo lane is idle. Test added for the split function, not run in CODE.
 
 ### T-1188 · Component tests: find out why every test file loads for 7 seconds
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 3 · type: chore · area: test
 - why: It is the largest part of the test phase that tests nothing; two processes (T-1187) only share it out.
 - summary: In the app/browser folder every test file costs about 7 s before its first test, even a file with one test of 0.1 s: 6 of 13.4 minutes for 52 files.
-- files: frame/vitest.config.ts,scripts/fork/phase-test.ps1
+- files: frame/vitest.config.ts,frame/vitest-messages.ts,frame/vitest-messages.test.ts,scripts/fork/phase-test.ps1,scripts/fork/affected-tests.test.mjs
 - steps:
   1. Probe first, at most 10 minutes, with 4 small files of app/browser: how many module requests one file makes, how long they take, and whether the browser may cache them between files (request interception for mocks may switch the cache off)
   2. Compare one or two settings on the same 4 files, for example pre-bundling more dependencies or reaching fewer modules from the shell tests
   3. Do not turn off the isolation between test files and do not weaken a test; if nothing safe helps, write down the finding and close the task
 - accept: A measured cause, and either a safe change with clearly less loading time per file or a finding that says why not.
 - verify: manual: compare the loading time per file before and after
+- commit: d54b2aa6e
+- by: Reynan Henry Tandoyo
+- note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): manual check, confirmed by reynan-claude
+- note (2026-12-25, reynan-claude): done — Cause: Paraglide writes one module per message, 5430 of the 6070 requests of a test file. bundledMessages (tests only) serves them as one module: 7.5 s down to 1 s per component file, unit tests of three folders 48 s to 10 s.
+
+### T-1189 · Welcome screen tests: five fail because they count the setup steps, and the page closes mid-run
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: test
+- why: Nobody saw it, because the file only runs when the welcome screen changes; the next change there would stop the test phase.
+- summary: Five tests of OnboardingApp.component.test.ts (local choice waits ..., local model ... failure) click Next a fixed number of times and end on the step 'work' instead of 'ai'. Run alone, the file also loses its browser page after 60 to 90 s. Both happen with and without T-1188.
+- files: frame/src/app/onboarding/tests/OnboardingApp.component.test.ts
+- steps:
+  1. Walk to the step by its name (data-step) instead of a count; the fork added the password manager and VPN steps
+  2. Then run the file alone and find why the page closes ('Browser connection was closed'); check for a real endless loop or crash in the welcome screen before blaming the test
+  3. Do not loosen what the tests check
+- accept: All tests of the file pass alone and with the rest of src/app.
+- verify: pnpm --dir frame exec vitest run --project component src/app/onboarding
 - note (2026-12-25, reynan-claude): added
 
 ## Done
