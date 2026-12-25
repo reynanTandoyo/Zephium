@@ -43,6 +43,13 @@ const words = [
   ["upgrade", "about"],
   ["magnify", "appearance"],
   ["backup", "general"],
+  ["bitwarden", "privacy"],
+  ["extension", "privacy"],
+  ["incognito", "privacy"],
+  ["voice", "ai"],
+  ["24-hour", "general"],
+  ["working hours", "calendar-time"],
+  ["holiday", "calendar"],
 ] as const;
 
 describe("everyday words", () => {

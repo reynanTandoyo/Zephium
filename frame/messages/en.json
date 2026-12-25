@@ -5442,7 +5442,7 @@
   "search_words_page_calendar": "calendars caldav ical ics subscribe subscription holidays google outlook add",
   "search_words_page_accounts": "account sign in login log in logout google microsoft outlook gmail email password",
   "search_words_page_mcp": "mcp connectors integrations cli command line tools github servers plugins",
-  "search_words_page_privacy": "password passwords passkey passkeys vpn cookies cookie history tracking tracker safety",
+  "search_words_page_privacy": "password passwords passkey passkeys vpn cookies cookie history tracking tracker safety bitwarden password manager extension incognito private",
   "search_words_page_shortcuts": "hotkey hotkeys keybinding keyboard keys launcher",
   "search_words_appearance_theme": "dark mode light mode night",
   "search_words_appearance_font_size": "text size bigger larger smaller scale",
@@ -5462,5 +5462,9 @@
   "search_words_performance_sleep": "ram memory battery slow speed suspend",
   "search_words_search_provider": "google duckduckgo bing address bar",
   "search_words_updates_auto_check": "upgrade new version",
-  "search_words_about_updates": "upgrade new version release"
+  "search_words_about_updates": "upgrade new version release",
+  "search_words_voice_engine": "voice speech microphone",
+  "search_words_general_time_format": "24-hour 24h 12-hour am pm clock",
+  "search_words_calendar_work_start": "working hours office",
+  "search_words_calendar_work_end": "working hours office"
 }

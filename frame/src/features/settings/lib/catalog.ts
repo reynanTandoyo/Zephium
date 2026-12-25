@@ -183,6 +183,7 @@ export const fields = {
     initial: "",
   },
   "general.time-format": {
+    words: m.search_words_general_time_format,
     section: "general",
     label: m.pref_time_format,
     description: m.pref_time_format_help,
@@ -676,6 +677,7 @@ export const fields = {
     initial: "",
   },
   "voice.engine": {
+    words: m.search_words_voice_engine,
     section: "ai",
     label: m.voice_engine_title,
     description: m.voice_group_note,
@@ -1013,6 +1015,7 @@ export const fields = {
     initial: "1,2,3,4,5",
   },
   "calendar.work_start": {
+    words: m.search_words_calendar_work_start,
     section: "calendar-time",
     label: m.calendar_work_start,
     description: m.calendar_working_hours_help,
@@ -1020,6 +1023,7 @@ export const fields = {
     options: workTimeOptions(),
   },
   "calendar.work_end": {
+    words: m.search_words_calendar_work_end,
     section: "calendar-time",
     label: m.calendar_work_end,
     description: m.calendar_working_hours_help,
