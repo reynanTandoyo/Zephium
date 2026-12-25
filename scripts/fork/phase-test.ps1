@@ -345,7 +345,7 @@ function Get-VitestFailedFiles([string]$jsonFile, $outputLines) {
 }
 # Splits the test files of a component step into two halves of about equal run
 # time; 20 files or fewer stay one group. A file weighs its time in the newest
-# report that names it plus 8 s of loading, an unknown file 8 s. Longest first,
+# report that names it plus 2 s of loading, an unknown file 2 s. Longest first,
 # each into the lighter half. $frameDir is the absolute frame folder, which the
 # reports' file names start with. A missing or broken report is ignored.
 function Split-VitestFiles([string[]]$files, [string[]]$reportFiles, [string]$frameDir) {
@@ -371,7 +371,7 @@ function Split-VitestFiles([string[]]$files, [string[]]$reportFiles, [string]$fr
   foreach ($path in $sorted) {
     $i = if ($loads[1] -lt $loads[0]) { 1 } else { 0 }
     $halves[$i].Add($path)
-    $loads[$i] += 8 + [double]$times[$path]
+    $loads[$i] += 2 + [double]$times[$path]
   }
   return , @($halves[0].ToArray(), $halves[1].ToArray())
 }

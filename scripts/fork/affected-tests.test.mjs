@@ -175,7 +175,7 @@ test("a large folder splits into two balanced halves", { skip: process.platform 
   const timed = splitFiles(files, [broken, report]);
   assert.deepEqual(timed.flat().sort(), files);
   assert.equal(timed[0][0], files[20]);
-  // 208 s against 20 files of 8 s: all others go into the second half.
+  // 202 s against 20 files of 2 s: all others go into the second half.
   assert.equal(timed[0].length, 1);
   assert.equal(timed[1].length, 20);
 });
