@@ -1,4 +1,5 @@
 import type { HistoryVisitView } from "$shared/ipc/bindings";
+import { formatClock } from "$domain/time";
 
 /** A visit row, or the heading that opens the day it belongs to. */
 export type HistoryRow =
@@ -15,7 +16,6 @@ const DAY_LABEL_WITH_YEAR = new Intl.DateTimeFormat(undefined, {
   month: "long",
   year: "numeric",
 });
-const TIME_LABEL = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 export function visitedAt(visit: HistoryVisitView): Date {
   return new Date(Number(visit.visited_at) * 1000);
@@ -38,7 +38,7 @@ export function dayLabel(at: Date, today: Date, labels: { today: string; yesterd
 }
 
 export function timeLabel(at: Date): string {
-  return TIME_LABEL.format(at);
+  return formatClock(at);
 }
 
 export function hostOf(url: string): string {

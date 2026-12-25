@@ -84,7 +84,7 @@ test("Enter waits for the last edit queued behind an earlier save", async () => 
   const last = later();
   native.update.mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise);
   const { screen, close, name } = await edit();
-  await screen.getByRole("radio", { name: "Color 7" }).click();
+  await screen.getByRole("radio", { name: "Colour 7" }).click();
   await name.fill("Atelier");
   await userEvent.keyboard("{Enter}");
   expect(close).not.toHaveBeenCalled();

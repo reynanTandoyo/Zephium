@@ -159,14 +159,6 @@ export function tabMenuEntries(
   }
 
   const entries: MenuEntry[] = [
-    {
-      kind: "item",
-      id: "clearSiteData",
-      label: m.native_clear_data_for_this_site_more(),
-      icon: Delete02Icon,
-      disabled: !ctx.page,
-    },
-    { kind: "separator" },
     ctx.essential
       ? {
           kind: "item",
@@ -273,6 +265,15 @@ export function tabMenuEntries(
       label: m.native_close_tabs_below(),
       icon: ArrowDown01Icon,
       disabled: !ctx.below,
+    },
+    // What deletes stands last, on its own (T-1228).
+    { kind: "separator" },
+    {
+      kind: "item",
+      id: "clearSiteData",
+      label: m.native_clear_data_for_this_site_more(),
+      icon: Delete02Icon,
+      disabled: !ctx.page,
     },
   );
 

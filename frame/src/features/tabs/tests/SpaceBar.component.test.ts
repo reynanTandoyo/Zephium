@@ -273,7 +273,7 @@ test("a space changes as it is edited, and Done keeps it", async () => {
     icon: { kind: "symbol", index: 3 },
   });
   await screen.getByRole("radio", { name: "No icon" }).click();
-  await screen.getByRole("radio", { name: "Color 7" }).click();
+  await screen.getByRole("radio", { name: "Colour 7" }).click();
   await screen.getByRole("radio", { name: "None", exact: true }).click();
   await expect
     .poll(() => native.update.mock.calls.at(-1))
@@ -288,7 +288,7 @@ test("Escape puts the space back as it was", async () => {
   const screen = await mount();
   await screen.getByRole("button", { name: "Spaces — Home" }).click();
   await screen.getByRole("button", { name: "Edit Studio" }).click();
-  await screen.getByRole("radio", { name: "Color 7" }).click();
+  await screen.getByRole("radio", { name: "Colour 7" }).click();
   await screen.getByRole("radio", { name: "No icon" }).click();
   await userEvent.keyboard("{Escape}");
   await expect

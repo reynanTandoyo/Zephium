@@ -321,7 +321,7 @@
      else changes (DEC-022). Hover brings the title colour back; the mark stays
      dim, so the row still says it holds no page. */
   .browse-tab[data-asleep="true"] {
-    color: var(--color-faint);
+    color: var(--color-muted);
   }
 
   .browse-tab[data-asleep="true"] :global(.favicon) {

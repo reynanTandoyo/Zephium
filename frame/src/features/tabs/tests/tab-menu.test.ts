@@ -60,7 +60,7 @@ describe("tabMenuActions & tabMenuEntries", () => {
     const entries = tabMenuEntries(c, spaces, "home", false);
     assertEveryIcon(entries);
     const ids = items(entries).map((i) => i.id);
-    expect(ids).toEqual(["clearSiteData", "keep", "split", "mute", "closeOthers", "closeBelow"]);
+    expect(ids).toEqual(["keep", "split", "mute", "closeOthers", "closeBelow", "clearSiteData"]);
     const move = entries.find((e) => e.kind === "submenu");
     expect(move).toBeDefined();
     if (move?.kind === "submenu") {

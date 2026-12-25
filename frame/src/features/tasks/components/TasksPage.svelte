@@ -109,10 +109,10 @@
           : labels[view.scope](),
   );
   let subtitle = $derived.by(() => {
-    if (searching) return m.task_count({ count: session.rows.length });
+    if (searching) return countText({ count: session.rows.length });
     const counts = session.counts;
-    if (view.trashed) return m.task_count({ count: counts.trash });
-    if (view.list) return m.task_count({ count: list?.count ?? 0 });
+    if (view.trashed) return countText({ count: counts.trash });
+    if (view.list) return countText({ count: list?.count ?? 0 });
     if (view.scope === "today") {
       const [year, month, day] = today().split("-").map(Number);
       const date = longDate.format(new Date(Date.UTC(year!, month! - 1, day!)));
@@ -126,7 +126,7 @@
       all: counts.all,
       completed: counts.completed,
     }[view.scope];
-    return m.task_count({ count: total });
+    return countText({ count: total });
   });
 
   function compose() {
@@ -174,6 +174,10 @@
 
   const openPage = (url: string) =>
     openContext(url, (page) => void commands.browserOpenUrl(page, false));
+
+  function countText({ count }: { count: number }) {
+    return count === 1 ? m.task_count_one() : m.task_count({ count });
+  }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
