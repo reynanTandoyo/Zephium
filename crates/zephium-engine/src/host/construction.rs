@@ -2089,10 +2089,15 @@ impl EngineHost {
         let page_load = Cell::new(None::<zephium_core::blocker::ActivePageLoad>);
         #[cfg(target_os = "windows")]
         if !matches!(partition, Partition::Ephemeral(_)) {
-            builder = builder.with_initialization_script_for_main_only(
-                zephium_webext::windows::PRIVACY_COMPAT_SCRIPT,
-                true,
-            );
+            builder = builder
+                .with_initialization_script_for_main_only(
+                    zephium_webext::windows::PRIVACY_COMPAT_SCRIPT,
+                    true,
+                )
+                .with_initialization_script_for_main_only(
+                    zephium_webext::windows::PAGE_WINDOWS_SCRIPT,
+                    true,
+                );
         }
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let load_became_download = navigation_became_download.clone();

@@ -84,6 +84,13 @@ test("an extension's passkey page goes by the extension's name and has no split"
   ]);
 });
 
+test("a page titled like its extension is named once", async () => {
+  await show(glance({ title: "Bitwarden", host: "Bitwarden", popout: true }));
+  const screen = await render(GlanceBar);
+  await expect.element(screen.getByText("Bitwarden")).toBeVisible();
+  expect(screen.getByText("Bitwarden").elements()).toHaveLength(1);
+});
+
 test("Escape closes the glance, and does nothing when none is up", async () => {
   await show(glance({ generation: 3 }));
   await render(GlanceBar);

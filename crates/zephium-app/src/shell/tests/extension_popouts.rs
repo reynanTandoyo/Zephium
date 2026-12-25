@@ -151,7 +151,7 @@ fn a_passkey_page_floats_over_the_website_and_no_tab_opens() {
     assert_eq!(shell.regular_tabs(space), vec![github, neighbour]);
     assert_eq!(active_id(&screen), github);
     let rects = shell.glance_rects_now().unwrap();
-    assert!(rects.page.width <= 420.0 && rects.page.height <= 640.0);
+    assert!(rects.page.width <= 480.0 && rects.page.height <= 640.0);
     let bar = shell.overlay_layouts(true).glance.expect("its bar shows");
     assert!(bar.popout);
     assert_eq!(bar.tab, page.to_string());

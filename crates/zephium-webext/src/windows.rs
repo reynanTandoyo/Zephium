@@ -8,6 +8,8 @@ pub const HOST_DIRECTORY: &str = "zephium-windows-host";
 const READY_FILE: &str = "zephium-windows-prepared.txt";
 const OBSERVER: &str = include_str!("windows/action-observer.js");
 const WORKER_COMPAT: &str = include_str!("windows/worker-compat.js");
+/// Fork (T-1190): added to pages in Zephium's own views, never to a toolbar popup.
+pub const PAGE_WINDOWS_SCRIPT: &str = include_str!("windows/page-windows.js");
 pub const PRIVACY_COMPAT_SCRIPT: &str = include_str!("windows/privacy-compat.js");
 const HOST_SCRIPT: &str = include_str!("windows/action-host.js");
 pub const POPUP_TARGET_SCRIPT: &str = include_str!("windows/popup-target.js");

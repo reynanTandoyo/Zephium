@@ -43,7 +43,9 @@
       <span class="glance-title" title={bar.title || bar.host}
         >{bar.title || bar.host || m.glance_loading()}</span
       >
-      {#if bar.title && bar.host}<span class="glance-host">{bar.host}</span>{/if}
+      {#if bar.title && bar.host && bar.title !== bar.host}<span class="glance-host"
+          >{bar.host}</span
+        >{/if}
     </div>
     <IconButton
       icon={ArrowUpRight01Icon}

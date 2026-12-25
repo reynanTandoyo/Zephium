@@ -24,9 +24,9 @@ const MIN_GLANCE_CONTENT: Size = Size {
     height: 420.0,
 };
 /// Fork (T-1190): the largest page of an extension's popout, the size such a
-/// page is made for. It never grows with the window.
+/// page asks for (Bitwarden: 480 wide). It never grows with the window.
 const POPOUT_PAGE: Size = Size {
-    width: 420.0,
+    width: 480.0,
     height: 640.0,
 };
 
@@ -424,7 +424,7 @@ mod tests {
     fn a_popout_stands_in_the_middle_at_its_own_size() {
         let content = Rect::new(250.0, 8.0, 1600.0, 1000.0);
         let rects = popout_rects(content).expect("room for a popout");
-        assert_eq!((rects.page.width, rects.page.height), (420.0, 640.0));
+        assert_eq!((rects.page.width, rects.page.height), (480.0, 640.0));
         assert_eq!(rects.toolbar.width, rects.page.width);
         assert_eq!(rects.toolbar.x, rects.page.x);
         assert_eq!(
