@@ -139,3 +139,20 @@ test.each(["pending", "unavailable"] as const)(
       );
   },
 );
+
+test("says how old the lists in use are, and warns after a week (T-1195)", async () => {
+  const base = blocker.status();
+  const made = (days: number) =>
+    ({
+      ...base,
+      source_package_created_unix: String(Math.floor(Date.now() / 1000) - days * 86_400),
+    }) as ReturnType<typeof blocker.status>;
+  vi.mocked(blocker.status).mockReturnValue(made(1));
+  const fresh = await render(ProtectionControls);
+  await expect.element(fresh.getByText(/^In use now: the lists of /u)).toBeVisible();
+  fresh.unmount();
+  vi.mocked(blocker.status).mockReturnValue(made(20));
+  const old = await render(ProtectionControls);
+  await expect.element(old.getByText(/have not been updated for more than a week/u)).toBeVisible();
+  vi.mocked(blocker.status).mockReturnValue(base);
+});

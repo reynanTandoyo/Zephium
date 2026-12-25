@@ -8656,6 +8656,10 @@ fn finish_browser_setup(
                 "failed to start managed content-policy service: {error}"
             ))
         })?;
+    match blocker.updater_failure() {
+        Some(reason) => write_diagnostic(format_args!("blocker: list updates off: {reason}")),
+        None => write_diagnostic(format_args!("blocker: list updates on")),
+    }
     let _ = MANAGED_BLOCKER.set(blocker.clone());
     let startup_optional =
         zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {

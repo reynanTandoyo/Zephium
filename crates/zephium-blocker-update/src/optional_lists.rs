@@ -108,7 +108,9 @@ impl OptionalListCache {
     /// Opens (without eagerly creating) the optional-list cache directory under `storage_root`.
     pub fn new(storage_root: impl AsRef<Path>) -> Self {
         Self {
-            dir: storage_root.as_ref().join("optional"),
+            dir: storage_root
+                .as_ref()
+                .join(crate::official_store::OPTIONAL_DIRECTORY),
         }
     }
 

@@ -15,6 +15,8 @@ use zephium_update_transport::official_filters::{FilterValidators, OfficialFilte
 const MAX_SOURCE: u64 = 16 * 1024 * 1024;
 const MAX_STATE: u64 = 64 * 1024;
 const MAX_OBJECTS: usize = 32;
+/// Fork: `OptionalListCache` keeps the person's extra lists in this folder.
+pub(crate) const OPTIONAL_DIRECTORY: &str = "optional";
 const DAY: u64 = 24 * 60 * 60;
 const HOUR: u64 = 60 * 60;
 const SCHEMA: u32 = 3;
@@ -659,6 +661,11 @@ impl OfficialStore {
             ) {
                 continue;
             }
+            // Fork: the extra lists' own folder stays. A file or a link of that
+            // name is as unexpected as any other entry.
+            if name == OPTIONAL_DIRECTORY && is_real_directory(&entry.path()) {
+                continue;
+            }
             let hash_name = |text: &str| {
                 text.len() == 64
                     && text
@@ -683,6 +690,22 @@ impl OfficialStore {
         }
         sync_directory(&self.root)
     }
+}
+
+fn is_real_directory(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    // A junction is no symlink to the standard library, but it leads elsewhere.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const REPARSE_POINT: u32 = 0x400;
+        if metadata.file_attributes() & REPARSE_POINT != 0 {
+            return false;
+        }
+    }
+    metadata.file_type().is_dir()
 }
 
 fn object_name(hash: &[u8; 32]) -> String {
@@ -982,6 +1005,32 @@ mod tests {
         assert_eq!(store.cached_bytes(&source), Err(StoreError::ObjectCorrupt));
         // Untrusted multi-byte filenames cannot panic while parsing owned keys.
         atomic_write(&store.root.join(format!("{}.txt", "é".repeat(32))), b"x").unwrap();
+        assert_eq!(store.collect(), Err(StoreError::UnsafePath));
+    }
+
+    #[test]
+    fn the_extra_lists_folder_does_not_stop_the_store() {
+        let directory = root();
+        let path = directory.path().join("official");
+        let store = OfficialStore::open(path.clone(), 100, 1000).unwrap();
+        let extra = path.join(OPTIONAL_DIRECTORY);
+        std::fs::create_dir(&extra).unwrap();
+        std::fs::write(extra.join("optional-social.txt"), b"||social.example^").unwrap();
+        store.collect().unwrap();
+        drop(store);
+        let mut store = OfficialStore::open(path.clone(), 100, 1000).unwrap();
+        let mut next = store.record.clone();
+        next.attempted = Some(1001);
+        store.persist(next).unwrap();
+        store.collect().unwrap();
+        assert!(extra.join("optional-social.txt").exists());
+
+        std::fs::create_dir(path.join("unknown")).unwrap();
+        assert_eq!(store.collect(), Err(StoreError::UnsafePath));
+        std::fs::remove_dir(path.join("unknown")).unwrap();
+
+        std::fs::remove_dir_all(&extra).unwrap();
+        std::fs::write(&extra, b"a file of that name").unwrap();
         assert_eq!(store.collect(), Err(StoreError::UnsafePath));
     }
 

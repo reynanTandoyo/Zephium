@@ -107,6 +107,9 @@ pub struct ManagedBlocker {
     /// Runtime HTTPS cache for user-selected optional lists (never bundled).
     #[cfg(feature = "official-https")]
     optional_cache: Option<OptionalListCache>,
+    /// Fork: why the list updates did not start, in the store's closed words.
+    #[cfg(feature = "official-https")]
+    updater_failure: std::sync::OnceLock<String>,
 }
 
 const STARTUP_CANDIDATE_YIELD: Duration = Duration::from_secs(10);
@@ -315,6 +318,8 @@ impl ManagedBlocker {
             base_catalog: Mutex::new(PolicyCatalog::eager(StaticPolicyCatalog::empty())),
             #[cfg(feature = "official-https")]
             optional_cache: None,
+            #[cfg(feature = "official-https")]
+            updater_failure: std::sync::OnceLock::new(),
         }))
     }
 
@@ -372,7 +377,15 @@ impl ManagedBlocker {
             base_catalog: Mutex::new(base_catalog),
             #[cfg(feature = "official-https")]
             optional_cache: None,
+            #[cfg(feature = "official-https")]
+            updater_failure: std::sync::OnceLock::new(),
         }))
+    }
+
+    /// Fork: why the list updates did not start; `None` while they run.
+    #[cfg(feature = "official-https")]
+    pub fn updater_failure(&self) -> Option<&str> {
+        self.updater_failure.get().map(String::as_str)
     }
 
     /// Starts official HTTPS updates with a bundled offline fallback and an
@@ -395,8 +408,9 @@ impl ManagedBlocker {
         let optional_cache = OptionalListCache::new(&source_cache);
         let updater = match CatalogUpdateWorker::start_official(source_cache, fallback) {
             Ok(updater) => updater,
-            Err(_) => {
+            Err(error) => {
                 let fallback = Self::with_release_seed(seed, artifact_cache)?;
+                let _ = fallback.updater_failure.set(error.to_string());
                 {
                     let mut state = fallback.lock_state();
                     state.fail(BlockerCatalogFailure::Storage, false);
@@ -468,6 +482,7 @@ impl ManagedBlocker {
             candidate_quiet_wait: Mutex::new(None),
             base_catalog: Mutex::new(base_catalog),
             optional_cache: Some(optional_cache),
+            updater_failure: std::sync::OnceLock::new(),
         }))
     }
 
@@ -587,6 +602,8 @@ impl ManagedBlocker {
             base_catalog: Mutex::new(base_catalog),
             #[cfg(feature = "official-https")]
             optional_cache: None,
+            #[cfg(feature = "official-https")]
+            updater_failure: std::sync::OnceLock::new(),
         }))
     }
 

@@ -2,6 +2,7 @@
   import * as m from "$shared/i18n/messages";
   import { onMount } from "svelte";
   import { blocker } from "$domain/blocker";
+  import { formatDate } from "$domain/time";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import Switch from "$shared/ui/Switch";
@@ -21,6 +22,13 @@
           ? m.settings_protection_off()
           : m.settings_protection_attention(),
   );
+  const LISTS_OLD_AFTER = 7 * 24 * 60 * 60 * 1000;
+  /** When the lists in use were made; null while nothing is known about them. */
+  let listsMade = $derived.by(() => {
+    const seconds = Number(status.source_package_created_unix ?? 0);
+    return seconds > 0 ? new Date(seconds * 1000) : null;
+  });
+  let listsOld = $derived(!!listsMade && Date.now() - listsMade.getTime() > LISTS_OLD_AFTER);
   onMount(() => {
     void blocker.refresh();
   });
@@ -71,6 +79,13 @@
         : m.settings_protection_check_updates()}</Button
     >
   </SettingsRow>
+  {#if listsMade}
+    <p class="feedback" class:old={listsOld}>
+      {listsOld
+        ? m.settings_protection_lists_old({ date: formatDate(listsMade) })
+        : m.settings_protection_lists_from({ date: formatDate(listsMade) })}
+    </p>
+  {/if}
   {#if status.retryable && status.desired_generation}
     <SettingsRow
       title={m.settings_protection_retry()}
@@ -101,5 +116,9 @@
     margin: 12px 18px;
     color: var(--color-muted);
     font-size: var(--text-body);
+  }
+
+  .feedback.old {
+    color: var(--color-danger);
   }
 </style>
