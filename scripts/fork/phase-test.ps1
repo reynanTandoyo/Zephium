@@ -224,7 +224,12 @@ if ($frameChanged) {
 }
 # CI runs clippy on the whole workspace, so a crate is linted and tested with the
 # features other workspace members turn on for it; without them shared code looks unused.
-$workspaceFeatures = @{ "zephium-engine" = "agentic-browser"; "zephium-mcp" = "server" }
+$workspaceFeatures = @{
+  "zephium-engine" = "agentic-browser"; "zephium-mcp" = "server"
+  "zephium-blocker-update" = "official-https"; "zephium-blocker-service" = "official-https"
+}
+# The update crate's tests build aws-lc, which needs NASM or its own ready objects (T-1195).
+$env:AWS_LC_SYS_PREBUILT_NASM = "1"
 foreach ($crate in $crates) {
   $features = if ($workspaceFeatures.ContainsKey($crate)) { " --features $($workspaceFeatures[$crate])" } else { "" }
   Add-Step "clippy:$crate" "cargo clippy -p $crate$features --all-targets --locked -- -D warnings" "quick"
@@ -232,7 +237,7 @@ foreach ($crate in $crates) {
 foreach ($crate in $crates) {
   $features = if ($workspaceFeatures.ContainsKey($crate)) { " --features $($workspaceFeatures[$crate])" } else { "" }
   # The blocker's cache tests need a folder whose owner they may change (FND-027).
-  $runner = if ($crate -eq "zephium-blocker") { " --config scripts/fork/user-folder-runner.toml" } else { "" }
+  $runner = if ($crate -in "zephium-blocker", "zephium-blocker-update") { " --config scripts/fork/user-folder-runner.toml" } else { "" }
   Add-Step "test:$crate" "cargo test -p $crate$features --locked$runner"
 }
 if ($crates.Contains("zephium-desktop")) {
