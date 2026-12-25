@@ -23042,6 +23042,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): reynan 2026-12-25: maybe not 16, but not 1 either; find the optimum by checking. Run it after T-1190 is installed.
 
+### T-1192 · Upstream picks after 2026-12-13: six small fixes
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
+- why: reynan 2026-12-25: check the official commits and which ones we can include.
+- summary: 28 official commits came after the last review (ffedc7625); 8 are already here, 6 are worth taking and apply cleanly one after the other.
+- files: crates/zephium-blocker/src/scriptlets/zephium-player-marker.js,assets/blocker-seed/v1/compile-report.json,crates/zephium-webext/src/windows.rs,crates/zephium-app/src/work_connections/mcp.rs,crates/zephium-mcp/src/lib.rs,crates/zephium-app/src/shell/browser_pages.rs,frame/src/app/browser/Shell.svelte,frame/src/domain/site-data/clear-request.svelte.ts,frame/src/features/work/components/WorkCanvas.svelte
+- steps:
+  1. git cherry-pick -x c800b2d48 (video), 7fc42dc55 (extension site access), d92e2c66d (long MCP tool names), aea82598d (clear site data keeps its profile), 3d54a72e7 and 31d657a61 (Work: queued new tab, canvas position)
+  2. 7fc42dc55 changes the package revision: installed extensions are prepared again at the next start; check Bitwarden and NordVPN live
+  3. Run cargo xtask check-blocker-seed for c800b2d48
+  4. Not taken: aad8fbe67, b7f6c03ce, 445caecbc, e203bf9e5, 764c31d39, beddac845, cd1e4e7d9, 4643740c6, d704b4866 (conflict with fork changes, little visible gain); 90bdaee4d, 7c4d4dd12 (macOS, Unix); ce4a2e38f, 46cbb978f, 187420b5c (no visible effect)
+- accept: The six fixes are in, extensions still load, tests of the touched crates and features pass.
+- verify: cargo test -p zephium-webext -p zephium-mcp --locked
+- note (2026-12-25, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
