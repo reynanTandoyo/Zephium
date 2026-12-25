@@ -23136,25 +23136,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator; clippy, typecheck and eslint pass
 
 ### T-1196 · Mail: the Sent folder shows the person's own name on every row instead of the recipient
-- status: done
-- owner: reynan-claude
+- status: open
+- owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: Every row of Sent reads the sender.
 - files: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/tests/MessageListRecipient.component.test.ts
 - steps:
-  1. Show 'To <recipient>' in Sent, Drafts and Scheduled; the search results keep the sender
-  2. Tests for each folder role
+  1. The change is already on main as ce771c2cf (MessageList.svelte, function who(), and tests/MessageListRecipient.component.test.ts). Do not write it again
+  2. Read that commit against the accept line; change something only if it is wrong
+  3. Then finish with phase land T-1196 (no commits of your own are needed) and phase leave T-1196
 - accept: Sent lists who the mail went to.
 - verify: pnpm --dir frame run check
 - commit: ce771c2cf
-- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): forced set (owner was phase-T-1196-claude)
 - note (2026-12-25, reynan-claude): forced done (owner was phase-T-1196-claude)
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Landed by the orchestrator: the worker's land check had passed, only the main checkout was busy
+- note (2026-12-25, reynan-claude): reopened — Reopened: the dispatched worker has to finish it
 
 ### T-1197 · Mail: a failed sign-in shows only deep in Settings
 - status: done
