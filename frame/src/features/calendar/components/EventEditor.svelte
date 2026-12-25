@@ -516,13 +516,17 @@
     </section>
   {/if}
 
-  {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}
+  <!-- The foot stays at the panel's bottom edge while the fields scroll, so
+       Save, Cancel and a refused save's reason are never cut off (T-1198). -->
+  <div class="foot">
+    {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}
 
-  <div class="actions">
-    <Button type="submit" variant="primary" {pending}>
-      {pending ? m.calendar_saving() : m.calendar_save()}
-    </Button>
-    <Button disabled={pending} onclick={oncancel}>{m.calendar_cancel()}</Button>
+    <div class="actions">
+      <Button type="submit" variant="primary" {pending}>
+        {pending ? m.calendar_saving() : m.calendar_save()}
+      </Button>
+      <Button disabled={pending} onclick={oncancel}>{m.calendar_cancel()}</Button>
+    </div>
   </div>
 </form>
 
@@ -534,8 +538,13 @@
     display: grid;
     align-content: start;
     gap: 10px;
-    padding: 16px;
+    padding: 16px 16px 0;
     color: var(--color-text);
+  }
+
+  /* A field reached by keyboard scrolls clear of the foot. */
+  .editor :global(:focus) {
+    scroll-margin-block-end: 72px;
   }
 
   header {
@@ -667,11 +676,21 @@
     font-size: var(--text-label);
   }
 
+  .foot {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    display: grid;
+    gap: 8px;
+    margin-inline: -16px;
+    padding: 10px 16px 16px;
+    background: var(--color-surface);
+  }
+
   .actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
-    padding-block-start: 4px;
   }
 </style>
