@@ -1,62 +1,65 @@
 /**
- * Everyday words a person may type for a settings page or a setting, beside its
- * own title and description (T-1220). They are matched, never shown, so they
- * are no interface messages: English and German, whatever the language is.
+ * Everyday words a person may type for a settings page (`page.<id>`) or a
+ * setting (its id), beside its own title and description (T-1220). They are
+ * matched, never shown, so they are no interface messages: English and German,
+ * whatever the language is. Loaded with the first search (everyday-words).
  */
-export const searchWords = {
-  pageColours: "color colour swatch palette highlight labels farbe farben farbpalette markierung",
-  pageProfiles:
-    "profile user person avatar work personal switch separate accounts profil benutzer person arbeit privat wechseln getrennte konten",
-  pageWork:
-    "agent tasks automation assistant screenshots website data agent aufgaben automatisierung assistent",
-  pageSkills:
-    "skill instructions abilities teach agent recipes fähigkeiten anweisungen agent beibringen",
-  pageMemory: "remember forget remembered facts about me merken vergessen erinnerung gedächtnis",
-  pageSites:
-    "site access allowed websites agent permissions signed in websitezugriff erlaubte websites agent berechtigungen",
-  pageMcpServer:
-    "mcp server claude chatgpt codex ai apps external assistant connect ki apps assistent verbinden schnittstelle",
-  pageMail:
-    "email e-mail inbox gmail outlook imap smtp signature alias add account e-mail postfach posteingang signatur konto hinzufügen",
-  pageMailRules:
-    "email e-mail filter filters sorting spam folders automatic e-mail filter sortieren spam ordner automatisch regeln",
-  pageMailContacts:
-    "email e-mail address book addresses people recipients autocomplete e-mail adressbuch adressen kontakte empfänger",
-  pageMailEncryption:
-    "email e-mail pgp gpg smime s/mime encrypt sign certificate keys secure e-mail verschlüsseln verschlüsselung signieren zertifikat schlüssel",
-  pageCalendar:
-    "calendars caldav ical ics subscribe subscription holidays google outlook add kalender abonnieren feiertage abo hinzufügen holiday",
-  pageAccounts:
-    "account sign in login log in logout google microsoft outlook gmail email password konto konten anmelden abmelden passwort",
-  pageMcp:
-    "mcp connectors integrations cli command line tools github servers plugins verbindungen werkzeuge befehlszeile erweiterungen",
-  pagePrivacy:
-    "password passwords passkey passkeys vpn cookies cookie history tracking tracker safety bitwarden password manager extension incognito private passwort passwörter kennwort passwortmanager erweiterung verlauf sicherheit datenschutz privat inkognito 1password",
-  pageShortcuts:
-    "hotkey hotkeys keybinding keyboard keys launcher tastenkürzel tastenkombination tastatur",
-  appearanceTheme: "dark mode light mode night dunkel hell nachtmodus",
-  appearanceFontSize: "text size bigger larger smaller scale schriftgröße textgröße größer kleiner",
-  appearanceZoom: "magnify page size bigger vergrößern seitengröße",
-  appearanceSidebar: "vertical tabs side bar seitenleiste vertikale tabs",
-  appearanceMotion: "animation animations animationen bewegung",
-  privacyBlocking: "adblock ad blocker advertising ads popups werbeblocker werbung",
-  privacyClear: "delete history cache cookies remove löschen verlauf cache cookies",
-  generalDefault: "make default open links standardbrowser",
-  generalLogin: "autostart boot launch startup autostart beim start",
-  generalStartup: "restore session reopen tabs launch sitzung wiederherstellen tabs öffnen",
-  generalImport:
+export const searchWords: Readonly<Record<string, string>> = {
+  "appearance.theme": "dark mode light mode night dunkel hell nachtmodus",
+  "appearance.sidebar": "vertical tabs side bar seitenleiste vertikale tabs",
+  "appearance.motion": "animation animations animationen bewegung",
+  "appearance.font-size":
+    "text size bigger larger smaller scale schriftgröße textgröße größer kleiner",
+  "general.default": "make default open links standardbrowser",
+  "general.login": "autostart boot launch startup autostart beim start",
+  "general.startup": "restore session reopen tabs launch sitzung wiederherstellen tabs öffnen",
+  "general.time-format": "24-hour 24h 12-hour am pm clock 24-stunden uhrzeit uhr",
+  "general.home": "homepage start page startseite",
+  "general.import":
     "bookmarks favorites favourites chrome edge firefox migrate passwords lesezeichen favoriten importieren",
-  generalExport: "bookmarks backup save lesezeichen sichern exportieren",
-  generalHome: "homepage start page startseite",
-  downloadsPath:
+  "general.export": "bookmarks backup save lesezeichen sichern exportieren",
+  "appearance.zoom": "magnify page size bigger vergrößern seitengröße",
+  "search.provider": "google duckduckgo bing address bar suchmaschine adressleiste",
+  "privacy.blocking": "adblock ad blocker advertising ads popups werbeblocker werbung",
+  "privacy.clear": "delete history cache cookies remove löschen verlauf cache cookies",
+  "downloads.path":
     "download folder directory save files downloadordner speichern dateien herunterladen",
-  languagesInterface: "language translate english german sprache deutsch englisch",
-  performanceSleep: "ram memory battery slow speed suspend speicher akku langsam schlafen",
-  searchProvider: "google duckduckgo bing address bar suchmaschine adressleiste",
-  updatesAutoCheck: "upgrade new version aktualisierung neue version",
-  aboutUpdates: "upgrade new version release aktualisierung neue version",
-  voiceEngine: "voice speech microphone sprache stimme mikrofon diktieren",
-  generalTimeFormat: "24-hour 24h 12-hour am pm clock 24-stunden uhrzeit uhr",
-  calendarWorkStart: "working hours office arbeitszeit bürozeiten",
-  calendarWorkEnd: "working hours office arbeitszeit bürozeiten",
-} as const;
+  "languages.interface": "language translate english german sprache deutsch englisch",
+  "performance.sleep": "ram memory battery slow speed suspend speicher akku langsam schlafen",
+  "voice.engine": "voice speech microphone sprache stimme mikrofon diktieren",
+  "calendar.work_start": "working hours office arbeitszeit bürozeiten",
+  "calendar.work_end": "working hours office arbeitszeit bürozeiten",
+  "about.updates": "upgrade new version release aktualisierung neue version",
+  "updates.auto-check": "upgrade new version aktualisierung neue version",
+  "page.colours":
+    "color colour swatch palette highlight labels farbe farben farbpalette markierung",
+  "page.privacy":
+    "password passwords passkey passkeys vpn cookies cookie history tracking tracker safety bitwarden password manager extension incognito private passwort passwörter kennwort passwortmanager erweiterung verlauf sicherheit datenschutz privat inkognito 1password",
+  "page.profiles":
+    "profile user person avatar work personal switch separate accounts profil benutzer person arbeit privat wechseln getrennte konten",
+  "page.work":
+    "agent tasks automation assistant screenshots website data agent aufgaben automatisierung assistent",
+  "page.skills":
+    "skill instructions abilities teach agent recipes fähigkeiten anweisungen agent beibringen",
+  "page.memory": "remember forget remembered facts about me merken vergessen erinnerung gedächtnis",
+  "page.sites":
+    "site access allowed websites agent permissions signed in websitezugriff erlaubte websites agent berechtigungen",
+  "page.mcp-server":
+    "mcp server claude chatgpt codex ai apps external assistant connect ki apps assistent verbinden schnittstelle",
+  "page.mail":
+    "email e-mail inbox gmail outlook imap smtp signature alias add account e-mail postfach posteingang signatur konto hinzufügen",
+  "page.mail-rules":
+    "email e-mail filter filters sorting spam folders automatic e-mail filter sortieren spam ordner automatisch regeln",
+  "page.mail-contacts":
+    "email e-mail address book addresses people recipients autocomplete e-mail adressbuch adressen kontakte empfänger",
+  "page.mail-encryption":
+    "email e-mail pgp gpg smime s/mime encrypt sign certificate keys secure e-mail verschlüsseln verschlüsselung signieren zertifikat schlüssel",
+  "page.calendar":
+    "calendars caldav ical ics subscribe subscription holidays google outlook add kalender abonnieren feiertage abo hinzufügen holiday",
+  "page.mcp":
+    "mcp connectors integrations cli command line tools github servers plugins verbindungen werkzeuge befehlszeile erweiterungen",
+  "page.accounts":
+    "account sign in login log in logout google microsoft outlook gmail email password konto konten anmelden abmelden passwort",
+  "page.shortcuts":
+    "hotkey hotkeys keybinding keyboard keys launcher tastenkürzel tastenkombination tastatur",
+};

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadEverydayWords } from "../lib/everyday-words.svelte";
 import { searchSettings } from "../lib/settings-model";
 
 // Words a person would type, each with the page it must open.
@@ -53,6 +54,7 @@ const words = [
 ] as const;
 
 describe("everyday words", () => {
+  beforeAll(loadEverydayWords);
   it.each(words)("%s opens %s", (query, section) => {
     expect(searchSettings(query).map((result) => result.section)).toContain(section);
   });
