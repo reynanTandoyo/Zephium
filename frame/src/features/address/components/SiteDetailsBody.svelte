@@ -53,7 +53,7 @@
   {/if}
 
   {#if site}
-    <SiteMediaDevices origin={site.origin} {open} />
+    <SiteMediaDevices origin={site.origin} {open} capture={page.capture} />
   {/if}
 
   {#if zoomed || stayed}

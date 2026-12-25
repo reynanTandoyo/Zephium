@@ -6,9 +6,8 @@
   import type { SitePage } from "../lib/address-model";
 
   /** The first row of the panel: a shield that says whether the connection can
-   *  be trusted, what the control at the row's end does, and the control. A
-   *  secure page says so on its shield alone; one that is not says why in words
-   *  under the name. With no `label` the status itself takes the name's place. */
+   *  be trusted, what the control at the row's end does, and the control. The
+   *  words under the name say it too, secure or not (T-1226). With no `label` the status itself takes the name's place. */
   let {
     page,
     label = null,
@@ -38,7 +37,7 @@
     </span>
     <span class="words">
       <span class="name">{label ?? status}</span>
-      {#if label && !secure}<span class="status">{status}</span>{/if}
+      {#if label}<span class="status" data-secure={secure || undefined}>{status}</span>{/if}
     </span>
     {@render children?.()}
   </div>
@@ -85,5 +84,9 @@
     color: var(--color-danger);
     font-size: var(--text-caption);
     line-height: 14px;
+  }
+
+  .status[data-secure] {
+    color: var(--color-muted);
   }
 </style>

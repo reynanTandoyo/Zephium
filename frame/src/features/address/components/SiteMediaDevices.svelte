@@ -2,7 +2,8 @@
   import { untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import type { MediaDeviceKindView, SiteMediaDevicesView } from "$shared/ipc/bindings";
-  import { mediaDevices } from "$domain/permissions";
+  import { mediaDevices, sitePermissions } from "$domain/permissions";
+  import { kindsInUse } from "../lib/site-info";
   import Disclosure from "$shared/ui/Disclosure";
 
   /** Fork (T-787, T-795): which camera and microphone the site uses. It reads
@@ -15,7 +16,15 @@
    *  the shared Select would add its floating-UI chunk, some 127 kB, to this
    *  panel's. The list opens over the panel, inside its edges, so the panel
    *  neither grows nor scrolls when it does (DEC-022). */
-  let { origin, open }: { origin: string; open: boolean } = $props();
+  let {
+    origin,
+    open,
+    capture = null,
+  }: {
+    origin: string;
+    open: boolean;
+    capture?: { camera: string; microphone: string } | null;
+  } = $props();
 
   const AUTOMATIC = "";
   const KINDS: readonly MediaDeviceKindView[] = ["camera", "microphone"];
@@ -32,6 +41,16 @@
   type Option = { value: string; label: string; detail: string | null };
 
   let view = $state.raw<SiteMediaDevicesView | null>(null);
+  /** The site has a decision for its camera or microphone. */
+  let decided = $state(false);
+  // Only a site that asked, uses one or has a device chosen needs the choice;
+  // on every other page the rows were in the way (T-1226).
+  const wanted = $derived(
+    decided ||
+      kindsInUse(capture).size > 0 ||
+      (view?.camera ?? null) !== null ||
+      (view?.microphone ?? null) !== null,
+  );
   let busy = $state(false);
   let failed = $state(false);
   // What was just picked, shown until it is saved; a change that did not go
@@ -86,9 +105,16 @@
 
   async function load() {
     const mine = ++latest;
-    const next = await mediaDevices.get(origin);
+    const [next, permissions] = await Promise.all([
+      mediaDevices.get(origin),
+      sitePermissions.list(origin),
+    ]);
     if (mine !== latest) return;
     view = next;
+    decided = (permissions?.entries ?? []).some(
+      (entry) =>
+        entry.origin === origin && (entry.kind === "camera" || entry.kind === "microphone"),
+    );
   }
 
   $effect(() => {
@@ -150,7 +176,7 @@
   }
 </script>
 
-{#if view?.supported}
+{#if view?.supported && wanted}
   <section
     class="devices"
     aria-label={m.site_devices_title()}
