@@ -30,6 +30,7 @@ use crate::model::{
     AttachmentInfo, Endpoint, FlagKind, Flags, Folder, FolderCounts, FolderRole, HeaderPage,
     InlineImage, MessageBody, MessageHeader, Security, WatchOutcome,
 };
+use crate::row_memory::{FolderRows, KnownRow};
 use crate::transport::{BoxStream, Connector};
 use crate::utf7;
 
@@ -46,7 +47,19 @@ pub const STORE_CHUNK: usize = 500;
 pub const LIST_HEADER_FIELDS: &str = "FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES \
      CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION LIST-ID";
 
-/// The `UID FETCH` items of a header page.
+/// The `UID FETCH` items of rows without their preview (T-1206): the server
+/// answers these from its index, without opening each message's body.
+const LIST_ROWS_QUERY: &str = concat!(
+    "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER.FIELDS (",
+    "FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES ",
+    "CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION LIST-ID",
+    ")])"
+);
+
+/// The `UID FETCH` items of rows already known: only flags can change.
+const LIST_FLAGS_QUERY: &str = "(UID FLAGS)";
+
+/// The `UID FETCH` items of a header page with previews.
 const LIST_FETCH_QUERY: &str = concat!(
     "(UID FLAGS RFC822.SIZE INTERNALDATE BODY.PEEK[HEADER.FIELDS (",
     "FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES ",
@@ -81,6 +94,30 @@ pub struct Timings {
     pub fetch_ms: u64,
     /// True when the engine reused an already-open IMAP session.
     pub reused: bool,
+    /// Rows whose headers were fetched (T-1206).
+    pub new_rows: u32,
+    /// Rows already known, for which only the flags were fetched.
+    pub known_rows: u32,
+    /// Bytes the server sent for the fetches.
+    pub bytes: u64,
+}
+
+/// One page of a folder, and which of its rows still lack a preview (T-1206).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ListRead {
+    /// The page.
+    pub page: HeaderPage,
+    /// UIDs of rows read without the start of their body, newest first.
+    pub bare: Vec<u32>,
+}
+
+/// Rows read with their previews.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PreviewRead {
+    /// The complete rows.
+    pub rows: Vec<MessageHeader>,
+    /// Bytes the server sent for them.
+    pub bytes: u64,
 }
 
 /// One authenticated IMAP connection.
@@ -855,17 +892,14 @@ impl ImapSession {
         }
     }
 
-    async fn fetch_headers(
-        &mut self,
-        set: &str,
-        low: u32,
-        high: u32,
-    ) -> Result<Vec<MessageHeader>> {
-        let query = LIST_FETCH_QUERY;
+    async fn fetch_headers(&mut self, query: &str, uids: &[u32]) -> Result<Vec<MessageHeader>> {
+        let set = uid_set(uids)?;
+        let low = uids.iter().copied().min().unwrap_or(0);
+        let high = uids.iter().copied().max().unwrap_or(0);
         let mut rows: Vec<MessageHeader> = Vec::new();
         self.arm(MAX_HEADERS_REPLY_BYTES);
         let fetching = async {
-            let stream = timeout(COMMAND_TIMEOUT, self.session.uid_fetch(set, query))
+            let stream = timeout(COMMAND_TIMEOUT, self.session.uid_fetch(&set, query))
                 .await?
                 .map_err(MailError::from)?;
             futures::pin_mut!(stream);
@@ -907,6 +941,73 @@ impl ImapSession {
         Ok(rows)
     }
 
+    /// The current flags of `uids` in the selected folder. A UID the server
+    /// does not answer for is gone and left out.
+    async fn fetch_flags(&mut self, uids: &[u32]) -> Result<HashMap<u32, Flags>> {
+        let set = uid_set(uids)?;
+        let asked: HashSet<u32> = uids.iter().copied().collect();
+        let mut found = HashMap::with_capacity(uids.len());
+        self.arm(MAX_REPLY_BYTES);
+        let fetching = async {
+            let stream = timeout(
+                COMMAND_TIMEOUT,
+                self.session.uid_fetch(&set, LIST_FLAGS_QUERY),
+            )
+            .await?
+            .map_err(MailError::from)?;
+            futures::pin_mut!(stream);
+            let mut answers = 0usize;
+            while let Some(fetch) = timeout(COMMAND_TIMEOUT, stream.try_next())
+                .await?
+                .map_err(MailError::from)?
+            {
+                answers += 1;
+                if answers > MAX_PAGE as usize * 4 {
+                    return Err(MailError::Protocol);
+                }
+                if let Some(uid) = fetch.uid.filter(|uid| asked.contains(uid)) {
+                    found.insert(uid, flags_of(fetch.flags()));
+                }
+            }
+            Ok::<(), MailError>(())
+        };
+        timeout(LIST_DEADLINE, fetching).await??;
+        self.drain_unsolicited();
+        Ok(found)
+    }
+
+    /// The rows of `uids` with their previews. [`MailError::NotFound`] when
+    /// the folder no longer has the UIDVALIDITY the UIDs belong to.
+    pub async fn preview_rows(
+        &mut self,
+        folder: &str,
+        uid_validity: u32,
+        uids: &[u32],
+    ) -> Result<PreviewRead> {
+        let mailbox = self.select(folder, false).await?;
+        if mailbox.uid_validity != Some(uid_validity) {
+            return Err(MailError::NotFound);
+        }
+        let rows = self.fetch_headers(LIST_FETCH_QUERY, uids).await?;
+        Ok(PreviewRead {
+            rows,
+            bytes: self.budget.used(),
+        })
+    }
+
+    /// One page of headers with previews, all read from the server: see
+    /// [`Self::list_page`].
+    pub async fn headers(
+        &mut self,
+        folder: &str,
+        before_uid: Option<u32>,
+        limit: u32,
+    ) -> Result<HeaderPage> {
+        self.list_page(folder, before_uid, limit, None, true)
+            .await
+            .map(|read| read.page)
+    }
+
     /// One page of headers, newest first. `before_uid` is exclusive; pass the
     /// previous page's `next_before` to continue.
     ///
@@ -919,12 +1020,18 @@ impl ImapSession {
     /// `next_before` is the oldest UID of the page while older messages may
     /// remain, or `None` at the end of the folder. A page can be empty with a
     /// cursor when a very wide gap held nothing; the caller asks again.
-    pub async fn headers(
+    ///
+    /// Rows in `known` (of the same UIDVALIDITY) only have their flags read
+    /// again (T-1206). New rows come without a preview unless `previews`; with
+    /// it, a known row that lacks its preview is read again too.
+    pub async fn list_page(
         &mut self,
         folder: &str,
         before_uid: Option<u32>,
         limit: u32,
-    ) -> Result<HeaderPage> {
+        known: Option<&FolderRows>,
+        previews: bool,
+    ) -> Result<ListRead> {
         let reused = !self.fresh;
         let connect_ms = if self.fresh {
             self.fresh = false;
@@ -944,14 +1051,17 @@ impl ImapSession {
             self.last_timings = Timings {
                 connect_ms,
                 select_ms,
-                fetch_ms: 0,
                 reused,
+                ..Timings::default()
             };
-            return Ok(HeaderPage {
-                messages: Vec::new(),
-                next_before: None,
-                uid_validity: mailbox.uid_validity,
-                total: mailbox.exists,
+            return Ok(ListRead {
+                page: HeaderPage {
+                    messages: Vec::new(),
+                    next_before: None,
+                    uid_validity: mailbox.uid_validity,
+                    total: mailbox.exists,
+                },
+                bare: Vec::new(),
             });
         }
         // The searches count toward the select phase: they only locate UIDs.
@@ -970,36 +1080,84 @@ impl ImapSession {
         }
         let select_ms = u64::try_from(select_started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let (page, next_before) = plan_page(&found, limit, low);
-        let (Some(&page_min), Some(&page_max)) = (page.first(), page.last()) else {
+        if page.is_empty() {
             self.last_timings = Timings {
                 connect_ms,
                 select_ms,
-                fetch_ms: 0,
                 reused,
+                ..Timings::default()
             };
-            return Ok(HeaderPage {
-                messages: Vec::new(),
-                next_before,
-                uid_validity: mailbox.uid_validity,
-                total: mailbox.exists,
+            return Ok(ListRead {
+                page: HeaderPage {
+                    messages: Vec::new(),
+                    next_before,
+                    uid_validity: mailbox.uid_validity,
+                    total: mailbox.exists,
+                },
+                bare: Vec::new(),
             });
-        };
+        }
         let fetch_started = std::time::Instant::now();
-        let messages = self
-            .fetch_headers(&uid_set(&page)?, page_min, page_max)
-            .await?;
+        let known = known.filter(|known| mailbox.uid_validity == Some(known.uid_validity));
+        let known_row = |uid: &u32| -> Option<&KnownRow> {
+            known
+                .and_then(|known| known.rows.get(uid))
+                .filter(|row| row.previewed || !previews)
+        };
+        let (old, new): (Vec<u32>, Vec<u32>) =
+            page.iter().partition(|uid| known_row(uid).is_some());
+        let mut messages = Vec::with_capacity(page.len());
+        let mut bytes = 0u64;
+        if !new.is_empty() {
+            let query = if previews {
+                LIST_FETCH_QUERY
+            } else {
+                LIST_ROWS_QUERY
+            };
+            messages = self.fetch_headers(query, &new).await?;
+            bytes = bytes.saturating_add(self.budget.used());
+        }
+        let mut bare: Vec<u32> = if previews {
+            Vec::new()
+        } else {
+            messages.iter().map(|row| row.uid).collect()
+        };
+        if !old.is_empty() {
+            let flags = self.fetch_flags(&old).await?;
+            bytes = bytes.saturating_add(self.budget.used());
+            for uid in &old {
+                let (Some(row), Some(flags)) = (known_row(uid), flags.get(uid)) else {
+                    continue;
+                };
+                if !row.previewed {
+                    bare.push(*uid);
+                }
+                messages.push(MessageHeader {
+                    flags: *flags,
+                    ..row.header.clone()
+                });
+            }
+        }
+        messages.sort_by_key(|row| std::cmp::Reverse(row.uid));
+        bare.sort_unstable_by_key(|uid| std::cmp::Reverse(*uid));
         let fetch_ms = u64::try_from(fetch_started.elapsed().as_millis()).unwrap_or(u64::MAX);
         self.last_timings = Timings {
             connect_ms,
             select_ms,
             fetch_ms,
             reused,
+            new_rows: u32::try_from(new.len()).unwrap_or(u32::MAX),
+            known_rows: u32::try_from(old.len()).unwrap_or(u32::MAX),
+            bytes,
         };
-        Ok(HeaderPage {
-            messages,
-            next_before,
-            uid_validity: mailbox.uid_validity,
-            total: mailbox.exists,
+        Ok(ListRead {
+            page: HeaderPage {
+                messages,
+                next_before,
+                uid_validity: mailbox.uid_validity,
+                total: mailbox.exists,
+            },
+            bare,
         })
     }
 
@@ -1562,16 +1720,11 @@ impl ImapSession {
         let mut uids: Vec<u32> = found.into_iter().filter(|uid| *uid != 0).collect();
         uids.sort_unstable_by(|a, b| b.cmp(a));
         uids.truncate(MAX_SEARCH_HITS.min(MAX_PAGE as usize));
-        let (Some(&high), Some(&low)) = (uids.first(), uids.last()) else {
+        if uids.is_empty() {
             return Ok(Vec::new());
-        };
-        let set = uids
-            .iter()
-            .map(u32::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
+        }
+        let mut rows = self.fetch_headers(LIST_FETCH_QUERY, &uids).await?;
         let wanted: HashSet<u32> = uids.into_iter().collect();
-        let mut rows = self.fetch_headers(&set, low, high).await?;
         rows.retain(|row| wanted.contains(&row.uid));
         Ok(rows)
     }
@@ -2177,6 +2330,13 @@ mod tests {
                         .filter_map(|u| u.parse::<u32>().ok())
                         .enumerate()
                     {
+                        if !upper.contains("HEADER.FIELDS") {
+                            out.extend_from_slice(
+                                format!("* {} FETCH (UID {uid} FLAGS (\\Flagged))\r\n", index + 1)
+                                    .as_bytes(),
+                            );
+                            continue;
+                        }
                         let header = format!("From: a@example.com\r\nSubject: Mail {uid}\r\n\r\n");
                         out.extend_from_slice(
                             format!(
@@ -2187,6 +2347,12 @@ mod tests {
                             .as_bytes(),
                         );
                         out.extend_from_slice(header.as_bytes());
+                        if upper.contains("BODY.PEEK[TEXT]") {
+                            let text = format!("Text {uid}");
+                            out.extend_from_slice(
+                                format!(" BODY[TEXT]<0> {{{}}}\r\n{text}", text.len()).as_bytes(),
+                            );
+                        }
                         out.extend_from_slice(b")\r\n");
                     }
                     out.extend_from_slice(format!("{tag} OK Fetch done\r\n").as_bytes());
@@ -2305,6 +2471,183 @@ mod tests {
             .filter(|c| c.to_ascii_uppercase().contains("UID SEARCH"))
             .count();
         assert_eq!(searches, 3);
+    }
+
+    /// The `UID FETCH` commands of a log, without their tags.
+    fn fetches(log: &std::sync::Mutex<Vec<String>>) -> Vec<String> {
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c.split_once(" UID FETCH ").map(|(_, rest)| rest.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn rows_without_previews_ask_for_the_same_fields_and_no_body() {
+        assert_eq!(
+            LIST_FETCH_QUERY.replace(" BODY.PEEK[TEXT]<0.1024>", ""),
+            LIST_ROWS_QUERY
+        );
+    }
+
+    #[tokio::test]
+    async fn a_known_page_reads_only_flags_and_a_new_message_only_its_own_row() {
+        let (port, log, server) = serve_folder((1..=5).collect(), false).await;
+        let mut session = connect_to(port).await;
+        let known = |uids: std::ops::RangeInclusive<u32>, uid_validity: u32| FolderRows {
+            uid_validity,
+            rows: uids
+                .map(|uid| {
+                    let header = MessageHeader {
+                        uid,
+                        snippet: format!("Known {uid}"),
+                        ..MessageHeader::default()
+                    };
+                    (
+                        uid,
+                        KnownRow {
+                            header,
+                            previewed: uid != 2,
+                        },
+                    )
+                })
+                .collect(),
+        };
+
+        let rows = known(1..=4, 1);
+        let read = session
+            .list_page("INBOX", None, 50, Some(&rows), false)
+            .await
+            .unwrap();
+        assert_eq!(uids_of(&read.page), [5, 4, 3, 2, 1]);
+        assert_eq!(read.bare, [5, 2]);
+        assert_eq!(read.page.messages[0].subject, "Mail 5");
+        assert_eq!(read.page.messages[1].snippet, "Known 4");
+        // The flags are the server's, not the remembered ones.
+        assert!(read.page.messages[1].flags.flagged);
+        let timings = session.last_timings();
+        assert_eq!((timings.new_rows, timings.known_rows), (1, 4));
+        assert!(timings.bytes > 0);
+
+        // With previews, the row that lacks one is read again.
+        let read = session
+            .list_page("INBOX", Some(5), 50, Some(&rows), true)
+            .await
+            .unwrap();
+        assert!(read.bare.is_empty());
+        assert_eq!(read.page.messages[2].snippet, "Text 2");
+
+        // Rows of another UIDVALIDITY are not used.
+        let stale = known(1..=5, 9);
+        let read = session
+            .list_page("INBOX", None, 50, Some(&stale), false)
+            .await
+            .unwrap();
+        assert_eq!(read.bare, [5, 4, 3, 2, 1]);
+        assert_eq!(
+            session.preview_rows("INBOX", 9, &[1]).await.err(),
+            Some(MailError::NotFound)
+        );
+
+        session.logout().await;
+        server.await.unwrap();
+        assert_eq!(
+            fetches(&log),
+            [
+                format!("5 {LIST_ROWS_QUERY}"),
+                format!("1,2,3,4 {LIST_FLAGS_QUERY}"),
+                format!("2 {LIST_FETCH_QUERY}"),
+                format!("1,3,4 {LIST_FLAGS_QUERY}"),
+                format!("1,2,3,4,5 {LIST_ROWS_QUERY}"),
+            ]
+        );
+    }
+
+    struct NoSmtp;
+
+    impl crate::smtp::SmtpSender for NoSmtp {
+        fn check<'a>(
+            &'a self,
+            _endpoint: &'a Endpoint,
+            _username: &'a str,
+            _credential: &'a Credential,
+        ) -> futures::future::BoxFuture<'a, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn send<'a>(
+            &'a self,
+            _endpoint: &'a Endpoint,
+            _username: &'a str,
+            _credential: &'a Credential,
+            _raw: &'a crate::smtp::Composed,
+        ) -> futures::future::BoxFuture<'a, Result<()>> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn the_engine_lists_rows_first_fills_previews_in_turns_and_remembers_them() {
+        use crate::vault::PasswordVault as _;
+        let (port, log, server) = serve_folder((1..=12).collect(), false).await;
+        let endpoint = Endpoint {
+            host: "127.0.0.1".into(),
+            port,
+            security: Security::Tls,
+        };
+        let account = crate::model::Account {
+            id: "acc-1".into(),
+            display_name: "Me".into(),
+            email: "me@example.com".into(),
+            imap: endpoint.clone(),
+            smtp: endpoint,
+            username: "me@example.com".into(),
+            colour: "#3366cc".into(),
+            signature: String::new(),
+            save_sent_copy: true,
+            auth: crate::auth::AuthKind::Password,
+        };
+        let vault = Arc::new(crate::vault::MemoryVault::default());
+        vault.set("acc-1", "secret").unwrap();
+        let engine =
+            crate::engine::MailEngine::new(Arc::new(LoopbackConnector), vault, Arc::new(NoSmtp));
+
+        let (first, _) = engine.list_page(&account, "INBOX", None, 50).await.unwrap();
+        assert_eq!(first.bare.len(), 12);
+        assert!(first.page.messages.iter().all(|row| row.snippet.is_empty()));
+
+        // Not admitted: nothing is asked.
+        let stopped = engine
+            .fill_previews(&account, "INBOX", 1, &first.bare, || false)
+            .await;
+        assert_eq!((stopped.rows, stopped.failed), (0, None));
+
+        let filled = engine
+            .fill_previews(&account, "INBOX", 1, &first.bare, || true)
+            .await;
+        assert_eq!(
+            (filled.rows, filled.with_text, filled.failed),
+            (12, 12, None)
+        );
+
+        let (again, timings) = engine.list_page(&account, "INBOX", None, 50).await.unwrap();
+        assert!(again.bare.is_empty());
+        assert_eq!(again.page.messages[0].snippet, "Text 12");
+        assert_eq!((timings.new_rows, timings.known_rows), (0, 12));
+        assert_eq!(engine.known_snippets("acc-1", "INBOX")[&7], "Text 7");
+
+        engine.forget("acc-1").await;
+        assert!(engine.known_snippets("acc-1", "INBOX").is_empty());
+        server.await.unwrap();
+        assert_eq!(
+            fetches(&log),
+            [
+                format!("1,2,3,4,5,6,7,8,9,10,11,12 {LIST_ROWS_QUERY}"),
+                format!("12,11,10,9,8,7,6,5,4,3 {LIST_FETCH_QUERY}"),
+                format!("2,1 {LIST_FETCH_QUERY}"),
+                format!("1,2,3,4,5,6,7,8,9,10,11,12 {LIST_FLAGS_QUERY}"),
+            ]
+        );
     }
 
     #[tokio::test]

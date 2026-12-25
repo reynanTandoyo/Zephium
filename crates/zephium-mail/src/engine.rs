@@ -17,13 +17,14 @@ use crate::auth::{AuthKind, Credential};
 use crate::crypto::keys::{self as crypto_keys, KeyPlan};
 use crate::crypto::{self, Crypto, CryptoProblem, Protection};
 use crate::error::{MailError, Result};
-use crate::imap::ImapSession;
+use crate::imap::{ImapSession, ListRead, PreviewRead, Timings};
 use crate::limits::{MAX_ACCOUNTS, MAX_FOLDERS};
 use crate::mime;
 use crate::model::{
     Account, AttachmentInfo, Draft, FlagKind, Folder, FolderCounts, FolderRole, HeaderPage,
     MessageBody, MessageHeader, WatchOutcome,
 };
+use crate::row_memory::{KnownRow, RowMemory};
 use crate::smtp::{compose, SmtpSender};
 use crate::transport::Connector;
 use crate::vault::PasswordVault;
@@ -118,6 +119,26 @@ pub struct MailEngine {
     /// Recently opened protected messages, newest last: their attachments
     /// are read from the opened content, not the server's structure.
     protected: Mutex<VecDeque<(String, String, u32)>>,
+    /// List rows already read, so a folder read again asks only for what is
+    /// new (T-1206). In memory only: rows carry previews.
+    rows: Mutex<RowMemory>,
+}
+
+/// Messages whose previews [`MailEngine::fill_previews`] reads in one turn on
+/// the connection, so opening another folder waits for a few at most.
+pub const PREVIEW_CHUNK: usize = 10;
+
+/// What [`MailEngine::fill_previews`] did.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PreviewFill {
+    /// Rows completed.
+    pub rows: u32,
+    /// Rows among them that have a preview text to show.
+    pub with_text: u32,
+    /// Bytes the server sent.
+    pub bytes: u64,
+    /// Why it ended early, if it failed.
+    pub failed: Option<MailError>,
 }
 
 /// Most protected messages remembered for attachment reads.
@@ -274,6 +295,7 @@ impl MailEngine {
             crypto: Arc::new(crypto::gnupg::GnuPg::default()),
             accepted_keys: Mutex::new(HashSet::new()),
             protected: Mutex::new(VecDeque::new()),
+            rows: Mutex::new(RowMemory::default()),
         }
     }
 
@@ -500,6 +522,7 @@ impl MailEngine {
 
     /// Drops the account's cached connection (after removal or a password change).
     pub async fn forget(&self, account_id: &str) {
+        self.row_memory().forget(account_id);
         self.stop_search(account_id).await;
         self.search_slots
             .lock()
@@ -664,6 +687,114 @@ impl MailEngine {
         Ok(out)
     }
 
+    fn row_memory(&self) -> std::sync::MutexGuard<'_, RowMemory> {
+        self.rows.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Forgets every remembered list row, previews included.
+    pub fn forget_rows(&self) {
+        self.row_memory().clear();
+    }
+
+    /// The previews remembered for a folder, by UID. Never asks the server.
+    #[must_use]
+    pub fn known_snippets(&self, account_id: &str, folder: &str) -> HashMap<u32, String> {
+        let known = self.row_memory().get(account_id, folder);
+        known
+            .iter()
+            .flat_map(|known| &known.rows)
+            .filter(|(_, row)| row.previewed && !row.header.snippet.is_empty())
+            .map(|(uid, row)| (*uid, row.header.snippet.clone()))
+            .collect()
+    }
+
+    /// One page for the message list (T-1206): rows already known only have
+    /// their flags read again. On the first page new rows come without their
+    /// preview and are named in `bare`, for [`Self::fill_previews`]; older
+    /// pages come complete.
+    pub async fn list_page(
+        &self,
+        account: &Account,
+        folder: &str,
+        before_uid: Option<u32>,
+        limit: u32,
+    ) -> Result<(ListRead, Timings)> {
+        let known = self.row_memory().get(&account.id, folder);
+        let known = known.as_deref();
+        let previews = before_uid.is_some();
+        // A list read waits its turn only so long: then it is busy (T-777).
+        let (read, timings) = with_slot!(wait Some(QUEUE_WAIT), &self.slots, self, account, |session| async move {
+            let read = session
+                .list_page(folder, before_uid, limit, known, previews)
+                .await?;
+            Ok::<_, MailError>((read, session.last_timings()))
+        })?;
+        if let Some(validity) = read.page.uid_validity {
+            let bare: HashSet<u32> = read.bare.iter().copied().collect();
+            let rows = read.page.messages.iter().map(|header| KnownRow {
+                header: header.clone(),
+                previewed: !bare.contains(&header.uid),
+            });
+            self.row_memory().store(&account.id, folder, validity, rows);
+        }
+        Ok((read, timings))
+    }
+
+    /// One turn of [`Self::fill_previews`].
+    async fn preview_turn(
+        &self,
+        account: &Account,
+        folder: &str,
+        uid_validity: u32,
+        uids: &[u32],
+    ) -> Result<PreviewRead> {
+        with_slot!(wait Some(QUEUE_WAIT), &self.slots, self, account, |session| {
+            session.preview_rows(folder, uid_validity, uids)
+        })
+    }
+
+    /// Reads the previews of `uids` and remembers them, [`PREVIEW_CHUNK`] at a
+    /// time, each chunk a separate turn on the connection. `admit` is asked
+    /// before every turn; false ends the work. What was read stays known when
+    /// a later turn fails.
+    pub async fn fill_previews(
+        &self,
+        account: &Account,
+        folder: &str,
+        uid_validity: u32,
+        uids: &[u32],
+        admit: impl Fn() -> bool,
+    ) -> PreviewFill {
+        let mut fill = PreviewFill::default();
+        for chunk in uids.chunks(PREVIEW_CHUNK) {
+            if !admit() {
+                break;
+            }
+            let turn = self
+                .preview_turn(account, folder, uid_validity, chunk)
+                .await;
+            let read = match turn {
+                Ok(read) => read,
+                Err(error) => {
+                    fill.failed = Some(error);
+                    break;
+                }
+            };
+            fill.bytes = fill.bytes.saturating_add(read.bytes);
+            for row in &read.rows {
+                fill.rows += 1;
+                fill.with_text += u32::from(!row.snippet.is_empty());
+            }
+            let rows = read.rows.into_iter().map(|header| KnownRow {
+                header,
+                previewed: true,
+            });
+            self.row_memory()
+                .store(&account.id, folder, uid_validity, rows);
+        }
+        fill
+    }
+
     /// One page of message headers, newest first, along with per-phase timings.
     pub async fn headers_timed(
         &self,
@@ -671,7 +802,7 @@ impl MailEngine {
         folder: &str,
         before_uid: Option<u32>,
         limit: u32,
-    ) -> Result<(HeaderPage, crate::imap::Timings)> {
+    ) -> Result<(HeaderPage, Timings)> {
         // A list read waits its turn only so long: then it is busy (T-777).
         with_slot!(wait Some(QUEUE_WAIT), &self.slots, self, account, |session| async move {
             let page = session.headers(folder, before_uid, limit).await?;

@@ -24,6 +24,7 @@ pub mod metered;
 pub mod mime;
 pub mod model;
 pub mod remote_images;
+pub mod row_memory;
 pub mod rules;
 pub mod saved_search;
 pub mod search_query;

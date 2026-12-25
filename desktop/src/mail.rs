@@ -1455,6 +1455,8 @@ struct Runtime {
     sign_in_failed: Mutex<std::collections::HashSet<String>>,
     /// Labels whose counts are being read in the background (T-404).
     pending_counts: PendingCounts,
+    /// Folders whose previews are being read in the background (T-1206).
+    pending_previews: Mutex<std::collections::HashSet<(String, String)>>,
     /// The folder each account has open, when it is not the Inbox (T-408). The
     /// account's extra watcher follows it while Mail may watch.
     open_folders: Mutex<HashMap<String, String>>,
@@ -1528,6 +1530,7 @@ fn runtime() -> std::sync::Arc<Runtime> {
                 watchers: Mutex::new(HashMap::new()),
                 sign_in_failed: Mutex::new(load_sign_in_failed()),
                 pending_counts: PendingCounts::default(),
+                pending_previews: Mutex::default(),
                 open_folders: Mutex::new(HashMap::new()),
                 folder_watchers: Mutex::new(HashMap::new()),
             })
@@ -1620,10 +1623,32 @@ fn diagnostic_line(command: &str, ok: bool, ms: u128) -> String {
     format!("mail: command={clean} ok={ok} ms={ms}")
 }
 
-fn phase_diagnostic_line(timings: zephium_mail::imap::Timings) -> String {
+fn phase_diagnostic_line(kind: &'static str, timings: zephium_mail::imap::Timings) -> String {
     format!(
-        "mail: phase connect={}ms select={}ms fetch={}ms reused={}",
-        timings.connect_ms, timings.select_ms, timings.fetch_ms, timings.reused
+        "mail: phase connect={}ms select={}ms fetch={}ms reused={} new={} known={} bytes={} kind={kind}",
+        timings.connect_ms,
+        timings.select_ms,
+        timings.fetch_ms,
+        timings.reused,
+        timings.new_rows,
+        timings.known_rows,
+        timings.bytes
+    )
+}
+
+/// What one background read of previews asked for and got: counts only.
+fn previews_line(
+    kind: &'static str,
+    asked: usize,
+    fill: zephium_mail::engine::PreviewFill,
+    ms: u128,
+) -> String {
+    format!(
+        "mail: previews ok={} asked={asked} rows={} text={} bytes={} ms={ms} kind={kind}",
+        fill.failed.is_none(),
+        fill.rows,
+        fill.with_text,
+        fill.bytes
     )
 }
 
@@ -3166,19 +3191,112 @@ pub(crate) async fn mail_sync(caller: WebviewWindow, account: String) -> Reply<V
     outcome.map_err(Into::into)
 }
 
+/// Reads the previews `read` came without in the background, then has the
+/// frame read the folder again: that read finds them in memory. One read per
+/// folder at a time.
+fn spawn_previews(
+    app: &tauri::AppHandle,
+    account: &Account,
+    folder: &str,
+    read: &zephium_mail::imap::ListRead,
+) {
+    let Some(validity) = read.page.uid_validity.filter(|_| !read.bare.is_empty()) else {
+        return;
+    };
+    let runtime = runtime();
+    let key = (account.id.clone(), folder.to_owned());
+    if !runtime
+        .pending_previews
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(key.clone())
+    {
+        return;
+    }
+    let (app, account, uids) = (app.clone(), account.clone(), read.bare.clone());
+    tauri::async_runtime::spawn(async move {
+        let started = std::time::Instant::now();
+        let folder = key.1.as_str();
+        let admit = || {
+            !shutdown_started(&app)
+                && admission(crate::private_window::private_in_front(), enabled()).is_ok()
+        };
+        let fill = runtime
+            .engine
+            .fill_previews(&account, folder, validity, &uids, admit)
+            .await;
+        runtime
+            .pending_previews
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&key);
+        write_diagnostic(format_args!(
+            "{}",
+            previews_line(
+                account_kind(&account.auth),
+                uids.len(),
+                fill,
+                started.elapsed().as_millis()
+            )
+        ));
+        // Without a text there is nothing new to show, and no event means a
+        // list can never go round in circles over a preview that stays empty.
+        if fill.with_text == 0 {
+            return;
+        }
+        let (id, path) = (account.id.clone(), key.1.clone());
+        let unread = db(move |cache| cache.folders(&id))
+            .await
+            .unwrap_or_default()
+            .iter()
+            .find(|record| record.path == path)
+            .map_or(0, |record| record.unread);
+        // `NewMail` with no new messages: the list is read again, no alert.
+        emit(
+            &app,
+            &MailChanged {
+                account: account.id.clone(),
+                kind: MailChangeKindV1::NewMail,
+                folder: Some(key.1.clone()),
+                unread,
+                new_messages: 0,
+            },
+        );
+    });
+}
+
+/// Puts the previews known in memory into rows read from the saved mail,
+/// which never holds them.
+fn with_known_snippets(
+    mut rows: Vec<MailMessageRecord>,
+    known: &HashMap<u32, String>,
+) -> Vec<MailMessageRecord> {
+    for row in rows.iter_mut().filter(|row| row.snippet.is_empty()) {
+        if let Some(snippet) = known.get(&row.uid) {
+            row.snippet.clone_from(snippet);
+        }
+    }
+    rows
+}
+
 /// One page of headers from the server, saved in the cache and pruned of
-/// expunged messages. The flag says whether saving worked.
+/// expunged messages. New rows of the first page come without their preview
+/// (T-1206). The flag says whether saving worked.
 async fn read_server_page(
     account: &Account,
     folder: &str,
     before_uid: Option<u32>,
     limit: u32,
-) -> Result<(zephium_mail::model::HeaderPage, bool), MailError> {
-    let (live, timings) = runtime()
+) -> Result<(zephium_mail::imap::ListRead, bool), MailError> {
+    let (read, timings) = runtime()
         .engine
-        .headers_timed(account, folder, before_uid, limit)
+        .list_page(account, folder, before_uid, limit)
         .await?;
-    write_diagnostic(format_args!("{}", phase_diagnostic_line(timings)));
+    write_diagnostic(format_args!(
+        "{}",
+        phase_diagnostic_line(account_kind(&account.auth), timings)
+    ));
+    let live = &read.page;
     let rows: Vec<MailMessageRecord> = live.messages.iter().filter_map(message_record).collect();
     let (id, path, validity) = (account.id.clone(), folder.to_owned(), live.uid_validity);
     let present: Vec<u32> = rows.iter().map(|row| row.uid).collect();
@@ -3193,7 +3311,7 @@ async fn read_server_page(
     })
     .await
     .is_ok();
-    Ok((live, stored))
+    Ok((read, stored))
 }
 
 /// A page of headers, newest first. Falls back to the cache while offline.
@@ -3211,12 +3329,15 @@ pub(crate) async fn mail_messages(
         let account = load_account(&account).await?;
         let limit = page.limit.clamp(1, MAX_PAGE);
         match read_server_page(&account, &folder, page.before_uid, limit).await {
-            Ok((live, _stored)) => Ok(MailPageV1 {
-                messages: live.messages.iter().map(message_out).collect(),
-                next_before: live.next_before,
-                total: live.total,
-                from_cache: false,
-            }),
+            Ok((read, _stored)) => {
+                spawn_previews(caller.app_handle(), &account, &folder, &read);
+                Ok(MailPageV1 {
+                    messages: read.page.messages.iter().map(message_out).collect(),
+                    next_before: read.page.next_before,
+                    total: read.page.total,
+                    from_cache: false,
+                })
+            }
             Err(error) if cache_fallback(error) => {
                 let (id, path, before) = (account.id.clone(), folder.clone(), page.before_uid);
                 let cached = db(move |cache| cache.cached_headers(&id, &path, before, limit))
@@ -3225,6 +3346,8 @@ pub(crate) async fn mail_messages(
                 if cached.is_empty() {
                     return Err(error);
                 }
+                let known = runtime().engine.known_snippets(&account.id, &folder);
+                let cached = with_known_snippets(cached, &known);
                 let next_before = (cached.len() as u32 >= limit)
                     .then(|| cached.last().map(|row| row.uid))
                     .flatten();
@@ -3318,10 +3441,12 @@ pub(crate) async fn mail_cached_messages(
         }
         let account = load_account(&account).await?;
         let limit = page.limit.clamp(1, MAX_PAGE);
+        let known = runtime().engine.known_snippets(&account.id, &folder);
         let (id, path, before) = (account.id.clone(), folder, page.before_uid);
         let cached = db(move |cache| cache.cached_headers(&id, &path, before, limit))
             .await
             .unwrap_or_default();
+        let cached = with_known_snippets(cached, &known);
         Ok::<_, MailError>(cached_page_from_rows(&cached, limit))
     }
     .await;
@@ -5247,6 +5372,7 @@ pub(crate) async fn mail_clear_cache(caller: WebviewWindow) -> Reply<()> {
     let _permit = gate(&caller, "mail_clear_cache")?;
     let outcome = async {
         *CACHE_KEY.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        runtime().engine.forget_rows();
         tokio::task::spawn_blocking(|| OsKeyVault.remove())
             .await
             .map_err(|_| MailError::Internal)??;
@@ -8296,14 +8422,45 @@ Bcc: x"
             "mail: command=unknown ok=false ms=1"
         );
         assert_eq!(
-            phase_diagnostic_line(zephium_mail::imap::Timings {
-                connect_ms: 12,
-                select_ms: 34,
-                fetch_ms: 56,
-                reused: true,
-            }),
-            "mail: phase connect=12ms select=34ms fetch=56ms reused=true"
+            phase_diagnostic_line(
+                "gmail",
+                zephium_mail::imap::Timings {
+                    connect_ms: 12,
+                    select_ms: 34,
+                    fetch_ms: 56,
+                    reused: true,
+                    new_rows: 2,
+                    known_rows: 48,
+                    bytes: 4096,
+                }
+            ),
+            "mail: phase connect=12ms select=34ms fetch=56ms reused=true new=2 known=48 bytes=4096 kind=gmail"
         );
+        let fill = zephium_mail::engine::PreviewFill {
+            rows: 10,
+            with_text: 9,
+            bytes: 2048,
+            failed: Some(MailError::Timeout),
+        };
+        assert_eq!(
+            previews_line("imap", 50, fill, 800),
+            "mail: previews ok=false asked=50 rows=10 text=9 bytes=2048 ms=800 kind=imap"
+        );
+    }
+
+    #[test]
+    fn saved_rows_take_the_previews_known_in_memory() {
+        let row = |uid: u32| {
+            message_record(&MessageHeader {
+                uid,
+                ..MessageHeader::default()
+            })
+            .unwrap()
+        };
+        let known = HashMap::from([(2, "Hello".to_owned())]);
+        let rows = with_known_snippets(vec![row(3), row(2)], &known);
+        assert_eq!(rows[0].snippet, "");
+        assert_eq!(rows[1].snippet, "Hello");
     }
 
     #[test]
