@@ -81,12 +81,14 @@ export const fields = {
   },
 
   "appearance.theme": {
+    words: m.search_words_appearance_theme,
     section: "appearance",
     label: m.settings_color_scheme,
     description: m.settings_color_scheme_desc,
     initial: "system",
   },
   "appearance.sidebar": {
+    words: m.search_words_appearance_sidebar,
     section: "appearance",
     label: m.settings_sidebar,
     description: m.settings_sidebar_desc,
@@ -99,6 +101,7 @@ export const fields = {
     initial: "none",
   },
   "appearance.motion": {
+    words: m.search_words_appearance_motion,
     section: "appearance",
     label: m.settings_reduce_motion,
     description: m.settings_reduce_motion_desc,
@@ -135,6 +138,7 @@ export const fields = {
     initial: "system",
   },
   "appearance.font-size": {
+    words: m.search_words_appearance_font_size,
     section: "appearance",
     label: m.look_size,
     description: m.look_size_desc,
@@ -147,18 +151,21 @@ export const fields = {
     initial: "system",
   },
   "general.default": {
+    words: m.search_words_general_default,
     section: "general",
     label: m.pref_general_default,
     description: m.pref_general_default_help,
     initial: false,
   },
   "general.login": {
+    words: m.search_words_general_login,
     section: "general",
     label: m.general_login_title,
     description: m.general_login_help,
     initial: false,
   },
   "general.startup": {
+    words: m.search_words_general_startup,
     section: "general",
     label: m.pref_general_startup,
     description: m.pref_general_startup_help,
@@ -228,24 +235,28 @@ export const fields = {
     initial: "",
   },
   "general.home": {
+    words: m.search_words_general_home,
     section: "general",
     label: m.pref_general_home,
     description: m.pref_general_home_help,
     initial: "",
   },
   "general.import": {
+    words: m.search_words_general_import,
     section: "general",
     label: m.pref_general_import,
     description: m.pref_general_import_help,
     initial: "",
   },
   "general.export": {
+    words: m.search_words_general_export,
     section: "general",
     label: m.pref_general_export,
     description: m.pref_general_export_help,
     initial: "",
   },
   "appearance.zoom": {
+    words: m.search_words_appearance_zoom,
     section: "appearance",
     label: m.pref_zoom_default,
     description: m.pref_zoom_default_help,
@@ -406,6 +417,7 @@ export const fields = {
     ],
   },
   "search.provider": {
+    words: m.search_words_search_provider,
     section: "search",
     label: m.pref_search_provider,
     description: m.pref_search_provider_help,
@@ -443,6 +455,7 @@ export const fields = {
     initial: true,
   },
   "privacy.blocking": {
+    words: m.search_words_privacy_blocking,
     section: "privacy",
     label: m.pref_privacy_blocking,
     description: m.pref_privacy_blocking_help,
@@ -506,6 +519,7 @@ export const fields = {
     initial: "",
   },
   "privacy.clear": {
+    words: m.search_words_privacy_clear,
     section: "privacy",
     label: m.pref_privacy_clear,
     description: m.pref_privacy_clear_help,
@@ -524,6 +538,7 @@ export const fields = {
     initial: "",
   },
   "downloads.path": {
+    words: m.search_words_downloads_path,
     section: "general",
     label: m.pref_downloads_path,
     description: m.pref_downloads_path_help,
@@ -554,6 +569,7 @@ export const fields = {
     initial: false,
   },
   "languages.interface": {
+    words: m.search_words_languages_interface,
     section: "general",
     label: m.pref_languages_interface,
     description: m.pref_languages_interface_help,
@@ -608,6 +624,7 @@ export const fields = {
     initial: false,
   },
   "performance.sleep": {
+    words: m.search_words_performance_sleep,
     section: "performance",
     label: m.pref_performance_sleep,
     description: sleepHelp,
@@ -1106,12 +1123,14 @@ export const fields = {
     initial: true,
   },
   "about.updates": {
+    words: m.search_words_about_updates,
     section: "about",
     label: m.pref_about_updates,
     description: m.pref_about_updates_help,
     initial: "",
   },
   "updates.auto-check": {
+    words: m.search_words_updates_auto_check,
     section: "about",
     label: m.pref_updates_auto,
     description: (os?: string) =>
