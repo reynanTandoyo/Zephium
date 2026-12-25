@@ -1,5 +1,4 @@
 import * as m from "$shared/i18n/messages";
-import { searchWords } from "./search-words";
 import { getLocale } from "$shared/i18n/runtime";
 import { formatCompactTokens } from "$shared/lib/tokens";
 import { timeOptions } from "$domain/time";
@@ -82,14 +81,12 @@ export const fields = {
   },
 
   "appearance.theme": {
-    words: searchWords.appearanceTheme,
     section: "appearance",
     label: m.settings_color_scheme,
     description: m.settings_color_scheme_desc,
     initial: "system",
   },
   "appearance.sidebar": {
-    words: searchWords.appearanceSidebar,
     section: "appearance",
     label: m.settings_sidebar,
     description: m.settings_sidebar_desc,
@@ -102,7 +99,6 @@ export const fields = {
     initial: "none",
   },
   "appearance.motion": {
-    words: searchWords.appearanceMotion,
     section: "appearance",
     label: m.settings_reduce_motion,
     description: m.settings_reduce_motion_desc,
@@ -139,7 +135,6 @@ export const fields = {
     initial: "system",
   },
   "appearance.font-size": {
-    words: searchWords.appearanceFontSize,
     section: "appearance",
     label: m.look_size,
     description: m.look_size_desc,
@@ -152,21 +147,18 @@ export const fields = {
     initial: "system",
   },
   "general.default": {
-    words: searchWords.generalDefault,
     section: "general",
     label: m.pref_general_default,
     description: m.pref_general_default_help,
     initial: false,
   },
   "general.login": {
-    words: searchWords.generalLogin,
     section: "general",
     label: m.general_login_title,
     description: m.general_login_help,
     initial: false,
   },
   "general.startup": {
-    words: searchWords.generalStartup,
     section: "general",
     label: m.pref_general_startup,
     description: m.pref_general_startup_help,
@@ -184,7 +176,6 @@ export const fields = {
     initial: "",
   },
   "general.time-format": {
-    words: searchWords.generalTimeFormat,
     section: "general",
     label: m.pref_time_format,
     description: m.pref_time_format_help,
@@ -237,28 +228,24 @@ export const fields = {
     initial: "",
   },
   "general.home": {
-    words: searchWords.generalHome,
     section: "general",
     label: m.pref_general_home,
     description: m.pref_general_home_help,
     initial: "",
   },
   "general.import": {
-    words: searchWords.generalImport,
     section: "general",
     label: m.pref_general_import,
     description: m.pref_general_import_help,
     initial: "",
   },
   "general.export": {
-    words: searchWords.generalExport,
     section: "general",
     label: m.pref_general_export,
     description: m.pref_general_export_help,
     initial: "",
   },
   "appearance.zoom": {
-    words: searchWords.appearanceZoom,
     section: "appearance",
     label: m.pref_zoom_default,
     description: m.pref_zoom_default_help,
@@ -419,7 +406,6 @@ export const fields = {
     ],
   },
   "search.provider": {
-    words: searchWords.searchProvider,
     section: "search",
     label: m.pref_search_provider,
     description: m.pref_search_provider_help,
@@ -457,7 +443,6 @@ export const fields = {
     initial: true,
   },
   "privacy.blocking": {
-    words: searchWords.privacyBlocking,
     section: "privacy",
     label: m.pref_privacy_blocking,
     description: m.pref_privacy_blocking_help,
@@ -521,7 +506,6 @@ export const fields = {
     initial: "",
   },
   "privacy.clear": {
-    words: searchWords.privacyClear,
     section: "privacy",
     label: m.pref_privacy_clear,
     description: m.pref_privacy_clear_help,
@@ -540,7 +524,6 @@ export const fields = {
     initial: "",
   },
   "downloads.path": {
-    words: searchWords.downloadsPath,
     section: "general",
     label: m.pref_downloads_path,
     description: m.pref_downloads_path_help,
@@ -571,7 +554,6 @@ export const fields = {
     initial: false,
   },
   "languages.interface": {
-    words: searchWords.languagesInterface,
     section: "general",
     label: m.pref_languages_interface,
     description: m.pref_languages_interface_help,
@@ -626,7 +608,6 @@ export const fields = {
     initial: false,
   },
   "performance.sleep": {
-    words: searchWords.performanceSleep,
     section: "performance",
     label: m.pref_performance_sleep,
     description: sleepHelp,
@@ -678,7 +659,6 @@ export const fields = {
     initial: "",
   },
   "voice.engine": {
-    words: searchWords.voiceEngine,
     section: "ai",
     label: m.voice_engine_title,
     description: m.voice_group_note,
@@ -1016,7 +996,6 @@ export const fields = {
     initial: "1,2,3,4,5",
   },
   "calendar.work_start": {
-    words: searchWords.calendarWorkStart,
     section: "calendar-time",
     label: m.calendar_work_start,
     description: m.calendar_working_hours_help,
@@ -1024,7 +1003,6 @@ export const fields = {
     options: workTimeOptions(),
   },
   "calendar.work_end": {
-    words: searchWords.calendarWorkEnd,
     section: "calendar-time",
     label: m.calendar_work_end,
     description: m.calendar_working_hours_help,
@@ -1128,14 +1106,12 @@ export const fields = {
     initial: true,
   },
   "about.updates": {
-    words: searchWords.aboutUpdates,
     section: "about",
     label: m.pref_about_updates,
     description: m.pref_about_updates_help,
     initial: "",
   },
   "updates.auto-check": {
-    words: searchWords.updatesAutoCheck,
     section: "about",
     label: m.pref_updates_auto,
     description: (os?: string) =>

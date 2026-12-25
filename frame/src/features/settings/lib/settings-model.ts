@@ -1,5 +1,5 @@
 import * as m from "$shared/i18n/messages";
-import { searchWords } from "./search-words";
+import { everyday } from "./everyday-words.svelte";
 import { preferences } from "$domain/preferences";
 import { fields } from "./catalog";
 import { IS_MAC, IS_WINDOWS } from "$shared/platform";
@@ -57,7 +57,6 @@ const allSections = [
     title: m.section_colours,
     description: m.section_colours_description,
     icon: ColorsIcon,
-    words: searchWords.pageColours,
   },
   {
     id: "tabs",
@@ -82,7 +81,6 @@ const allSections = [
     title: m.section_privacy,
     description: m.section_privacy_description,
     icon: Shield01Icon,
-    words: searchWords.pagePrivacy,
   },
   {
     id: "focus",
@@ -101,14 +99,12 @@ const allSections = [
     title: m.section_profiles,
     description: m.section_profiles_description,
     icon: UserMultiple02Icon,
-    words: searchWords.pageProfiles,
   },
   {
     id: "work",
     title: m.section_work,
     description: m.ai_switch_section_description,
     icon: Briefcase02Icon,
-    words: searchWords.pageWork,
   },
   {
     id: "ai",
@@ -121,35 +117,30 @@ const allSections = [
     title: m.section_skills,
     description: m.section_skills_description,
     icon: Mortarboard02Icon,
-    words: searchWords.pageSkills,
   },
   {
     id: "memory",
     title: m.section_memory,
     description: m.section_memory_description,
     icon: Brain01Icon,
-    words: searchWords.pageMemory,
   },
   {
     id: "sites",
     title: m.section_sites,
     description: m.section_sites_description,
     icon: Globe02Icon,
-    words: searchWords.pageSites,
   },
   {
     id: "mcp-server",
     title: m.section_mcp_server,
     description: m.section_mcp_server_description,
     icon: Plug01Icon,
-    words: searchWords.pageMcpServer,
   },
   {
     id: "mail",
     title: m.section_mail_mailboxes,
     description: m.section_mail_mailboxes_description,
     icon: Mail01Icon,
-    words: searchWords.pageMail,
   },
   {
     id: "mail-general",
@@ -162,28 +153,24 @@ const allSections = [
     title: m.section_mail_rules,
     description: m.section_mail_rules_description,
     icon: FilterIcon,
-    words: searchWords.pageMailRules,
   },
   {
     id: "mail-contacts",
     title: m.section_mail_contacts,
     description: m.section_mail_contacts_description,
     icon: ContactBookIcon,
-    words: searchWords.pageMailContacts,
   },
   {
     id: "mail-encryption",
     title: m.section_mail_encryption,
     description: m.section_mail_encryption_description,
     icon: SquareLock02Icon,
-    words: searchWords.pageMailEncryption,
   },
   {
     id: "calendar",
     title: m.section_calendar_calendars,
     description: m.section_calendar_calendars_description,
     icon: Calendar01Icon,
-    words: searchWords.pageCalendar,
   },
   {
     id: "calendar-time",
@@ -208,7 +195,6 @@ const allSections = [
     title: m.section_mcp,
     description: m.section_mcp_description,
     icon: Plug01Icon,
-    words: searchWords.pageMcp,
   },
   {
     id: "features",
@@ -233,14 +219,12 @@ const allSections = [
     title: m.section_accounts,
     description: m.section_accounts_description,
     icon: UserAccountIcon,
-    words: searchWords.pageAccounts,
   },
   {
     id: "shortcuts",
     title: m.section_shortcuts,
     description: m.section_shortcuts_description,
     icon: KeyboardIcon,
-    words: searchWords.pageShortcuts,
   },
   {
     id: "about",
@@ -253,21 +237,18 @@ const allSections = [
     title: m.site_settings_title,
     description: m.site_settings_help,
     icon: Globe02Icon,
-    words: searchWords.pageWebsites,
   },
   {
     id: "passwords",
     title: m.section_passwords,
     description: m.section_passwords_description,
     icon: SquareLock02Icon,
-    words: searchWords.pagePasswords,
   },
   {
     id: "ask",
     title: m.ask2_settings_group,
     description: m.ask2_settings_group_note,
     icon: SparklesIcon,
-    words: searchWords.pageAsk,
   },
 ] as const;
 export type SettingsSection = (typeof allSections)[number]["id"];
@@ -410,9 +391,6 @@ export const shownGroups = () => {
     .map((group) => ({ ...group, items: offered.filter((page) => page.group === group.id) }))
     .filter((group) => group.items.length > 0);
 };
-/** Everyday words a person might type for a page or a setting. */
-const everyday = (entry: object) =>
-  "words" in entry ? ` ${(entry as { words: string }).words}` : "";
 export function searchSettings(query: string) {
   const words = query.trim().toLocaleLowerCase().split(/\s+/u);
   const matches = (text: string) => words.every((word) => text.toLocaleLowerCase().includes(word));
@@ -420,11 +398,11 @@ export function searchSettings(query: string) {
   const shown = new Set<string>(offered.map((section) => section.id));
   const preferences = Object.entries(fields)
     .filter(
-      ([, field]) =>
+      ([id, field]) =>
         shown.has(field.section) &&
         (showPreviews || !("preview" in field)) &&
         (!("windowsOnly" in field) || IS_WINDOWS) &&
-        matches(field.label() + " " + field.description() + everyday(field)),
+        matches(field.label() + " " + field.description() + everyday(id)),
     )
     .map(([id, field]) => ({
       id,
@@ -436,7 +414,7 @@ export function searchSettings(query: string) {
   const destinations = offered
     .filter(
       (section) =>
-        matches(section.title() + everyday(section)) &&
+        matches(section.title() + everyday(`page.${section.id}`)) &&
         !preferences.some((field) => field.section === section.id),
     )
     .map((section) => ({
@@ -455,7 +433,7 @@ export function searchSections(query: string) {
       [
         section.title(),
         section.description(),
-        everyday(section),
+        everyday(`page.${section.id}`),
         ...Object.entries(fields)
           .filter(
             ([, f]) =>
@@ -463,7 +441,7 @@ export function searchSections(query: string) {
               (showPreviews || !("preview" in f)) &&
               (!("windowsOnly" in f) || IS_WINDOWS),
           )
-          .flatMap(([, f]) => [f.label(), f.description(), everyday(f)]),
+          .flatMap(([id, f]) => [f.label(), f.description(), everyday(id)]),
       ]
         .join(" ")
         .toLocaleLowerCase()
