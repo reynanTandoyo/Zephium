@@ -23107,6 +23107,142 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/PermissionToggle.component.test.ts src/features/mail/tests/MessageListSelect.component.test.ts
 - note (2026-12-25, reynan-claude): added
 
+### T-1195 · The ad blocker's filter lists have not updated since 4 December: storage error
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-app
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: blocker_status: protection degraded, source_phase failed, source_failure storage, provenance release_bundle (16 November), can_refresh_sources false. The folder blocker-official-v1 was last written on 2026-12-04.
+- files: crates/zephium-app/src/shell/blocker.rs
+- steps:
+  1. Find which store step answers Storage and log it (one closed line)
+  2. Fix it for the existing profile without deleting profile data
+  3. Say in plain words in Settings and the site menu since when the lists are old
+- accept: Lists refresh again on the installed app; the warning is gone; a failure leaves its cause in the log.
+- verify: cargo test -p zephium-app --locked blocker
+- note (2026-12-25, reynan-claude): added
+
+### T-1196 · Mail: the Sent folder shows the person's own name on every row instead of the recipient
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: Every row of Sent reads the sender.
+- files: frame/src/features/mail/components/
+- steps:
+  1. Show 'To <recipient>' in Sent, Drafts and Scheduled; the search results keep the sender
+  2. Tests for each folder role
+- accept: Sent lists who the mail went to.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1197 · Mail: a failed sign-in shows only deep in Settings
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: The Microsoft mailbox failed to sign in; Settings > Mailboxes says so, but the folded account in the Mail sidebar and Settings > Accounts show nothing.
+- files: frame/src/features/mail/components/,frame/src/features/accounts/
+- steps:
+  1. Mark the account heading in the Mail sidebar (folded too) and the row in Accounts, with Sign in again
+- accept: A failed account is visible in Mail without opening anything.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1198 · Calendar: Save and Cancel of a new event are cut off at the bottom of the window
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: At 1920 x 1032 the buttons are below the edge; the form must be scrolled to save.
+- files: frame/src/features/calendar/components/
+- steps:
+  1. Keep the buttons in a fixed foot of the panel; the fields scroll above it
+- accept: Save is visible at every window height.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1199 · Reader view loses headings, pictures and links and puts spaces before commas
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-engine
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: Wikipedia: 'A web browser , often', '[ 1 ]', headings as small plain text, no pictures, no links.
+- files: crates/zephium-engine/src/,frame/src/features/reader/
+- steps:
+  1. Keep headings, links and pictures from the page's own structure; join inline text without added spaces
+  2. Tests with a saved article
+- accept: A Wikipedia article reads like the page, only calmer.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1200 · Mail and Calendar are hard to read over the coloured background
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: enhancement · area: frame
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: Text stands on the blurred wallpaper while every other page has a plain panel. Measured contrast (4.5:1 is the usual minimum): past events 2.2 to 4.0, hour labels 3.1, account headings 3.4, preview line 3.8; in the light look the preview line is not visible at all.
+- files: frame/src/features/mail/components/,frame/src/features/calendar/components/
+- steps:
+  1. Waits for reynan's yes: this changes the look of both pages (see DEC-100, DEC-101)
+  2. Put the reading area on the plain panel, keep the colour at the edge
+  3. Past events: lighter text instead of a darker event
+- accept: Every text reaches 4.5:1 in both looks.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1201 · Calendar month: '1 more' although the day has room for it
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: 23, 24 and 20 December hide one or two events above empty space.
+- files: frame/src/features/calendar/components/MonthGrid.svelte
+- steps:
+  1. Count the rows that really fit the cell
+- accept: Events are hidden only when the cell is full.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1202 · Small wording and format mistakes from the UI review
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: '1 tasks'; History shows 9:11 PM although 24-hour is set; Colours and Colors mixed; 'Zephium AI' and 'Ask Zephium' for one thing; 'Models: <address>' in the address box; 'the zone chosen below' stands above; skill texts say 'the person'; 'Updates are off in development builds'; the notice about old browsing data names folders; menus mix Title Case and sentence case.
+- files: frame/messages/en.json,frame/src/features/history/lib/history-model.ts
+- steps:
+  1. Fix each; all languages where the message exists
+- accept: None of the listed texts is left.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1203 · Settings: selected working days look unselected, and three Mail pages have another card style
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: Working days show no selection; Work ends stands three rows below Work starts; Rules, Contacts and Encryption use outlined cards with the page title again and offer Save with nothing to save; Add CalDAV is the main button; accounts are managed in Accounts, Mailboxes and Calendars; AI access has a large empty card.
+- files: frame/src/features/settings/components/sections/
+- steps:
+  1. Fix the days first, then bring the pages to the common card style
+- accept: A selected day is clear at a glance and all settings pages look alike.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1204 · Mail and Calendar in a small window: the side columns stay and the toolbar breaks into two rows
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: enhancement · area: frame
+- why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
+- summary: At 1000 x 720 the message gets a third of the window; eleven toolbar icons have no labels and reply, reply all and forward look alike.
+- files: frame/src/features/mail/components/,frame/src/features/calendar/components/
+- steps:
+  1. Fold the folder column below about 1200 px; put rare actions into a menu; label Reply
+- accept: At 1000 px wide a message is comfortable to read.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
