@@ -23243,6 +23243,35 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run check
 - note (2026-12-25, reynan-claude): added
 
+### T-1205 · The Resources page is the heaviest page: about 45% of a core while it is open
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: frame
+- why: Performance check of 2026-12-25: every other page rests at 0 to 4% of a core.
+- summary: Every second all bars glide to new values (transition: transform), on a 165 Hz screen nearly without a pause; the graphics process grows to 332 MB.
+- files: frame/src/features/resources/components/ResourcesBody.svelte,frame/src/features/resources/lib/resources.svelte.ts
+- steps:
+  1. Set the bars without a transition (or in a few steps), sample every 2 s
+  2. Measure again with target/plan33/gpu.ps1: before 47% of a core, gpu 4.8%
+- accept: The page stays under 8% of a core while open.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
+### T-1206 · Mail: one load in seven waits longer than 2 seconds for the server
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-mail
+- why: Performance check of 2026-12-25; the slowest thing in Zephium for the person.
+- summary: 138 of 968 folder loads took over 2 s, almost all in the fetch step (p90 about 3 s, longest 24 s); connecting is not the cause.
+- files: crates/zephium-mail/src/,desktop/src/mail.rs
+- steps:
+  1. Log what one fetch asks for (rows, bytes, account kind), counts only
+  2. Find which part is slow: headers, previews or structure; ask for rows first and previews after
+  3. Fetch only what is new since the last load
+- accept: 90% of the loads take under 1 s on the installed app.
+- verify: cargo test -p zephium-mail --locked
+- note (2026-12-25, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
