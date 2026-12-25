@@ -4911,6 +4911,15 @@ export type ReaderBlockV1 = {
 	kind: ReaderBlockKindV1,
 	level: number,
 	text: string,
+	/**  `text` cut into plain and link pieces; joined they are `text` again. */
+	runs: ReaderRunV1[],
+};
+
+/**  A piece of a block's text; `href` when it is a link (T-1199). */
+export type ReaderRunV1 = {
+	text: string,
+	/**  The page read's own checked address: `http` or `https`, no user name. */
+	href: string | null,
 };
 
 /**  One request from the Reading List tool or page/tab menus. */

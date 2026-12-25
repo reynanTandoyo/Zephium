@@ -63,8 +63,28 @@ describe("ReaderView", () => {
       word_count: 240,
       readable: true,
       blocks: [
-        { kind: "heading", level: 2, text: "Section One" },
-        { kind: "paragraph", level: 0, text: "<img src=x onerror=alert(1)> Hello reader." },
+        {
+          kind: "heading",
+          level: 2,
+          text: "Section One",
+          runs: [{ text: "Section One", href: null }],
+        },
+        {
+          kind: "paragraph",
+          level: 0,
+          text: "<img src=x onerror=alert(1)> Hello reader.",
+          runs: [{ text: "<img src=x onerror=alert(1)> Hello reader.", href: null }],
+        },
+        {
+          kind: "paragraph",
+          level: 0,
+          text: "See the engine for more.",
+          runs: [
+            { text: "See ", href: null },
+            { text: "the engine", href: "https://example.com/engine" },
+            { text: " for more.", href: null },
+          ],
+        },
       ],
     });
 
@@ -81,6 +101,12 @@ describe("ReaderView", () => {
       .element(screen.getByText("<img src=x onerror=alert(1)> Hello reader."))
       .toBeVisible();
     expect(screen.container.querySelector("img")).toBeNull();
+    // Links stay in their sentence, and a section title looks like one (T-1199).
+    await expect.element(screen.getByText("See the engine for more.")).toBeVisible();
+    await expect.element(screen.getByRole("link", { name: "the engine" })).toBeVisible();
+    const size = (selector: string) =>
+      parseFloat(getComputedStyle(screen.container.querySelector(selector)!).fontSize);
+    expect(size(".body h2")).toBeGreaterThan(size(".body p"));
 
     await screen.getByRole("button", { name: "Sepia" }).click();
     expect(screen.container.querySelector(".reader-root")?.getAttribute("data-theme")).toBe(

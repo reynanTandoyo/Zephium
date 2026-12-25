@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { tabs } from "$domain/tabs";
+  import type { ReaderBlockV1 } from "$shared/ipc/bindings";
   import { ArrowLeft01Icon, PauseIcon, PlayIcon, StopIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Button from "$shared/ui/Button";
@@ -21,6 +22,12 @@
   let loading = $derived(readerState.loading());
   let error = $derived(readerState.error());
   let prefs = $derived(readerState.prefs());
+
+  /** A link opens in the reader's own tab, as it does on the page; the reader closes with it. */
+  function openLink(href: string) {
+    const tab = article?.tab;
+    if (tab) tabs.navigate(tab, href);
+  }
 
   // When the reader's tab goes to another document, the reader closes.
   $effect(() => {
@@ -119,6 +126,15 @@
     stopSpeech();
   });
 </script>
+
+{#snippet words(block: ReaderBlockV1)}{#each block.runs as run, at (at)}{#if run.href}{@const href =
+        run.href}<button
+        type="button"
+        class="link"
+        role="link"
+        title={href}
+        onclick={() => openLink(href)}>{run.text}</button
+      >{:else}{run.text}{/if}{:else}{block.text}{/each}{/snippet}
 
 <section
   class="reader-root"
@@ -252,18 +268,18 @@
           {#each article.blocks as block, idx (idx)}
             {#if block.kind === "heading"}
               {#if block.level <= 2}
-                <h2>{block.text}</h2>
+                <h2>{@render words(block)}</h2>
               {:else if block.level === 3}
-                <h3>{block.text}</h3>
+                <h3>{@render words(block)}</h3>
               {:else}
-                <h4>{block.text}</h4>
+                <h4>{@render words(block)}</h4>
               {/if}
             {:else if block.kind === "list_item"}
-              <p class="list-item">• {block.text}</p>
+              <p class="list-item">• {@render words(block)}</p>
             {:else if block.kind === "quote"}
-              <blockquote>{block.text}</blockquote>
+              <blockquote>{@render words(block)}</blockquote>
             {:else}
-              <p>{block.text}</p>
+              <p>{@render words(block)}</p>
             {/if}
           {/each}
         </div>
@@ -438,6 +454,43 @@
   .body :global(h4) {
     margin: 1.5em 0 0.5em;
     line-height: 1.3;
+    font-weight: 650;
+  }
+
+  .body :global(h2) {
+    font-size: 1.4em;
+  }
+
+  .body :global(h3) {
+    font-size: 1.18em;
+  }
+
+  .body :global(h4) {
+    font-size: 1em;
+  }
+
+  .link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: var(--reader-muted);
+    text-underline-offset: 0.18em;
+    cursor: pointer;
+  }
+
+  .link:hover {
+    text-decoration-color: currentcolor;
+  }
+
+  .link:focus-visible {
+    border-radius: var(--radius-control-compact);
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
   }
 
   .body p {
