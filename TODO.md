@@ -23022,6 +23022,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): reynan 2026-12-25: only the passkey page, not the extension. Scope: popouts of a passkey request (Bitwarden: singleActionPopout=vault_Fido2Popout_..., route /fido2, and the unlock step of that request). An unlock page opened for another reason and all other extension pages stay tabs.
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Passkey page floats as a Glance popout (420 x 640), named by the extension, no split; other extension pages stay tabs. fmt, clippy (app, ipc), lint, styles pass; tests and bindings run in TEST.
+- note (2026-12-25, reynan-claude): Live check 2026-12-25 found: Bitwarden's passkey page calls chrome.windows.update({width: 480}) as it loads; WebView2 moved the page inside its frame (native window at twice its offset), so the floating page showed nothing. Fixed with windows/page-windows.js; proven on the installed app by injecting the script before the rebuild.
 
 ## Done
 
