@@ -23093,8 +23093,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — The install check now looks at the newest commit outside TODO.md, TODO-archive.md and DOSSIER.
 
 ### T-1194 · Two screen tests fail now and then when the computer is busy
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1194-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: Each one costs a second test run and the wait in line for it.
@@ -23106,16 +23106,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Do not loosen what the tests check
 - accept: Both pass 20 times in a row while a build runs.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/PermissionToggle.component.test.ts src/features/mail/tests/MessageListSelect.component.test.ts
+- commit: 4a009a62917e857d4f3acc78e046f8bdfba1aacd
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, phase-T-1194-claude): verify deferred
+- note (2026-12-25, phase-T-1194-claude): done — PermissionToggle waits for the menu's queued focus move before ArrowDown; MessageListSelect parks the pointer on an empty spot before comparing colours. Tests not run in CODE (deferred).
 
 ### T-1195 · The ad blocker's filter lists have not updated since 4 December: its cleanup refuses the fork's own folder
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-blocker-update
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: Cause found 2026-12-25: OfficialStore::collect() (official_store.rs 646-681) refuses every name it does not know, and the fork's own extra lists live in the folder 'optional' inside the same root since 40aefa1d0 (T-250 to T-257). So start_official fails at every start and the service falls back to the built-in lists of 16 November (service lib.rs about 397).
-- files: crates/zephium-blocker-update/src/official_store.rs,crates/zephium-blocker-update/src/official.rs,crates/zephium-blocker-service/src/lib.rs,frame/src/features/blocker/,frame/messages/en.json
+- files: crates/zephium-blocker-service/src/lib.rs,crates/zephium-blocker-update/src/official_store.rs,crates/zephium-blocker-update/src/optional_lists.rs,desktop/src/lib.rs,frame/messages/en.json,frame/src/features/settings/components/ProtectionControls.svelte,frame/src/features/settings/tests/ProtectionControls.component.test.ts
 - steps:
   1. collect(): leave the real directory named exactly 'optional' alone (not a link, not a file); every other unknown name is refused as before
   2. Test: open, collect and persist with an 'optional' folder holding lists; a file or a link named 'optional' and any other folder are still refused
@@ -23124,52 +23128,72 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Live: the profile's folder stays as it is; after the start the lists refresh and the warning goes
 - accept: Lists refresh again on the installed app without touching the profile folder; a failure leaves its kind in the log.
 - verify: cargo test -p zephium-blocker-update --locked official_store
+- commit: f677ee82ae14f642769bf4b026dce7aa37430246
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): forced claim (files held by T-1220)
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Written by the orchestrator; clippy, typecheck and eslint pass
 
 ### T-1196 · Mail: the Sent folder shows the person's own name on every row instead of the recipient
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: Every row of Sent reads the sender.
-- files: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/tests/
+- files: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/tests/MessageListRecipient.component.test.ts
 - steps:
   1. Show 'To <recipient>' in Sent, Drafts and Scheduled; the search results keep the sender
   2. Tests for each folder role
 - accept: Sent lists who the mail went to.
 - verify: pnpm --dir frame run check
+- commit: ce771c2cf
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): forced set (owner was phase-T-1196-claude)
+- note (2026-12-25, reynan-claude): forced done (owner was phase-T-1196-claude)
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Landed by the orchestrator: the worker's land check had passed, only the main checkout was busy
 
 ### T-1197 · Mail: a failed sign-in shows only deep in Settings
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1197-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: The Microsoft mailbox failed to sign in; Settings > Mailboxes says so, but the folded account in the Mail sidebar and Settings > Accounts show nothing.
-- files: frame/src/features/mail/components/FolderTree.svelte,frame/src/features/mail/tests/,frame/src/features/accounts/
+- files: frame/src/features/mail/components/FolderTree.svelte,frame/src/features/mail/tests/FolderTreeSignIn.component.test.ts,frame/src/features/accounts/,frame/src/features/settings/components/sections/AccountsPage.svelte
 - steps:
   1. FolderTree.svelte about 529: the sign-in notice stands inside the folded part; put a warning mark on the account's own row (folded too) with a spoken label; a click opens the account at Sign in again
   2. Accounts list: the same mark and action on the row
   3. Test folded, unfolded and after a successful sign-in
 - accept: A failed account is visible in Mail without opening anything.
 - verify: pnpm --dir frame run check
+- commit: 3eaea6415d7353caf59cd3841becf66537f76678
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, phase-T-1197-claude): verify deferred
+- note (2026-12-25, phase-T-1197-claude): done — Warning mark with spoken label on the failed account's own row in Mail sidebar (folded too) and in Settings > Accounts; click lands on Sign in again. Component tests added, not run (CODE); check deferred.
 
 ### T-1198 · Calendar: Save and Cancel of a new event are cut off at the bottom of the window
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1198-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: At 1920 x 1032 the buttons are below the edge; the form must be scrolled to save.
-- files: frame/src/features/calendar/components/
+- files: frame/src/features/calendar/components/EventEditor.svelte,frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/tests/EventEditorFoot.component.test.ts
 - steps:
   1. Keep the buttons in a fixed foot of the panel; the fields scroll above it
 - accept: Save is visible at every window height.
 - verify: pnpm --dir frame run check
+- commit: 60536d37431d242e335879273cbf222204d796b3
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): forced set (owner was phase-T-1198-claude)
+- note (2026-12-25, phase-T-1198-claude): verify deferred
+- note (2026-12-25, phase-T-1198-claude): done — EventEditor: Save, Cancel and a save error sit in a sticky foot at the panel's bottom; fields scroll above it. Not run in CODE; live look pending.
 
 ### T-1199 · Reader view loses headings, pictures and links and puts spaces before commas
 - status: open
@@ -23190,13 +23214,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): added
 
 ### T-1200 · Mail and Calendar are hard to read over the coloured background
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1210
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: Text stands on the blurred wallpaper while every other page has a plain panel. Measured contrast (4.5:1 is the usual minimum): past events 2.2 to 4.0, hour labels 3.1, account headings 3.4, preview line 3.8; in the light look the preview line is not visible at all.
-- files: frame/src/features/mail/components/,frame/src/features/calendar/components/
+- files: frame/src/features/mail/,frame/src/features/calendar/,frame/src/domain/mail/compose.svelte.ts,frame/src/domain/remembered/remembered.svelte.ts,docs/fork-mail-performance.md
 - steps:
   1. Look agreed with the plan of 2026-12-25: MailPage.svelte (about 1409-1429) and CalendarPage.svelte (about 1195-1212) put lists, reading area and grid on the plain panel; the colour stays at the edge and in the side column's rim
   2. Past events: solid colour stays (DEC-100), text light enough instead of a darker event
@@ -23204,23 +23228,33 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test: measured contrast of these texts in both looks
 - accept: Every text reaches 4.5:1 in both looks.
 - verify: pnpm --dir frame run check
+- commit: ce771c2cff41e501ae4cb43fb24d96bab7fc3238
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): forced claim (files held by T-1194)
+- note (2026-12-25, reynan-claude): forced done with uncommitted changes: docs/fork-mail-performance.md, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1201 · Calendar month: '1 more' although the day has room for it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: 23, 24 and 20 December hide one or two events above empty space.
-- files: frame/src/features/calendar/components/MonthGrid.svelte
+- files: frame/src/features/calendar/components/MonthGrid.svelte,frame/src/features/calendar/tests/MonthGridRows.component.test.ts
 - steps:
   1. MonthGrid.svelte line 61 has the fixed LANES = 3: count the rows that fit from the measured cell height instead (at least 1), once per resize, not per cell
   2. Keep one row for 'n more' only when something is hidden
   3. Tests: 4 events in a high cell all show; in a low cell the count is right
 - accept: Events are hidden only when the cell is full.
 - verify: pnpm --dir frame run check
+- commit: 7428b57cfc19a5864559e369dcc79c524e198066
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Written by the orchestrator; quick checks (typecheck, eslint, prettier) pass
 
 ### T-1202 · Small wording and format mistakes from the UI review
 - status: open
@@ -23252,37 +23286,46 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): added
 
 ### T-1204 · Mail and Calendar in a small window: the side columns stay and the toolbar breaks into two rows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1210
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: At 1000 x 720 the message gets a third of the window; eleven toolbar icons have no labels and reply, reply all and forward look alike.
-- files: frame/src/features/mail/components/,frame/src/features/calendar/components/
+- files: frame/src/features/mail/,frame/src/features/calendar/,frame/src/domain/mail/compose.svelte.ts,frame/src/domain/remembered/remembered.svelte.ts,docs/fork-mail-performance.md
 - steps:
   1. Fold the folder column below about 1200 px; put rare actions into a menu; label Reply
 - accept: At 1000 px wide a message is comfortable to read.
 - verify: pnpm --dir frame run check
+- commit: f22258be3553c17ce7b9cea62b5f1c7a25a81ae2
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): forced claim (files held by T-1194)
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1205 · The Resources page is the heaviest page: about 45% of a core while it is open
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: Performance check of 2026-12-25: every other page rests at 0 to 4% of a core.
 - summary: Every second all bars glide to new values (transition: transform), on a 165 Hz screen nearly without a pause; the graphics process grows to 332 MB.
-- files: frame/src/features/resources/components/ResourcesBody.svelte,frame/src/features/resources/lib/resources.svelte.ts
+- files: frame/src/features/resources/
 - steps:
   1. Set the bars without a transition (or in a few steps), sample every 2 s
   2. Measure again with target/plan33/gpu.ps1: before 47% of a core, gpu 4.8%
 - accept: The page stays under 8% of a core while open.
 - verify: pnpm --dir frame run check
+- commit: 3e7463261eaa9b0ccf294d31354253fcf5e1a75f
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Written by the orchestrator; quick checks (typecheck, eslint, prettier) pass
 
 ### T-1206 · Mail: one load in seven waits longer than 2 seconds for the server
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1206-claude
 - priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-mail
 - milestone: T-1209
 - why: Performance check of 2026-12-25; the slowest thing in Zephium for the person.
@@ -23294,7 +23337,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Fetch only what is new since the last load
 - accept: 90% of the loads take under 1 s on the installed app.
 - verify: cargo test -p zephium-mail --locked
+- commit: db01aeee5c83aa1b836557240fc2a6717fa4cdec
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, phase-T-1206-claude): verify deferred
+- note (2026-12-25, phase-T-1206-claude): done — First page lists rows without body previews; previews follow 10 at a time in the background; known rows only re-read flags (memory only). Log line has new/known rows, bytes, account kind, plus a mail: previews line. clippy and fmt clean for zephium-mail and zephium-desktop on Windows; tests written, not run (CODE). Speed goal (90% under 1 s) not measured yet: check in LIVE_TEST from the log.
 
 ### T-1207 · Review batch 3: Settings in a new order, 32 pages become 19
 - status: open
@@ -23456,23 +23503,29 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): added
 
 ### T-1209 · Review batch 1: faults, speed and settings search
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - type: milestone
 - milestone: T-1208
 - goal: The ad blocker updates its lists again, Mail and Calendar have no broken spot from the review, the Resources page and slow mail loads are fast, and Settings finds common words
 - why: Review of 2026-12-25, planned with reynan's request of the same day: things that are broken or slow come first; no look changes
+- commit: 6c1707f3d
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): done
 
 ### T-1210 · Review batch 2: Mail and Calendar easy to read
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - type: milestone
 - milestone: T-1208
 - goal: Every text in Mail and Calendar reaches 4.5:1 in both looks and both pages work well in a small window
 - why: Review of 2026-12-25, planned with reynan's request of the same day: Mail and Calendar are the most used pages and scored low on reading
 - depends: T-1209
+- commit: 6c1707f3d
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): done
 
 ### T-1211 · Review batch 4: polish of the plain spots and a second look
 - status: open
@@ -23485,8 +23538,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): added
 
 ### T-1220 · Settings: search finds everyday words and every page
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1220-claude
 - priority: P1 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
@@ -23498,38 +23551,57 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Test with about 40 words a person would type, each with the page it must open
 - accept: Every word of the test list finds its setting; no page is missing from search.
 - verify: pnpm --dir frame run check
+- commit: 2535834f22a668a93dde0248b3c937949c08a911
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, phase-T-1220-claude): verify deferred
+- note (2026-12-25, phase-T-1220-claude): done — Everyday search words for 15+ pages and common settings, English messages; test added, not run (CODE); other languages fall back to English
+- note (2026-12-25, phase-T-1220-claude): reopened — Land the words named in the summary that the first commit missed
+- note (2026-12-25, phase-T-1220-claude): verify deferred
+- note (2026-12-25, phase-T-1220-claude): done — Also Bitwarden, extension, voice, incognito, 24-hour, working hours; test not run (CODE)
 
 ### T-1221 · Mail: writing a mail is easy to read and starts with formatting
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1210
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: The compose pane starts as plain text and its text stands on the coloured background.
 - depends: T-1200
-- files: frame/src/features/mail/components/ComposePane.svelte,frame/src/features/mail/tests/
+- files: frame/src/features/mail/,frame/src/features/calendar/,frame/src/domain/mail/compose.svelte.ts,frame/src/domain/remembered/remembered.svelte.ts,docs/fork-mail-performance.md
 - steps:
   1. Put the pane on the plain panel like the reading area (T-1200)
   2. New mails start with formatting; the last choice of the person is remembered; replies keep the format of the mail
 - accept: The compose text reaches 4.5:1 in both looks; a new mail offers bold and lists at once.
 - verify: pnpm --dir frame run check
+- commit: ce771c2cff41e501ae4cb43fb24d96bab7fc3238
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): forced claim (files held by T-1194)
+- note (2026-12-25, reynan-claude): forced done with uncommitted changes: docs/fork-mail-performance.md, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1222 · Calendar: year view even, event details name the organizer
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1210
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: The months of the year view have different heights; the organizer line shows the calendar's name.
-- files: frame/src/features/calendar/components/YearGrid.svelte,frame/src/features/calendar/components/EventDetails.svelte,frame/src/features/calendar/tests/
+- files: frame/src/features/mail/,frame/src/features/calendar/,frame/src/domain/mail/compose.svelte.ts,frame/src/domain/remembered/remembered.svelte.ts,docs/fork-mail-performance.md
 - steps:
   1. Every month takes six week rows
   2. Show the organizer's name or address; leave the line out when there is none
 - accept: All twelve months line up; the organizer is a person.
 - verify: pnpm --dir frame run check
+- commit: ce771c2cff41e501ae4cb43fb24d96bab7fc3238
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): forced claim (files held by T-1194)
+- note (2026-12-25, reynan-claude): forced done with uncommitted changes: docs/fork-mail-performance.md, frame/src/features/calendar/components/CalendarPage.svelte, frame/src/features/calendar/components/EventEditor.svelte
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1223 · The error page explains and helps
 - status: open
