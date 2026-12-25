@@ -58,7 +58,16 @@
     oncontext?: (target: CalendarContextTarget, point: MouseEvent | KeyboardEvent) => void;
   } = $props();
 
-  const LANES = 3;
+  /** Heights of a week's parts in px; the style below uses the same numbers. */
+  const HEAD = 26;
+  const LANE = 20;
+  /** Bars a day has room for, below its number. */
+  let weeksHeight = $state(0);
+  const rows = $derived(
+    weeksHeight === 0
+      ? 3
+      : Math.max(1, Math.floor((weeksHeight / (days.length / 7) - 1 - HEAD) / LANE)),
+  );
   let now = $state(new Date());
   onMount(() => {
     const timer = setInterval(() => (now = new Date()), 60_000);
@@ -68,13 +77,21 @@
     Array.from({ length: days.length / 7 }, (_, index) => {
       const row = days.slice(index * 7, index * 7 + 7);
       const segments = packSegments(events, row);
-      const hidden = row.map((_, column) => {
-        const covering = segments.filter(
-          (segment) => segment.column <= column && column < segment.column + segment.span,
-        );
-        return covering.filter((segment) => segment.lane >= LANES).length;
-      });
-      return { row, segments: segments.filter((segment) => segment.lane < LANES), hidden };
+      const over = (segment: (typeof segments)[number], column: number) =>
+        segment.column <= column && column < segment.column + segment.span;
+      // A day with more bars than rows gives its last row to "n more".
+      const full = row.map((_, column) =>
+        segments.some((segment) => segment.lane >= rows && over(segment, column)),
+      );
+      const last = Math.max(1, rows - 1);
+      const shown = (segment: (typeof segments)[number]) =>
+        segment.lane < last ||
+        (segment.lane < rows && !full.some((is, column) => is && over(segment, column)));
+      const hidden = row.map(
+        (_, column) =>
+          segments.filter((segment) => over(segment, column) && !shown(segment)).length,
+      );
+      return { row, segments: segments.filter(shown), hidden };
     }),
   );
 
@@ -144,7 +161,13 @@
       <div data-sunday={day.getDay() === 0 || undefined}>{weekdayShort(day)}</div>
     {/each}
   </div>
-  <div class="weeks">
+  <div
+    class="weeks"
+    bind:clientHeight={weeksHeight}
+    style:--month-head="{HEAD}px"
+    style:--month-lane="{LANE}px"
+    style:--month-rows={rows}
+  >
     {#each weeks as week (dayKey(week.row[0]!))}
       <div class="week">
         {#each week.row as day, column (dayKey(day))}
@@ -260,7 +283,7 @@
   .week {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-template-rows: 26px repeat(3, 20px) 1fr;
+    grid-template-rows: var(--month-head) repeat(var(--month-rows), var(--month-lane)) 1fr;
     min-block-size: 0;
     overflow: hidden;
     border-block-end: 1px solid var(--color-border);
