@@ -439,11 +439,6 @@
     padding-inline-end: 72px;
   }
 
-  .row-button.marked .chevron {
-    position: absolute;
-    inset-inline-end: 12px;
-  }
-
   .sign-in-mark {
     position: absolute;
     inset-block: 0;
@@ -462,13 +457,13 @@
     cursor: pointer;
   }
 
-  .sign-in-mark:hover:not(:disabled) {
-    background: var(--color-fill);
-  }
-
   .sign-in-mark:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
+  }
+
+  .sign-in-mark:hover:not(:disabled) {
+    background: var(--color-fill);
   }
 
   .mark {
@@ -514,6 +509,11 @@
     display: inline-flex;
     flex: none;
     color: var(--color-muted);
+  }
+
+  .row-button.marked .chevron {
+    position: absolute;
+    inset-inline-end: 12px;
   }
 
   .detail {

@@ -57,3 +57,23 @@ test("Fold shrinks the folder column to an icon rail, keeps the choice, and Show
   expect(width(side)).toBe(fullSide);
   expect(remembered.get(MAIL_SIDEBAR_KEY)).toBe("full");
 });
+
+test("in a small window the folder column folds by itself, opens on request, and the kept choice stays (T-1204)", async () => {
+  await page.viewport(1040, 760);
+  const screen = await render(MailPage);
+  screen.container.style.cssText = "inline-size:1000px;block-size:720px";
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+  await expect.element(page.getByRole("toolbar", { name: "Folders" })).toBeVisible();
+  const kept = remembered.get(MAIL_SIDEBAR_KEY);
+  const detail = screen.container.querySelector<HTMLElement>(".detail")!;
+  expect(width(detail)).toBeGreaterThan(500);
+
+  await page.getByRole("button", { name: "Show the folder list" }).click();
+  await expect.element(page.getByRole("navigation", { name: "Folders" })).toBeVisible();
+  expect(remembered.get(MAIL_SIDEBAR_KEY)).toBe(kept);
+  await page.getByRole("button", { name: "Fold the folder list" }).click();
+  await expect.element(page.getByRole("toolbar", { name: "Folders" })).toBeVisible();
+
+  screen.container.style.inlineSize = "1300px";
+  await expect.element(page.getByRole("navigation", { name: "Folders" })).toBeVisible();
+});

@@ -57,7 +57,9 @@ describe("everyday words", () => {
     expect(searchSettings(query).map((result) => result.section)).toContain(section);
   });
   it("marks the setting a word belongs to", () => {
-    expect(searchSettings("dark mode").map((result) => result.target)).toContain("appearance.theme");
+    expect(searchSettings("dark mode").map((result) => result.target)).toContain(
+      "appearance.theme",
+    );
     expect(searchSettings("bookmarks").map((result) => result.target)).toContain("general.import");
   });
 });

@@ -88,3 +88,33 @@ it("follows the height of the window", async () => {
   await vi.waitFor(() => expect(grid.bars().length).toBe(4));
   expect(grid.more()).toBeNull();
 });
+
+it("keeps the text of a past event readable: the fill fades, not the words (T-1200)", async () => {
+  const past = place({
+    calendar: "c",
+    uid: "past",
+    summary: "Trip",
+    start: "2020-06-10",
+    end: "2020-06-11",
+    all_day: true,
+    color: "#facc15",
+  } as unknown as CalendarOccurrenceV1)!;
+  await render(MonthGrid, {
+    props: {
+      days: Array.from({ length: 7 }, (_, index) => new Date(2020, 5, 8 + index)),
+      month: new Date(2020, 5, 1),
+      events: [past],
+      writable: false,
+      selected: null,
+      onselect: () => {},
+      oncreate: () => {},
+      onmove: () => {},
+      onopenday: () => {},
+    },
+  });
+  const bar = document.querySelector<HTMLElement>(".bar")!;
+  const text = getComputedStyle(document.querySelector(".month")!).color;
+  expect(getComputedStyle(bar).opacity).toBe("1");
+  expect(getComputedStyle(bar).color).toBe(text);
+  expect(getComputedStyle(bar).backgroundColor).not.toBe("rgb(250, 204, 21)");
+});

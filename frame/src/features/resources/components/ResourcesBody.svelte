@@ -373,6 +373,7 @@
     border-radius: inherit;
     background: color-mix(in srgb, var(--color-text) 46%, transparent);
     transform-origin: left center;
+
     /* No transition: all bars gliding at every sample kept the graphics
        process drawing without a pause (T-1205). */
   }
