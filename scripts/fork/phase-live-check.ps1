@@ -11,9 +11,10 @@ Set-Location $root
 $installer = Get-ChildItem "target\release\bundle\nsis" -Filter "Zephium Custom_*_x64-setup.exe" -ErrorAction SilentlyContinue |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $installer) { Write-Output "live-check: FAILED - no installer; run phase run build first."; exit 1 }
-$headTime = [DateTimeOffset]::FromUnixTimeSeconds([long](git log -1 --format=%ct)).LocalDateTime
+# Only commits that change the app count: notes (TODO.md, DOSSIER) do not (T-1193).
+$headTime = [DateTimeOffset]::FromUnixTimeSeconds([long](git log -1 --format=%ct -- . ':!TODO.md' ':!TODO-archive.md' ':!DOSSIER')).LocalDateTime
 if ($installer.LastWriteTime -lt $headTime) {
-  Write-Output "live-check: FAILED - the installer is older than HEAD; run phase run build first."
+  Write-Output "live-check: FAILED - the installer is older than the newest code commit; run phase run build first."
   exit 1
 }
 
