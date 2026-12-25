@@ -133,6 +133,16 @@ test("empty: a greeting for the page in front and at most four starts", async ()
   await capture(screen.container, "empty-hover");
 });
 
+test("empty without a page: example questions go into the field, not out (T-1225)", async () => {
+  const screen = await open({ ...status(), availability: "not_web", page: null, suggestions: [] });
+  const example = screen.getByRole("button", { name: m.assist_example_help() });
+  await expect.element(example).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: m.assist_example_mail() })).toBeVisible();
+  await example.click();
+  await expect.element(screen.getByRole("textbox")).toHaveValue(m.assist_example_help());
+  await expect.element(screen.getByRole("textbox")).toHaveFocus();
+});
+
 test("empty over the glass sidebar", async () => {
   const screen = await open(status());
   await expect.element(screen.getByText("What can I do on Hacker News?")).toBeVisible();

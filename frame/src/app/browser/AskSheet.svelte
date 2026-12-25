@@ -33,7 +33,7 @@
 {#if kind !== null}
   <aside
     class="ask-sheet"
-    aria-label={kind === "ai" ? m.tool_zephium() : undefined}
+    aria-label={kind === "ai" ? m.panel_ask_zephium() : undefined}
     data-ask-sheet
     data-tool={kind}
   >

@@ -14,6 +14,7 @@
     onwork,
     onhistory,
     onexit,
+    onexample,
     showRecent = true,
   }: {
     session: AssistSession;
@@ -21,6 +22,8 @@
     onhistory?: () => void;
     /** Leaves the starts for the field below. */
     onexit: () => void;
+    /** An example question for the field below. */
+    onexample?: (question: string) => void;
     /** False in Ask in full while History stands beside the chat (T-834). */
     showRecent?: boolean;
   } = $props();
@@ -161,6 +164,7 @@
           {session}
           status={session.status}
           onsuggest={(suggestion) => void session.ask("", suggestion)}
+          {onexample}
           {onhistory}
           {onexit}
           {showRecent}

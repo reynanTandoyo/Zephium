@@ -284,6 +284,10 @@
           onwork={(work) => void openWork(work)}
           onhistory={() => (view = "history")}
           onexit={() => composer?.focus()}
+          onexample={(draft) => {
+            viewProps.edit({ draft });
+            composer?.focus();
+          }}
           showRecent={!docked}
         />
       {/if}

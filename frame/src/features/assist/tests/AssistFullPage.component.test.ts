@@ -143,7 +143,7 @@ test("the side panel has a Full mode button that opens Ask in full and keeps the
   // Native confirms the page: the panel gives way to it.
   await screen.rerender({ where: "page" });
 
-  const fullPage = screen.getByRole("region", { name: m.tool_zephium() });
+  const fullPage = screen.getByRole("region", { name: m.panel_ask_zephium() });
   await expect.element(fullPage).toBeVisible();
   expect(document.querySelector("[data-assist-page]")).not.toBeNull();
   // The same chat: its draft, and its answer still being written, with nothing closed or stopped.

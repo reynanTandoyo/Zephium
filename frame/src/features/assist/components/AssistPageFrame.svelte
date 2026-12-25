@@ -58,10 +58,10 @@
   });
 </script>
 
-<section class="library-shell assist-page" aria-label={m.tool_zephium()} data-assist-page>
+<section class="library-shell assist-page" aria-label={m.panel_ask_zephium()} data-assist-page>
   <header class="internal-toolbar">
     <IconButton icon={ArrowLeft02Icon} label={m.settings_back()} onclick={onclose} /><span
-      class="toolbar-current">{m.tool_zephium()}</span
+      class="toolbar-current">{m.panel_ask_zephium()}</span
     ><ToolDockButton tool="ai" />
     <span class="toolbar-gap"></span>
     {#if actions}{@render actions()}{/if}

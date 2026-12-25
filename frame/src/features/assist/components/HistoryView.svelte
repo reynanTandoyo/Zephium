@@ -254,7 +254,12 @@
               onblur={() => void stopRename()}
             />
           {:else}
-            <button type="button" class="open" onclick={() => void open(entry.id)}>
+            <button
+              type="button"
+              class="open"
+              title={titleOf(entry)}
+              onclick={() => void open(entry.id)}
+            >
               <span class="title">{titleOf(entry)}</span>
               <span class="meta">
                 {#if app}<ProviderMark provider={app} size={12} />{/if}

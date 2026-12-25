@@ -11,6 +11,7 @@
     type PageAssistStatusV1,
     type PageAssistSuggestionV1,
   } from "$shared/ipc/bindings";
+  import { preferences } from "$domain/preferences";
   import { availabilityView } from "../lib/faults";
   import { chatAge } from "../lib/format";
   import { siteName, startsFor, suggestionGlyph, suggestionLabel } from "../lib/suggestions";
@@ -28,6 +29,7 @@
     session,
     status,
     onsuggest,
+    onexample,
     onhistory,
     onexit,
     showRecent = true,
@@ -35,6 +37,8 @@
     session?: AssistSession;
     status: PageAssistStatusV1;
     onsuggest: (suggestion: PageAssistSuggestionV1) => void;
+    /** One of the example questions: it goes into the field, ready to send or change. */
+    onexample?: (question: string) => void;
     onhistory?: () => void;
     /** Arrow Down past the last start: back to the field. */
     onexit: () => void;
@@ -84,6 +88,18 @@
     status.availability === "ready" ? null : availabilityView(status.availability),
   );
   const starts = $derived(page ? startsFor(status.suggestions) : []);
+  // Without a page to begin with, a few questions Ask can answer from what is
+  // switched on (T-1225).
+  const examples = $derived(
+    starts.length > 0 || !onexample || (away && !away.talks)
+      ? []
+      : [
+          ...(preferences.enabled("mail") ? [m.assist_example_mail()] : []),
+          ...(preferences.enabled("calendar") ? [m.assist_example_calendar()] : []),
+          ...(preferences.enabled("tasks") ? [m.assist_example_tasks()] : []),
+          m.assist_example_help(),
+        ],
+  );
   const greeting = $derived(
     page
       ? m.assist_greeting_page({ site: siteName(page.title, page.host) })
@@ -201,6 +217,21 @@
       {/each}
     </ul>
   {:else if away}
+    {#if examples.length}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <ul class="starts" aria-label={greeting} {onkeydown}>
+        {#each examples as question, index (question)}
+          <li class="assist-rise" style:animation-delay="{40 + index * 30}ms">
+            <button type="button" class="row" data-start onclick={() => onexample?.(question)}>
+              <span class="label">{question}</span>
+              <span class="go" aria-hidden="true"
+                ><Icon icon={ArrowRight01Icon} size={14} strokeWidth={1.8} /></span
+              >
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
     {#if away.talks}
       <p class="aside">
         <Icon icon={InformationCircleIcon} size={14} strokeWidth={1.7} /><span
