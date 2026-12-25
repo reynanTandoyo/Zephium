@@ -2716,6 +2716,11 @@ export type GlanceLayout = {
 	toolbar: WorkPaneRect,
 	loading: boolean,
 	generation: number,
+	/**
+	 *  An extension's passkey page instead of a link: `host` is then the
+	 *  extension's name, and the page cannot go beside another one.
+	 */
+	popout: boolean,
 };
 
 export type HapticKind = "align" | "level";
