@@ -381,8 +381,18 @@
     onmenu?.(id, menuRows);
   }
 
-  const sender = (thread: MailThread) =>
-    displayName(thread.latest.message.from[0]) || m.mail_no_sender();
+  // In Sent and Drafts every message is from the person, so a row names whom
+  // it goes to instead. Search results mix folders and keep the sender.
+  function who(row: MailRow) {
+    const role = store.searching
+      ? undefined
+      : store.folders?.[row.account]?.find((folder) => folder.path === row.folder)?.role;
+    if (role !== "sent" && role !== "drafts") {
+      return displayName(row.message.from[0]) || m.mail_no_sender();
+    }
+    const names = [...row.message.to, ...row.message.cc].map(displayName).join(", ");
+    return `${m.mail_to()} ${names || "—"}`;
+  }
   const colourOf = (account: string) => store.account(account)?.colour ?? "transparent";
 </script>
 
@@ -484,7 +494,7 @@
                   aria-hidden="true"
                 ></span>
                 <span class="top" class:has-thread={multi}>
-                  <span class="from">{sender(thread)}</span>
+                  <span class="from">{who(thread.latest)}</span>
                   {#if unread}<span class="mark" role="img" aria-label={m.mail_unread()}
                     ></span>{/if}
                   <time class="when">{formatWhen(message.date)}</time>
@@ -540,7 +550,7 @@
                     >
                       <span class="sub-top">
                         <span class="sub-from">
-                          {displayName(row.message.from[0]) || m.mail_no_sender()}
+                          {who(row)}
                         </span>
                         {#if rowUnread}<span class="mark" role="img" aria-label={m.mail_unread()}
                           ></span>{/if}
