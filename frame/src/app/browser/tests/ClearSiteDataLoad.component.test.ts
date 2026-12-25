@@ -1,7 +1,7 @@
 import "$styles/global.css";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { tick } from "svelte";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { tabFixture, revision, spaceFixture } from "$shared/testing/fixtures";
@@ -63,6 +63,8 @@ function project(profile: string) {
 
 async function mountShell() {
   await uiCommands.init();
+  // A new shell runs the last command again; the last test's must not be it.
+  emitNativeEvent("uiCommand", "none");
   await surface.init();
   await tabs.init();
   project("first");
@@ -97,6 +99,11 @@ test("a failed confirmation load leaves the next tab command available", async (
   expect(clearRequest.pending()).toBeNull();
 
   tabs.openTabMenu("other", 0, 0);
+  // Fork: the frame draws the tab menu itself, and it is gone once a row is picked.
+  const menu = page.getByRole("menu");
+  await expect.element(menu).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(menu).not.toBeInTheDocument();
   emitNativeEvent("uiCommand", "tab.clearSiteData");
   await expect
     .element(page.getByRole("dialog"))

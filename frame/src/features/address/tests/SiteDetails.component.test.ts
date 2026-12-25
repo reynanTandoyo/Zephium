@@ -21,7 +21,10 @@ const native = vi.hoisted(() => ({
   floatOpen: vi.fn(async (..._args: unknown[]) => true),
   chromeModal: vi.fn(async (..._args: unknown[]) => undefined),
 }));
-vi.mock("$domain/tabs", () => ({ tabs: { profile: () => ({ id: "profile" }) } }));
+vi.mock("$domain/tabs", () => ({
+  // activeId: the fork's page style row reads the tab in front; none is here.
+  tabs: { profile: () => ({ id: "profile" }), activeId: () => null },
+}));
 vi.mock("$domain/permissions", () => ({
   sitePermissions: { list: native.list, set: native.set },
   mediaDevices: { get: native.devices, set: native.setDevice },
