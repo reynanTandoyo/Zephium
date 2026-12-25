@@ -23024,7 +23024,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Passkey page floats as a Glance popout (420 x 640), named by the extension, no split; other extension pages stay tabs. fmt, clippy (app, ipc), lint, styles pass; tests and bindings run in TEST.
 - note (2026-12-25, reynan-claude): Live check 2026-12-25 found: Bitwarden's passkey page calls chrome.windows.update({width: 480}) as it loads; WebView2 moved the page inside its frame (native window at twice its offset), so the floating page showed nothing. Fixed with windows/page-windows.js; proven on the installed app by injecting the script before the rebuild.
 
-### T-1191 · Build the installer with all processor cores instead of one per crate
+### T-1191 · Find the best number of compile pieces for the installer build by measuring, and set it
 - status: open
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: scripts/fork
@@ -23032,12 +23032,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The release profile compiles each crate as one unit (codegen-units = 1), so the big Zephium crates near the end keep one core busy.
 - files: scripts/fork/phase-build.ps1
 - steps:
-  1. In phase-build.ps1 set CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 for the build only; Cargo.toml stays as upstream has it
-  2. The first build recompiles everything once; compare the second one with the 13.5 minutes of 2026-12-25 (same kind of change)
-  3. Compare installer and exe size, start time (log: window shown after) and a live check; take the setting back if the app gets clearly bigger or slower
-- accept: A usual build is clearly shorter, and the app is not noticeably bigger or slower.
+  1. Baseline is codegen-units = 1: 12m03s compile, zephium-desktop.exe 58,953,216 bytes, installer 21,518,951 bytes (2026-12-25)
+  2. Measure 4, 8 and 16 with the same kind of rebuild (the big crates zephium-desktop, -app, -engine, -agentic, -work-composition and the link), nothing else heavy running, filter secret lines from the output. Note time, processor use, peak memory, exe size
+  3. Try the setting for those big crates only (cargo --config profile.release.package.<name>.codegen-units), so the small ones stay as they are and nothing else recompiles; for all crates only if that is clearly faster
+  4. Pick the smallest number that is within about 5% of the fastest time; measure the winner and the baseline twice
+  5. Set it in phase-build.ps1 only; Cargo.toml stays as upstream has it. Compare start time (log: window shown after) and do a live check
+- accept: The number is chosen from measured times and sizes, written in the task; a usual build is clearly shorter and the app is not noticeably bigger or slower.
 - verify: pwsh -NoProfile -Command "if (-not (Select-String -Path scripts/fork/phase-build.ps1 -Pattern CODEGEN_UNITS -Quiet)) { exit 1 }"
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): reynan 2026-12-25: maybe not 16, but not 1 either; find the optimum by checking. Run it after T-1190 is installed.
 
 ## Done
 
