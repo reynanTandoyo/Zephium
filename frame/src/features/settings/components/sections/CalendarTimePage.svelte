@@ -47,17 +47,13 @@
   }
 </script>
 
-<SettingsGroup
-  title={m.calendar_time_zone_title()}
-  description={m.calendar_settings_timezone_note()}
+<SettingsGroup title={m.calendar_time_zone_title()}
   ><PreferenceSelect id="calendar.time_zone" preference="calendar.time_zone" /><PreferenceSelect
     id="calendar.secondary_time_zone"
     preference="calendar.secondary_time_zone"
   /></SettingsGroup
 >
-<SettingsGroup
-  title={m.calendar_working_hours_title()}
-  description={m.calendar_working_hours_help()}
+<SettingsGroup title={m.calendar_working_hours_title()}
   ><SettingsRow settingId="calendar.work_days" title={fields["calendar.work_days"].label()}
     ><div class="days" role="group" aria-label={fields["calendar.work_days"].label()}>
       {#each WEEKDAYS as day (day)}
@@ -70,10 +66,7 @@
         />
       {/each}
     </div></SettingsRow
-  ><PreferenceSelect id="calendar.work_start" preference="calendar.work_start" /><PreferenceSwitch
-    id="calendar.quick_create"
-    preference="calendar.quick_create"
-  /><PreferenceSelect id="calendar.custom_days" preference="calendar.custom_days" /><SettingsRow
+  ><PreferenceSelect id="calendar.work_start" preference="calendar.work_start" /><SettingsRow
     settingId="calendar.work_end"
     title={fields["calendar.work_end"].label()}
     description={fields["calendar.work_end"].description()}
@@ -91,6 +84,12 @@
     ></SettingsRow
   ></SettingsGroup
 >
+<SettingsGroup title={m.calendar_views()}
+  ><PreferenceSwitch
+    id="calendar.quick_create"
+    preference="calendar.quick_create"
+  /><PreferenceSelect id="calendar.custom_days" preference="calendar.custom_days" /></SettingsGroup
+>
 
 <style>
   .days {
@@ -98,5 +97,18 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 6px;
+  }
+
+  /* A working day is filled, a free one only outlined: clear at a glance and
+     without colour vision (T-1203). */
+  .days :global(.ui-chip[aria-pressed="true"]) {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .days :global(.ui-chip[aria-pressed="false"]) {
+    background: transparent;
+    color: var(--color-muted);
+    box-shadow: inset 0 0 0 1px var(--color-border);
   }
 </style>

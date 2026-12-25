@@ -62,5 +62,5 @@ test("lists default permission selectors and links to the per-site list in Priva
   await expect.element(screen.getByRole("heading", { name: "Pop-ups" })).toBeVisible();
 
   await screen.getByRole("button", { name: "Manage sites" }).click();
-  expect(settingsState.section()).toBe("privacy");
+  expect(settingsState.section()).toBe("websites");
 });

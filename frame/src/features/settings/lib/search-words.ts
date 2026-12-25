@@ -31,7 +31,7 @@ export const searchWords = {
   pageMcp:
     "mcp connectors integrations cli command line tools github servers plugins verbindungen werkzeuge befehlszeile erweiterungen",
   pagePrivacy:
-    "password passwords passkey passkeys vpn cookies cookie history tracking tracker safety bitwarden password manager extension incognito private passwort passwörter kennwort passwortmanager erweiterung verlauf sicherheit datenschutz privat inkognito 1password",
+    "vpn tracking tracker safety incognito private history cookies cookie verlauf sicherheit datenschutz privat inkognito",
   pageShortcuts:
     "hotkey hotkeys keybinding keyboard keys launcher tastenkürzel tastenkombination tastatur",
   appearanceTheme: "dark mode light mode night dunkel hell nachtmodus",
@@ -59,4 +59,10 @@ export const searchWords = {
   generalTimeFormat: "24-hour 24h 12-hour am pm clock 24-stunden uhrzeit uhr",
   calendarWorkStart: "working hours office arbeitszeit bürozeiten",
   calendarWorkEnd: "working hours office arbeitszeit bürozeiten",
+  pageWebsites:
+    "website websites site permission permissions cookies cookie data camera microphone location berechtigung berechtigungen kamera mikrofon standort websitedaten",
+  pagePasswords:
+    "password passwords passkey passkeys bitwarden 1password nordpass lastpass password manager extension extensions add-on addon plugin passwort passwörter kennwort passwortmanager erweiterung erweiterungen",
+  pageAsk:
+    "ask zephium chat assistant send email automatically python allow approve assistent e-mail senden erlauben",
 } as const;

@@ -31,6 +31,9 @@ test("every settings page a menu or command names is the one that opens", () => 
     "mcp",
     "features",
     "search",
+    "websites",
+    "passwords",
+    "ask",
     "privacy",
   ]) {
     handleNativeSection(`settings.section.${id}`);

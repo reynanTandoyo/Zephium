@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import PrivacyPage from "../components/sections/PrivacyPage.svelte";
+import WebsitesPage from "../components/sections/WebsitesPage.svelte";
 
 vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
 vi.mock("$shared/ipc/bindings", async () => {
@@ -65,9 +66,7 @@ test("the release page offers browsing data that works and none of the previews"
     .element(page.getByRole("heading", { name: "Browsing data", exact: true }))
     .toBeVisible();
   await expect.element(page.getByText("Clear browsing data")).toBeVisible();
-  await expect.element(page.getByText("Manage site data")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Clear…" })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Manage…" })).toBeVisible();
 
   const text = screen.container.textContent;
   expect(text).not.toContain("Microsoft Defender SmartScreen");
@@ -86,4 +85,11 @@ test("offers strip tracking parameters and clear on quit controls", async () => 
   await expect
     .element(page.getByRole("heading", { name: "Clear when Zephium quits", exact: true }))
     .toBeVisible();
+});
+
+test("site data stands on Websites, beside what each website may do (T-1216)", async () => {
+  const screen = await render(WebsitesPage);
+  await expect.element(page.getByText("Manage site data")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Manage…" })).toBeVisible();
+  expect(screen.container.textContent).not.toContain("Site exceptions");
 });

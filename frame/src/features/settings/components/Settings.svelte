@@ -5,8 +5,9 @@
   import { preferences } from "$domain/preferences";
   import {
     effectiveSection,
+    pageOf,
     searchSettings,
-    shownSections,
+    shownPages,
     type SettingsSection,
   } from "../lib/settings-model";
   import * as state from "../lib/settings-state.svelte";
@@ -15,6 +16,7 @@
   import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons";
   import EmptyState from "$shared/ui/EmptyState";
   import Button from "$shared/ui/Button";
+  import SegmentedControl from "$shared/ui/SegmentedControl";
   const loaders = {
     appearance: () => import("./sections/AppearancePage.svelte"),
     colours: () => import("./sections/ColoursPage.svelte"),
@@ -31,6 +33,9 @@
     focus: () => import("./sections/FocusPage.svelte"),
     work: () => import("./sections/WorkPage.svelte"),
     ai: () => import("./sections/AiPage.svelte"),
+    ask: () => import("./sections/AskPage.svelte"),
+    websites: () => import("./sections/WebsitesPage.svelte"),
+    passwords: () => import("./sections/PasswordsPage.svelte"),
     skills: () => import("./sections/SkillsPage.svelte"),
     memory: () => import("./sections/MemoryPage.svelte"),
     sites: () => import("./sections/SitesPage.svelte"),
@@ -50,8 +55,20 @@
   };
   // A page that is not offered (this build, or its feature is off) opens
   // Features instead, which is always there.
-  let offered = $derived(shownSections());
   let current = $derived(effectiveSection(state.section()));
+  let page = $derived(pageOf(current.id));
+  /** Where a search result stands: the page, and its tab when it has some. */
+  function placeOf(part: string) {
+    const found = shownPages().find((entry) => entry.parts.some((section) => section.id === part));
+    const tab = found && found.parts.length > 1 ? found.parts.find((s) => s.id === part) : null;
+    return [found?.title(), tab?.title()]
+      .filter((name, at, all) => name && all.indexOf(name) === at)
+      .join(" · ");
+  }
+  function openTab(part: string) {
+    state.showPart(part as SettingsSection);
+    content.scrollTop = 0;
+  }
   let loader = $derived(current.id in loaders ? loaders[current.id as keyof typeof loaders] : null);
   let results = $derived(searchSettings(state.query()));
   let content: HTMLElement;
@@ -106,13 +123,22 @@
 <section class="settings-shell" aria-label={m.settings_title()}>
   <div class="settings-content scrolls" bind:this={content}>
     <div class="settings-page">
-      {#key state.query() ? "search" : current.id}<div class="settings-view">
+      {#key state.query() ? "search" : page.id}<div class="settings-view">
           <header class="settings-page-heading">
             <h1 tabindex="-1">
-              {state.query() ? m.settings_search_results() : current.title()}
+              {state.query() ? m.settings_search_results() : page.title()}
             </h1>
             {#if !state.query() && current.description()}<p>{current.description()}</p>{/if}
           </header>
+          {#if !state.query() && page.parts.length > 1}<div class="settings-tabs">
+              <SegmentedControl
+                label={page.title()}
+                size="compact"
+                options={page.parts.map((part) => ({ value: part.id, label: part.title() }))}
+                value={current.id}
+                onchange={openTab}
+              />
+            </div>{/if}
           {#if preferences.saveFailed()}<div class="settings-feedback" role="alert">
               {m.settings_save_error()}
             </div>{/if}
@@ -132,21 +158,31 @@
                     type="button"
                     onclick={() => state.select(result.section as SettingsSection, result.target)}
                     ><span
-                      ><span class="settings-result-section"
-                        >{offered.find((section) => section.id === result.section)?.title()}</span
-                      ><strong>{result.label()}</strong><small>{result.description()}</small></span
+                      ><span class="settings-result-section">{placeOf(result.section)}</span><strong
+                        >{result.label()}</strong
+                      ><small>{result.description()}</small></span
                     ><Icon icon={ArrowRight01Icon} size={16} /></button
                   >{/each}
               </div>{/if}
           {:else if current.id === "newtab"}<NewTabPage />
-          {:else if loader}<LazyView
-              {loader}
-              loadingLabel={m.surface_loading()}
-              failureLabel={m.surface_render_failed()}
-              retryLabel={m.surface_retry()}>{#snippet children(View)}<View />{/snippet}</LazyView
-            >{/if}
+          {:else if loader}{#key current.id}<LazyView
+                {loader}
+                loadingLabel={m.surface_loading()}
+                failureLabel={m.surface_render_failed()}
+                retryLabel={m.surface_retry()}>{#snippet children(View)}<View />{/snippet}</LazyView
+              >{/key}{/if}
         </div>{/key}
       <span class="sr-only" role="status">{preferences.saving() ? m.settings_saving() : ""}</span>
     </div>
   </div>
 </section>
+
+<style>
+  /* One line of tabs under the title; a narrow window or long words scroll it
+     sideways, so the page below never moves. */
+  .settings-tabs {
+    margin-block: -14px 26px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+</style>

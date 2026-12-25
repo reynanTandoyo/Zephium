@@ -18,7 +18,13 @@ export function select(value: SettingsSection, field: string | null = null) {
   target = field;
 }
 
-/** Every page another surface may open Settings at, by its id. */
+/** Another tab of the same page: the focus stays on the tabs, so no new selection. */
+export function showPart(value: SettingsSection) {
+  current = value;
+  target = null;
+}
+
+/** Every part another surface may open Settings at, by its id. */
 const PAGES = [
   "general",
   "appearance",
@@ -52,6 +58,9 @@ const PAGES = [
   "accounts",
   "shortcuts",
   "about",
+  "websites",
+  "passwords",
+  "ask",
 ] as const satisfies readonly SettingsSection[];
 
 export function handleNativeSection(id: string) {

@@ -4,7 +4,8 @@
   import LazyView from "$shared/ui/LazyView";
 </script>
 
-<!-- The part draws its own card, so no group wraps it. -->
+<!-- The page and its tab name the part already, so its own title rests here and
+     its card looks like every other settings card (T-1203). -->
 <div class="body">
   <LazyView
     loader={loadMailContactsSettings}
@@ -15,7 +16,12 @@
 </div>
 
 <style>
-  .body {
-    padding: 14px 16px;
+  .body :global(.contacts) {
+    border: 0;
+    background: var(--color-surface);
+  }
+
+  .body :global(.contacts > h3) {
+    display: none;
   }
 </style>

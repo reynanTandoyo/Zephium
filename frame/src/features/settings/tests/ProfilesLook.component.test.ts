@@ -135,7 +135,7 @@ test("Profiles: three profiles, then the create and edit sheets", async () => {
   await settle();
   await screen.getByLabelText("Name").fill("School");
   await screen.getByRole("button", { name: "Symbol 10" }).click();
-  await screen.getByRole("button", { name: "Color 4" }).click();
+  await screen.getByRole("button", { name: "Colour 4" }).click();
   await look("create-sheet", async () => {});
   await screen.getByRole("button", { name: "Cancel" }).click();
   await settle();

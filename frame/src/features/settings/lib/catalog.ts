@@ -34,7 +34,7 @@ export const fields = {
   },
   "privacy.popups": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.permission_popups,
     description: m.privacy_popups_help,
     initial: "Block",
@@ -46,7 +46,7 @@ export const fields = {
   },
   "privacy.clipboard": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.permission_clipboard,
     description: m.privacy_clipboard_help,
     initial: "Ask",
@@ -58,7 +58,7 @@ export const fields = {
   },
   "privacy.automatic-downloads": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.permission_automatic_downloads,
     description: m.privacy_downloads_help,
     initial: "Ask",
@@ -70,7 +70,7 @@ export const fields = {
   },
   "privacy.sound": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.permission_sound,
     description: m.privacy_sound_help,
     initial: "Allow",
@@ -471,7 +471,7 @@ export const fields = {
   },
   "privacy.camera": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.pref_privacy_camera,
     description: m.pref_privacy_camera_help,
     initial: "Ask",
@@ -482,7 +482,7 @@ export const fields = {
   },
   "privacy.microphone": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.pref_privacy_microphone,
     description: m.pref_privacy_microphone_help,
     initial: "Ask",
@@ -493,7 +493,7 @@ export const fields = {
   },
   "privacy.location": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.pref_privacy_location,
     description: m.pref_privacy_location_help,
     initial: "Ask",
@@ -504,7 +504,7 @@ export const fields = {
   },
   "privacy.notifications": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.pref_privacy_notifications,
     description: m.pref_privacy_notifications_help,
     initial: "Ask",
@@ -515,7 +515,7 @@ export const fields = {
   },
   "privacy.exceptions": {
     preview: true,
-    section: "privacy",
+    section: "websites",
     label: m.pref_privacy_exceptions,
     description: m.pref_privacy_exceptions_help,
     initial: "",
@@ -534,7 +534,7 @@ export const fields = {
     initial: "",
   },
   "privacy.site-data": {
-    section: "privacy",
+    section: "websites",
     label: m.privacy_sites,
     description: m.privacy_sites_help,
     initial: "",
@@ -703,7 +703,7 @@ export const fields = {
     initial: "",
   },
   "assist.permission_mode": {
-    section: "ai",
+    section: "ask",
     label: m.ask2_settings_permission,
     description: m.ask2_settings_permission_desc,
     initial: "always_ask",
@@ -713,13 +713,13 @@ export const fields = {
     ],
   },
   "assist.auto_compact": {
-    section: "ai",
+    section: "ask",
     label: m.ask2_settings_compact,
     description: m.ask2_settings_compact_desc,
     initial: true,
   },
   "assist.auto_compact_tokens": {
-    section: "ai",
+    section: "ask",
     label: m.ask2_settings_compact_at,
     description: m.ask2_settings_compact_at_desc,
     initial: "500000",
@@ -729,13 +729,13 @@ export const fields = {
     })),
   },
   "assist.sandbox_python": {
-    section: "ai",
+    section: "ask",
     label: m.ask2_settings_sandbox,
     description: m.ask2_settings_sandbox_desc,
     initial: false,
   },
   "assist.auto_send_email": {
-    section: "ai",
+    section: "ask",
     label: m.ask2_settings_autosend,
     description: m.ask2_settings_autosend_desc,
     initial: false,
@@ -743,7 +743,7 @@ export const fields = {
   // Ask Zephium's own text size (T-805): the app's Interface size, or one of
   // its steps (the same list as `fonts.FONT_SIZES` and Rust's INTERFACE_SIZES).
   "assist.font-size": {
-    section: "ai",
+    section: "ask",
     label: m.ask2_settings_text_size,
     description: m.ask2_settings_text_size_desc,
     initial: "app",

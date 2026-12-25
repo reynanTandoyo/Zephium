@@ -5,7 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import type { PreferenceFixture } from "$shared/testing/preferences.svelte";
 import { applyLanguage } from "$shared/lib/locale.svelte";
 import { models } from "$shared/testing/work-models";
-import AiPage from "../components/sections/AiPage.svelte";
+import AskPage from "../components/sections/AskPage.svelte";
 import { searchSettings } from "../lib/settings-model";
 
 type SandboxAnswer = { state: string; version: string | null };
@@ -118,7 +118,7 @@ afterEach(async () => {
 
 describe("Ask Zephium rows in Settings > AI", () => {
   it("the five rows sit in the Ask group and the settings search finds them", async () => {
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     await expect
       .element(screen.getByRole("heading", { name: "Ask Zephium", exact: true }))
       .toBeVisible();
@@ -135,7 +135,7 @@ describe("Ask Zephium rows in Settings > AI", () => {
   });
 
   it("each row writes its documented string value", async () => {
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     await screen.getByRole("switch", { name: "Run Python in a sandbox" }).click();
     expect(native.state.set).toHaveBeenLastCalledWith("assist.sandbox_python", "true");
 
@@ -160,14 +160,14 @@ describe("Ask Zephium rows in Settings > AI", () => {
 
   it("the compaction size is disabled while automatic compaction is off", async () => {
     native.state.values["assist.auto_compact"] = "false";
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     await expect.element(screen.getByLabelText("Compact at")).toBeDisabled();
     native.state.values["assist.auto_compact"] = "true";
     await expect.element(screen.getByLabelText("Compact at")).toBeEnabled();
   });
 
   it("turning email sending on writes nothing until Continue, the ticked box and Turn on", async () => {
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     const toggle = screen.getByRole("switch", { name: "Send email without asking" });
     await toggle.click();
     const dialog = confirmation();
@@ -185,7 +185,7 @@ describe("Ask Zephium rows in Settings > AI", () => {
   });
 
   it("Cancel and Escape leave email sending off at either step", async () => {
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     const toggle = screen.getByRole("switch", { name: "Send email without asking" });
     await toggle.click();
     const dialog = confirmation();
@@ -209,14 +209,14 @@ describe("Ask Zephium rows in Settings > AI", () => {
 
   it("turning email sending off writes false at once, with no dialog", async () => {
     native.state.values["assist.auto_send_email"] = "true";
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     await screen.getByRole("switch", { name: "Send email without asking" }).click();
     expect(native.state.set).toHaveBeenCalledExactlyOnceWith("assist.auto_send_email", "false");
     await expect.element(confirmation()).not.toBeInTheDocument();
   });
 
   it("opening and closing the confirmation moves no row and no edge of the group", async () => {
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     const group = askGroup();
     await settle(group);
     const snapshot = () => ({
@@ -243,7 +243,7 @@ describe("Ask Zephium rows in Settings > AI", () => {
   for (const locale of ["de", "ru"] as const) {
     it(`${locale}: the group and its confirmation fit their boxes`, async () => {
       await applyLanguage(locale);
-      await render(AiPage);
+      await render(AskPage);
       const group = askGroup();
       const parent = rect(group.parentElement!);
       expect(rect(group).x + rect(group).width).toBeLessThanOrEqual(parent.x + parent.width + 1);
@@ -267,7 +267,7 @@ describe("Ask Zephium rows in Settings > AI", () => {
 
   it("the group paints in the dark theme and in the light theme", async () => {
     document.documentElement.dataset.theme = "dark";
-    await render(AiPage);
+    await render(AskPage);
     const group = askGroup();
     await frame();
     const dark = getComputedStyle(group).backgroundColor;
@@ -279,7 +279,7 @@ describe("Ask Zephium rows in Settings > AI", () => {
   });
 
   it("the keyboard opens the confirmation and returns focus to the switch on Escape", async () => {
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     const toggle = screen
       .getByRole("switch", { name: "Send email without asking" })
       .element() as HTMLElement;
@@ -340,7 +340,7 @@ describe("Python state on the sandbox row", () => {
   for (const [name, answer, text] of states) {
     it(`${name}: shows its text, offers no install and still lets the switch be turned on`, async () => {
       native.sandbox = async () => answer;
-      const screen = await render(AiPage);
+      const screen = await render(AskPage);
       await vi.waitFor(() => expect(sandboxText()).toContain(text));
       expect(sandboxRow().querySelectorAll("a, [href]").length).toBe(0);
       const labels = [...sandboxRow().querySelectorAll("button")].map((button) =>
@@ -358,7 +358,7 @@ describe("Python state on the sandbox row", () => {
     native.sandbox = async () => {
       throw new Error("native refused");
     };
-    await render(AiPage);
+    await render(AskPage);
     await vi.waitFor(() =>
       expect(sandboxText()).toContain("The sandbox is not available on this system"),
     );
@@ -372,7 +372,7 @@ describe("Python state on the sandbox row", () => {
         ? { state: "python_missing", version: null }
         : { state: "available", version: "3.12" };
     };
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     await vi.waitFor(() => expect(sandboxText()).toContain("Python was not found"));
     await screen.getByRole("switch", { name: "Run Python in a sandbox" }).click();
     await vi.waitFor(() => expect(sandboxText()).toContain("Python 3.12 found"));
@@ -386,7 +386,7 @@ describe("Python state on the sandbox row", () => {
         await applyLanguage(locale);
         let answer!: (value: SandboxAnswer) => void;
         native.sandbox = () => new Promise<SandboxAnswer>((done) => (answer = done));
-        await render(AiPage);
+        await render(AskPage);
         const group = askGroup();
         await settle(group);
         const before = groupSnapshot(group);
@@ -412,7 +412,7 @@ describe("Python state on the sandbox row", () => {
 
   it("the keyboard turns the sandbox on and off and keeps a visible focus inside the group", async () => {
     native.sandbox = async () => ({ state: "available", version: "3.13" });
-    const screen = await render(AiPage);
+    const screen = await render(AskPage);
     const toggle = screen
       .getByRole("switch", { name: "Run Python in a sandbox" })
       .element() as HTMLElement;

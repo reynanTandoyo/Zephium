@@ -1,7 +1,7 @@
 <!--
   Settings > Permissions (T-249): default policy (Allow / Ask / Never) for each
   permission kind the engine supports, plus a link to the per-site exceptions
-  list in Privacy & security.
+  list on the same page (Websites).
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -57,7 +57,7 @@
 
 <SettingsGroup title={m.permissions_per_site_title()}>
   <SettingsRow title={m.permissions_per_site_title()} description={m.permissions_per_site_desc()}>
-    <Button size="compact" variant="ghost" onclick={() => select("privacy")}>
+    <Button size="compact" variant="ghost" onclick={() => select("websites")}>
       {m.permissions_per_site_open()}
     </Button>
   </SettingsRow>
