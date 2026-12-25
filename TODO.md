@@ -23272,6 +23272,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-mail --locked
 - note (2026-12-25, reynan-claude): added
 
+### T-1207 · Settings: search finds what a person types, fewer pages, one place per topic
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: enhancement · area: frame
+- why: UI review of 2026-12-25, asked for by reynan.
+- summary: 32 pages in 7 named groups. Search finds nothing for password manager names, passkey, extension, VPN, voice, incognito, 24-hour, working hours. Website permissions stand on Permissions and on Privacy, accounts on Accounts, Mailboxes and Calendars. Extensions and passwords have no page.
+- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/src/features/settings/components/sections/
+- steps:
+  1. Search first (own small task, needs no decision): entries for the 14 pages without any, plus everyday words per setting
+  2. Waits for reynan's yes: 32 pages become 19 (Profiles, Features, General, Appearance, Tabs, Search, Privacy, Websites, Passwords, Notifications, Performance, Keyboard, Accounts, Mail, Calendar, AI, Work, Time & focus, About); keep Profiles and Features on top (T-823, DEC-023)
+  3. Old page ids keep working as links
+  4. Split into level 2 tasks before coding
+- accept: Each common word finds its setting; each topic has exactly one page.
+- verify: pnpm --dir frame run check
+- note (2026-12-25, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
