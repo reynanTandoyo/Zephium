@@ -1,6 +1,6 @@
 /**
  * Zephium's own CPU, memory and GPU use (T-837). Native measures only while
- * asked: this polls once a second while at least one view (the side panel or
+ * asked: this polls every two seconds while at least one view (the side panel or
  * the full page) retains it, and tells native to stop when the last one lets
  * go, so nothing is measured while Resources is closed.
  */
@@ -9,14 +9,15 @@ import { observe } from "$shared/lib/observe";
 
 export type ResourcesStatus = "idle" | "measuring" | "ready" | "unsupported" | "failed";
 
-/** How often a sample is asked for while open. */
-export const SAMPLE_EVERY = 1000;
+/** How often a sample is asked for while open. Reading and drawing the numbers
+ *  costs work itself, so not more often than a person can read them. */
+export const SAMPLE_EVERY = 2000;
 /** A sample that has not answered in this long counts as failed. */
 const SAMPLE_WITHIN = 3000;
 /** Failures in a row before the view says it cannot read. */
 const FAILURE_LIMIT = 3;
-/** Bounded history of total memory samples (one per second, ~1 minute). */
-export const MEMORY_HISTORY_LIMIT = 60;
+/** Bounded history of total memory samples (one every two seconds, 1 minute). */
+export const MEMORY_HISTORY_LIMIT = 30;
 
 let latest = $state.raw<ResourcesView | null>(null);
 let samples = $state.raw<number[]>([]);
@@ -67,7 +68,7 @@ async function sample(started: number) {
       stopTimer();
       break;
     case "busy":
-      // The last view stays; the next second asks again.
+      // The last view stays; the next tick asks again.
       break;
     default:
       // Unavailable, a timeout or an answer that is not one: keep the last view.

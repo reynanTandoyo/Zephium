@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ResourcesResponse, ResourcesView } from "$shared/ipc/bindings";
+import { SAMPLE_EVERY } from "../lib/resources.svelte";
 
 const native = vi.hoisted(() => ({
   resourcesSample: vi.fn(),
@@ -30,7 +31,7 @@ afterEach(() => {
 
 const load = () => import("../lib/resources.svelte");
 
-it("samples at once and then every second while retained", async () => {
+it("samples at once and then at every interval while retained", async () => {
   native.resourcesSample.mockResolvedValue(ok(10));
   const resources = await load();
   expect(resources.status()).toBe("idle");
@@ -40,9 +41,9 @@ it("samples at once and then every second while retained", async () => {
   await vi.advanceTimersByTimeAsync(1);
   expect(resources.status()).toBe("ready");
   expect(resources.view()?.total.memory_bytes).toBe(10);
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(SAMPLE_EVERY);
   expect(native.resourcesSample).toHaveBeenCalledTimes(2);
-  await vi.advanceTimersByTimeAsync(2000);
+  await vi.advanceTimersByTimeAsync(2 * SAMPLE_EVERY);
   expect(native.resourcesSample).toHaveBeenCalledTimes(4);
   resources.release();
 });
@@ -54,7 +55,7 @@ it("keeps polling for a second view and stops only on the last release", async (
   resources.retain();
   resources.release();
   expect(native.resourcesStop).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(SAMPLE_EVERY);
   const asked = native.resourcesSample.mock.calls.length;
   expect(asked).toBeGreaterThan(1);
   resources.release();
@@ -91,17 +92,17 @@ it("Busy keeps the last numbers, and three failures in a row say it cannot read"
   const resources = await load();
   resources.retain();
   await vi.advanceTimersByTimeAsync(1);
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(SAMPLE_EVERY);
   expect(resources.status()).toBe("ready");
   expect(resources.view()?.total.memory_bytes).toBe(7);
   native.resourcesSample.mockResolvedValue({ status: "unavailable" });
-  await vi.advanceTimersByTimeAsync(2000);
+  await vi.advanceTimersByTimeAsync(2 * SAMPLE_EVERY);
   expect(resources.status()).toBe("ready");
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(SAMPLE_EVERY);
   expect(resources.status()).toBe("failed");
   expect(resources.view()?.total.memory_bytes).toBe(7);
   native.resourcesSample.mockResolvedValue(ok(8));
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(SAMPLE_EVERY);
   expect(resources.status()).toBe("ready");
   resources.release();
 });

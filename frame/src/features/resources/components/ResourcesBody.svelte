@@ -373,7 +373,8 @@
     border-radius: inherit;
     background: color-mix(in srgb, var(--color-text) 46%, transparent);
     transform-origin: left center;
-    transition: transform var(--motion-page) var(--ease-emphasized);
+    /* No transition: all bars gliding at every sample kept the graphics
+       process drawing without a pause (T-1205). */
   }
 
   :global([dir="rtl"]) .fill {
@@ -396,15 +397,5 @@
     margin: 0;
     color: var(--color-faint);
     font-size: var(--text-caption);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .fill {
-      transition: none;
-    }
-  }
-
-  :global(:root[data-reduce-motion="true"]) .fill {
-    transition: none;
   }
 </style>
