@@ -109,6 +109,7 @@
   let panelElement = $state<HTMLElement>();
   let pageElement = $state<HTMLElement>();
   let viewElement = $state<HTMLElement>();
+  let mainWidth = $state(window.innerWidth);
 
   // The outcome of a dropped .ics import (T-728), shown in the toolbar for a while.
   let fileNote = $state<string | null>(null);
@@ -823,8 +824,8 @@
     />
   </aside>
 
-  <div class="main">
-    <header class="toolbar">
+  <div class="main" bind:clientWidth={mainWidth}>
+    <header class="toolbar" data-narrow={mainWidth < 960 || undefined}>
       <Button onclick={today}>{m.calendar_today()}</Button>
       <IconButton icon={ArrowLeft01Icon} label={m.calendar_previous()} onclick={() => step(-1)} />
       <IconButton icon={ArrowRight01Icon} label={m.calendar_next()} onclick={() => step(1)} />
@@ -858,6 +859,7 @@
         <Icon icon={Add01Icon} size={14} />
         {m.calendar_new_event()}
       </Button>
+      <span class="line" aria-hidden="true"></span>
     </header>
 
     {#if calendar.listState() === "failed"}
@@ -1157,6 +1159,29 @@
     align-items: center;
     gap: 8px;
     padding: 12px 16px;
+  }
+
+  /* A small window: two whole lines instead of a button left over on a third.
+     First where you are and New event, below it the views and the search (T-1204). */
+  .line {
+    display: none;
+  }
+
+  .toolbar[data-narrow] .line {
+    display: block;
+    flex: 0 0 100%;
+    order: 1;
+    block-size: 0;
+    margin-block-start: -8px;
+  }
+
+  .toolbar[data-narrow] > :global(.segmented) {
+    order: 2;
+  }
+
+  .toolbar[data-narrow] > :global(.event-search) {
+    flex: 1 1 120px;
+    order: 3;
   }
 
   .status {

@@ -6,7 +6,8 @@ This report records the measured timings from the local test harness before and 
 
 - **Diagnostics log (desktop):**
   - `mail_folders`, `mail_sync`, `mail_messages`, `mail_cached_messages`, `mail_message`, and `mail_search` write `mail: command=<name> ok=<bool> ms=<elapsed>` (`desktop/src/mail.rs`, `T-392`).
-  - `mail_messages` writes `mail: phase connect=<ms>ms select=<ms>ms fetch=<ms>ms reused=<bool>` (`desktop/src/mail.rs`, `T-464`).
+  - `mail_messages` writes `mail: phase connect=<ms>ms select=<ms>ms fetch=<ms>ms reused=<bool> new=<rows> known=<rows> bytes=<n> kind=<account kind>` (`desktop/src/mail.rs`, `T-464`, `T-1206`): `new` rows were fetched whole, `known` rows only had their flags read again.
+  - the previews that follow in the background write `mail: previews ok=<bool> asked=<n> rows=<n> text=<n> bytes=<n> ms=<ms> kind=<account kind>` (`T-1206`).
   - `calendar_events` writes `calendar: command=events ok=<bool> ms=<elapsed>` (`desktop/src/calendar.rs`, `T-399`).
 - **Automated tests:**
   - `cargo test -p zephium-mail --locked --test phase_timings` (40 ms fake IMAP latency, proves session reuse)
