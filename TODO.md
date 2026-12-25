@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.10.0 -->
+<!-- todo-tool: 1.11.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -22981,8 +22981,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Cause: Paraglide writes one module per message, 5430 of the 6070 requests of a test file. bundledMessages (tests only) serves them as one module: 7.5 s down to 1 s per component file, unit tests of three folders 48 s to 10 s.
 
 ### T-1189 · Welcome screen tests: five fail because they count the setup steps, and the page closes mid-run
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: test
 - why: Nobody saw it, because the file only runs when the welcome screen changes; the next change there would stop the test phase.
 - summary: Five tests of OnboardingApp.component.test.ts (local choice waits ..., local model ... failure) click Next a fixed number of times and end on the step 'work' instead of 'ai'. Run alone, the file also loses its browser page after 60 to 90 s. Both happen with and without T-1188.
@@ -22993,7 +22993,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Do not loosen what the tests check
 - accept: All tests of the file pass alone and with the rest of src/app.
 - verify: pnpm --dir frame exec vitest run --project component src/app/onboarding
+- verified: 2026-12-25
+- commit: 74a3819ce
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-25, reynan-claude): verify deferred
+- note (2026-12-25, reynan-claude): done — walkTo(name) replaces the counted clicks. The page only closed after a test had timed out; with the fix all 13 pass, and a probe kept the Work step open for 60 s with constant elements, animations and memory. Why the test tool loses the page after that timeout was not found.
 
 ## Done
 
