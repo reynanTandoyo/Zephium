@@ -23058,6 +23058,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-webext -p zephium-mcp --locked
 - note (2026-12-25, reynan-claude): added
 
+### T-1193 · The install check refuses a finished build when only notes were committed after it
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: scripts/fork
+- why: 2026-12-25: after 37 minutes of waiting for the screen the install step failed and the old version stayed installed; it had to be installed by hand.
+- summary: phase-live-check.ps1 compares the installer with the newest commit of any kind; TODO.md and DOSSIER commits do not change the app.
+- files: scripts/fork/phase-live-check.ps1
+- steps:
+  1. Use the time of the newest commit that touches anything besides TODO.md, TODO-archive.md and DOSSIER/ (git log -1 --format=%ct -- . ':!TODO.md' ':!TODO-archive.md' ':!DOSSIER')
+- accept: A notes-only commit after the build no longer blocks the install; a code commit still does.
+- verify: pwsh -NoProfile -Command "if (-not (Select-String -Path scripts/fork/phase-live-check.ps1 -Pattern DOSSIER -Quiet)) { exit 1 }"
+- note (2026-12-25, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
