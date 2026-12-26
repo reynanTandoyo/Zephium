@@ -24838,6 +24838,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: One list names every command of Mail, Calendar, tabs, Spaces, bookmarks, downloads, history, notes and tasks, with the AI tool that does it in Ask Zephium and for outside apps, or the reason why the AI never does it.
 - depends: T-1278
 - files: desktop/src/ai_coverage.rs,desktop/src/lib.rs,docs/fork-ai-coverage.md
+- read: docs/fork-ai-coverage.md
 - steps:
   1. Every button, menu row and shortcut that does something runs a typed command; pure looking is marked as view only. File a task for each click without a command.
   2. One list puts every command into a group: needed (AI tool, built first), rare (AI tool, loaded on demand), command only (no AI tool), never (blocked for the AI). Start from the sorting shown to reynan on 2026-12-26 (44, 27, 24 and 15 actions); reynan may still move items.

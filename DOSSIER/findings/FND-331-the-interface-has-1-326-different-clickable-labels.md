@@ -12,6 +12,7 @@
 - topic: ai-apps
 - history: 2026-12-26T19:49:37+01:00 reynan via reynan-claude: created
 - history: 2026-12-26T19:49:37+01:00 reynan via reynan-claude: approved
+- history: 2026-12-26T19:51:32+01:00 reynan via reynan-claude: changed — section Evidence
 
 ## Observation
 
@@ -19,4 +20,4 @@ The interface has 1,326 different clickable labels in 44 areas and about 250 but
 
 ## Evidence
 
-scan of frame/src on 2026-12-26 without native menus; tokens estimated as characters divided by 4
+Full sorted list and every label found: docs/fork-ai-coverage.md (saved 2026-12-26, so no new scan is needed). Scan of frame/src without native menus; tokens estimated as characters divided by 4
