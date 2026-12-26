@@ -24601,6 +24601,71 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
 
+### T-1265 · Milestone: Essentials open their own start page and can be edited
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: milestone · area: essentials
+- goal: Clicking a closed Essential opens the start page the person chose (YouTube opens youtube.com, not the last video), and each Essential's name and address can be changed by right click and in Settings.
+- summary: reynan found on 2026-12-26 that the YouTube Essential opens a random video. Essentials get a fixed start page plus an Edit window and a list in Settings.
+- note (2026-12-26, reynan-claude): added
+
+### T-1266 · Essentials 1: each Essential keeps a fixed start page and opens it
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: essentials
+- milestone: T-1265
+- why: An Essential is a shortcut to a site; it has to lead to the same place every time.
+- summary: The YouTube Essential opens the last watched video because Zephium only remembers the page last open in an Essential. It must remember a start page and open that.
+- files: crates/zephium-core/src/item.rs,crates/zephium-core/src/session.rs,crates/zephium-store/src/essentials.rs,crates/zephium-store/src/hub/session.rs,crates/zephium-app/src/shell/kept_sites.rs,crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/operations.rs
+- steps:
+  1. Core and store: an Essential carries an optional start page address and an optional own name next to its current address; old saved sessions without them still load.
+  2. Set the start page when a site is kept: catalog address for catalog sites, the imported address for imported ones, the current page for Add to Essentials.
+  3. Existing Essentials without a start page: a site from the catalog (same host, such as YouTube) gets the catalog address, any other keeps its current address, which the person can then edit.
+  4. Closing an Essential puts it back at its start page (kept_slot in tabs.rs copies tab.url today), and after a restart it opens at its start page as well.
+  5. An Essential that is still running only comes to the front and keeps its page; one put to sleep to save memory returns to the page it was on.
+  6. Duplicate checks in kept_sites.rs compare the start page; keep running in the background and the Teams join target still find their Essential.
+  7. Remove from Essentials turns it back into a normal tab without a start page.
+- accept: Watch a video in the YouTube Essential, close it, click it: youtube.com opens. The same after a restart. Switching between a running Essential and another tab does not reload it. An existing profile's YouTube Essential is repaired without any action.
+- verify: cargo test -p zephium-core -p zephium-store -p zephium-app --locked essential
+- note (2026-12-26, reynan-claude): added
+
+### T-1267 · Essentials 2: right click, Edit changes the name and address
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: essentials
+- milestone: T-1265
+- why: reynan asked for it, so a wrong start page can be corrected on the spot.
+- summary: The right-click menu of an Essential gets Edit, a small window with the name and the address, and a button that takes the page open right now.
+- depends: T-1266
+- files: crates/zephium-app/src/api.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/operations.rs,frame/src/domain/tabs/tabs.svelte.ts,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/essentials/,frame/messages/
+- steps:
+  1. One typed command that sets the name and start page of an Essential of the focused space; it accepts only http and https addresses and refuses anything else.
+  2. Menu row Edit for Essentials only, in the row menu of the tile.
+  3. Small window with name, address, Use current page, Save and Cancel; a wrong address is explained at the field.
+  4. Saving does not reload an Essential that is running; the new address counts from the next time it is opened.
+  5. Texts in all 13 languages; the generated interface contract is regenerated.
+- accept: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover. A wrong address is refused with a reason.
+- verify: pnpm --dir frame exec vitest run --project component src/features/tabs src/features/essentials
+- note (2026-12-26, reynan-claude): added
+
+### T-1268 · Essentials 3: list of Essentials in Settings, Tabs
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: settings
+- milestone: T-1265
+- why: reynan suggested Essentials in Settings. A section on the Tabs page keeps the 19 pages of DEC-127 instead of adding a twentieth.
+- summary: Settings, page Tabs, gets a section Essentials: every Essential of the current space with icon, name and address, to edit, remove or add one.
+- depends: T-1267
+- files: frame/src/features/settings/components/EssentialsList.svelte,frame/src/features/settings/components/sections/TabsPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/features/settings/lib/search-words.ts,frame/messages/
+- steps:
+  1. List with icon, name, address, and the buttons Edit and Remove; Edit opens the same window as the right-click menu.
+  2. Add an Essential by typing an address.
+  3. The settings search finds it under essentials, shortcuts and start page.
+  4. Texts in all 13 languages.
+- accept: Settings, Tabs shows all Essentials of the current space. Edit, Remove and Add change the sidebar at once. Searching the settings for essentials leads there.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
