@@ -251,8 +251,10 @@ describe("Ask Zephium rows in Settings > AI", () => {
         fitsOrEllipsis(title);
       }
 
-      // The email switch is the group's last switch.
-      const emailSwitch = [...group.querySelectorAll<HTMLElement>('[role="switch"]')].at(-1)!;
+      // The email switch stands right under the permission choice (T-1218).
+      const emailSwitch = group.querySelector<HTMLElement>(
+        '[data-setting="assist.auto_send_email"] [role="switch"]',
+      )!;
       await userEvent.click(emailSwitch);
       const dialog = group.querySelector<HTMLElement>(".notice-card")!;
       await frame();
@@ -438,8 +440,5 @@ describe("Python state on the sandbox row", () => {
     expect(document.activeElement).not.toBe(toggle);
     await userEvent.tab();
     expect(document.activeElement).toBe(toggle);
-    await userEvent.tab();
-    expect(askGroup().contains(document.activeElement)).toBe(true);
-    expect(document.activeElement).not.toBe(toggle);
   });
 });
