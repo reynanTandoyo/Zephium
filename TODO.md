@@ -24143,8 +24143,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1245 · The reader view button closes reader view when it is open
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P3 · difficulty: 2 · type: feature · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26: clicking the reader view button while in reader view should go back to the normal view; the back button can stay
@@ -24158,11 +24158,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Clicking the book icon in reader view returns to the normal page; Back to page still works.
 - verify: pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-26
 - commit: 412b99356
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 - note (2026-12-26, phase): stuck — verify failed after done: 1798289266431 ERROR "src\\features\\settings\\tests\\PasswordsPage.component.test.ts" 29:26 "Could not find a declaration file for module './Nothing.svelte'. 'c:/Project/Zephium/frame/src/features/settings/tests/Nothing.svelte' implicitly has an 'any' type." | 1798289266432 COMPLETED 8887 FILES 2 ER...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1246 · Full page screenshot of a very long page takes minutes and leaves the page broken meanwhile
 - status: done
@@ -24190,8 +24192,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1247 · A screenshot that arrives late opens the editor unasked or counts as the wrong kind
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-app
 - milestone: T-1254
 - why: Found in the code on 2026-12-26 after reynan's report about the toolbar (T-1246)
@@ -24204,15 +24206,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: After Esc no editor opens by itself; a late full page never appears in the area picker.
 - verify: pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-26
 - commit: 412b99356
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 - note (2026-12-26, phase): stuck — verify failed after done: 1798289266431 ERROR "src\\features\\settings\\tests\\PasswordsPage.component.test.ts" 29:26 "Could not find a declaration file for module './Nothing.svelte'. 'c:/Project/Zephium/frame/src/features/settings/tests/Nothing.svelte' implicitly has an 'any' type." | 1798289266432 COMPLETED 8887 FILES 2 ER...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1248 · New design for the screenshot start bar
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P3 · difficulty: 2 · type: feature · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26, about the bar 'Drag to select an area, or pick one: Whole visible page, Full page': 'this looks horrible please change the design'
@@ -24225,11 +24229,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The bar matches the picture reynan agreed to; nothing moves when the editor opens; a drag can start on the hint.
 - verify: pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-26
 - commit: 412b99356
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 - note (2026-12-26, phase): stuck — verify failed after done: 1798289266431 ERROR "src\\features\\settings\\tests\\PasswordsPage.component.test.ts" 29:26 "Could not find a declaration file for module './Nothing.svelte'. 'c:/Project/Zephium/frame/src/features/settings/tests/Nothing.svelte' implicitly has an 'any' type." | 1798289266432 COMPLETED 8887 FILES 2 ER...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1249 · Page menu 4: links, pictures, text fields, extensions, and the fallback
 - status: done
@@ -24259,8 +24265,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1250 · Mail list: a visible way to select several mails
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26: 'in the email there is no option to multi select'
@@ -24276,15 +24282,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Several mails can be ticked with the mouse alone and marked read, archived, deleted or moved together; nothing in the list shifts; no mail is opened or marked read by ticking.
 - verify: pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-26
 - commit: 412b99356
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 - note (2026-12-26, phase): stuck — verify failed after done: 1798289266431 ERROR "src\\features\\settings\\tests\\PasswordsPage.component.test.ts" 29:26 "Could not find a declaration file for module './Nothing.svelte'. 'c:/Project/Zephium/frame/src/features/settings/tests/Nothing.svelte' implicitly has an 'any' type." | 1798289266432 COMPLETED 8887 FILES 2 ER...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1251 · New design for Sign in again and Try again in the Mail and Calendar sidebars
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26: 'the reload/sign in again button looks terrible you need to redesign it'
@@ -24300,16 +24308,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The row lines up with the folder rows, both actions work from it, and it matches the picture reynan agreed to, in Mail and Calendar.
 - verify: pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-26
 - commit: 412b99356
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): reynan, 2026-12-26: the green 'Signed in again' must disappear by itself. It stays about 3 seconds, then the row folds away once and gently (no animation with reduced motion) and the folders move up to their normal place; it waits while the mouse or the keyboard focus is on the account's folders, so no click lands on the wrong folder. The block is only drawn while sign_in_failed is true, so the finished state needs its own short life. A failed sign-in stays until it is solved. Test: gone after the time, not before, and waits under the pointer.
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 - note (2026-12-26, phase): stuck — verify failed after done: 1798289266431 ERROR "src\\features\\settings\\tests\\PasswordsPage.component.test.ts" 29:26 "Could not find a declaration file for module './Nothing.svelte'. 'c:/Project/Zephium/frame/src/features/settings/tests/Nothing.svelte' implicitly has an 'any' type." | 1798289266432 COMPLETED 8887 FILES 2 ER...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1252 · Passwords and extensions: show every installed extension, NordVPN too, and no cut-off names
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26, on Settings > Passwords and extensions: 'I cant see nordvpn here'
@@ -24324,15 +24334,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Bitwarden and NordVPN are both on the page with icon, full name and switch; nothing is listed twice; searching VPN leads there.
 - verify: pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-26
 - commit: 412b99356
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 - note (2026-12-26, phase): stuck — verify failed after done: 1798289266431 ERROR "src\\features\\settings\\tests\\PasswordsPage.component.test.ts" 29:26 "Could not find a declaration file for module './Nothing.svelte'. 'c:/Project/Zephium/frame/src/features/settings/tests/Nothing.svelte' implicitly has an 'any' type." | 1798289266432 COMPLETED 8887 FILES 2 ER...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1253 · Toggle sidebar folds it to the short sidebar instead of hiding it
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 3 · type: bug · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26: 'toggle side bar should not completely hide the side bar, make it like the short side bar in the work/email/calendar mode'
@@ -24348,11 +24360,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Toggle sidebar in Browse shows the same short sidebar as Work, Mail and Calendar and a second press brings back the full one; it survives a restart; Compact in Settings does the same.
 - verify: pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-26
 - commit: 412b99356
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 - note (2026-12-26, phase): stuck — verify failed after done: 1798289266431 ERROR "src\\features\\settings\\tests\\PasswordsPage.component.test.ts" 29:26 "Could not find a declaration file for module './Nothing.svelte'. 'c:/Project/Zephium/frame/src/features/settings/tests/Nothing.svelte' implicitly has an 'any' type." | 1798289266432 COMPLETED 8887 FILES 2 ER...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1254 · Milestone: what reynan found in the hand check of 2026-12-26
 - status: open
@@ -24433,8 +24447,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1258 · Page menu 3: Zephium's own menu at the click point
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-1254
 - why: Part of T-1249
@@ -24448,11 +24462,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Looks like the tab menu in light and dark; every row can be reached by keyboard.
 - verify: pnpm --dir frame run typecheck
 - attempts: 1
+- verified: 2026-12-26
 - commit: 412b99356
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 - note (2026-12-26, phase): stuck — verify failed after done: 1798289266431 ERROR "src\\features\\settings\\tests\\PasswordsPage.component.test.ts" 29:26 "Could not find a declaration file for module './Nothing.svelte'. 'c:/Project/Zephium/frame/src/features/settings/tests/Nothing.svelte' implicitly has an 'any' type." | 1798289266432 COMPLETED 8887 FILES 2 ER...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ## Done
 
