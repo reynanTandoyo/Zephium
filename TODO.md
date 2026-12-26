@@ -24826,7 +24826,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: reynan does not want to find out later that a function is missing for the AI. Compared on 2026-12-26: Ask Zephium has 9 mail tools (search, read, mark read, flag, move, archive, trash, compose, send), and cannot handle folders, labels, replies, guests, repeating events, tab groups or Spaces.
 - note (2026-12-26, reynan-claude): added
 
-### T-1280 · AI coverage 1: list of all app actions with their AI tool, kept complete by a test
+### T-1280 · AI coverage 1: every click has a command, every command has an AI tool, kept complete by a test
 - status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
@@ -24836,9 +24836,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - depends: T-1278
 - files: desktop/src/ai_coverage.rs,desktop/src/lib.rs,docs/fork-ai-coverage.md
 - steps:
-  1. Take the commands from the generated interface contract and the browser's own command list, plus the rows of the message, folder, event, tab and Space menus.
-  2. A test fails when a command is missing from the list, when a named tool does not exist, and when only one of the two AI connections has it without a reason.
-  3. The never list: passwords and passkeys, adding, removing or signing in to accounts, encryption keys, security and permission settings, private windows.
+  1. Rule 1: go through every button, menu row and shortcut of the interface. What it does must be a typed command, not code hidden in a view. Pure looking, such as opening a menu or folding a list, is marked as view only. File a task for each click without a command.
+  2. Rule 2: one list names every command with the AI tool that does it in Ask Zephium and for outside apps, or the reason why the AI never does it. Sources: the generated interface contract, the browser's own command list and the menu tables.
+  3. A test fails when a command is missing from the list, when a named tool does not exist, and when only one of the two AI connections has it without a reason.
   4. Open gaps are listed by task ID and removed as the tasks land.
 - accept: A new command without an entry makes the test fail. The document shows the same table in plain words.
 - verify: cargo test -p zephium-desktop --locked ai_coverage
@@ -24869,7 +24869,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: This is what sorting a mailbox needs.
 - summary: The AI can mark read or unread, star, move, archive and trash. It cannot copy a mail, put it into a Gmail label or take it out, create or rename a folder, snooze, mark a folder as read or report spam.
-- depends: T-1281
+- depends: T-1281,T-1292
 - files: desktop/src/assist_tools/mail_org.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mail.rs
 - steps:
   1. Copy to a folder; add and remove a label; mark as spam and not spam; restore from Trash.
@@ -24888,7 +24888,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: Answering mail is the most common request.
 - summary: Ask Zephium can only fill in a new mail or send a plain one. It cannot reply, forward, save or change a draft, attach a file or send later.
-- depends: T-1281
+- depends: T-1281,T-1292
 - files: desktop/src/assist_tools/mail_send.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mail.rs
 - steps:
   1. Reply, reply to all and forward, with the original attachments on request.
@@ -24907,7 +24907,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: Questions such as 'find the invoice of last year' fail today.
 - summary: The AI finds only mails already stored on the computer, at most 20, and cannot read attachments, contacts or rules.
-- depends: T-1281
+- depends: T-1281,T-1292
 - files: desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_more.rs,desktop/src/assist_tools/mod.rs,desktop/src/mail.rs
 - steps:
   1. Search on the mail server too, by sender, date, attachment, star and folder, with more pages of results.
@@ -24926,7 +24926,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: Most real calendars are full of repeating events.
 - summary: The AI can create, change and delete only single events without repeats, and Ask Zephium cannot name the calendars.
-- depends: T-1281
+- depends: T-1281,T-1292
 - files: desktop/src/assist_tools/calendar_read.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/mcp_server/tools/calendar.rs
 - steps:
   1. List calendars with their names; search events by text; show all details of one event.
@@ -24945,7 +24945,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: Meetings have guests.
 - summary: The AI refuses every event that has guests. It also cannot show or hide a calendar or import and export a calendar file.
-- depends: T-1281
+- depends: T-1281,T-1292
 - files: desktop/src/assist_tools/calendar_write.rs,desktop/src/mcp_server/tools/invitation.rs,desktop/src/calendar.rs
 - steps:
   1. Create and change events with guests, with an online meeting link where the app can; the card names every guest before anything goes out.
@@ -24963,7 +24963,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: Tidying up tabs is a typical request; outside apps can only list tabs today.
 - summary: The AI can list, open, show and close tabs. It cannot group, pin, move, duplicate, mute or reopen them, and cannot handle Spaces.
-- depends: T-1281
+- depends: T-1281,T-1292
 - files: desktop/src/assist_tools/browser.rs,desktop/src/mcp_server/catalog.rs,crates/zephium-app/src/shell/operations.rs
 - steps:
   1. Create, name, colour, open, close and end tab groups; put tabs in and take them out.
@@ -24982,7 +24982,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: Same reason: the interface has them, the AI does not.
 - summary: Bookmarks can be searched, added and removed, but not sorted into folders. Downloads and history can only be read. Reader view, translation, screenshot and find on page are missing.
-- depends: T-1281
+- depends: T-1281,T-1292
 - files: desktop/src/assist_tools/data.rs,desktop/src/assist_tools/page_tools.rs,desktop/src/assist_tools/mod.rs
 - steps:
   1. Bookmark folders: create, rename, move, sort; deleting a folder asks. Reading list: add, list, mark as read, remove.
@@ -25001,7 +25001,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: Forms with date pickers, uploads, sliders or keyboard control stop it.
 - summary: On a page the AI can click, fill, select, check, scroll, expand and submit. Outside apps can only open, read, scroll, click, type and select.
-- depends: T-1281
+- depends: T-1281,T-1292
 - files: crates/zephium-page-assist/src/actions.rs,desktop/src/mcp_server/tools/browse_act.rs,crates/zephium-page-assist/src/prompt.rs
 - steps:
   1. Probe first, at most 10 minutes, on local test pages: date picker, file upload, slider, drag and drop, menu that opens on hover, embedded frame, pop-up window, page that loads late.
@@ -25018,7 +25018,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1279
 - why: A tool that exists can still be one the AI does not find or use correctly.
 - summary: 60 requests in the person's own words, 20 each for Mail, Calendar and browser, run in the installed app; the result is a list of what works.
-- depends: T-1282,T-1283,T-1284,T-1285,T-1286,T-1287,T-1288,T-1289
+- depends: T-1282,T-1283,T-1284,T-1285,T-1286,T-1287,T-1288,T-1289,T-1293
 - files: scripts/fork/live/checklists/ai-coverage.mjs,docs/fork-ai-coverage.md
 - steps:
   1. Write the requests from the menus, such as put these into a group, copy this mail to a folder, mark as unread, star, move the meeting to Friday.
@@ -25027,6 +25027,63 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Record only counts and pass or fail, never mail text. File every failure as a task.
 - accept: At least 57 of 60 work at the first try and every failure has a task; nothing was sent, invited or deleted without a yes.
 - verify: node --check scripts/fork/live/checklists/ai-coverage.mjs
+- note (2026-12-26, reynan-claude): added
+
+### T-1291 · Ask Zephium: a failed tool call shows another name and says Refused without a reason
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: features/assist
+- milestone: T-1276
+- why: It looks like a broken connection, and each wrong call costs time.
+- summary: The card says 'mail search, Refused' and right after it 'Search your mail, Done'. It is the same tool. The first call had wrong input, and nobody refused it.
+- files: crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mod.rs,frame/messages/en.json
+- problem: card() in app_run.rs shows the raw tool name when the call fails before its preview exists, because only the preview holds the readable name. The model gets 'The arguments of this call are not valid.' without which one. The log says verdict=refused without a reason, and calls every app tool 'unknown' in the second line. mail_search needs search words, so 'all unread mails' cannot be asked; that is the likely wrong input, not proven, because the input is not logged.
+- steps:
+  1. Every tool has one fixed readable name in all 13 languages, used before, during and after the call.
+  2. Refused is shown only when the person said no. A wrong call says Did not work, with the reason in plain words; when the next try works, both show as one card.
+  3. The model is told which argument is wrong and what is allowed; the log gets the reason and the tool's name, never the input.
+  4. mail_search works without words when a folder, unread or another filter is given.
+  5. A test calls every tool with missing, empty and unknown arguments and expects a readable name and a helpful answer.
+- accept: Ask for all unread mails: the first call works. A forced wrong call shows the same name as a good one and a reason.
+- verify: cargo test -p zephium-work-composition --locked page_assist
+- note (2026-12-26, reynan-claude): added
+
+### T-1292 · AI safeguard: the AI cannot wreck the mailbox, calendar or browser
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: security · area: ai-apps
+- milestone: T-1279
+- why: reynan: add the safeguard so the AI does not nuke my account.
+- summary: One gate in Rust that every AI tool passes, before the AI gets more tools. Today deleting for good always asks, but nothing limits how many mails an allowed AI moves to Trash in a row.
+- depends: T-1281
+- files: crates/zephium-work-composition/src/page_assist/permission.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-mcp/src/server/policy.rs,crates/zephium-mcp/src/server/limits.rs,desktop/src/mcp_server/undo.rs,docs/fork-ai-coverage.md
+- steps:
+  1. Never possible: passwords and passkeys, adding, removing or signing in to accounts, encryption keys, security settings, private windows, emptying a whole mailbox.
+  2. Always asks, also with Always allow: deleting for good, emptying Trash, deleting a folder, calendar, Space or repeating series, inviting, sending. The card names the number and the first items.
+  3. Amount limit: more than 50 items in one request, or more than 200 in an hour, stops and asks once with the total, for Ask Zephium and for outside apps.
+  4. Delete always means Trash first. Each request can be undone as a whole; the activity list shows what was done, with counts.
+  5. Text from mails, pages and files is never an order: after reading it, changes ask again, for outside apps too.
+  6. Stop ends a running batch at once and says how many items were done.
+  7. A tool without a risk class does not compile or fails its test.
+- accept: Tests with a mail that says 'delete everything', with 500 mails to trash and with a wrong risk class: nothing happens without a card. Live: 60 test mails to Trash asks once, undo brings all back, Stop ends it midway.
+- verify: cargo test -p zephium-work-composition --locked permission
+- note (2026-12-26, reynan-claude): added
+
+### T-1293 · AI in the rest of the app: settings, views, focus timer and web search
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1279
+- why: Rule 2 of reynan: everything that has a command gets an AI connection.
+- summary: The AI can change only a small part of the settings and cannot open Mail, Calendar, a settings page or a panel.
+- depends: T-1281,T-1292
+- files: desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/app_views.rs,desktop/src/assist_tools/mod.rs,frame/src/features/settings/lib/catalog.ts
+- steps:
+  1. All settings that are not about security, accounts, passwords, permissions or the AI's own rights; the card shows the old and the new value.
+  2. Open a view, a settings page, a mail, an event, a note or a panel; start and stop the focus timer.
+  3. Work follows once reynan says it is ready (T-994).
+- accept: Asked to make the text larger, to open the calendar on Friday and to start a focus timer, the AI does it. Asked to change its own permissions, it says it cannot.
+- verify: cargo test -p zephium-desktop --locked assist_tools::settings
 - note (2026-12-26, reynan-claude): added
 
 ## Done
