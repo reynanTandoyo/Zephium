@@ -23611,14 +23611,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done
 
 ### T-1211 · Review batch 4: polish of the plain spots and a second look
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - type: milestone
 - milestone: T-1208
 - goal: Reader, error page, private window, Ask page, site menu, empty pages and menus each score at least 8, and the views not seen in the first review are checked too
 - why: Review of 2026-12-25, planned with reynan's request of the same day: the spots that work but look bare or confusing
 - depends: T-1207
+- commit: fb775eca6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): done — All tasks done; second look filed what is left
 
 ### T-1220 · Settings: search finds everyday words and every page
 - status: done
