@@ -99,7 +99,7 @@ test("a failed check says so and can be tried again", async () => {
 test("a development build only says that updates are off", async () => {
   native.status = { state: "unavailable" };
   const screen = await render(AboutPage);
-  await expect.element(screen.getByText("Updates are off in development builds")).toBeVisible();
+  await expect.element(screen.getByText("Updates are off in this build")).toBeVisible();
   expect(screen.getByRole("button", { name: "Check now" }).query()).toBeNull();
   expect(
     screen.getByRole("switch", { name: "Check for updates automatically" }).query(),

@@ -24,10 +24,13 @@
     origin,
     open,
     capture = null,
+    ondecided,
   }: {
     origin: string;
     open: boolean;
     capture?: { camera: string; microphone: string } | null;
+    /** The kinds this site has a decision for, after each read. */
+    ondecided?: (kinds: readonly SitePermissionKindView[]) => void;
   } = $props();
 
   const labels: Record<SitePermissionKindView, () => string> = {
@@ -86,6 +89,7 @@
         .filter((entry) => entry.origin === origin && entry.kind !== "app_links")
         .map((entry) => [entry.kind, entry.decision]),
     );
+    ondecided?.(Object.keys(decided) as SitePermissionKindView[]);
   }
 
   $effect(() => {

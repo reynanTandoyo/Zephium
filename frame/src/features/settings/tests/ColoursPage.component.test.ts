@@ -41,7 +41,7 @@ test("Colours lists the named defaults and keeps own colours that save to the se
   await preferences.init();
   settings.select("colours");
   const screen = await render(SettingsLookStage);
-  await expect.element(screen.getByRole("heading", { level: 1, name: "Colours" })).toBeVisible();
+  await expect.element(screen.getByRole("radio", { name: "Colours", exact: true })).toBeChecked();
   await expect.element(screen.getByText("Tomato", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("Storm", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("No custom colours yet.")).toBeVisible();

@@ -34,6 +34,7 @@
   } = $props();
 
   let site = $derived(pageSite(page.url));
+  let devicesAsked = $state(false);
   const Manager = $derived(manager ?? null);
   let zoomed = $derived(page.zoom !== null && page.zoom !== page.standardZoom);
   // The row that stepped the page back to the default stays until the panel
@@ -49,11 +50,22 @@
 
 <div class="details">
   {#if site && !page.privateWindow}
-    <SitePermissions origin={site.origin} {open} capture={page.capture} />
+    <SitePermissions
+      origin={site.origin}
+      {open}
+      capture={page.capture}
+      ondecided={(kinds) =>
+        (devicesAsked = kinds.includes("camera") || kinds.includes("microphone"))}
+    />
   {/if}
 
   {#if site}
-    <SiteMediaDevices origin={site.origin} {open} capture={page.capture} />
+    <SiteMediaDevices
+      origin={site.origin}
+      {open}
+      capture={page.capture}
+      asked={devicesAsked && !page.privateWindow}
+    />
   {/if}
 
   {#if zoomed || stayed}

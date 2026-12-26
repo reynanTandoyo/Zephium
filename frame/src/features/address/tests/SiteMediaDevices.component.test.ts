@@ -10,7 +10,6 @@ import SiteMediaDevices from "../components/SiteMediaDevices.svelte";
 const native = vi.hoisted(() => ({
   get: vi.fn<(origin: string) => Promise<SiteMediaDevicesView | null>>(),
   set: vi.fn<(origin: string, kind: string, label: string | null) => Promise<boolean>>(),
-  permissions: vi.fn<(origin: string) => Promise<unknown>>(),
 }));
 vi.mock("$domain/permissions", async () => {
   const actual = await vi.importActual<typeof import("$domain/permissions")>("$domain/permissions");
@@ -20,7 +19,6 @@ vi.mock("$domain/permissions", async () => {
       set: native.set,
       deviceNames: actual.mediaDevices.deviceNames,
     },
-    sitePermissions: { list: native.permissions },
   };
 });
 
@@ -51,12 +49,6 @@ beforeEach(async () => {
   await page.viewport(800, 700);
   native.get.mockResolvedValue(view());
   native.set.mockResolvedValue(true);
-  // The site asked for the camera once, so its devices are worth a choice.
-  native.permissions.mockResolvedValue({
-    kinds: ["camera", "microphone"],
-    entries: [{ origin: ORIGIN, kind: "camera", decision: "allow" }],
-    complete: true,
-  });
 });
 afterEach(async () => {
   vi.clearAllMocks();
@@ -67,7 +59,7 @@ afterEach(async () => {
 /** The chooser inside a panel as the site panel holds it: 230px wide, and
  *  clipping and scrolling what is in it. */
 async function chooser(open = true, panel = "inline-size:230px;max-block-size:600px") {
-  const screen = await render(SiteMediaDevices, { origin: ORIGIN, open });
+  const screen = await render(SiteMediaDevices, { origin: ORIGIN, open, asked: true });
   screen.container.style.cssText = `${panel};overflow-y:auto;padding:6px;box-sizing:border-box`;
   return screen;
 }
@@ -383,7 +375,6 @@ test("from the keyboard: the device in use takes focus, arrows move, Escape retu
 });
 
 test("a site that never asked for a camera or microphone shows no choice (T-1226)", async () => {
-  native.permissions.mockResolvedValue({ kinds: ["camera"], entries: [], complete: true });
   const quiet = await render(SiteMediaDevices, { origin: ORIGIN, open: true });
   await vi.waitFor(() => expect(native.get).toHaveBeenCalled());
   await new Promise((done) => setTimeout(done, 50));

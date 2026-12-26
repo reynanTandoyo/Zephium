@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import type { MediaDeviceKindView, SiteMediaDevicesView } from "$shared/ipc/bindings";
-  import { mediaDevices, sitePermissions } from "$domain/permissions";
+  import { mediaDevices } from "$domain/permissions";
   import { kindsInUse } from "../lib/site-info";
   import Disclosure from "$shared/ui/Disclosure";
 
@@ -20,10 +20,13 @@
     origin,
     open,
     capture = null,
+    asked = false,
   }: {
     origin: string;
     open: boolean;
     capture?: { camera: string; microphone: string } | null;
+    /** The site has a decision for its camera or microphone. */
+    asked?: boolean;
   } = $props();
 
   const AUTOMATIC = "";
@@ -41,12 +44,10 @@
   type Option = { value: string; label: string; detail: string | null };
 
   let view = $state.raw<SiteMediaDevicesView | null>(null);
-  /** The site has a decision for its camera or microphone. */
-  let decided = $state(false);
   // Only a site that asked, uses one or has a device chosen needs the choice;
   // on every other page the rows were in the way (T-1226).
   const wanted = $derived(
-    decided ||
+    asked ||
       kindsInUse(capture).size > 0 ||
       (view?.camera ?? null) !== null ||
       (view?.microphone ?? null) !== null,
@@ -105,16 +106,9 @@
 
   async function load() {
     const mine = ++latest;
-    const [next, permissions] = await Promise.all([
-      mediaDevices.get(origin),
-      sitePermissions.list(origin),
-    ]);
+    const next = await mediaDevices.get(origin);
     if (mine !== latest) return;
     view = next;
-    decided = (permissions?.entries ?? []).some(
-      (entry) =>
-        entry.origin === origin && (entry.kind === "camera" || entry.kind === "microphone"),
-    );
   }
 
   $effect(() => {
