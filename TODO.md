@@ -24198,6 +24198,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run typecheck
 - note (2026-12-26, reynan-claude): added
 
+### T-1249 · The right-click menu on a web page looks like Zephium's own menu
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: crates/zephium-engine
+- why: reynan, 2026-12-26 (pictures of the tab menu and the page menu): why does the right click menu on the page look different, can you make them look like the Zephium right click menu
+- summary: The page menu is drawn by WebView2, Zephium only adds rows (page_menu_windows.rs). T-830 moved all chrome menus to the shared menu but left this one. WebView2 lets the app draw it: ContextMenuRequested with Handled, a deferral, and SelectedCommandId for its own rows. The shared menu can already float over the page (menu_float.rs, T-890). Not proven together yet.
+- files: crates/zephium-engine/src/host/page_open/,crates/zephium-engine/src/host/page_menu.rs,crates/zephium-core/src/commands.rs,crates/zephium-app/src/shell/,crates/zephium-ipc/src/,desktop/src/page_menu.rs,desktop/src/lib.rs,frame/src/app/browser/,frame/src/features/sidebar/,frame/src/shared/,frame/messages/
+- steps:
+  1. Probe first (10 minutes, live): Handled plus deferral, the shared menu at the click point over the page, one WebView2 row (Refresh) and one extension row with a submenu (Bitwarden) chosen through SelectedCommandId
+  2. Send the menu's rows as bounded typed data (name, kind, enabled, checked, children, icon) bound to the document it was opened on; page text in names is untrusted
+  3. Shared menu: icon row on top (Back, Forward, Refresh, Bookmark, Copy link), an icon on every row, shortcuts at the right, extension icons and submenus
+  4. All targets: page, link, picture, video, selected text, text field with spelling suggestions
+  5. Always end the deferral: choice, Escape, click elsewhere, navigation, tab change, closed tab; keyboard (Menu key, Shift+F10) and focus back to the page
+  6. When the own menu cannot be shown, WebView2's menu opens as today; popup windows and private windows checked too
+  7. Split into parts of level 2 before coding
+- accept: Right-click on a page, link, picture, selected text and text field shows the same style as the tab menu; every row that was there still works, Bitwarden's submenu included; the menu opens without a visible delay.
+- verify: cargo test -p zephium-engine --features agentic-browser --locked page_menu
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
