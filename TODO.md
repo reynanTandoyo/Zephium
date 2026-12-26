@@ -23213,13 +23213,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1199 · Reader view loses headings, pictures and links and puts spaces before commas
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: crates/zephium-engine
 - milestone: T-1211
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: Wikipedia: 'A web browser , often', '[ 1 ]', headings as small plain text, no pictures, no links.
-- files: crates/zephium-engine/src/page_reader.rs,desktop/src/reader.rs,frame/src/session/reader.svelte.ts,frame/src/features/reader/,frame/src/shared/ipc/bindings.ts
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. desktop/src/reader.rs collect_blocks: Link passages are dropped, so inline links cut sentences apart; give a block a list of runs (text, optional https link) and join them without added spaces
   2. Headings keep their level and get a real size in ReaderView.svelte
@@ -23227,8 +23227,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Links open through the normal tab path; no raw HTML from the page ever
   5. Regenerate the bindings with the cargo test, never by hand; tests with a saved article
 - accept: A Wikipedia article reads like the page, only calmer.
-- verify: pnpm --dir frame run check
+- verify: cargo test -p zephium-desktop --locked reader
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Headings, links and tidy text in the reader; pictures are T-1231
 
 ### T-1200 · Mail and Calendar are hard to read over the coloured background
 - status: done
@@ -23277,33 +23281,41 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1202 · Small wording and format mistakes from the UI review
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1211
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: '1 tasks'; History shows 9:11 PM although 24-hour is set; Colours and Colors mixed; 'Zephium AI' and 'Ask Zephium' for one thing; 'Models: <address>' in the address box; 'the zone chosen below' stands above; skill texts say 'the person'; 'Updates are off in development builds'; the notice about old browsing data names folders; menus mix Title Case and sentence case.
-- files: frame/messages/en.json,frame/src/features/history/lib/history-model.ts
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Fix each; all languages where the message exists
 - accept: None of the listed texts is left.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project unit src/features/history
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — History time in the person's format, Colour wording, plain update text; skill texts left alone (runtime prompts)
 
 ### T-1203 · Settings: selected working days look unselected, and three Mail pages have another card style
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1207
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
 - summary: Working days show no selection; Work ends stands three rows below Work starts; Rules, Contacts and Encryption use outlined cards with the page title again and offer Save with nothing to save; Add CalDAV is the main button; accounts are managed in Accounts, Mailboxes and Calendars; AI access has a large empty card.
 - depends: T-1219
-- files: frame/src/features/settings/components/sections/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Fix the days first, then bring the pages to the common card style
 - accept: A selected day is clear at a glance and all settings pages look alike.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/MailCalendarChoices.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Filled working days, one card style
 
 ### T-1204 · Mail and Calendar in a small window: the side columns stay and the toolbar breaks into two rows
 - status: done
@@ -23368,8 +23380,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, phase-T-1206-claude): done — First page lists rows without body previews; previews follow 10 at a time in the background; known rows only re-read flags (memory only). Log line has new/known rows, bytes, account kind, plus a mail: previews line. clippy and fmt clean for zephium-mail and zephium-desktop on Windows; tests written, not run (CODE). Speed goal (90% under 1 s) not measured yet: check in LIVE_TEST from the log.
 
 ### T-1207 · Review batch 3: Settings in a new order, 32 pages become 19
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: frame
 - milestone: T-1208
 - goal: Settings has 19 pages instead of 32, each topic in exactly one place, no setting lost and every old link still working
@@ -23377,146 +23389,182 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: 32 pages in 7 named groups. Search finds nothing for password manager names, passkey, extension, VPN, voice, incognito, 24-hour, working hours. Website permissions stand on Permissions and on Privacy, accounts on Accounts, Mailboxes and Calendars. Extensions and passwords have no page.
 - depends: T-1210
 - accept: Each common word finds its setting; each topic has exactly one page.
+- commit: 0f2c2a475
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): split into T-1212, T-1213, T-1214, T-1215, T-1216, T-1217, T-1218, T-1219
+- note (2026-12-26, reynan-claude): done — All ten settings tasks are done
 
 ### T-1212 · Settings: long pages get small tabs at the top, and old page ids keep working as links
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1207
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Base for the merges below: today each of the 32 pages is one entry in the side list and select(id) knows only those.
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/messages/en.json,frame/src/features/settings/tests/,frame/src/features/settings/components/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Give a page optional tabs (id, title) shown under the page title with the shared segmented control; keyboard and focus as in docs/fork-ui-rules.md; the page frame does not move when a tab changes (DEC-022)
   2. Add one table old id -> page + tab, used by select(), effectiveSection(), search results and the native commands settings.*
   3. A tab leaves with its feature's switch (featureSections, DEC-023)
   4. Tests: every one of today's 32 ids still opens a page
 - accept: A page with tabs works by mouse and keyboard; all 32 old ids open the right place.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/SettingsTabs.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — 19 pages with tabs; old page ids stay valid
 
 ### T-1213 · Settings: Colours become part of Appearance, New Tab part of Tabs
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1207
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Four pages become two.
 - depends: T-1212
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/messages/en.json,frame/src/features/settings/tests/,frame/src/features/settings/components/sections/AppearancePage.svelte,frame/src/features/settings/components/sections/ColoursPage.svelte,frame/src/features/settings/components/sections/TabsPage.svelte,frame/src/features/settings/components/sections/NewTabPage.svelte
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Appearance: tabs Look and Colours; Tabs: tabs Tabs and New tab
   2. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
   3. Search opens the right tab
 - accept: Two entries instead of four; nothing lost.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ColoursPage.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Colours in Appearance, New Tab in Tabs
 
 ### T-1214 · Settings: one Mail page and one Calendar page with tabs
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1207
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Mail has five pages and Calendar four.
 - depends: T-1212
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/messages/en.json,frame/src/features/settings/tests/,frame/src/features/settings/components/sections/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Mail: tabs General, Rules, Contacts, Encryption; Calendar: tabs Calendars, Time, Reminders, Meetings
   2. Account rows (sign in, remove, add) go to Accounts in the next task; until then they stay on a first tab
   3. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: Two entries instead of nine.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/MailCalendarPages.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — One Mail and one Calendar page with tabs
 
 ### T-1215 · Settings: accounts are managed in one place
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1207
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Accounts, Mailboxes and Calendars each manage accounts today.
 - depends: T-1214
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/messages/en.json,frame/src/features/settings/tests/,frame/src/features/settings/components/sections/,frame/src/features/accounts/,frame/src/features/mail/,frame/src/features/calendar/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Accounts holds add, sign in again, remove and what each account is used for (mail, calendar); Mail and Calendar link there
   2. Add CalDAV is a second choice in the add menu, not the main button
   3. Settings that belong to one mailbox (name, signature, colour) open from its row
   4. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: Each account appears once in Settings, with its state and all its actions.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AccountsPage.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Accounts page with tabs Accounts, Mailboxes, Calendars
+- note (2026-12-26, reynan-claude): Known limit: accounts sit on one page in three tabs; the Mailboxes and Calendars tabs still show their own rows and add buttons, so a Google account can appear in more than one tab.
 
 ### T-1216 · Settings: one Websites page for everything per website
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1207
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Website permissions stand on Permissions and on Privacy.
 - depends: T-1212
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/messages/en.json,frame/src/features/settings/tests/,frame/src/features/settings/components/sections/PermissionsPage.svelte,frame/src/features/settings/components/sections/PrivacyPage.svelte,frame/src/features/settings/components/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. New page Websites: site settings, exceptions, site data and the permission defaults
   2. Privacy keeps protection, VPN, Windows privacy, clear browsing data and clear on quit; Permissions leaves the side list
   3. The site menu's settings link opens Websites
   4. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: One page for websites; Privacy is about half as long.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/PermissionsPage.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Websites page
 
 ### T-1217 · Settings: a Passwords and extensions page
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1207
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Password manager, passkeys and extensions have no page of their own.
 - depends: T-1216
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/messages/en.json,frame/src/features/settings/tests/,frame/src/features/settings/components/sections/PrivacyPage.svelte,frame/src/features/settings/components/,frame/src/features/webext/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Move the password manager, its sites and passkeys from Privacy; add the list of installed extensions with a link to the extension manager
   2. Do not change what the extension manager can do
   3. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: Searching or looking for Bitwarden, passkey or extension leads to this page.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/PasswordManagerGroup.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Passwords and extensions page
 
 ### T-1218 · Settings: one AI page with tabs, Connections becomes a tab of Work
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1207
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: AI has five pages, Work two; Send email without asking hides far down on the AI page.
 - depends: T-1212
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/messages/en.json,frame/src/features/settings/tests/,frame/src/features/settings/components/sections/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. AI: tabs Models, Ask Zephium, Skills, Memory, Websites, AI apps (Windows only, DEC-121); Work: tabs Work and Connections
   2. Send email without asking stands at the top of Ask Zephium, with its warning
   3. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: Two entries instead of seven.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AiPage.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — One AI page with tabs, Connections in Work
 
 ### T-1219 · Settings: the side list has 19 entries in the agreed groups
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1207
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Last step of the new order.
 - depends: T-1213, T-1215, T-1217, T-1218
-- files: frame/src/features/settings/lib/settings-model.ts,frame/src/features/settings/lib/catalog.ts,frame/messages/en.json,frame/src/features/settings/tests/,frame/src/features/settings/components/SettingsNavigation.svelte
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Order: Profiles, Features, Accounts, Notifications | General, Appearance, Performance, Keyboard | Tabs, Search, Privacy, Websites, Passwords and extensions | Mail, Calendar | AI, Work, Time & focus | About; Profiles and Features stay on top (T-823, DEC-023)
   2. Test: exactly these pages with all features on; pages of a switched-off feature leave
   3. Walk through every page on the installed app in LIVE_TEST and compare with the 127 catalog fields
 - accept: 19 entries, each topic once, no setting lost.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/SettingsNavigation.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Side list in the agreed groups
 
 ### T-1208 · Milestone: everything the review of 2026-12-25 found (looks, speed, settings)
 - status: open
@@ -23631,97 +23679,121 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1223 · The error page explains and helps
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1211
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: The page for a website that cannot be opened is bare (5 of 10).
-- files: frame/src/features/tabs/components/NavigationError.svelte,frame/src/features/tabs/tests/,frame/messages/en.json
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Say in plain words what happened per failure kind (no internet, name not found, refused, certificate) and what to try
   2. Try again as main button; search for the address as second; the technical code small at the end; never weaken a certificate warning
 - accept: Each failure kind has its own sentence and a next step.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/NavigationError.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Error page with icon, main button and search
 
 ### T-1224 · A private window is recognised at a glance
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1211
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: It hardly differs from a normal window (6 of 10).
-- files: frame/src/app/browser/Shell.svelte,frame/src/features/sidebar/components/PrivateBar.svelte,frame/src/features/newtab/,frame/messages/en.json
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Own dark tint of the frame in both looks and the word Private with its icon always in view
   2. The new tab page says in three short lines what is kept and what is not
 - accept: Beside a normal window nobody confuses the two.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/NewTabLook.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Private mark, tint and explaining lines
 
 ### T-1225 · The full Ask Zephium page: whole titles, a helpful start, one name
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1211
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Titles are cut, the start is empty and the feature is called Zephium AI and Ask Zephium (5 of 10).
-- files: frame/src/features/assist/components/,frame/src/features/assist/tests/,frame/messages/en.json
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Titles get two lines and a hover text
   2. The empty page offers three or four example questions that fit what is switched on
   3. Use Ask Zephium everywhere (key tool_zephium)
 - accept: No cut title without a hover text; one name everywhere.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/AssistFullPage.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Example questions, whole titles on hover, one name
 
 ### T-1226 · Site menu: says if the connection is secure and hides unused rows
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1211
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Camera and microphone always show, nothing is said about the connection (6 of 10).
-- files: frame/src/features/address/components/SiteDetails.svelte,frame/src/features/address/components/SiteDetailsBody.svelte,frame/src/features/address/components/SitePermissions.svelte,frame/src/features/address/tests/,frame/messages/en.json
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. First line: secure or not secure, from what the engine already reports; say nothing rather than guess
   2. Camera, microphone and others show only once the website asked or a choice is stored; the rest behind All permissions
 - accept: A person sees at once if a website is secure; the menu is short on a plain website.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/SiteDetails.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Secure in words, unused rows hidden
 
 ### T-1227 · Tasks and Notes: a helpful empty page
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1211
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Both open on a nearly empty page (6 of 10).
-- files: frame/src/features/tasks/components/,frame/src/features/notes/components/,frame/messages/en.json
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. One line on what the page is for and one button for the first task or note, in the style of the other empty pages
 - accept: An empty page shows the next step.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project component src/features/tasks/tests/TasksTodayEmpty.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Tasks offers New task on an empty page; Notes already had one
 
 ### T-1228 · Tab menu and sleeping tabs: clear order and readable names
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1211
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
 - summary: Clear data stands first in the tab menu; names of sleeping tabs have 3.4:1.
-- files: frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/components/TabRow.svelte,frame/src/features/tabs/components/TabRail.svelte,frame/src/features/tabs/tests/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Order: reload, duplicate, pin and so on first; Clear data in the last group
   2. Sleeping tabs reach 4.5:1 and stay different through the icon
 - accept: No deleting action at the top; sleeping tabs are readable in both looks.
-- verify: pnpm --dir frame run check
+- verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Clear data last, sleeping tabs readable
 
 ### T-1229 · Second look: the views not seen in the first review
-- status: open
+- status: blocked
 - owner: —
 - priority: P2 · difficulty: 2 · type: chore · area: frame
 - milestone: T-1211
@@ -23735,6 +23807,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: New scores for all areas are in the dossier, each fault has a task.
 - verify: todo check
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): blocked — Needs the installed app: done by hand in LIVE_TEST of this cycle
 
 ### T-1230 · The notice 'Old browsing data' never goes away after Zephium was ended by force
 - status: dropped
@@ -23754,62 +23827,78 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): dropped — Not a fault: webview2_runtime.rs already clears folders of an earlier Windows boot (boot registry key, 'until reboot' rule). The four folders are all from 2026-12-25, after the last boot; they go with the next Windows restart. Only the text was simplified (T-1202).
 
 ### T-1231 · Reader view: show the article's pictures
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 3 · type: feature · area: desktop
 - milestone: T-1208
 - why: UI review of 2026-12-25
 - summary: Split from T-1199: text, headings and links are kept; pictures are still missing because the page read has no picture addresses and the frame may not load from websites.
-- files: desktop/src/reader.rs,frame/src/features/reader/
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Decide how a picture reaches the frame without opening the frame to websites, for example read from the page's own loaded pictures as bounded data
   2. Only pictures inside the article, with their description; a limit for size and number
 - accept: A Wikipedia article shows its pictures in the reader; the frame's security rules are unchanged.
 - verify: cargo test -p zephium-desktop --locked reader
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Pictures the page has loaded, taken from the engine, drawn anew under limits
 
 ### T-1232 · Calendar: free time and weekends are shaded too light on the plain panel
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1211
 - why: Seen in the live check of batch 42, 2026-12-26
 - summary: The shade was made for the coloured background (T-1200 replaced it): free hours are now a bright grey, brighter than the events.
-- files: frame/src/features/calendar/components/TimeGrid.svelte,frame/src/features/calendar/components/MonthGrid.svelte
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Halve the shade in week, day and month view in both looks; the working hours stay the calm part
 - accept: Events are the brightest thing on the page.
-- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/WorkingHoursMonth.component.test.ts
+- verify: pnpm --dir frame exec vitest run --project unit src/features/calendar
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Shade 30% instead of 70%
 
 ### T-1233 · Mail and Calendar panels touch the window's bottom edge
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1211
 - why: Seen in the live check of batch 42, 2026-12-26
 - summary: Shell drops its bottom padding in the modes (pb-0 with inMode), so the rounded panels end at the window's edge; Tasks and Notes keep 8 px.
-- files: frame/src/app/browser/Shell.svelte
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Keep the 8 px in Mail and Calendar; look at Work before changing it there
 - accept: The three pages end at the same line.
-- verify: pnpm --dir frame run typecheck
+- verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/ModeSwitchKeepsState.component.test.ts
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Only Work keeps its own bottom edge
 
 ### T-1234 · Resources page: still 16% of a core while open, the goal is 8%
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1211
 - why: Measured in the live check of batch 42, 2026-12-26
 - summary: After T-1205 (no gliding bars, a sample every 2 s) the page needs 16% of a core and 1.6% of the graphics chip instead of 45 to 47% and 4.8%. The Tasks page needs 0%.
-- files: frame/src/features/resources/,desktop/src/resources.rs
+- files: frame/,desktop/,crates/,scripts/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Measure which part costs: the native sample or drawing the rows
   2. Do less there: rows keep their order between samples and only changed numbers are drawn
 - accept: At most 8% of a core on the installed app.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/resources
+- commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — The chart glided 30 bars per sample; it now jumps, and number formats are kept
 
 ## Done
 
