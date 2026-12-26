@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import { flushSync } from "svelte";
@@ -9,6 +9,7 @@ import { tabFixture, revision, spaceFixture } from "$shared/testing/fixtures";
 import { tabs } from "$domain/tabs";
 import { surface } from "$domain/surface";
 import { uiCommands } from "$domain/ui-commands";
+import { loadSettingsNavigation } from "$features/settings";
 import Shell from "../Shell.svelte";
 import { preloadWorkStage } from "./work-stage";
 
@@ -93,6 +94,11 @@ test("activating either Essentials list clears the sidebar selection before nati
     expect(barAtActivation).toBe(false);
   }
 });
+
+// The settings list is a lazy file; the first request of a cold server is slow.
+beforeAll(async () => {
+  await loadSettingsNavigation();
+}, 60_000);
 
 test("Settings takes the whole column and returns to the same web tab", async () => {
   await surface.init();
