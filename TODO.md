@@ -24165,6 +24165,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Full page of the Wikipedia article Germany opens in the editor with its toolbar, down to the last line; a capture that gets no answer ends with a message and a normal page.
 - verify: cargo test -p zephium-engine --features agentic-browser --locked screenshot
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): reynan, 2026-12-26: only Full page is affected; with the visible page the toolbar appears.
 
 ## Done
 
