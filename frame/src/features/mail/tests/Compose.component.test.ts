@@ -86,7 +86,7 @@ test("a new message is sent with the typed recipients; success shows only after 
     .element(page.getByRole("textbox", { name: "Message", exact: true }))
     .toHaveValue("\n-- \nBest, Me\n");
   await page.getByLabelText("To", { exact: true }).fill("Ann <ann@example.org>, bob@example.org");
-  await page.getByLabelText("Subject").fill("Hello");
+  await page.getByLabelText("Subject", { exact: true }).fill("Hello");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   expect(native.send.mock.calls[0]![0]).toBe("acc-1");
   expect(native.send.mock.calls[0]![1]).toMatchObject({
@@ -139,7 +139,7 @@ test("Enter in the To or Subject field does not send; Ctrl+Enter does", async ()
   const to = page.getByLabelText("To", { exact: true });
   await to.fill("ann@example.org");
   await userEvent.keyboard("{Enter}");
-  const subject = page.getByLabelText("Subject");
+  const subject = page.getByLabelText("Subject", { exact: true });
   await subject.fill("Hello");
   await userEvent.keyboard("{Enter}");
   expect(native.send).not.toHaveBeenCalled();
@@ -153,7 +153,7 @@ test("save draft stores it through the draft command", async () => {
   native.saveDraft.mockResolvedValue(ok(null));
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
-  await page.getByLabelText("Subject").fill("Later");
+  await page.getByLabelText("Subject", { exact: true }).fill("Later");
   await page.getByRole("button", { name: "Save draft" }).click();
   expect(native.saveDraft).toHaveBeenCalledWith(
     "acc-1",
@@ -173,7 +173,7 @@ test("a reply quotes the original and threads it", async () => {
   render(MailPage);
   await page.getByRole("button", { name: /Plan/u }).click();
   await page.getByRole("button", { name: "Reply", exact: true }).click();
-  await expect.element(page.getByLabelText("Subject")).toHaveValue("Re: Plan");
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("Re: Plan");
   await expect
     .element(page.getByLabelText("To", { exact: true }))
     .toHaveValue("Ann Example <ann@example.org>");
@@ -193,7 +193,7 @@ test("Back while writing stores the text in Drafts instead of losing it (T-705)"
   native.saveDraft.mockResolvedValue(ok("d1@example.com"));
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
-  await page.getByLabelText("Subject").fill("Half written");
+  await page.getByLabelText("Subject", { exact: true }).fill("Half written");
   await page.getByRole("button", { name: "Back" }).click();
   await vi.waitFor(() => expect(native.saveDraft).toHaveBeenCalledTimes(1));
   expect(native.saveDraft.mock.calls[0]![1]).toMatchObject({ subject: "Half written" });
@@ -208,10 +208,10 @@ test("discarding a message that was stored removes its copy from Drafts", async 
   native.deleteDraft.mockResolvedValue(ok(null));
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
-  await page.getByLabelText("Subject").fill("Not needed");
+  await page.getByLabelText("Subject", { exact: true }).fill("Not needed");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect.element(page.getByText("Draft saved in your Drafts folder.")).toBeVisible();
-  await page.getByLabelText("Subject").fill("Not needed at all");
+  await page.getByLabelText("Subject", { exact: true }).fill("Not needed at all");
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Discard" }).click();
   await vi.waitFor(() =>
@@ -245,17 +245,17 @@ test("a clicked mailto link waits while a message with text is open and never re
   start();
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
-  await page.getByLabelText("Subject").fill("My own words");
+  await page.getByLabelText("Subject", { exact: true }).fill("My own words");
   mailtoInbox.receive(link);
   await expect.element(page.getByRole("alertdialog")).toBeVisible();
   await expect
     .element(page.getByText("A link wants to start a new message", { exact: false }))
     .toBeVisible();
   // The message being written is untouched while the question is open.
-  await expect.element(page.getByLabelText("Subject")).toHaveValue("My own words");
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("My own words");
   await page.getByRole("button", { name: "Keep writing" }).click();
   await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
-  await expect.element(page.getByLabelText("Subject")).toHaveValue("My own words");
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("My own words");
   expect(native.saveDraft).not.toHaveBeenCalled();
 });
 
@@ -264,12 +264,12 @@ test("the waiting link opens after the open message was saved as a draft", async
   native.saveDraft.mockResolvedValue(ok(null));
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
-  await page.getByLabelText("Subject").fill("My own words");
+  await page.getByLabelText("Subject", { exact: true }).fill("My own words");
   mailtoInbox.receive(link);
   await page.getByRole("button", { name: "Save draft and open link" }).click();
   await vi.waitFor(() => expect(native.saveDraft).toHaveBeenCalledTimes(1));
   expect(native.saveDraft.mock.calls[0]![1]).toMatchObject({ subject: "My own words" });
-  await expect.element(page.getByLabelText("Subject")).toHaveValue("From a page");
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("From a page");
   await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
 });
 
@@ -278,11 +278,11 @@ test("a link that arrives while the draft cannot be saved leaves the message whe
   native.saveDraft.mockResolvedValue(failed("offline"));
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
-  await page.getByLabelText("Subject").fill("My own words");
+  await page.getByLabelText("Subject", { exact: true }).fill("My own words");
   mailtoInbox.receive(link);
   await page.getByRole("button", { name: "Save draft and open link" }).click();
   await vi.waitFor(() => expect(native.saveDraft).toHaveBeenCalledTimes(1));
-  await expect.element(page.getByLabelText("Subject")).toHaveValue("My own words");
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("My own words");
   await expect.element(page.getByRole("alertdialog")).toBeVisible();
 });
 
@@ -300,7 +300,7 @@ test("Escape while an input method composes keeps the message open; a plain Esca
   start();
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
-  const subject = page.getByLabelText("Subject");
+  const subject = page.getByLabelText("Subject", { exact: true });
   const element = subject.element();
   escapeKey(element, true);
   await expect.element(subject).toBeVisible();

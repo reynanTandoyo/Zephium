@@ -1,2 +1,6 @@
 <!-- Stands in for a group a test does not look at. -->
-<span hidden></span>
+<script lang="ts">
+  const nothing = "";
+</script>
+
+{nothing}

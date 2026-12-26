@@ -111,8 +111,8 @@
     text-align: center;
     text-overflow: ellipsis;
     overflow-wrap: anywhere;
-    line-clamp: 2;
-    -webkit-line-clamp: 2;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
   }
 

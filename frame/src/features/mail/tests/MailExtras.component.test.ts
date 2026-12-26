@@ -167,7 +167,9 @@ test("a clicked mailto link opens a prefilled message", async () => {
   render(MailPage);
   await expect.element(page.getByLabelText("To", { exact: true })).toHaveValue("ann@example.org");
   await expect.element(page.getByLabelText("Cc", { exact: true })).toHaveValue("cy@example.org");
-  await expect.element(page.getByLabelText("Subject")).toHaveValue("Hello from a page");
+  await expect
+    .element(page.getByLabelText("Subject", { exact: true }))
+    .toHaveValue("Hello from a page");
   await expect
     .element(page.getByRole("textbox", { name: "Message", exact: true }))
     .toHaveValue("Line one\n");

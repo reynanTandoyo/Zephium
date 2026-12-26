@@ -142,7 +142,7 @@
     font-weight: 600;
   }
 
-  /* A long name takes a second line inside the card (T-1252). */
+  /* A long name takes up to three lines inside the card (T-1252). */
   .pm-name {
     display: -webkit-box;
     max-width: 100%;
@@ -154,8 +154,8 @@
     text-align: center;
     text-overflow: ellipsis;
     overflow-wrap: anywhere;
-    line-clamp: 2;
-    -webkit-line-clamp: 2;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
   }
 

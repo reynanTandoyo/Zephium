@@ -1,3 +1,4 @@
+import { IS_WINDOWS } from "$shared/platform";
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-svelte";
 import * as sidebar from "$session/sidebar-mode.svelte";
@@ -41,7 +42,7 @@ test("leaving for a tool switches the native guide off at the newest revision", 
   sidebar.setPanelExtent(0);
 });
 
-test("the DOM resize guide hides below the threshold without replacing the expanded width", async () => {
+test("the DOM resize guide puts the column away below the threshold without replacing the expanded width", async () => {
   native.resize.mockResolvedValueOnce(false);
   const width = sidebar.expanded();
   const screen = await render(SidebarResizeHandle, { width });
@@ -60,7 +61,8 @@ test("the DOM resize guide hides below the threshold without replacing the expan
   handle.dispatchEvent(
     new PointerEvent("pointerup", { ...pointer, clientX: sidebar.SNAP_THRESHOLD - 1 }),
   );
-  expect(sidebar.sidebarMode()).toBe("hidden");
+  // Into the rail on Windows (T-1253), out of view elsewhere.
+  expect(sidebar.sidebarMode()).toBe(IS_WINDOWS ? "compact" : "hidden");
   expect(sidebar.expanded()).toBe(width);
   expect(native.guide.mock.calls.at(-1)).toEqual([null]);
 });

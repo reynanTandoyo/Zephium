@@ -65,7 +65,7 @@ async function compose(signature = "") {
   render(MailPage);
   await page.getByRole("button", { name: /New message/u }).click();
   await page.getByLabelText("To", { exact: true }).fill("ann@example.org");
-  await page.getByLabelText("Subject").fill("Hello");
+  await page.getByLabelText("Subject", { exact: true }).fill("Hello");
 }
 
 const format = (name: string) => page.getByRole("radio", { name, exact: true });
@@ -210,7 +210,7 @@ test("an HTML signature is its own block in rich text and follows the From accou
   await vi.waitFor(() => expect(body.element().querySelector("[data-signature] b")).not.toBeNull());
   expect(body.element().querySelector("[data-signature] script")).toBeNull();
   await page.getByLabelText("To", { exact: true }).fill("ann@example.org");
-  await page.getByLabelText("Subject").fill("Hello");
+  await page.getByLabelText("Subject", { exact: true }).fill("Hello");
   // Another From account brings its own signature.
   await page.getByRole("button", { name: "From" }).click();
   await page.getByRole("option", { name: /two@example\.com/u }).click();

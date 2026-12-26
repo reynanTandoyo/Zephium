@@ -78,7 +78,7 @@ function start(scheduled: MailScheduledV1[] = []) {
 async function write() {
   await page.getByRole("button", { name: /New message/u }).click();
   await page.getByLabelText("To", { exact: true }).fill("ann@example.org");
-  await page.getByLabelText("Subject").fill("Hello");
+  await page.getByLabelText("Subject", { exact: true }).fill("Hello");
 }
 
 test("Send waits the undo window: Undo keeps the message, Send now sends it", async () => {
@@ -88,7 +88,7 @@ test("Send waits the undo window: Undo keeps the message, Send now sends it", as
   await expect.element(page.getByText(/Sending in [45] s/u)).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.element(page.getByText(/Sending in/u)).not.toBeInTheDocument();
-  await expect.element(page.getByLabelText("Subject")).toHaveValue("Hello");
+  await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("Hello");
   expect(native.send).not.toHaveBeenCalled();
 
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -171,7 +171,9 @@ test("Scheduled lists waiting messages; one is cancelled after a yes, one opens 
     .click();
   // Taken off the schedule first, so it cannot go out while it is changed.
   await vi.waitFor(() => expect(native.cancel).toHaveBeenLastCalledWith("s1"));
-  await expect.element(page.getByLabelText("Subject")).toHaveValue("Quarterly plan");
+  await expect
+    .element(page.getByLabelText("Subject", { exact: true }))
+    .toHaveValue("Quarterly plan");
   await expect
     .element(page.getByRole("textbox", { name: "Message", exact: true }))
     .toHaveValue("Numbers attached.");
