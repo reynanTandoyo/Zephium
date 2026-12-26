@@ -31,6 +31,7 @@ vi.mock("$shared/ipc/bindings", async () => {
       data: { openpgp: false, smime: false, search: false },
     }),
     workAiApps: async () => ({ apps: [] }),
+    webExtensionList: async () => ({ status: "ok", data: [] }),
   };
   return {
     commands: new Proxy(known, {

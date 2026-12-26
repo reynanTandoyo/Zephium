@@ -23228,6 +23228,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Regenerate the bindings with the cargo test, never by hand; tests with a saved article
 - accept: A Wikipedia article reads like the page, only calmer.
 - verify: cargo test -p zephium-desktop --locked reader
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23292,6 +23293,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Fix each; all languages where the message exists
 - accept: None of the listed texts is left.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/history
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23311,6 +23313,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Fix the days first, then bring the pages to the common card style
 - accept: A selected day is clear at a glance and all settings pages look alike.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/MailCalendarChoices.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23410,6 +23413,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: every one of today's 32 ids still opens a page
 - accept: A page with tabs works by mouse and keyboard; all 32 old ids open the right place.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/SettingsTabs.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23431,6 +23435,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Search opens the right tab
 - accept: Two entries instead of four; nothing lost.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ColoursPage.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23452,6 +23457,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: Two entries instead of nine.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/MailCalendarPages.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23474,6 +23480,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: Each account appears once in Settings, with its state and all its actions.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AccountsPage.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23497,6 +23504,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: One page for websites; Privacy is about half as long.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/PermissionsPage.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23518,6 +23526,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: Searching or looking for Bitwarden, passkey or extension leads to this page.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/PasswordManagerGroup.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23539,6 +23548,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. No setting is removed; every old page id and native command (settings.*) opens the new place, on the right tab
 - accept: Two entries instead of seven.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AiPage.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23560,6 +23570,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Walk through every page on the installed app in LIVE_TEST and compare with the 127 catalog fields
 - accept: 19 entries, each topic once, no setting lost.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/SettingsNavigation.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23691,6 +23702,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Try again as main button; search for the address as second; the technical code small at the end; never weaken a certificate warning
 - accept: Each failure kind has its own sentence and a next step.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/NavigationError.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23710,6 +23722,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. The new tab page says in three short lines what is kept and what is not
 - accept: Beside a normal window nobody confuses the two.
 - verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/NewTabLook.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23730,6 +23743,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Use Ask Zephium everywhere (key tool_zephium)
 - accept: No cut title without a hover text; one name everywhere.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/AssistFullPage.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23749,6 +23763,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Camera, microphone and others show only once the website asked or a choice is stored; the rest behind All permissions
 - accept: A person sees at once if a website is secure; the menu is short on a plain website.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/SiteDetails.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23767,6 +23782,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. One line on what the page is for and one button for the first task or note, in the style of the other empty pages
 - accept: An empty page shows the next step.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tasks/tests/TasksTodayEmpty.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23786,6 +23802,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Sleeping tabs reach 4.5:1 and stay different through the icon
 - accept: No deleting action at the top; sleeping tabs are readable in both looks.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/tabs/tests
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23839,6 +23856,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Only pictures inside the article, with their description; a limit for size and number
 - accept: A Wikipedia article shows its pictures in the reader; the frame's security rules are unchanged.
 - verify: cargo test -p zephium-desktop --locked reader
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
@@ -23857,6 +23875,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Halve the shade in week, day and month view in both looks; the working hours stay the calm part
 - accept: Events are the brightest thing on the page.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/calendar
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -23875,6 +23894,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Keep the 8 px in Mail and Calendar; look at Work before changing it there
 - accept: The three pages end at the same line.
 - verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/ModeSwitchKeepsState.component.test.ts
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -23894,6 +23914,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Do less there: rows keep their order between samples and only changed numbers are drawn
 - accept: At most 8% of a core on the installed app.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/resources
+- verified: 2026-12-26
 - commit: 0f2c2a4754439c63396fb468db59510bd9367ef6
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
