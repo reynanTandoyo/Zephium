@@ -24150,7 +24150,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run typecheck
 - note (2026-12-26, reynan-claude): added
 
-### T-1246 · Full page screenshot of a very long page never finishes and leaves the page broken
+### T-1246 · Full page screenshot of a very long page takes minutes and leaves the page broken meanwhile
 - status: open
 - owner: —
 - priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-engine
@@ -24166,6 +24166,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-engine --features agentic-browser --locked screenshot
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): reynan, 2026-12-26: only Full page is affected; with the visible page the toolbar appears.
+- note (2026-12-26, reynan-claude): Correction: the first capture did answer, after 130.6 s (accepted 1798280569718, captured 1798280700282, 4.09 MB, ok=true). A second one was started at 1798280724216 and had no answer 27 s later, when reynan took a visible one. So it is extremely slow, not endless; measure where the time goes, and check whether an answer that comes after a cancel opens the editor unasked.
 
 ## Done
 
