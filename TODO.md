@@ -24637,7 +24637,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan asked for it, so a wrong start page can be corrected on the spot.
 - summary: The right-click menu of an Essential gets Edit, a small window with the name and the address, and a button that takes the page open right now.
 - depends: T-1266
-- files: crates/zephium-app/src/api.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/operations.rs,frame/src/domain/tabs/tabs.svelte.ts,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/essentials/,frame/messages/
+- files: crates/zephium-app/src/api.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/operations.rs,frame/src/domain/tabs/tabs.svelte.ts,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/essentials/components/EssentialEdit.svelte,frame/src/features/essentials/index.ts,frame/messages/de.json,frame/messages/en.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
 - steps:
   1. One typed command that sets the name and start page of an Essential of the focused space; it accepts only http and https addresses and refuses anything else.
   2. Menu row Edit for Essentials only, in the row menu of the tile.
@@ -24656,7 +24656,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan suggested Essentials in Settings. A section on the Tabs page keeps the 19 pages of DEC-127 instead of adding a twentieth.
 - summary: Settings, page Tabs, gets a section Essentials: every Essential of the current space with icon, name and address, to edit, remove or add one.
 - depends: T-1267
-- files: frame/src/features/settings/components/EssentialsList.svelte,frame/src/features/settings/components/sections/TabsPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/features/settings/lib/search-words.ts,frame/messages/
+- files: frame/src/features/settings/components/EssentialsList.svelte,frame/src/features/settings/components/sections/TabsPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/features/settings/lib/search-words.ts,frame/messages/de.json,frame/messages/en.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
 - steps:
   1. List with icon, name, address, and the buttons Edit and Remove; Edit opens the same window as the right-click menu.
   2. Add an Essential by typing an address.
