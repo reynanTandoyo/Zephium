@@ -24749,13 +24749,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P2 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: The compile from zero costs about 1.5 to 2 minutes per cycle (84 and 109 seconds, phase issue 43).
-- summary: phase will clean the cache only above max_build_cache_gb (phase issue 43, by reynan). Its default is 20 GB, but Zephium's cache was 64.8 GB, so without an own limit it would still be deleted after every cycle.
-- files: phase.toml
+- summary: phase keeps the compile cache up to max_build_cache_gb. Zephium's limit is 40 GB; the cache was 65 GB after a cycle, more than half of it incremental data, so it has to get smaller to be kept at all.
+- files: phase.toml,scripts/fork/phase-test.ps1
 - steps:
-  1. Wait for the phase release with issue 43.
-  2. Set max_build_cache_gb = 90 in phase.toml and check that at least 100 GB stay free on the disk.
-  3. Print phase config accept for reynan only if phase asks for it.
-- accept: phase finish says the cache was kept at about 65 GB, and the next cycle does not compile the outside libraries again.
+  1. Limit 40 GB in phase.toml (done).
+  2. Measure in a normal cycle: size with less debug information (line tables only) and without the incremental data, and the compile time of each.
+  3. Take the smallest variant that does not slow down a repeated run by more than 10 percent. If it stays above 40 GB, the cache is deleted after each cycle as before.
+- accept: phase finish says the cache was kept and it is at most 40 GB, or the task says why that is not worth it.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
 

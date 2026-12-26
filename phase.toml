@@ -25,8 +25,8 @@ live_check_cmd = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fork/pha
 retry_failed_alone = true
 
 # `phase finish` deletes the compile cache only above this size (reynan, T-1274).
-# Zephium's cache was 65 GB, so phase's default of 20 would delete it every time.
-max_build_cache_gb = 90
+# 90 was too much for the disk (reynan, 2026-12-26). T-1274 makes the cache smaller first.
+max_build_cache_gb = 40
 
 # The worker models per todo level (1 to 4) are built into phase.exe since 0.11.0;
 # `phase status` lists them. Set [[agents.levels.N]] here only to override a level.
