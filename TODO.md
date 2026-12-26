@@ -24044,6 +24044,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Until then the default permission Allow (after T-1242) is the only way
 - accept: Clicking a notification request asks, or the setting says why not.
 - verify: cargo test -p zephium-app --lib --locked page_permission
+- verified: 2026-12-26
 - commit: 130f4795b
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -24051,6 +24052,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): unblocked
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Own question card on Windows; WebView2 keeps always and never; no vendor change
+- note (2026-12-26, phase): verified — marked without running: covered by test_cmd `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fork/phase-test.ps1`, which passed on commit 452591928742bbd263e7884953e0b7f7b1d4a6b3
 
 ### T-1241 · Appearance still writes colors beside Colours
 - status: done
@@ -24106,6 +24108,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Report a task only when a step that really ran, or a remembered pass on the same inputs, covers all its tests
 - accept: A cycle whose tasks name tests of the run finishes without repeating them; an uncovered check still runs.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- verified: 2026-12-26
 - commit: 130f4795b
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
