@@ -24369,14 +24369,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1254 · Milestone: what reynan found in the hand check of 2026-12-26
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2
 - type: milestone
 - goal: Every fault and wish from the hand check of batch 47 works on the installed app, checked live
 - why: reynan, 2026-12-26, while checking the installed app page by page
+- commit: 1696bf633
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): Plan (2026-12-26, waits for reynan's start): 0) probes T-1255 before the cycle; 1) one cycle, one installer. Order in CODE: screenshots T-1247, T-1246, T-1248; reader T-1245, T-1244; sidebar T-1253; settings T-1252; Mail T-1251, T-1250; page menu T-1256, T-1257, T-1258, T-1249 last, so it can be left out when it does not work; 2) tests of the changed code; 3) one build; 4) one live pass with pictures in light and dark, no unread mail opened.
+- note (2026-12-26, reynan-claude): done — All ten points and the six flaws of the first live check work on the installed app (batches 48 and 49)
 
 ### T-1255 · Probes before the cycle: reader text, long screenshots, own page menu
 - status: done
@@ -24491,6 +24494,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
+- note (2026-12-26, reynan-claude): Live 2026-12-26: all three accounts signed in after the restart. A day with Zephium open still has to show that Outlook stays signed in.
 
 ### T-1260 · Short sidebar in Browse has no button that unfolds it
 - status: done
@@ -24574,6 +24578,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
+- note (2026-12-26, reynan-claude): Measured 2026-12-26: calendar, assist and tabs (527 tests) 276 s one after another, 135 s three at once, all passed both times. Not yet seen with a full run of over 20 areas.
 
 ### T-1264 · Reader view begins with the pictures of the page's info box
 - status: done
