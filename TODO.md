@@ -24150,6 +24150,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run typecheck
 - note (2026-12-26, reynan-claude): added
 
+### T-1246 · Full page screenshot of a very long page never finishes and leaves the page broken
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-engine
+- why: reynan, 2026-12-26: 'it works? but where is the tool bar?' (Wikipedia, Germany, Full page from the selection bar)
+- summary: The log has page.screenshot.full accepted and no captured line afterwards; the region capture seconds before worked. The frame stays in 'capturing': sidebar blurred, page shown half white, no toolbar, no message. There is no time limit on Page.captureScreenshot. Likely cause, not proven: the page is far taller than 16,384 px and is drawn in one piece with captureBeyondViewport; the clip scale only shrinks the result. The earlier live check passed on a shorter page.
+- files: crates/zephium-engine/src/platform/windows/screenshot.rs,crates/zephium-engine/src/screenshot.rs,crates/zephium-engine/src/host/page_ops.rs,frame/src/features/screenshot/,frame/src/app/browser/Shell.svelte
+- steps:
+  1. Prove it first: capture the Germany article through the live driver, log its CSS height, the scale and the time; find the height from which it stops answering
+  2. Capture very tall pages in strips below the limit and join them in Rust within the size bound, or whatever the probe shows to work; text stays readable
+  3. Time limit for every capture: on expiry log it, restore the page, end 'capturing' and show 'Could not capture screenshot'
+  4. Show the capturing message where the page does not cover it; Esc cancels and the page has its normal size again
+- accept: Full page of the Wikipedia article Germany opens in the editor with its toolbar, down to the last line; a capture that gets no answer ends with a message and a normal page.
+- verify: cargo test -p zephium-engine --features agentic-browser --locked screenshot
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
