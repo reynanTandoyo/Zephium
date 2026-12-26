@@ -950,3 +950,5 @@
 {"time":"2026-12-26T20:57:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-139","event":"created","detail":"approved"}
 {"time":"2026-12-26T21:00:22+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-140","event":"created","detail":"approved"}
 {"time":"2026-12-26T21:00:22+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-139","event":"superseded","detail":"by DEC-140"}
+{"time":"2026-12-26T23:00:31+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-141","event":"created","detail":"approved"}
+{"time":"2026-12-26T23:00:31+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-109","event":"superseded","detail":"by DEC-141"}

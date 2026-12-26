@@ -2,15 +2,18 @@
 # DEC-109 · Tasks in TODO.md may stay at level 2 (target_difficulty = 2 in todo.toml); plann
 
 - kind: decision
-- status: approved
+- status: superseded
 - created: 2026-12-15T23:26:29+01:00
 - author: reynan
 - via: reynan-claude
 - approved: 2026-12-15T23:26:29+01:00 by reynan
 - valid-from: 2026-12-15T23:26:29+01:00
 - topic: process
+- valid-until: 2026-12-26T23:00:31+01:00
+- superseded-by: DEC-141
 - history: 2026-12-15T23:26:29+01:00 reynan via reynan-claude: created
 - history: 2026-12-15T23:26:29+01:00 reynan via reynan-claude: approved
+- history: 2026-12-26T23:00:31+01:00 reynan via reynan-claude: superseded — by DEC-141
 
 ## Decision
 

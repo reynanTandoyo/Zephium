@@ -3,6 +3,7 @@
 # 13 language catalogs in frame/messages at once, which is one mechanical edit.
 level1_max_files = 14
 
-# Tasks may stay at level 2 (reynan 2026-12-15): Sonnet-class workers take them;
-# only a level above 2 has to be split or kept with --final.
-target_difficulty = "2"
+# Split down to level 1 where the work is simple (reynan 2026-12-26, DEC-141):
+# Haiku-class workers take it. A complex task is not forced down: it stays at
+# level 2, 3 or 4, kept with --final and its reason.
+target_difficulty = "1"
