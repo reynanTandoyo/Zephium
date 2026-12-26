@@ -158,7 +158,8 @@ mod tests {
 
     #[test]
     fn answers_are_read_as_they_are_sent() {
-        let read = |text| serde_json::from_str::<PageMenuAnswerInput>(text).map(Into::into);
+        let read =
+            |text| serde_json::from_str::<PageMenuAnswerInput>(text).map(PageMenuAnswer::from);
         assert_eq!(read(r#"{"type":"taken"}"#).unwrap(), PageMenuAnswer::Taken);
         assert_eq!(
             read(r#"{"type":"row","row":7}"#).unwrap(),
