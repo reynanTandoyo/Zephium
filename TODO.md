@@ -24330,7 +24330,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Write each result to the dossier; when the page menu fails, report it and take T-1249 out of the cycle
 - accept: Each probe has a yes or no with numbers in the dossier.
 - verify: todo check
+- attempts: 1
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify failed — error: 3 problem(s) found
 
 ### T-1256 · Page menu 1: the engine hands over the menu's rows and waits for the choice
 - status: open
