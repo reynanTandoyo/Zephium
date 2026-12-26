@@ -24775,6 +24775,49 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: phase config diff
 - note (2026-12-26, reynan-claude): added
 
+### T-1276 · Milestone: what reynan found by hand after batch 49
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: milestone · area: ai-apps
+- goal: Every item reynan collects after batch 49 is fixed and checked in the installed app.
+- summary: Collecting list since 2026-12-26. No code until reynan says so.
+- note (2026-12-26, reynan-claude): added
+
+### T-1277 · Ask Zephium: a website taken off a chat comes back with the next message
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: features/assist
+- milestone: T-1276
+- why: The page goes along with a message although the person took it off; that is annoying and a privacy matter.
+- summary: The person closes the website chip above the message field, sends a message, and the chip is back, so the next message includes the page again.
+- files: frame/src/features/assist/lib/assist-session.svelte.ts,frame/src/features/assist/components/Composer.svelte,frame/src/features/assist/components/AddMenu.svelte,frame/src/features/assist/tests/AssistPanel.component.test.ts
+- problem: assist-session.svelte.ts keeps the choice in pageOff only for the next message: after each sent message (send) and at each change of tab (follow) it sets pageOff = false.
+- steps:
+  1. Keep the choice for the whole chat: sending a message and changing the tab leave it off.
+  2. It comes back only when the person adds the page again with the plus button, or starts a new chat. Each chat keeps its own choice while Zephium runs.
+  3. The plus menu offers the page in front whenever it is off.
+- accept: Close the chip, send three messages and change the tab in between: the chip stays away and no page is sent. Add it with plus: it is back. A new chat starts with the chip.
+- verify: pnpm --dir frame exec vitest run --project component src/features/assist
+- note (2026-12-26, reynan-claude): added
+
+### T-1278 · Ask Zephium cannot list mail folders and accounts
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: desktop/assist_tools
+- milestone: T-1276
+- why: Sorting mail needs the list of folders; without it the AI guesses or gives up.
+- summary: Asked for the folders of a Gmail account, the AI in the side panel cannot name them all. It has no tool for it: it only sees folders that turn up in search results.
+- files: desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/mod.rs,desktop/src/mcp_server/tools/mail.rs,crates/zephium-page-assist/src/prompt.rs
+- problem: mail_accounts, mail_folders and mail_list exist only for outside AI apps (mcp_server/tools/mail.rs). Ask Zephium has mail_search (needs search words, at most 20 results) and mail_read, yet mail_move asks for a folder name it cannot look up.
+- steps:
+  1. Give Ask Zephium the same mail_accounts, mail_folders and mail_list as outside AI apps, from one shared piece of code, with the same checks (mail access on, no private window).
+  2. mail_folders returns every folder and Gmail label with its full path and role; a list that is cut says so.
+  3. mail_move and mail_archive name the folders when the given one does not exist.
+  4. Compare the rest of both tool lists (labels, drafts, reply, forward, invitations, list of calendars) and write down what Ask Zephium still lacks, with a suggestion for each.
+- accept: Asked to list all folders of the Gmail account, the AI names as many as the Mail sidebar shows, also nested ones. Live check by count only, no names in the log.
+- verify: cargo test -p zephium-desktop --locked assist_tools
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
