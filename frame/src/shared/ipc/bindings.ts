@@ -4557,7 +4557,9 @@ export type PageAssistToolV1 = {
  *  Closed page capability names rendered by browser-owned chrome. Native
  *  permission strings and page-controlled labels never cross this boundary.
  */
-export type PagePermissionKindView = "camera" | "microphone" | "geolocation";
+export type PagePermissionKindView = "camera" | "microphone" | "geolocation" |
+/**  Asked on Windows only (fork, T-1240). */
+"notifications";
 
 export type PagePermissionPromptChanged = PagePermissionPromptView;
 
