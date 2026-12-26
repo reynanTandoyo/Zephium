@@ -24485,6 +24485,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: one refusal then accepted, refusal twice, password account as today
 - accept: An Outlook account stays signed in for a day with Zephium open; a really revoked sign-in still shows Sign in again.
 - verify: cargo test -p zephium-desktop --locked watch
+- verified: 2026-12-26
 - commit: b1a389ff5
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -24505,6 +24506,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Component test and a live picture
 - accept: One click folds the sidebar and one click on the same button unfolds it.
 - verify: pnpm --dir frame run typecheck
+- verified: 2026-12-26
 - commit: b1a389ff5
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -24525,6 +24527,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Shorten the waits: 8 s for Wikipedia Germany live, 2.2 s in the probe
 - accept: While a full page is captured the note can be seen and its button cancels.
 - verify: pnpm --dir frame run typecheck
+- verified: 2026-12-26
 - commit: b1a389ff5
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -24544,6 +24547,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Unit test
 - accept: Both rows show their mark, as in Settings.
 - verify: pnpm --dir frame run typecheck
+- verified: 2026-12-26
 - commit: b1a389ff5
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -24564,6 +24568,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Every area still runs; a failed one is repeated alone once and reported as such
 - accept: The same areas pass in clearly less time, measured in two runs.
 - verify: todo check
+- verified: 2026-12-26
 - commit: b1a389ff5
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -24584,6 +24589,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Unit tests
 - accept: Wikipedia Germany begins with its first sentence; pictures in the text stay.
 - verify: cargo test -p zephium-desktop --locked reader
+- verified: 2026-12-26
 - commit: b1a389ff5
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added

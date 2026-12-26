@@ -919,7 +919,7 @@ impl zephium_oauth::manager::AccessTokenSource for Withdrawn {
 
 #[tokio::test]
 async fn a_withdrawn_token_is_renewed_once_and_a_refused_new_one_is_a_failed_sign_in() {
-    for (next, signs_in) in [(TOKEN, true), ("refused as well", false)] {
+    for (next, signs_in) in [(TOKEN, true), ("refused-as-well", false)] {
         let tokens = Arc::new(Withdrawn {
             told: std::sync::atomic::AtomicUsize::new(0),
             next,
