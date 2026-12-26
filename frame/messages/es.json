@@ -5023,6 +5023,7 @@
   "section_permissions_description": "Elige los permisos predeterminados para sitios y gestiona excepciones.",
   "permissions_defaults_title": "Permisos predeterminados",
   "permissions_default_desc": "Comportamiento predeterminado cuando un sitio solicita este permiso.",
+  "permissions_notifications_desc": "Zephium aún no puede preguntar por sitio: Preguntar rechaza; Permitir deja que todos los sitios que abras muestren notificaciones.",
   "permissions_choice_allow": "Permitir",
   "permissions_choice_ask": "Preguntar",
   "permissions_choice_never": "Nunca",

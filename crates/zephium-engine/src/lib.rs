@@ -49,6 +49,10 @@ pub use reputation::{
 pub mod page_reader;
 #[cfg(all(target_os = "macos", feature = "blocker-bench"))]
 pub use platform::macos::qa_capture::capture_window_png;
+// Fork (T-1242): default answers to what websites ask for.
+pub use host::default_permissions::{
+    default_permission_names, set_default_permission, DefaultPermission,
+};
 // Fork (T-1231): the article's pictures for Reader view.
 pub mod page_pictures;
 // Fork (T-959): in-place page translation scripts.

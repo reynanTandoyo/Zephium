@@ -105,6 +105,7 @@ mod assist_tools;
 mod assist_v2;
 mod blocker_lists;
 mod calendar;
+mod default_permissions;
 // Fork (T-795): what the tab menu says about the camera and microphone.
 mod boost;
 mod capture_menu;
@@ -6083,6 +6084,7 @@ fn setting_set(
                 })
                 .unwrap_or_else(|_| rejected_operation());
         }
+        default_permissions::changed(&key, &value);
         if key.starts_with("blocker.list.") {
             let changed_key = key.clone();
             let changed_value = value.clone();
@@ -7954,6 +7956,7 @@ fn finish_browser_setup(
     #[cfg(target_os = "windows")]
     windows_privacy::initialize(app, store.clone());
     menu_text::set_language(store.app_setting("ui.language").as_deref());
+    default_permissions::load(|key| store.app_setting(key));
     updates::schedule_native_checks(app);
     work_models::install(app);
     #[cfg(target_os = "windows")]

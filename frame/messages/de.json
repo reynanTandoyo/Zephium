@@ -5023,6 +5023,7 @@
   "section_permissions_description": "Standardberechtigungen für Websites festlegen und Ausnahmen verwalten.",
   "permissions_defaults_title": "Standardberechtigungen",
   "permissions_default_desc": "Standardverhalten, wenn eine Website diese Berechtigung anfordert.",
+  "permissions_notifications_desc": "Zephium kann hier noch nicht einzeln fragen: „Fragen“ lehnt ab, „Erlauben“ gestattet jeder geöffneten Website Benachrichtigungen.",
   "permissions_choice_allow": "Erlauben",
   "permissions_choice_ask": "Fragen",
   "permissions_choice_never": "Nie",

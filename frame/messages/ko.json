@@ -5023,6 +5023,7 @@
   "section_permissions_description": "사이트 기본 권한을 선택하고 사이트별 예외를 관리합니다.",
   "permissions_defaults_title": "기본 권한",
   "permissions_default_desc": "사이트가 이 권한을 요청할 때의 기본 동작입니다.",
+  "permissions_notifications_desc": "아직 사이트별로 물을 수 없습니다. ‘묻기’는 거부하고 ‘허용’은 여는 모든 사이트의 알림을 허용합니다.",
   "permissions_choice_allow": "허용",
   "permissions_choice_ask": "묻기",
   "permissions_choice_never": "허용 안 함",

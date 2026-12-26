@@ -59,7 +59,11 @@ test("lists default permission selectors and links to the per-site list in Priva
   await expect.element(screen.getByRole("heading", { name: "Microphone" })).toBeVisible();
   await expect.element(screen.getByRole("heading", { name: "Location" })).toBeVisible();
   await expect.element(screen.getByRole("heading", { name: "Notifications" })).toBeVisible();
-  await expect.element(screen.getByRole("heading", { name: "Pop-ups" })).toBeVisible();
+  // Kinds a default is not applied to are not offered (T-1242).
+  for (const name of ["Pop-ups", "Downloads", "App links"])
+    await expect
+      .element(screen.getByRole("heading", { name, exact: true }))
+      .not.toBeInTheDocument();
 
   await screen.getByRole("button", { name: "Manage sites" }).click();
   expect(settingsState.section()).toBe("websites");

@@ -5023,6 +5023,7 @@
   "section_permissions_description": "選擇網站的預設權限並管理個別網站的例外設定。",
   "permissions_defaults_title": "預設權限",
   "permissions_default_desc": "網站要求此權限時的預設行為。",
+  "permissions_notifications_desc": "Zephium 尚無法依網站詢問：「詢問」會拒絕，「允許」則讓你開啟的所有網站顯示通知。",
   "permissions_choice_allow": "允許",
   "permissions_choice_ask": "詢問",
   "permissions_choice_never": "永不",

@@ -5023,6 +5023,7 @@
   "section_permissions_description": "选择网站的默认权限并管理单个网站的例外情况。",
   "permissions_defaults_title": "默认权限",
   "permissions_default_desc": "网站请求此权限时的默认行为。",
+  "permissions_notifications_desc": "Zephium 尚不能按网站询问：“询问”会拒绝，“允许”则让你打开的所有网站显示通知。",
   "permissions_choice_allow": "允许",
   "permissions_choice_ask": "询问",
   "permissions_choice_never": "从不",

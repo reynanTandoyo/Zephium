@@ -14,24 +14,24 @@
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import { select } from "../../lib/settings-state.svelte";
 
-  const ALL_KINDS: readonly SitePermissionKindView[] = [
+  /** The kinds a default is applied to. Pop-ups, downloads and links to apps
+   *  follow their own rules and are decided per website (T-1242). */
+  const ALL_KINDS = [
     "camera",
     "microphone",
     "geolocation",
     "notifications",
-    "popups",
     "clipboard_read",
     "midi",
     "sensors",
     "local_fonts",
     "automatic_downloads",
-    "downloads",
-    "app_links",
-  ];
+  ] as const satisfies readonly SitePermissionKindView[];
+  type DefaultKind = (typeof ALL_KINDS)[number];
 
-  type PermissionPref = `permissions.default.${SitePermissionKindView}`;
+  type PermissionPref = `permissions.default.${DefaultKind}`;
 
-  let supported = $state<readonly SitePermissionKindView[]>(ALL_KINDS);
+  let supported = $state<readonly DefaultKind[]>(ALL_KINDS);
 
   onMount(() => {
     let live = true;
@@ -45,7 +45,7 @@
     };
   });
 
-  const prefFor = (kind: SitePermissionKindView): PermissionPref => `permissions.default.${kind}`;
+  const prefFor = (kind: DefaultKind): PermissionPref => `permissions.default.${kind}`;
 </script>
 
 <SettingsGroup title={m.permissions_defaults_title()}>

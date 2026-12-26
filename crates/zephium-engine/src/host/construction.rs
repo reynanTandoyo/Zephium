@@ -1202,6 +1202,7 @@ impl EngineHost {
 
         #[cfg(target_os = "windows")]
         let permission_presentation = presentation_permit.clone();
+        let permission_private = matches!(partition, Partition::Ephemeral(_));
         #[cfg(target_os = "windows")]
         let permission_window = match self.parent.0 {
             raw_window_handle::RawWindowHandle::Win32(handle) => handle.hwnd.get(),
@@ -1279,7 +1280,11 @@ impl EngineHost {
                 {
                     return wry::PermissionResponse::Deny;
                 }
-                raw_content_permission(kind)
+                super::default_permissions::answered(
+                    kind,
+                    raw_content_permission(kind),
+                    permission_private,
+                )
             })
             // This is a construction-time native policy, not a callback that
             // first materializes attacker-controlled URL/path metadata. Wry
@@ -3607,11 +3612,7 @@ pub(super) fn committed_origin(
 }
 
 pub(super) fn raw_content_permission(kind: wry::PermissionKind) -> wry::PermissionResponse {
-    let answer = raw_content_permission_on(kind, cfg!(windows));
-    // Fork (T-1240): which question a page asked and what became of it; a kind
-    // and an answer only, never who asked.
-    eprintln!("engine: page permission asked kind={kind:?} answer={answer:?}");
-    answer
+    raw_content_permission_on(kind, cfg!(windows))
 }
 
 /// What a human tab answers for each kind; `windows` asks WebView2 to show

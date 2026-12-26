@@ -813,7 +813,7 @@ export const fields = {
   "permissions.default.notifications": {
     section: "permissions",
     label: m.pref_privacy_notifications,
-    description: m.permissions_default_desc,
+    description: m.permissions_notifications_desc,
     initial: "ask",
     options: [
       { value: "allow", label: m.permissions_choice_allow },
@@ -868,39 +868,6 @@ export const fields = {
   "permissions.default.automatic_downloads": {
     section: "permissions",
     label: m.permission_automatic_downloads,
-    description: m.permissions_default_desc,
-    initial: "ask",
-    options: [
-      { value: "allow", label: m.permissions_choice_allow },
-      { value: "ask", label: m.permissions_choice_ask },
-      { value: "never", label: m.permissions_choice_never },
-    ],
-  },
-  "permissions.default.popups": {
-    section: "permissions",
-    label: m.permission_popups,
-    description: m.permissions_default_desc,
-    initial: "ask",
-    options: [
-      { value: "allow", label: m.permissions_choice_allow },
-      { value: "ask", label: m.permissions_choice_ask },
-      { value: "never", label: m.permissions_choice_never },
-    ],
-  },
-  "permissions.default.downloads": {
-    section: "permissions",
-    label: m.permission_downloads,
-    description: m.permissions_default_desc,
-    initial: "ask",
-    options: [
-      { value: "allow", label: m.permissions_choice_allow },
-      { value: "ask", label: m.permissions_choice_ask },
-      { value: "never", label: m.permissions_choice_never },
-    ],
-  },
-  "permissions.default.app_links": {
-    section: "permissions",
-    label: m.permission_app_links,
     description: m.permissions_default_desc,
     initial: "ask",
     options: [

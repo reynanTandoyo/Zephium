@@ -5023,6 +5023,7 @@
   "section_permissions_description": "Définir les autorisations par défaut des sites et gérer les exceptions.",
   "permissions_defaults_title": "Autorisations par défaut",
   "permissions_default_desc": "Comportement par défaut lorsqu’un site demande cette autorisation.",
+  "permissions_notifications_desc": "Zephium ne peut pas encore demander site par site : Demander refuse, Autoriser permet à tous les sites ouverts d’afficher des notifications.",
   "permissions_choice_allow": "Autoriser",
   "permissions_choice_ask": "Demander",
   "permissions_choice_never": "Jamais",

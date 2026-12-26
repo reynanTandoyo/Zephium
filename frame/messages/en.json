@@ -5023,6 +5023,7 @@
   "section_permissions_description": "Choose default permissions for sites and manage per-site exceptions.",
   "permissions_defaults_title": "Default permissions",
   "permissions_default_desc": "Default behaviour when a site requests this permission.",
+  "permissions_notifications_desc": "Zephium can’t ask per website yet: Ask refuses, Allow lets every website you open show notifications.",
   "permissions_choice_allow": "Allow",
   "permissions_choice_ask": "Ask",
   "permissions_choice_never": "Never",

@@ -5023,6 +5023,7 @@
   "section_permissions_description": "Задайте разрешения по умолчанию и управляйте исключениями для сайтов.",
   "permissions_defaults_title": "Разрешения по умолчанию",
   "permissions_default_desc": "Поведение по умолчанию при запросе этого разрешения сайтом.",
+  "permissions_notifications_desc": "Zephium пока не может спрашивать отдельно для каждого сайта: «Спрашивать» отклоняет, «Разрешить» разрешает уведомления всем открытым сайтам.",
   "permissions_choice_allow": "Разрешить",
   "permissions_choice_ask": "Спрашивать",
   "permissions_choice_never": "Никогда",

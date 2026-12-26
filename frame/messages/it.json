@@ -5023,6 +5023,7 @@
   "section_permissions_description": "Scegli le autorizzazioni predefinite per i siti e gestisci le eccezioni.",
   "permissions_defaults_title": "Autorizzazioni predefinite",
   "permissions_default_desc": "Comportamento predefinito quando un sito richiede questa autorizzazione.",
+  "permissions_notifications_desc": "Zephium non può ancora chiedere per ogni sito: Chiedi rifiuta, Consenti permette le notifiche a tutti i siti aperti.",
   "permissions_choice_allow": "Consenti",
   "permissions_choice_ask": "Chiedi",
   "permissions_choice_never": "Mai",
