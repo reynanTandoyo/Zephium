@@ -253,10 +253,12 @@ fn request_kinds(kind: PagePermissionRequestKind) -> &'static [PagePermissionKin
     const MEDIA: &[PagePermissionKind] =
         &[PagePermissionKind::Camera, PagePermissionKind::Microphone];
     const LOCATION: &[PagePermissionKind] = &[PagePermissionKind::Geolocation];
+    const NOTIFICATIONS: &[PagePermissionKind] = &[PagePermissionKind::Notifications];
     match kind {
         PagePermissionRequestKind::Single(PagePermissionKind::Camera) => CAMERA,
         PagePermissionRequestKind::Single(PagePermissionKind::Microphone) => MICROPHONE,
         PagePermissionRequestKind::Single(PagePermissionKind::Geolocation) => LOCATION,
+        PagePermissionRequestKind::Single(PagePermissionKind::Notifications) => NOTIFICATIONS,
         PagePermissionRequestKind::CameraAndMicrophone => MEDIA,
         PagePermissionRequestKind::Single(_) => &[],
     }
