@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { Camera01Icon, Location01Icon, Mic01Icon } from "@hugeicons/core-free-icons";
+  import {
+    Camera01Icon,
+    Location01Icon,
+    Mic01Icon,
+    Notification01Icon,
+  } from "@hugeicons/core-free-icons";
   import { onMount } from "svelte";
   import type {
     PagePermissionPromptDecisionInput,
@@ -23,21 +28,36 @@
   let camera = $derived(prompt.kinds.includes("camera"));
   let microphone = $derived(prompt.kinds.includes("microphone"));
   let location = $derived(prompt.kinds.includes("geolocation"));
+  let notifications = $derived(prompt.kinds.includes("notifications"));
   // The exact origin names the site, as Chrome does: only a secure scheme
   // goes unsaid; http and any port stay in view.
   let site = $derived(
     prompt.origin.startsWith("https://") ? prompt.origin.slice("https://".length) : prompt.origin,
   );
   let title = $derived(
-    location
-      ? m.page_permission_title_location({ site })
-      : camera && microphone
-        ? m.page_permission_title_both({ site })
-        : camera
-          ? m.page_permission_title_camera({ site })
-          : m.page_permission_title_microphone({ site }),
+    notifications
+      ? m.page_permission_title_notifications({ site })
+      : location
+        ? m.page_permission_title_location({ site })
+        : camera && microphone
+          ? m.page_permission_title_both({ site })
+          : camera
+            ? m.page_permission_title_camera({ site })
+            : m.page_permission_title_microphone({ site }),
   );
-  let icon = $derived(location ? Location01Icon : camera ? Camera01Icon : Mic01Icon);
+  let icon = $derived(
+    notifications
+      ? Notification01Icon
+      : location
+        ? Location01Icon
+        : camera
+          ? Camera01Icon
+          : Mic01Icon,
+  );
+  // Notifications also come while the site is not being visited.
+  let allowAlways = $derived(
+    notifications ? m.permissions_choice_allow() : m.page_permission_allow_always(),
+  );
   // macOS gives no position to a browser the person turned it off for.
   let systemOff = $derived(location && prompt.blocked_by_system);
   let described = $derived(
@@ -122,7 +142,7 @@
         aria-busy={busy || undefined}
         onclick={() => respond("always_allow")}
       >
-        {m.page_permission_allow_always()}
+        {allowAlways}
       </Button>
       <Button
         variant="secondary"

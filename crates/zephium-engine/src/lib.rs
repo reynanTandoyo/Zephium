@@ -3208,7 +3208,13 @@ impl Engine for WebviewEngine {
                 });
             }))
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            NativeDispatch::from_scheduled(self.run(move || {
+                host::notification_question::settle(profile, item, request, settlement);
+            }))
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             let _ = (profile, item, request, settlement);
             NativeDispatch::Unsupported

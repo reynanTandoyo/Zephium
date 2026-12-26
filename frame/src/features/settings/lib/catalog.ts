@@ -813,7 +813,7 @@ export const fields = {
   "permissions.default.notifications": {
     section: "permissions",
     label: m.pref_privacy_notifications,
-    description: m.permissions_notifications_desc,
+    description: m.permissions_default_desc,
     initial: "ask",
     options: [
       { value: "allow", label: m.permissions_choice_allow },

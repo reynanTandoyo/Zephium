@@ -484,6 +484,7 @@ if ($List) {
 $failed = @()
 $skipped = 0
 $results = @{}
+$narrowed = @{}
 function Add-Result($step, [string]$status, $secs) {
   $results[$step.Name] = [pscustomobject]@{ Name = $step.Name; Status = $status; Secs = $secs }
 }
@@ -532,6 +533,7 @@ function Start-Step($step, [bool]$cargoIdle) {
     return $null
   }
   $safeName = $step.Name -replace '[^A-Za-z0-9]', '_'
+  if (@(Get-NarrowedFiles $step).Count -gt 0) { $narrowed[$step.Name] = $true }
   $run = [pscustomobject]@{
     Step = $step; Key = $key; Commands = @($step.Parts); Part = 0; Code = 0; Process = $null
     Log = Join-Path $cacheDir "$safeName.log"; Json = $null; Narrow = @(Get-NarrowedFiles $step); Started = Get-Date
@@ -667,6 +669,33 @@ if ($failed.Count -gt 0) {
   Write-Output "phase-test: FAILED steps: $($failed -join ', ')"
   Write-Output "phase-test: fix them all and commit; the next run repeats only the steps whose inputs changed or that failed (Vitest steps: only the failed files)."
   exit 1
+}
+# phase runs each task's own check after this script, unless the script names the
+# task as covered (T-1243): its tests really ran here, in this run, whole. A step
+# that was skipped or narrowed to failed files covers nothing, and a check in any
+# other form than the ones below is left to phase.
+function Test-Covered([string]$verify) {
+  $ran = { param($name) $results.ContainsKey($name) -and $results[$name].Status -eq "ok" -and -not $narrowed.ContainsKey($name) }
+  if ($verify -match '^cargo test -p (?<crate>[a-z-]+)( --lib)? --locked( [A-Za-z0-9_:]+)?$') { return (& $ran "test:$($Matches.crate)") }
+  if ($verify -match '^pnpm --dir frame exec vitest run --project unit( src/[^\s]+)+$') { return (& $ran "frame-unit") }
+  if ($verify -match '^pnpm --dir frame exec vitest run --project component (?<file>src/[^\s]+\.component\.test\.ts)$') {
+    $file = $Matches.file
+    foreach ($step in @($steps | Where-Object { $_.Name -like "frame-component:*" })) {
+      $folder = $step.Name.Substring("frame-component:".Length)
+      if (-not $file.StartsWith("$folder/")) { continue }
+      $named = @(($step.Command -split ' ') | Where-Object { $_ -like "src/*" })
+      if ($named -contains $file -or $named -contains $folder) { return (& $ran $step.Name) }
+    }
+  }
+  return $false
+}
+if ($env:PHASE_TASK_CHECKS_PATH -and $env:PHASE_COVERED_CHECKS_PATH -and (Test-Path $env:PHASE_TASK_CHECKS_PATH)) {
+  $covered = @(Get-Content $env:PHASE_TASK_CHECKS_PATH -Encoding UTF8 | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } |
+      Where-Object { Test-Covered $_.verify.Trim() } | ForEach-Object { $_.task })
+  if ($covered.Count -gt 0) {
+    Add-Content -Path $env:PHASE_COVERED_CHECKS_PATH -Value $covered -Encoding UTF8
+    Write-Output "phase-test: covered task checks: $($covered -join ', ')"
+  }
 }
 Write-Output "phase-test: all $($steps.Count) steps passed ($skipped skipped as already passed)."
 exit 0

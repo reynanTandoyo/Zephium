@@ -145,3 +145,17 @@ test("the card leaves keys and focus with whatever else has them", async () => {
   expect(native.respond).not.toHaveBeenCalled();
   field.remove();
 });
+
+test("a question for notifications names them and allows without a promise about visits (T-1240)", async () => {
+  const shown: PagePermissionPromptEntryView = { ...prompt(true, true), kinds: ["notifications"] };
+  const screen = await render(PagePermissionPrompt, { prompt: shown });
+  await expect
+    .element(screen.getByText("meet.example wants to show you notifications"))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Allow while visiting the site" }))
+    .not.toBeInTheDocument();
+  await settle();
+  await screen.getByRole("button", { name: "Allow", exact: true }).click();
+  expect(native.respond).toHaveBeenLastCalledWith(shown, "always_allow");
+});

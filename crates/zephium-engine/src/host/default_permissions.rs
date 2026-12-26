@@ -67,6 +67,15 @@ pub(super) fn answered(
     decide(stored, answer, private)
 }
 
+/// Whether the person is asked for `kind` when nothing was decided.
+#[cfg(target_os = "windows")]
+pub(super) fn asks(kind: PermissionKind) -> bool {
+    KINDS
+        .iter()
+        .position(|(_, known)| *known == kind)
+        .is_some_and(|at| DEFAULTS[at].load(Ordering::Acquire) == ASK)
+}
+
 fn decide(stored: u8, answer: PermissionResponse, private: bool) -> PermissionResponse {
     match (stored, answer) {
         (NEVER, PermissionResponse::Prompt) => PermissionResponse::Deny,

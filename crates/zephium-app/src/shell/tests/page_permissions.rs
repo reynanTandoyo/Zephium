@@ -1337,3 +1337,92 @@ fn a_location_request_macos_refuses_tells_chrome_so() {
     assert_eq!(prompt.kinds, [PagePermissionKindView::Geolocation]);
     assert!(prompt.blocked_by_system);
 }
+
+fn notifications(id: u64) -> PagePermissionRequest {
+    request(
+        id,
+        PagePermissionRequestKind::Single(PagePermissionKind::Notifications),
+    )
+}
+
+/// Fork (T-1240): the engine keeps these decisions, so the store has no part.
+#[test]
+fn notifications_are_asked_at_once_and_the_engine_keeps_the_answer() {
+    use PagePermissionRequestSettlement::{AllowAlways, DenyAlways};
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, engine, _screen, _queue, profile, item) = ready_shell(store.clone());
+    for (id, decision) in [
+        (301, PagePermissionPromptDecision::AlwaysAllow),
+        (302, PagePermissionPromptDecision::AlwaysDeny),
+    ] {
+        ask(&mut shell, profile, item, &notifications(id));
+        assert!(shell.page_permissions.is_visible());
+        assert!(shell.page_permissions.visible_rememberable());
+        answer(&mut shell, profile, item, &notifications(id), decision);
+        assert!(!shell.page_permissions.has_pending());
+    }
+    assert_eq!(settled(&engine), [(301, AllowAlways), (302, DenyAlways)]);
+    assert!(store
+        .page_permission_mutation_calls
+        .lock()
+        .unwrap()
+        .is_empty());
+    assert!(!shell.page_permissions.failed_until_restart());
+}
+
+#[test]
+fn notifications_allowed_this_time_are_not_kept() {
+    use PagePermissionRequestSettlement::Allow;
+    let (mut shell, engine, _screen, _queue, profile, item) =
+        ready_shell(Arc::new(FakeStore::default()));
+    ask(&mut shell, profile, item, &notifications(311));
+    answer(
+        &mut shell,
+        profile,
+        item,
+        &notifications(311),
+        PagePermissionPromptDecision::AllowOnce,
+    );
+    // The same document is not asked twice.
+    ask(&mut shell, profile, item, &notifications(312));
+    assert!(!shell.page_permissions.has_pending());
+    assert_eq!(settled(&engine), [(311, Allow), (312, Allow)]);
+}
+
+#[test]
+fn a_private_window_never_keeps_a_notification_decision() {
+    use PagePermissionRequestSettlement::Deny;
+    let (mut shell, engine, _screen, _queue, profile, item) =
+        ready_shell(Arc::new(FakeStore::default()));
+    make_private(&mut shell, profile);
+    ask(&mut shell, profile, item, &notifications(321));
+    assert!(shell.page_permissions.is_visible());
+    assert!(!shell.page_permissions.visible_rememberable());
+    answer(
+        &mut shell,
+        profile,
+        item,
+        &notifications(321),
+        PagePermissionPromptDecision::AlwaysAllow,
+    );
+    assert!(settled(&engine).is_empty(), "nothing is allowed");
+    answer(
+        &mut shell,
+        profile,
+        item,
+        &notifications(321),
+        PagePermissionPromptDecision::DenyOnce,
+    );
+    assert_eq!(settled(&engine), [(321, Deny)]);
+}
+
+#[test]
+fn a_background_page_is_refused_notifications_without_a_question() {
+    use PagePermissionRequestSettlement::Deny;
+    let (mut shell, engine, _screen, _queue, profile, item) =
+        ready_shell(Arc::new(FakeStore::default()));
+    shell.handle(Command::SetWindowFocused(false));
+    ask(&mut shell, profile, item, &notifications(331));
+    assert!(!shell.page_permissions.has_pending());
+    assert_eq!(settled(&engine), [(331, Deny)]);
+}

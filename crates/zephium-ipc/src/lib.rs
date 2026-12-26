@@ -444,6 +444,8 @@ pub enum PagePermissionKindView {
     Camera,
     Microphone,
     Geolocation,
+    /// Asked on Windows only (fork, T-1240).
+    Notifications,
 }
 
 /// One exact, foreground page-permission request. Every identity is an opaque

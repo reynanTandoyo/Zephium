@@ -2918,6 +2918,25 @@ impl EngineHost {
                 }
             })
         };
+        // Fork (T-1240): WebView2 asks nobody about notifications.
+        #[cfg(target_os = "windows")]
+        {
+            let question_permit = event_permit.clone();
+            let question_sink = self.sink.clone();
+            super::notification_question::install(
+                &view,
+                super::notification_question::Asker {
+                    window: permission_window,
+                    profile: partition.profile(),
+                    item: id.clone(),
+                    permit: event_permit.clone(),
+                    navigation: navigation.clone(),
+                },
+                move |event| {
+                    question_permit.emit(&question_sink, event);
+                },
+            );
+        }
         // Whether the page makes sound, from the engine's own notification.
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let audio_observer = {

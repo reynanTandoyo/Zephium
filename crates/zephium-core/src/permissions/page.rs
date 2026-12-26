@@ -307,6 +307,11 @@ pub struct PagePermissionRequest {
 pub enum PagePermissionRequestSettlement {
     Allow,
     Deny,
+    /// Allow, and the engine keeps the decision for the site in its profile
+    /// (fork, T-1240: notifications on Windows).
+    AllowAlways,
+    /// Deny, kept the same way.
+    DenyAlways,
 }
 
 impl RememberedPagePermission {

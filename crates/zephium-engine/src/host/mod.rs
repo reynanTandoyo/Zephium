@@ -63,6 +63,9 @@ mod page_permissions;
 pub(crate) mod page_reader;
 // Fork (T-1242): default answers to what websites ask for.
 pub mod default_permissions;
+// Fork (T-1240): a website's question for notifications on Windows.
+#[cfg(target_os = "windows")]
+pub(crate) mod notification_question;
 // Fork (T-1231): the article's pictures for Reader view.
 mod page_pictures;
 #[cfg(any(target_os = "macos", target_os = "windows"))]

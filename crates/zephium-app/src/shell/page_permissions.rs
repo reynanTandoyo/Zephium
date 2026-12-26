@@ -30,6 +30,17 @@ const PAGE_PERMISSION_PROMPTS_ENABLED: bool = cfg!(any(
     )
 ));
 
+/// Fork (T-1240): notifications are asked for on Windows, and the engine keeps
+/// the decisions itself: a website reads its state from there, and a decided
+/// site never asks again. Zephium's own store has no part in them.
+fn engine_remembers(kind: PagePermissionRequestKind) -> bool {
+    kind == PagePermissionRequestKind::Single(PagePermissionKind::Notifications)
+}
+
+fn prompts_enabled(kind: PagePermissionRequestKind) -> bool {
+    PAGE_PERMISSION_PROMPTS_ENABLED || (cfg!(target_os = "windows") && engine_remembers(kind))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReconciliationSource {
     Applied,
@@ -407,7 +418,7 @@ impl Shell {
             Some(ProfileKind::Default | ProfileKind::Named)
         );
         if !self.bootstrapped
-            || !PAGE_PERMISSION_PROMPTS_ENABLED
+            || !prompts_enabled(request.kind)
             || self.page_permissions.failed_until_restart
             || self.page_permissions.pending.is_some()
             || profile_kind.is_none()
@@ -429,7 +440,8 @@ impl Shell {
             .checked_add(PAGE_PERMISSION_SHELL_TIMEOUT)
             .unwrap_or(now);
         let request_id = request.id;
-        let phase = if rememberable {
+        let stored = rememberable && !engine_remembers(request.kind);
+        let phase = if stored {
             PagePermissionPhase::Loading
         } else {
             PagePermissionPhase::Prompting {
@@ -446,7 +458,7 @@ impl Shell {
             deadline,
             phase,
         };
-        if !rememberable {
+        if !stored {
             let authorities = empty_authorities(&pending.request);
             if let Some(decision) = decided(&authorities, |kind| {
                 self.page_permissions.document_decision(&pending, kind)
@@ -463,7 +475,7 @@ impl Shell {
         if let Some(queue) = &self.self_queue {
             queue.schedule_page_permission(profile, item, request_id, deadline);
         }
-        if !rememberable {
+        if !stored {
             if self.relayout() != NativeDispatch::Scheduled {
                 self.fail_page_permission_request(
                     profile,
@@ -756,6 +768,10 @@ impl Shell {
             });
         }
 
+        if engine_remembers(request_payload.kind) {
+            return Some(self.settle_engine_kept_permission(profile, item, request, desired));
+        }
+
         let Some(expected) = expected else {
             return Some(operation_result(
                 OperationOutcome::Rejected,
@@ -817,6 +833,34 @@ impl Shell {
             );
         }
         None
+    }
+
+    /// "Always" or "never" for a kind the engine keeps (fork, T-1240).
+    fn settle_engine_kept_permission(
+        &mut self,
+        profile: ProfileId,
+        item: ItemId,
+        request: PagePermissionRequestId,
+        desired: RememberedPagePermission,
+    ) -> OperationDisposition {
+        // A private window keeps nothing and is never offered this.
+        if !self.page_permissions.visible_rememberable() {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        let settlement = match desired {
+            RememberedPagePermission::Allow => PagePermissionRequestSettlement::AllowAlways,
+            RememberedPagePermission::Deny => PagePermissionRequestSettlement::DenyAlways,
+        };
+        self.invalidate_notification_sleep(Some(profile));
+        let native = self.settle_page_permission_with(profile, item, request, settlement, None);
+        if native == NativeDispatch::Scheduled {
+            operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
+        } else {
+            operation_result(
+                OperationOutcome::NativeAdmissionFailed,
+                OperationReason::NativeDispatchRejected,
+            )
+        }
     }
 
     pub(super) fn settle_page_permission_catalog_mutation(
@@ -1030,6 +1074,21 @@ impl Shell {
         decision: RememberedPagePermission,
         operation: Option<PagePermissionOperationCompletion>,
     ) -> NativeDispatch {
+        let settlement = match decision {
+            RememberedPagePermission::Allow => PagePermissionRequestSettlement::Allow,
+            RememberedPagePermission::Deny => PagePermissionRequestSettlement::Deny,
+        };
+        self.settle_page_permission_with(profile, item, request, settlement, operation)
+    }
+
+    fn settle_page_permission_with(
+        &mut self,
+        profile: ProfileId,
+        item: ItemId,
+        request: PagePermissionRequestId,
+        settlement: PagePermissionRequestSettlement,
+        operation: Option<PagePermissionOperationCompletion>,
+    ) -> NativeDispatch {
         let was_visible = self.page_permissions.is_visible();
         if self
             .page_permissions
@@ -1041,10 +1100,6 @@ impl Shell {
         if let Some(queue) = &self.self_queue {
             queue.cancel_page_permission(profile, item, request);
         }
-        let settlement = match decision {
-            RememberedPagePermission::Allow => PagePermissionRequestSettlement::Allow,
-            RememberedPagePermission::Deny => PagePermissionRequestSettlement::Deny,
-        };
         let native = self.settle_native_page_permission(profile, item, request, settlement);
         if let Some(operation) = operation {
             let (outcome, reason) = if native == NativeDispatch::Scheduled {
