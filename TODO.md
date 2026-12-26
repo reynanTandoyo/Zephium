@@ -24168,6 +24168,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): reynan, 2026-12-26: only Full page is affected; with the visible page the toolbar appears.
 - note (2026-12-26, reynan-claude): Correction: the first capture did answer, after 130.6 s (accepted 1798280569718, captured 1798280700282, 4.09 MB, ok=true). A second one was started at 1798280724216 and had no answer 27 s later, when reynan took a visible one. So it is extremely slow, not endless; measure where the time goes, and check whether an answer that comes after a cancel opens the editor unasked.
 
+### T-1247 · A screenshot that arrives late opens the editor unasked or counts as the wrong kind
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-app
+- why: Found in the code on 2026-12-26 after reynan's report about the toolbar (T-1246)
+- summary: onCaptured in screenshot-store opens the editor in every phase, also after Esc. pending_screenshot keeps one mode per tab: when a slow Full page is still running and another capture starts, the first answer takes the newer mode and the second one falls back to Visible. The toolbar itself is the same code for visible and full page and is only drawn once a picture has arrived; that part is fine.
+- files: crates/zephium-app/src/shell/engine_events.rs,crates/zephium-app/src/shell/operations.rs,crates/zephium-app/src/shell/mod.rs,frame/src/features/screenshot/,frame/src/app/browser/Shell.svelte
+- steps:
+  1. Give each capture request its own number, from the frame through the shell to the answer
+  2. Drop an answer whose number is not the one waited for, also after a cancel
+  3. Tests: cancel then late answer stays closed; full then region keeps both kinds apart
+- accept: After Esc no editor opens by itself; a late full page never appears in the area picker.
+- verify: pnpm --dir frame run typecheck
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
