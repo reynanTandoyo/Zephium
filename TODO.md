@@ -24254,6 +24254,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): reynan, 2026-12-26: the green 'Signed in again' must disappear by itself. It stays about 3 seconds, then the row folds away once and gently (no animation with reduced motion) and the folders move up to their normal place; it waits while the mouse or the keyboard focus is on the account's folders, so no click lands on the wrong folder. The block is only drawn while sign_in_failed is true, so the finished state needs its own short life. A failed sign-in stays until it is solved. Test: gone after the time, not before, and waits under the pointer.
 
+### T-1252 · Passwords and extensions: show every installed extension, NordVPN too, and no cut-off names
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: enhancement · area: frame
+- why: reynan, 2026-12-26, on Settings > Passwords and extensions: 'I cant see nordvpn here'
+- summary: The page has a card for Bitwarden only. NordVPN stands in one line of text there; its own card is on Privacy & security (VpnGroup). The names on the cards are cut off (Bitwarden Pass..., Add a password ...).
+- files: frame/src/features/settings/components/,frame/src/features/settings/tests/,frame/src/features/settings/lib/,frame/messages/
+- steps:
+  1. Move the VPN extensions group from Privacy & security to Passwords and extensions, below the password manager, with the same cards; Privacy & security keeps one row that leads there
+  2. Extensions group: one row for every other installed extension with its icon, name and switch, switched-off ones too; Manage extensions stays for the rest; an extension already shown above is not listed twice
+  3. Names on the cards take two lines instead of being cut off; Add cards say Add
+  4. Settings search for VPN and NordVPN leads to the new place; old page ids and native commands open it
+  5. Component tests for the three groups and for no extension installed
+- accept: Bitwarden and NordVPN are both on the page with icon, full name and switch; nothing is listed twice; searching VPN leads there.
+- verify: pnpm --dir frame run typecheck
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
