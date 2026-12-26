@@ -52,6 +52,8 @@ mod navigation;
 mod page_menu;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod page_open;
+#[cfg(target_os = "windows")]
+pub(crate) use page_open::OPEN_IN_GLANCE;
 mod page_ops;
 // Fork (T-959): page translation scripts.
 #[cfg(target_os = "macos")]

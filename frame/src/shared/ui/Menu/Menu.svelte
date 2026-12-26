@@ -25,6 +25,8 @@
         kind: "submenu";
         label: string;
         icon?: IconSvgElement;
+        /** A mark drawn in place of `icon`, as on an item. */
+        image?: string;
         entries: MenuEntry[];
       };
 </script>

@@ -22,6 +22,7 @@ import type {
   ExtensionActionsChanged,
   FindResultView,
   FloatCardStateV1,
+  PageMenuV1,
   ScreenshotCapturedView,
   ImportJobView,
   ItemsChanged,
@@ -109,6 +110,7 @@ export const nativeEventNames = {
   importProgress: "zephium:import-progress",
   find: "zephium:find",
   screenshot: "zephium:screenshot",
+  pageMenu: "zephium:page-menu",
   floatCard: "zephium:float-card",
   searchChanged: "zephium:search",
   layoutChanged: "zephium:layout",
@@ -183,6 +185,7 @@ export const events = {
   importProgress: scopedEvent<ImportJobView>(nativeEventNames.importProgress),
   find: scopedEvent<FindResultView>(nativeEventNames.find),
   screenshot: scopedEvent<ScreenshotCapturedView>(nativeEventNames.screenshot),
+  pageMenu: scopedEvent<PageMenuV1>(nativeEventNames.pageMenu),
   /** The card the float window shows now, or none, with its generation. */
   floatCard: scopedEvent<FloatCardStateV1>(nativeEventNames.floatCard),
   searchChanged: scopedEvent<SearchChanged>(nativeEventNames.searchChanged),

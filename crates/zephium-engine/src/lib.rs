@@ -54,6 +54,7 @@ pub use host::default_permissions::{
     default_permission_names, set_default_permission, DefaultPermission,
 };
 // Fork (T-1231): the article's pictures for Reader view.
+pub mod own_page_menu;
 pub mod page_article;
 pub mod page_pictures;
 // Fork (T-959): in-place page translation scripts.
@@ -2014,6 +2015,24 @@ impl WebviewEngine {
             |done| done(Vec::new()),
             move |host, done| host.page_pictures(tab, epoch, done),
         );
+    }
+
+    /// Fork (T-1249): who shows the right-click menus of pages in the main
+    /// window. `callback` runs on the main thread and must have every menu
+    /// answered through `page_menu_answer`, `Late` included.
+    pub fn set_on_page_menu(&self, callback: own_page_menu::PageMenuCallback) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || platform::windows::own_page_menu::listen(callback));
+        #[cfg(not(target_os = "windows"))]
+        let _ = callback;
+    }
+
+    /// Confirms or ends the menu numbered `menu`; an old number does nothing.
+    pub fn page_menu_answer(&self, menu: u32, answer: own_page_menu::PageMenuAnswer) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || platform::windows::own_page_menu::answer(menu, answer));
+        #[cfg(not(target_os = "windows"))]
+        let _ = (menu, answer);
     }
 
     /// Registers a host callback invoked on non-private Windows network blocks.

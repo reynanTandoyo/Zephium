@@ -15,6 +15,8 @@ mod glance_menu;
 #[cfg(target_os = "windows")]
 pub(super) use glance_menu::add_open_in_glance;
 #[cfg(target_os = "windows")]
+pub(crate) use glance_menu::OPEN_IN_GLANCE;
+#[cfg(target_os = "windows")]
 mod windows_save;
 #[cfg(target_os = "windows")]
 pub(super) use windows_save::ResourceSave;

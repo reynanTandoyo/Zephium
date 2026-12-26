@@ -685,6 +685,8 @@ fn a_held_page_menu_runs_the_row_chosen_later() {
     );
     let held: Rc<RefCell<Option<Held>>> = Rc::default();
     let holder = held.clone();
+    let own_ran = Rc::new(std::cell::Cell::new(false));
+    let ran_own = own_ran.clone();
     let loads = Rc::new(std::cell::Cell::new(0));
     let loaded = loads.clone();
     let mut context = wry::WebContext::new(Some(profile.path().to_owned()));
@@ -697,7 +699,43 @@ fn a_held_page_menu_runs_the_row_chosen_later() {
             }
         })
         .with_url(&address)
-        .with_native_context_menu_handler(move |_, args| {
+        .with_native_context_menu_handler(move |controller, args| {
+            // A row of the host's own is chosen by its number like any other.
+            let environment: ICoreWebView2Environment9 = unsafe {
+                controller
+                    .CoreWebView2()
+                    .unwrap()
+                    .cast::<ICoreWebView2_2>()
+                    .unwrap()
+                    .Environment()
+                    .unwrap()
+                    .cast()
+                    .unwrap()
+            };
+            let own = unsafe {
+                environment.CreateContextMenuItem(
+                    windows::core::w!("Mine"),
+                    None::<&windows::Win32::System::Com::IStream>,
+                    COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
+                )
+            }
+            .unwrap();
+            let ran = ran_own.clone();
+            let mut token = 0;
+            unsafe {
+                own.add_CustomItemSelected(
+                    &webview2_com::CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
+                        ran.set(true);
+                        Ok(())
+                    })),
+                    &mut token,
+                )
+                .unwrap();
+                args.MenuItems()
+                    .unwrap()
+                    .InsertValueAtIndex(0, &own)
+                    .unwrap();
+            }
             let deferral = unsafe { args.GetDeferral() }.unwrap();
             *holder.borrow_mut() = Some((args.clone(), deferral));
             false
@@ -776,6 +814,8 @@ fn a_held_page_menu_runs_the_row_chosen_later() {
     assert_eq!((title().as_str(), loads.get()), ("start", 2));
     choose(Some("Two"));
     until(|| title() == "picked two");
+    choose(Some("Mine"));
+    until(|| own_ran.get());
     choose(Some("reload"));
     until(|| loads.get() == 3);
 }

@@ -46,6 +46,7 @@ mod audio;
 pub use audio::{install_audio_observer, AudioObserver};
 mod automatic_pip;
 // Fork (T-1231): the article's pictures for Reader view.
+pub(crate) mod own_page_menu;
 mod page_article;
 pub(crate) use page_article::page_article;
 mod page_pictures;

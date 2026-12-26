@@ -134,6 +134,7 @@ mod oauth_builtin;
 #[cfg(target_os = "windows")]
 mod onboarding_host;
 mod overlay;
+mod own_page_menu;
 mod page_assist;
 mod page_menu;
 mod page_source;
@@ -2289,6 +2290,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_permission_card_host,
             chrome_modal,
             menu_float::chrome_menu_float,
+            own_page_menu::page_menu_answer,
             tab_set_muted,
             media_player,
             site_permissions,
@@ -2492,6 +2494,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             UiCommand,
             FindChanged,
             ScreenshotCaptured,
+            own_page_menu::PageMenuAsked,
             MediaPlayerChanged,
             SearchChanged,
             LayoutChanged,
@@ -8314,6 +8317,8 @@ fn finish_browser_setup(
     if !startup_engine.install(engine.clone()) {
         return Err(std::io::Error::other("startup engine cleanup owner is already armed").into());
     }
+    #[cfg(feature = "work-product")]
+    own_page_menu::install(app, &engine);
     engine.set_on_block(Arc::new(
         |page_host, request_host, kind, source_list, rule| {
             let kind = match kind {

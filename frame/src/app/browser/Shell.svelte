@@ -26,8 +26,9 @@
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
   import { createScreenshotStore, loadScreenshotOverlay } from "$features/screenshot";
+  import { loadPageMenu } from "$features/page-menu";
   import { events as screenshotNativeEvents } from "$shared/ipc/native-events";
-  import type { ScreenshotModeView, ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
+  import type { PageMenuV1, ScreenshotModeView, ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
   import { sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList, loadTabMenu } from "$features/tabs";
@@ -510,6 +511,25 @@
         if (screenshot.onCaptured(event.payload) && event.payload.error) {
           notices.show(m.screenshot_capture_failed());
         }
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  });
+
+  // Fork (T-1249): a page's right-click menu, drawn here in Zephium's own look.
+  let pageMenuAsked = $state.raw<PageMenuV1 | null>(null);
+  $effect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void screenshotNativeEvents.pageMenu
+      .listen((event) => {
+        if (active) pageMenuAsked = event.payload;
       })
       .then((fn) => {
         if (active) unlisten = fn;
@@ -1122,6 +1142,11 @@
       onSave={saveScreenshotInPieces}
       onNotice={(msg) => notices.show(msg)}
     />
+  {/await}
+{/if}
+{#if pageMenuAsked}
+  {#await loadPageMenu() then { default: PageMenu }}
+    <PageMenu request={pageMenuAsked} />
   {/await}
 {/if}
 {#if tabs.tabMenuRequest()}

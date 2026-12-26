@@ -1651,6 +1651,11 @@ impl EngineHost {
                 let page_entries = self.page_menu.clone();
                 let page_item = id.clone();
                 let page_sink = self.sink.clone();
+                // Fork (T-1249): the interface draws the finished menu.
+                let main_window = match self.parent.0 {
+                    raw_window_handle::RawWindowHandle::Win32(handle) => handle.hwnd.get(),
+                    _ => 0,
+                };
                 builder = builder.with_native_context_menu_handler(move |controller, args| {
                     let admitted = super::page_open::filter_windows_context_menu(
                         &menu_permit,
@@ -1714,6 +1719,15 @@ impl EngineHost {
                                     );
                                 }),
                             );
+                            if crate::platform::windows::own_page_menu::offer(
+                                controller,
+                                args,
+                                &menu_navigation,
+                                main_window,
+                                &entries,
+                            ) {
+                                return false;
+                            }
                         }
                     }
                     admitted

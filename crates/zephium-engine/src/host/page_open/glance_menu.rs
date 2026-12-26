@@ -22,6 +22,8 @@ pub(in crate::host) fn glance_link(url: &str) -> Option<String> {
 
 #[cfg(target_os = "windows")]
 pub(in crate::host) use windows::add_open_in_glance;
+#[cfg(target_os = "windows")]
+pub(crate) use windows::LABEL as OPEN_IN_GLANCE;
 
 #[cfg(target_os = "windows")]
 mod windows {
@@ -35,7 +37,7 @@ mod windows {
 
     /// The menu item's text. Native menus are drawn by the runtime, which
     /// has no catalog of ours, so this is the one English label.
-    const LABEL: &str = "Open in Glance";
+    pub(crate) const LABEL: &str = "Open in Glance";
 
     /// Adds "Open in Glance" to the menu in `args` when it was opened on a
     /// link. `on_select` gets the link once the person chooses it, and only
