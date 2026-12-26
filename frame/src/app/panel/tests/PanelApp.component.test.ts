@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-svelte";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import type { PanelState } from "$shared/ipc/bindings";
@@ -38,6 +38,13 @@ vi.mock("$shared/ipc/bindings", async () => {
     panelIntent: async () => true,
   });
 });
+
+// The tests are about the order of the startup, not about how long the test
+// server needs to serve the launcher's files for the first time.
+beforeAll(async () => {
+  const search = await vi.importActual<typeof import("$features/search")>("$features/search");
+  await search.loadLauncherPanel();
+}, 30_000);
 
 let finishLoading: () => void;
 beforeEach(() => {

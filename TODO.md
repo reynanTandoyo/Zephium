@@ -23114,8 +23114,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, phase-T-1194-claude): done — PermissionToggle waits for the menu's queued focus move before ArrowDown; MessageListSelect parks the pointer on an empty spot before comparing colours. Tests not run in CODE (deferred).
 
 ### T-1195 · The ad blocker's filter lists have not updated since 4 December: its cleanup refuses the fork's own folder
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: bug · area: crates/zephium-blocker-update
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23130,16 +23130,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Lists refresh again on the installed app without touching the profile folder; a failure leaves its kind in the log.
 - verify: $env:AWS_LC_SYS_PREBUILT_NASM = '1'; cargo test --config scripts/fork/user-folder-runner.toml -p zephium-blocker-update --features official-https --locked official_store
 - attempts: 1
+- verified: 2026-12-26
 - commit: f677ee82ae14f642769bf4b026dce7aa37430246
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): forced claim (files held by T-1220)
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator; clippy, typecheck and eslint pass
 - note (2026-12-25, phase): stuck — verify failed after done: NASM command not found! Build cannot continue. | note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace | warning: build failed, waiting for other jobs to finish...
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1196 · Mail: the Sent folder shows the person's own name on every row instead of the recipient
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23152,6 +23154,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Sent lists who the mail went to.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MessageListRecipient.component.test.ts
 - attempts: 1
+- verified: 2026-12-26
 - commit: ce771c2cf
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): forced set (owner was phase-T-1196-claude)
@@ -23162,10 +23165,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, phase-T-1196-claude): verify deferred
 - note (2026-12-25, phase-T-1196-claude): done — Checked against the task: on main as ce771c2cf
 - note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1197 · Mail: a failed sign-in shows only deep in Settings
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23178,15 +23182,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A failed account is visible in Mail without opening anything.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/FolderTreeSignIn.component.test.ts src/features/accounts/tests/AccountsList.component.test.ts
 - attempts: 1
+- verified: 2026-12-26
 - commit: 3eaea6415d7353caf59cd3841becf66537f76678
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, phase-T-1197-claude): verify deferred
 - note (2026-12-25, phase-T-1197-claude): done — Warning mark with spoken label on the failed account's own row in Mail sidebar (folded too) and in Settings > Accounts; click lands on Sign in again. Component tests added, not run (CODE); check deferred.
 - note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1198 · Calendar: Save and Cancel of a new event are cut off at the bottom of the window
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23197,12 +23203,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Save is visible at every window height.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/EventEditorFoot.component.test.ts
 - attempts: 1
+- verified: 2026-12-26
 - commit: 60536d37431d242e335879273cbf222204d796b3
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): forced set (owner was phase-T-1198-claude)
 - note (2026-12-25, phase-T-1198-claude): verify deferred
 - note (2026-12-25, phase-T-1198-claude): done — EventEditor: Save, Cancel and a save error sit in a sticky foot at the panel's bottom; fields scroll above it. Not run in CODE; live look pending.
 - note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1199 · Reader view loses headings, pictures and links and puts spaces before commas
 - status: open
@@ -23246,8 +23254,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1201 · Calendar month: '1 more' although the day has room for it
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: UI review of 2026-12-25 on the installed app, asked for by reynan: "be honest, I want to know what I have missed".
@@ -23260,11 +23268,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Events are hidden only when the cell is full.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/MonthGridRows.component.test.ts
 - attempts: 1
+- verified: 2026-12-26
 - commit: 7428b57cfc19a5864559e369dcc79c524e198066
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator; quick checks (typecheck, eslint, prettier) pass
 - note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1202 · Small wording and format mistakes from the UI review
 - status: open
@@ -23315,8 +23325,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator together with the other Mail and Calendar tasks; typecheck, eslint, stylelint pass
 
 ### T-1205 · The Resources page is the heaviest page: about 45% of a core while it is open
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: Performance check of 2026-12-25: every other page rests at 0 to 4% of a core.
@@ -23328,11 +23338,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The page stays under 8% of a core while open.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/resources
 - attempts: 1
+- verified: 2026-12-26
 - commit: 3e7463261eaa9b0ccf294d31354253fcf5e1a75f
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, reynan-claude): verify deferred
 - note (2026-12-25, reynan-claude): done — Written by the orchestrator; quick checks (typecheck, eslint, prettier) pass
 - note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1206 · Mail: one load in seven waits longer than 2 seconds for the server
 - status: done
@@ -23550,8 +23562,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, reynan-claude): added
 
 ### T-1220 · Settings: search finds everyday words and every page
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1209
 - why: Review of 2026-12-25, asked for by reynan; plan of the same day
@@ -23564,6 +23576,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every word of the test list finds its setting; no page is missing from search.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/settings/tests/settings-words.test.ts src/features/settings/tests/settings-model.test.ts
 - attempts: 1
+- verified: 2026-12-26
 - commit: 2535834f22a668a93dde0248b3c937949c08a911
 - note (2026-12-25, reynan-claude): added
 - note (2026-12-25, phase-T-1220-claude): verify deferred
@@ -23572,6 +23585,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-25, phase-T-1220-claude): verify deferred
 - note (2026-12-25, phase-T-1220-claude): done — Also Bitwarden, extension, voice, incognito, 24-hour, working hours; test not run (CODE)
 - note (2026-12-25, phase): stuck — verify failed after done: RUN  v4.1.12 C:/Project/Zephium/frame | 23:34:35 [vite-plugin-svelte] src/session/motion.svelte.ts:5:17 This reference only captures the initial value of `launch`. Did you mean to reference it inside a closure instead? | https://svelte.dev/e/state_referenced_locally
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1221 · Mail: writing a mail is easy to read and starts with formatting
 - status: done

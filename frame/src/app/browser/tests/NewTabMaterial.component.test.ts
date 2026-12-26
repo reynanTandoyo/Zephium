@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { tabFixture, revision, spaceFixture } from "$shared/testing/fixtures";
@@ -8,6 +8,7 @@ import { surface } from "$domain/surface";
 import { preferences } from "$domain/preferences";
 import { adoptMode } from "$session/sidebar-mode.svelte";
 import { retryImage } from "$session/newtab-background.svelte";
+import { loadNewTab } from "$features/newtab";
 import Shell from "../Shell.svelte";
 
 vi.mock("$shared/platform", () => ({ IS_WINDOWS: true, IS_MAC: false }));
@@ -37,6 +38,10 @@ vi.mock("$shared/ipc/bindings", async () => {
     timeCall: async () => ({ kind: "focus_days", days: [] }),
   });
 });
+// The new tab's files are served once before the checks that wait for it.
+beforeAll(async () => {
+  await loadNewTab();
+}, 30_000);
 afterEach(() => {
   caption.shown = false;
   caption.replay.mockClear();
