@@ -24217,6 +24217,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-engine --features agentic-browser --locked page_menu
 - note (2026-12-26, reynan-claude): added
 
+### T-1250 · Mail list: a visible way to select several mails
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: frame
+- why: reynan, 2026-12-26: 'in the email there is no option to multi select'
+- summary: Selecting several mails exists (T-358, T-359: Ctrl+click, Shift+click, Shift+arrows, Ctrl+A; the right-click menu, the toolbar and dragging act on all), but nothing on screen shows it. Add tick boxes and a bar with the count and the common actions.
+- files: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/components/MailPage.svelte,frame/src/features/mail/lib/,frame/src/features/mail/tests/,frame/src/domain/mail/mail.svelte.ts,frame/messages/
+- steps:
+  1. A tick box per row, shown on hover and focus and on all rows once one is ticked; it takes a place that is already there, so no text moves (docs/fork-ui-rules.md)
+  2. Ticking does not open the mail and does not mark it read
+  3. While mails are ticked the filter row (All, Unread, Flagged, Attachments) shows the count, Select all, Mark read or unread, Archive, Delete, Move and Close, at the same height
+  4. Same store selection as Ctrl+click and Shift+click; Escape ends it; names for screen readers in 13 catalogs
+  5. Say clearly whether Select all means the loaded mails or the whole folder
+  6. Component tests: tick two, act, Escape, no mail opened
+- accept: Several mails can be ticked with the mouse alone and marked read, archived, deleted or moved together; nothing in the list shifts; no mail is opened or marked read by ticking.
+- verify: pnpm --dir frame run typecheck
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
