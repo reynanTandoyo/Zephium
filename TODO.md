@@ -23931,8 +23931,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — The chart glided 30 bars per sample; it now jumps, and number formats are kept
 
 ### T-1235 · Ad blocker switches itself off when the optional lists are on (limit of 50,000 hide rules)
-- status: done
-- owner: reynan-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 3 · type: bug · area: backend
 - milestone: T-1208
 - why: Live check of batch 43/44, 2026-12-26. Hidden until T-1195 because the lists could not be read before.
@@ -23945,11 +23945,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Log one line for each outcome
 - accept: With all optional lists on, protection is active after a restart; if a list has to be left out, the base lists still block.
 - verify: cargo test -p zephium-blocker --locked cosmetics
+- attempts: 1
 - commit: 89f3eff84eb6a1717bec07de7d96afac45575296
-- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Shared rules count once, too large lists are left out, working addresses, notice in Settings, log lines
+- note (2026-12-26, phase): stuck — verify failed after done: worker::tests::the_badware_list_s_cosmetics_stay_in_the_policy | test result: FAILED. 15 passed; 3 failed; 0 ignored; 0 measured; 174 filtered out; finished in 0.15s | error: test failed, to rerun pass `-p zephium-blocker --lib`
 
 ### T-1236 · Reader view shows two bullet points per list entry
 - status: done
@@ -23963,6 +23964,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Rename the class or draw one bullet only
 - accept: One bullet per entry.
 - verify: pnpm --dir frame exec vitest run --project component src/features/reader
+- verified: 2026-12-26
 - commit: 89f3eff84eb6a1717bec07de7d96afac45575296
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -23981,6 +23983,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Keep the room for the scrollbar on every page
 - accept: The title stands at the same place on every page.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/SettingsTabs.component.test.ts
+- verified: 2026-12-26
 - commit: 89f3eff84eb6a1717bec07de7d96afac45575296
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -23999,6 +24002,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Show the two buttons only when pointing at the row or using the keyboard, without moving the title
 - accept: Titles use the whole row width.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/HistoryViewLayout.component.test.ts
+- verified: 2026-12-26
 - commit: 89f3eff84eb6a1717bec07de7d96afac45575296
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -24017,6 +24021,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Show long pictures at the width of the window and let them scroll
 - accept: A full Wikipedia page can be read and drawn on in the editor.
 - verify: pnpm --dir frame exec vitest run --project component src/features/screenshot
+- verified: 2026-12-26
 - commit: 89f3eff84eb6a1717bec07de7d96afac45575296
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
@@ -24051,6 +24056,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Use one spelling
 - accept: Only Colour is used in the English texts.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AppearanceLook.component.test.ts
+- verified: 2026-12-26
 - commit: 89f3eff84eb6a1717bec07de7d96afac45575296
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
