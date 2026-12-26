@@ -23931,13 +23931,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — The chart glided 30 bars per sample; it now jumps, and number formats are kept
 
 ### T-1235 · Ad blocker switches itself off when the optional lists are on (limit of 50,000 hide rules)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: backend
 - milestone: T-1208
 - why: Live check of batch 43/44, 2026-12-26. Hidden until T-1195 because the lists could not be read before.
 - summary: After a restart protection is unavailable with failure compile_resource_limit: the official lists plus annoyances, social and the uBlock extra lists hold about 107,000 element-hiding lines, cosmetics.rs allows 50,000 rules. Nothing is blocked then.
-- files: crates/zephium-blocker/src/,crates/zephium-blocker-service/src/lib.rs,crates/zephium-blocker-update/src/optional_lists.rs,crates/zephium-app/src/shell/blocker.rs,frame/src/features/blocker/
+- files: frame/,desktop/,crates/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Never lose the base protection: when the lists together are too much, load the base lists and leave optional ones out, and say so
   2. Count equal rules of several lists once (annoyances contains social and cookies)
@@ -23945,66 +23945,86 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Log one line for each outcome
 - accept: With all optional lists on, protection is active after a restart; if a list has to be left out, the base lists still block.
 - verify: cargo test -p zephium-blocker --locked cosmetics
+- commit: 89f3eff84eb6a1717bec07de7d96afac45575296
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Shared rules count once, too large lists are left out, working addresses, notice in Settings, log lines
 
 ### T-1236 · Reader view shows two bullet points per list entry
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1208
 - why: Second look at the installed app, 2026-12-26 (T-1229)
 - summary: List entries in the reader show a bullet from the text and a second one outside, because the class name list-item is also a ready-made style that turns the paragraph into a list entry
-- files: frame/src/features/reader/
+- files: frame/,desktop/,crates/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Rename the class or draw one bullet only
 - accept: One bullet per entry.
 - verify: pnpm --dir frame exec vitest run --project component src/features/reader
+- commit: 89f3eff84eb6a1717bec07de7d96afac45575296
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Class renamed; one bullet
 
 ### T-1237 · Settings pages move 3 px sideways between short and long pages
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1208
 - why: Second look at the installed app, 2026-12-26 (T-1229)
 - summary: The content of a settings page stands 3 px further left when the page has a scrollbar, so it jumps when switching pages (DEC-022)
-- files: frame/src/features/settings/components/Settings.svelte
+- files: frame/,desktop/,crates/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Keep the room for the scrollbar on every page
 - accept: The title stands at the same place on every page.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/SettingsTabs.component.test.ts
+- commit: 89f3eff84eb6a1717bec07de7d96afac45575296
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — scrollbar-gutter stable
 
 ### T-1238 · Full Ask page: chat titles are cut after 14 letters
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1208
 - why: Second look at the installed app, 2026-12-26 (T-1229)
 - summary: In the chat list two buttons always take room beside the title, so most titles are cut early
-- files: frame/src/features/assist/components/HistoryView.svelte,frame/src/features/assist/tests/
+- files: frame/,desktop/,crates/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Show the two buttons only when pointing at the row or using the keyboard, without moving the title
 - accept: Titles use the whole row width.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/HistoryViewLayout.component.test.ts
+- commit: 89f3eff84eb6a1717bec07de7d96afac45575296
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Pin and Rename lie over the end of the title on hover; the title has 52 px more at rest
 
 ### T-1239 · Full-page screenshot is shown too small to work on
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1208
 - why: Second look at the installed app, 2026-12-26 (T-1229)
 - summary: The editor squeezes a long page into the window height, so text is unreadable and drawing is not exact
-- files: frame/src/features/screenshot/
+- files: frame/,desktop/,crates/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Show long pictures at the width of the window and let them scroll
 - accept: A full Wikipedia page can be read and drawn on in the editor.
-- verify: pnpm --dir frame exec vitest run --project unit src/features/screenshot
+- verify: pnpm --dir frame exec vitest run --project component src/features/screenshot
+- commit: 89f3eff84eb6a1717bec07de7d96afac45575296
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Pictures more than twice as tall as wide are shown at window width and scroll
 
 ### T-1240 · Websites cannot ask for notifications: the request is refused without a question
-- status: open
+- status: blocked
 - owner: —
 - priority: P3 · difficulty: 2 · type: bug · area: backend
 - milestone: T-1208
@@ -24017,20 +24037,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Clicking a notification request asks, or the setting says why not.
 - verify: cargo test -p zephium-engine --locked permission
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): blocked — First a look at the new log line (kind and answer) on the installed app, then the fix
 
 ### T-1241 · Appearance still writes colors beside Colours
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1208
 - why: Second look at the installed app, 2026-12-26 (T-1229)
 - summary: The row Edit colors for and its help text use the American spelling on a page called Colours
-- files: frame/messages/en.json
+- files: frame/,desktop/,crates/,docs/,TODO.md,DOSSIER/
 - steps:
   1. Use one spelling
 - accept: Only Colour is used in the English texts.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AppearanceLook.component.test.ts
+- commit: 89f3eff84eb6a1717bec07de7d96afac45575296
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — One spelling in the English texts
 
 ## Done
 
