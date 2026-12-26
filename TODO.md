@@ -24820,15 +24820,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --locked assist_tools
 - note (2026-12-26, reynan-claude): added
 
-### T-1279 · Milestone: the AI can do everything the person can do in Mail, Calendar and the browser
+### T-1279 · Milestone: the AI can do what matters in Mail, Calendar and the browser, with few tools
 - status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: milestone · area: ai-apps
-- goal: Every action the Mail, Calendar and browser interface offers has an AI tool, in Ask Zephium and for outside AI apps alike, or stands on a short list of things the AI never does, with the reason. A test keeps it that way.
+- goal: The 44 actions the AI needs work in Ask Zephium and for outside AI apps with about 25 tools in three MCP connections (mail, calendar, browser); 27 rare actions load on demand; the rest has a command but no AI tool, or is blocked for the AI.
 - summary: reynan does not want to find out later that a function is missing for the AI. Compared on 2026-12-26: Ask Zephium has 9 mail tools (search, read, mark read, flag, move, archive, trash, compose, send), and cannot handle folders, labels, replies, guests, repeating events, tab groups or Spaces.
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): Order inside each area: needed actions first, rare ones after them. The number of tools stays small: new actions join an existing tool where the risk is the same.
 
-### T-1280 · AI coverage 1: every click has a command, every command has an AI tool, kept complete by a test
+### T-1280 · AI coverage 1: every click has a command, sorted into four groups, kept complete by a test
 - status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
@@ -24838,30 +24839,31 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - depends: T-1278
 - files: desktop/src/ai_coverage.rs,desktop/src/lib.rs,docs/fork-ai-coverage.md
 - steps:
-  1. Rule 1: go through every button, menu row and shortcut of the interface. What it does must be a typed command, not code hidden in a view. Pure looking, such as opening a menu or folding a list, is marked as view only. File a task for each click without a command.
-  2. Rule 2: one list names every command with the AI tool that does it in Ask Zephium and for outside apps, or the reason why the AI never does it. Sources: the generated interface contract, the browser's own command list and the menu tables.
-  3. A test fails when a command is missing from the list, when a named tool does not exist, and when only one of the two AI connections has it without a reason.
+  1. Every button, menu row and shortcut that does something runs a typed command; pure looking is marked as view only. File a task for each click without a command.
+  2. One list puts every command into a group: needed (AI tool, built first), rare (AI tool, loaded on demand), command only (no AI tool), never (blocked for the AI). Start from the sorting shown to reynan on 2026-12-26 (44, 27, 24 and 15 actions); reynan may still move items.
+  3. A test fails when a command has no group, or when a needed or rare one names no existing tool.
   4. Open gaps are listed by task ID and removed as the tasks land.
 - accept: A new command without an entry makes the test fail. The document shows the same table in plain words.
 - verify: cargo test -p zephium-desktop --locked ai_coverage
 - note (2026-12-26, reynan-claude): added
 
-### T-1281 · AI coverage 2: one tool set for Ask Zephium and outside AI apps
+### T-1281 · AI coverage 2: three MCP connections (mail, calendar, browser), one engine, few tools
 - status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1279
 - why: Every function should be built once and work in both.
-- summary: Today each connection has its own set: outside apps have labels, drafts, replies and forwards, Ask Zephium does not; Ask has notes, tasks and bookmarks, outside apps do not.
+- summary: Outside AI apps connect to zephium-mail, zephium-calendar and zephium-browser, one or several at the same time. Fewer tools per chat keep the AI's context free, and a chat with mail only cannot open websites.
 - depends: T-1280
-- files: desktop/src/assist_tools/mod.rs,desktop/src/mcp_server/catalog.rs,crates/zephium-page-assist/src/prompt.rs,desktop/src/page_assist.rs
+- files: desktop/src/assist_tools/mod.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/bridge.rs,desktop/src/mcp_server/snippets.rs,desktop/src/mcp_server/setup_apps.rs,crates/zephium-page-assist/src/prompt.rs,frame/src/features/settings/components/sections/McpServerPage.svelte
 - steps:
-  1. Offer each tool from one place to both connections; the right per area stays in charge for outside apps.
-  2. mail_send exists twice and Ask uses the poorer one (FND-257): keep one.
-  3. Many tools make each message longer: give the model only the areas a chat needs and measure the size before and after.
-  4. Rules for every new tool: sending, inviting and deleting for good always ask the person first; changes follow the chosen permission and can be undone where the app can; nothing in private windows; only counts in the log.
-- accept: Both connections list the same Mail and Calendar tools. A chat without mail is not noticeably slower or larger than today.
-- verify: cargo test -p zephium-desktop --locked assist_tools
+  1. The bridge gets an area argument; the server then lists and runs only the tools of that area. Rights, approvals, limits, activity list and Stop stay shared by all three.
+  2. The present zephium connection with all areas keeps working; Settings offers the three as switches when an app is set up.
+  3. One tool per kind of thing with an action to choose, separated by risk: change, delete and send are never in one tool. Goal: about 25 tools in total, each connection at most about 2,000 tokens, measured by a test.
+  4. Ask Zephium uses the same tools: it starts with the area in front and loads another area or a rare tool when the chat needs it.
+  5. mail_send exists twice and Ask uses the poorer one (FND-257): keep one.
+- accept: An app connected to mail only sees no calendar or browser tool. Connected to mail and calendar, it turns a mail into an event in one request. A chat in Ask Zephium starts smaller than today (about 3,900 tokens of tools).
+- verify: cargo test -p zephium-desktop --locked mcp_server
 - note (2026-12-26, reynan-claude): added
 
 ### T-1282 · AI in Mail 1: copy, labels, folders, snooze, whole folder read, spam
@@ -25075,7 +25077,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-1293 · AI in the rest of the app: settings, views, focus timer and web search
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- priority: P3 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1279
 - why: Rule 2 of reynan: everything that has a command gets an AI connection.
 - summary: The AI can change only a small part of the settings and cannot open Mail, Calendar, a settings page or a panel.
