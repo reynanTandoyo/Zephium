@@ -24183,6 +24183,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run typecheck
 - note (2026-12-26, reynan-claude): added
 
+### T-1248 · New design for the screenshot start bar
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame
+- why: reynan, 2026-12-26, about the bar 'Drag to select an area, or pick one: Whole visible page, Full page': 'this looks horrible please change the design'
+- summary: Proposal shown to reynan on 2026-12-26: three choices with icon and short name (Area, Visible page, Full page), Area shown as chosen, then a divider and Close. The hint leaves the bar and stands as a small pill over the page until the drag starts. Same band height and place as the editor toolbar (DEC-022, DEC-103).
+- files: frame/src/features/screenshot/,frame/messages/
+- steps:
+  1. Replace hint and text buttons by three icon choices in the style of the editor toolbar; keyboard focus and names for screen readers
+  2. Put 'Drag to select an area' over the page picture; it goes on pointer down and lets clicks through
+  3. Shorten the texts in all 13 catalogs; adapt the component tests (selection bar, band size)
+- accept: The bar matches the picture reynan agreed to; nothing moves when the editor opens; a drag can start on the hint.
+- verify: pnpm --dir frame run typecheck
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
