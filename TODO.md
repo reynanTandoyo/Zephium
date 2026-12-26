@@ -24669,87 +24669,110 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-1269 · Milestone: faster delivery cycle, less repeated work in TEST
 - status: open
 - owner: —
-- priority: P1 · difficulty: 2 · type: milestone · area: tooling
-- goal: A small fix after a failed test run is tested again in about 2 minutes instead of 6 to 8, and a first test run uses more than 2 of the 16 processor threads.
+- priority: P0 · difficulty: 2 · type: milestone · area: tooling
+- goal: A small fix after a failed test run is tested again in about 2 minutes instead of 6 to 8, and a first test run is clearly shorter than the 15 minutes of batch 49 with the same tests passing.
 - summary: TEST took 71 percent of the last 7 cycles and used 2.3 of 16 threads on average. These tasks remove repeated work and run independent steps together.
 - note (2026-12-26, reynan-claude): added
 
-### T-1270 · Test script 1: after a fix run only what the fix can change
+### T-1270 · Test script 2: after a fix run only what the fix can change
 - status: open
 - owner: —
-- priority: P1 · difficulty: 2 · type: infra · area: tooling
+- priority: P0 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: Repeated runs were 109 of 331 minutes of test script time in the last 7 cycles.
 - summary: One changed line in a mail test repeated all Rust checks (6.7 minutes); one changed screen test repeated all frame checks (8 minutes).
-- files: scripts/fork/phase-test.ps1
+- depends: T-1271
+- files: scripts/fork/phase-test.ps1,scripts/fork/step-inputs.mjs,scripts/fork/step-inputs.test.mjs
 - steps:
-  1. Key each Rust step on its own crate and the workspace crates it depends on, not on all Rust sources. A change under a crate's tests folder counts for that crate only.
-  2. Skip frame-build when only test files changed since it passed; limit lint and format to the changed files on a repeated run.
-  3. A change to Cargo.lock, the toolchain or shared config still repeats everything.
+  1. New helper step-inputs.mjs gives the input files of each step; its own test holds the real fixes of batches 46, 48 and 49 as examples.
+  2. Rust step: the crate's folder, the local crates and vendored forks it needs (cargo metadata) without their tests folders, files outside the crate that its code includes or reads (messages, assets, evals, frame sources), Cargo.toml, Cargo.lock, .cargo and the toolchain.
+  3. Frame build: everything in frame except test files. Frame unit tests: as today. Typecheck and knip: as today. Lint, stylelint and format: only the changed files once a full run has passed, and all files again when their settings change.
+  4. When the helper cannot tell, the step runs.
 - accept: With -List after a change to one file in crates/zephium-mail/tests only the mail steps are listed. After a change to one component test there is no frame-build step and no Rust step.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
 
-### T-1271 · Test script 2: report covered task checks after a failed run too
+### T-1271 · Test script 1: report covered task checks and failed steps after a failed run too
 - status: open
 - owner: —
-- priority: P1 · difficulty: 2 · type: infra · area: tooling
+- priority: P0 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: phase leaves reported checks alone when test_cmd fails, but it has to get the report.
 - summary: When a step fails the script stops before it tells phase which task checks it already ran, so phase runs them again: 4.7 and 4.6 minutes in the last two cycles.
 - files: scripts/fork/phase-test.ps1
 - steps:
-  1. Write PHASE_COVERED_CHECKS_PATH before the script exits with a failure.
-  2. Print the PHASE-STEP lines phase documents, so its history names the failed steps.
+  1. Move the block that writes PHASE_COVERED_CHECKS_PATH before the exit of a failed run; a failed, skipped or narrowed step still covers nothing.
+  2. Print one PHASE-STEP line per step (ok, failed or skipped, with seconds), so phase history names the failed steps.
+  3. When PHASE_RETRY_ALONE is 1, run only the steps in PHASE_RERUN_STEPS, one after another. This does nothing until T-1275 turns it on.
 - accept: After a run with one failed step, phase runs none of the task checks whose tests passed in that run, and phase history names the failed step.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
 
-### T-1272 · Test script 3: run the frame checks together and split the main window tests in four
+### T-1272 · Test script 4: run the frame checks together and split the main window tests in four
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: infra · area: tooling
+- priority: P0 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: Measured 2026-12-26 with other projects running beside it.
 - summary: The five code checks take 186 seconds one after another and 122 together. The main window tests take 304 seconds in two parts and 199 in four.
+- depends: T-1273
 - files: scripts/fork/phase-test.ps1
 - steps:
   1. Run the i18n step first, then typecheck, lint, stylelint, format and knip at the same time.
-  2. Split the main window tests into four parts and put the parts in the shared queue; limit how many browser runs go at once by free memory and processor load.
-  3. Compare failures of the parallel run with a run one after another before keeping it.
+  2. Split the main window tests into four parts with about equal time and put them in the shared queue with the other areas.
+  3. Start another browser run only while enough memory and processor time is free, because other projects use the laptop too; beside cargo at most two.
+  4. Compare with a run one after another: the same number of tests, no new failure in three runs.
 - accept: Same number of tests passed as before and no new failure in three runs in a row; the time of both steps is written down.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
 
-### T-1273 · Test script 4: one Rust call for all changed crates
+### T-1273 · Test script 3: one Rust call for all changed crates, if it measures faster
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: infra · area: tooling
+- priority: P0 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: The main app crate alone spends 3 of its 4 minutes compiling.
 - summary: Rust steps run one crate at a time, up to 16 calls after each other, and most of that time is compiling.
+- depends: T-1270
 - files: scripts/fork/phase-test.ps1
 - steps:
-  1. Measure first: clippy for all changed crates in one call against one call each, and the same for the tests.
-  2. Keep it only when it is faster and still tells which crate failed; crates that need their own features or runner stay separate.
+  1. Measure before phase start with the five crates of batch 49 (desktop, engine, mail, oauth, core): clippy and tests, one call per crate against one call for all, each from the same cache state.
+  2. Keep one call only when it saves at least 20 percent; the Rust steps took 13 of the 15 minutes of batch 49, so without a gain here a first run cannot get much shorter.
+  3. A failure still names its crate. Crates with their own features or runner stay separate calls.
 - accept: Both times are written down; the faster way is in the script and a failure still names its crate.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
 
-### T-1274 · Keep the compile cache between cycles while the disk has room
+### T-1274 · Keep the compile cache between cycles: size limit for Zephium
 - status: open
 - owner: —
 - priority: P2 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
-- why: It removed 64.8 GB on 2026-12-26 with 180 GB free. The saving is not measured yet.
-- summary: phase finish deletes the Rust test cache after every cycle, so the next cycle compiles everything again.
+- why: The compile from zero costs about 1.5 to 2 minutes per cycle (84 and 109 seconds, phase issue 43).
+- summary: phase will clean the cache only above max_build_cache_gb (phase issue 43, by reynan). Its default is 20 GB, but Zephium's cache was 64.8 GB, so without an own limit it would still be deleted after every cycle.
 - files: phase.toml
 - steps:
-  1. Set clean_cmd in phase.toml to a small script that cleans only under 100 GB free disk space.
-  2. Measure one cycle start with and without the cache.
-  3. Print phase config accept for reynan if phase asks for it.
-- accept: After phase finish with enough disk space target/debug is still there; below the limit it is removed; the difference is written down.
+  1. Wait for the phase release with issue 43.
+  2. Set max_build_cache_gb = 90 in phase.toml and check that at least 100 GB stay free on the disk.
+  3. Print phase config accept for reynan only if phase asks for it.
+- accept: phase finish says the cache was kept at about 65 GB, and the next cycle does not compile the outside libraries again.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- note (2026-12-26, reynan-claude): added
+
+### T-1275 · Repeat failed steps once, alone, before calling them failed
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: infra · area: tooling
+- milestone: T-1269
+- why: The first test run failed in 6 of 7 cycles, some of them only under load, and more parallel tests make that more likely.
+- summary: phase can run the failed steps once more, alone. A test that failed only because the laptop was busy then no longer costs a whole round.
+- depends: T-1271,T-1272
+- files: phase.toml
+- steps:
+  1. Needs reynan's yes, because it loosens a rule: a test that passes only when alone counts as passed, and phase asks for a task about it.
+  2. Set retry_failed_alone = true in phase.toml and print phase config accept for reynan.
+- accept: A test made to fail only under load passes in the second run and phase names it; a real failure still fails.
+- verify: phase config diff
 - note (2026-12-26, reynan-claude): added
 
 ## Done
