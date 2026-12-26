@@ -893,6 +893,56 @@ async fn oauth_accounts_authenticate_imap_with_xoauth2_and_never_use_the_passwor
     assert_eq!(tokens.asked.load(Ordering::SeqCst), 1);
 }
 
+/// Hands out a token the server has withdrawn until it is told so.
+struct Withdrawn {
+    told: std::sync::atomic::AtomicUsize,
+    next: &'static str,
+}
+
+impl zephium_oauth::manager::AccessTokenSource for Withdrawn {
+    fn access_token<'a>(
+        &'a self,
+        _account_id: &'a str,
+        _config: &'a zephium_oauth::provider::ClientConfig,
+        _purpose: zephium_oauth::provider::Purpose,
+    ) -> BoxFuture<'a, zephium_oauth::Result<zeroize::Zeroizing<String>>> {
+        let told = self.told.load(Ordering::SeqCst) > 0;
+        let token = if told { self.next } else { "withdrawn" };
+        Box::pin(async move { Ok(zeroize::Zeroizing::new(token.to_owned())) })
+    }
+
+    fn refused<'a>(&'a self, _account_id: &'a str) -> BoxFuture<'a, ()> {
+        self.told.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async {})
+    }
+}
+
+#[tokio::test]
+async fn a_withdrawn_token_is_renewed_once_and_a_refused_new_one_is_a_failed_sign_in() {
+    for (next, signs_in) in [(TOKEN, true), ("refused as well", false)] {
+        let tokens = Arc::new(Withdrawn {
+            told: std::sync::atomic::AtomicUsize::new(0),
+            next,
+        });
+        let engine = MailEngine::new(
+            FakeConnector::new(standard_folders()),
+            Arc::new(MemoryVault::default()),
+            Arc::new(FakeSmtp::default()),
+        )
+        .with_tokens(tokens.clone());
+        let read = engine.folders(&oauth_account()).await;
+        assert_eq!(read.is_ok(), signs_in, "{next}");
+        if let Err(error) = read {
+            assert_eq!(error, MailError::AuthFailed);
+        }
+        assert_eq!(
+            tokens.told.load(Ordering::SeqCst),
+            1,
+            "asked once more, not again"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_wrong_token_is_an_auth_failure_without_server_text() {
     let server = FakeConnector::new(standard_folders());

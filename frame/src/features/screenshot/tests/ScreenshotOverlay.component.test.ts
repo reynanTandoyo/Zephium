@@ -1,6 +1,7 @@
 import { render } from "vitest-browser-svelte";
 import { describe, expect, it, vi } from "vitest";
 import { CAPTION_CONTROLS_WIDTH, CAPTION_HEIGHT } from "$shared/lib/caption";
+import { effectiveWidth } from "$session/sidebar-mode.svelte";
 import ScreenshotOverlay from "../components/ScreenshotOverlay.svelte";
 import { createScreenshotStore } from "../index";
 
@@ -113,7 +114,10 @@ describe("ScreenshotOverlay", () => {
     });
     const pill = screen.getByTestId("screenshot-capturing");
     await expect.element(pill).toHaveTextContent("Capturing screenshot…");
-    expect(pill.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(CAPTION_HEIGHT);
+    // Inside the sidebar's column, which the page never covers (T-1261).
+    const box = pill.element().getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(8);
+    expect(box.right).toBeLessThanOrEqual(8 + effectiveWidth());
     await pill.getByRole("button", { name: "Close", exact: true }).click();
     expect(store.phase()).toBe("idle");
   });

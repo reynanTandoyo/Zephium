@@ -17,6 +17,7 @@ import {
   PictureInPictureOnIcon,
   PlusSignSquareIcon,
   PrinterIcon,
+  PuzzleIcon,
   QrCodeIcon,
   Refresh01Icon,
   RepeatIcon,
@@ -97,8 +98,22 @@ function tidy(entries: MenuEntry[]): MenuEntry[] {
   return kept;
 }
 
+/** An installed extension's mark by the short name its row has: "NordVPN" is
+ *  the row of "VPN for Chrome: NordVPN proxy protection". */
+export function extensionMark(
+  label: string,
+  installed: readonly { name: string; icon: string | null }[],
+): string | undefined {
+  const wanted = label.trim().toLowerCase();
+  if (!wanted) return undefined;
+  return installed.find((entry) => entry.name.toLowerCase().includes(wanted))?.icon ?? undefined;
+}
+
 /** The menu for a page's rows; every row is in it exactly once. */
-export function pageMenu(rows: readonly PageMenuRowV1[]): {
+export function pageMenu(
+  rows: readonly PageMenuRowV1[],
+  installed: readonly { name: string; icon: string | null }[] = [],
+): {
   actions: MenuAction[];
   entries: MenuEntry[];
 } {
@@ -135,8 +150,10 @@ export function pageMenu(rows: readonly PageMenuRowV1[]): {
         entries.push({ kind: "separator" });
         continue;
       }
-      const icon = ICONS[row.name];
-      const mark = row.icon ? { image: row.icon } : {};
+      const extension = row.name === "extension" && depth === 0;
+      const icon = extension ? PuzzleIcon : ICONS[row.name];
+      const image = row.icon ?? (extension ? extensionMark(row.label, installed) : undefined);
+      const mark = image ? { image } : {};
       if (row.kind === "submenu") {
         entries.push({
           kind: "submenu",

@@ -37,7 +37,7 @@ pub enum PageItem {
 pub(crate) const SCRIPT: &str = r#"(() => {
   const clean = (text, most) =>
     (text || "").slice(0, 4000).replace(/\[\s*\d{1,3}\s*\]/g, " ").replace(/\s+/g, " ").trim().slice(0, most);
-  const around = "nav,footer,aside,[role=navigation],[role=contentinfo],[role=complementary],[role=banner],[aria-hidden=true]";
+  const around = "nav,footer,aside,[role=navigation],[role=contentinfo],[role=complementary],[role=banner],[aria-hidden=true],.infobox,.navbox,.references,.reflist,.catlinks";
   const out = [];
   const seen = new Set();
   let looked = 0;

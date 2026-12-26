@@ -2026,6 +2026,7 @@ async fn watch_loop(
     const POLL: Duration = Duration::from_secs(120);
     let mut backoff = 5u64;
     let mut recheck = false;
+    let mut refusals = 0_u8;
     loop {
         // Switched off or shutting down: end without touching the server.
         if shutdown_started(app) || !enabled() {
@@ -2040,6 +2041,12 @@ async fn watch_loop(
         }
         let outcome = watch_target(runtime, &account, folder, stop).await;
         recheck = recheck_after_watch(&outcome);
+        refusals = match &outcome {
+            Err(MailError::AuthFailed) => refusals.saturating_add(1),
+            Ok(_) | Err(MailError::Unsupported) => 0,
+            // Offline says nothing about the sign-in.
+            Err(_) => refusals,
+        };
         let pause = match outcome {
             Ok(WatchOutcome::Stopped) => break,
             Ok(WatchOutcome::Changed) => {
@@ -2062,7 +2069,8 @@ async fn watch_loop(
                     "mail: watch failed kind={error} extra={}",
                     folder.is_some()
                 ));
-                match watch_failure(error, backoff) {
+                let spared = refusals == 1 && account.auth.oauth_config().is_some();
+                match watch_failure(error, backoff, spared) {
                     WatchStep::StopSignIn => {
                         set_sign_in_failed(app, runtime, account_id, true);
                         break;
@@ -2181,6 +2189,9 @@ fn watcher_plan(
 /// Longest wait between two watcher attempts after failures.
 const WATCH_BACKOFF_CAP: u64 = 3600;
 
+/// The pause before a provider's refusal is asked about once more.
+const SECOND_SIGN_IN: Duration = Duration::from_secs(60);
+
 /// What a watcher does after a failed attempt.
 #[derive(Debug, Eq, PartialEq)]
 enum WatchStep {
@@ -2205,8 +2216,17 @@ fn recheck_after_watch(outcome: &Result<WatchOutcome, MailError>) -> bool {
     }
 }
 
-fn watch_failure(error: MailError, backoff: u64) -> WatchStep {
+/// What the watcher does after `error`.
+///
+/// `spared`: the account signs in with a provider and this is the first
+/// refusal in a row. Providers refuse a good sign-in now and then, so one more
+/// try with a new token comes a minute later (T-1259).
+fn watch_failure(error: MailError, backoff: u64, spared: bool) -> WatchStep {
     match error {
+        MailError::AuthFailed if spared => WatchStep::Retry {
+            wait: SECOND_SIGN_IN,
+            next: backoff,
+        },
         MailError::AuthFailed | MailError::Credentials => WatchStep::StopSignIn,
         _ => WatchStep::Retry {
             wait: Duration::from_secs(backoff),
@@ -3330,7 +3350,15 @@ pub(crate) async fn mail_messages(
         let limit = page.limit.clamp(1, MAX_PAGE);
         match read_server_page(&account, &folder, page.before_uid, limit).await {
             Ok((read, _stored)) => {
-                spawn_previews(caller.app_handle(), &account, &folder, &read);
+                let app = caller.app_handle();
+                // The server answered this account: a mark left by a refusal is
+                // out of date, and new mail is watched for again (T-1259).
+                if is_sign_in_failed(&account.id) {
+                    let runtime = runtime();
+                    set_sign_in_failed(app, &runtime, &account.id, false);
+                    let _ = start_watcher(app, &runtime, &account.id, false);
+                }
+                spawn_previews(app, &account, &folder, &read);
                 Ok(MailPageV1 {
                     messages: read.page.messages.iter().map(message_out).collect(),
                     next_before: read.page.next_before,
@@ -7323,7 +7351,8 @@ mod tests {
         let mut backoff = 5;
         let mut waits = Vec::new();
         for _ in 0..12 {
-            let WatchStep::Retry { wait, next } = watch_failure(MailError::Offline, backoff) else {
+            let WatchStep::Retry { wait, next } = watch_failure(MailError::Offline, backoff, false)
+            else {
                 panic!("a network failure retries");
             };
             waits.push(wait.as_secs());
@@ -7333,10 +7362,26 @@ mod tests {
         assert_eq!(*waits.last().expect("waits"), WATCH_BACKOFF_CAP);
         assert!(waits.windows(2).all(|pair| pair[0] <= pair[1]));
         for error in [MailError::AuthFailed, MailError::Credentials] {
-            assert_eq!(watch_failure(error, 5), WatchStep::StopSignIn);
+            assert_eq!(watch_failure(error, 5, false), WatchStep::StopSignIn);
         }
+        // A provider's first refusal is asked about once more, a login that
+        // cannot be read at all is not (T-1259).
+        assert_eq!(
+            watch_failure(MailError::AuthFailed, 5, true),
+            WatchStep::Retry {
+                wait: SECOND_SIGN_IN,
+                next: 5
+            }
+        );
+        assert_eq!(
+            watch_failure(MailError::Credentials, 5, true),
+            WatchStep::StopSignIn
+        );
         for error in [MailError::Timeout, MailError::Tls, MailError::Protocol] {
-            assert!(matches!(watch_failure(error, 5), WatchStep::Retry { .. }));
+            assert!(matches!(
+                watch_failure(error, 5, false),
+                WatchStep::Retry { .. }
+            ));
         }
     }
 

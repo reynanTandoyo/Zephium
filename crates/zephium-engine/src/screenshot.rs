@@ -111,7 +111,8 @@ pub(crate) fn place_script(top: u32, index: u32) -> String {
     el.style.setProperty(name, value, "important");
   }};
   let looked = 0;
-  for (const el of document.querySelectorAll("body *")) {{
+  // The first two pieces see everything that sticks; looking costs time.
+  for (const el of {index} > 1 ? [] : document.querySelectorAll("body *")) {{
     if (++looked > 20000) break;
     if (kept.has(el) || !el.style) continue;
     const position = getComputedStyle(el).position;
@@ -127,7 +128,7 @@ pub(crate) fn place_script(top: u32, index: u32) -> String {
     const box = image.getBoundingClientRect();
     return box.bottom > 0 && box.top < innerHeight;
   }}).slice(0, 200).map((image) => new Promise((done) => {{ image.addEventListener("load", done, {{ once: true }}); image.addEventListener("error", done, {{ once: true }}); }}));
-  if (waiting.length) {{ await Promise.race([Promise.all(waiting), pause(700)]); await drawn(); }}
+  if (waiting.length) {{ await Promise.race([Promise.all(waiting), pause(400)]); await drawn(); }}
   return {{ top: scrollY, height: (document.scrollingElement || document.documentElement).scrollHeight }};
 }})()"#
     )

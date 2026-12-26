@@ -22,6 +22,7 @@
   import type { IconSvgElement } from "@hugeicons/svelte";
   import * as m from "$shared/i18n/messages";
   import type { ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
+  import { effectiveWidth, isHidden } from "$session/sidebar-mode.svelte";
   import { acceleratorKeys } from "$shared/lib/accelerator";
   import { IS_MAC } from "$shared/platform";
   import Icon from "$shared/ui/Icon";
@@ -118,6 +119,10 @@
   };
 
   let { store, onSave, onNotice }: Props = $props();
+
+  /** The words need this much; a rail shows the button alone. */
+  const NOTE_ROOM = 160;
+  const column = $derived(isHidden() ? 0 : effectiveWidth());
 
   let overlayEl = $state<HTMLDivElement | null>(null);
   let regionImgEl = $state<HTMLImageElement | null>(null);
@@ -568,8 +573,13 @@
     aria-label={m.screenshot_title()}
   >
     {#if phase === "capturing"}
-      <div class="status-pill" data-testid="screenshot-capturing">
-        <span role="status">{m.screenshot_capturing()}</span>
+      <div
+        class="status-pill"
+        data-testid="screenshot-capturing"
+        data-narrow={column < NOTE_ROOM || undefined}
+        style:inline-size={column > 0 ? `${column}px` : undefined}
+      >
+        <span class="status-words" role="status">{m.screenshot_capturing()}</span>
         <IconButton
           icon={Cancel01Icon}
           label={m.screenshot_close()}
@@ -795,14 +805,16 @@
     backdrop-filter: blur(6px);
   }
 
-  /* The page lies over the chrome while it is captured; only the strip above
-     it stays free, so the note and its way out stand there. */
+  /* The page lies over the chrome while it is captured, up to the window's
+     edge when it is maximised. The sidebar's column is never covered, so the
+     note and its way out stand there (T-1261); without a column, on top. */
   .status-pill {
     position: absolute;
-    inset-block-start: 2px;
-    inset-inline-start: 50%;
+    inset-block-start: 4px;
+    inset-inline-start: 8px;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     block-size: 28px;
     padding-inline: 12px 2px;
@@ -811,7 +823,25 @@
     color: var(--color-text);
     font-size: 13px;
     white-space: nowrap;
-    transform: translateX(-50%);
+    box-sizing: border-box;
+  }
+
+  .status-pill[data-narrow] {
+    padding-inline: 0;
+  }
+
+  .status-words {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .status-pill[data-narrow] .status-words {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
   }
 
   .editor-shell {

@@ -6,6 +6,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { commands, type PageMenuV1 } from "$shared/ipc/bindings";
+  import { webext } from "$domain/webext";
   import * as m from "$shared/i18n/messages";
   import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import { pageMenu, pageMenuChoice } from "../lib/page-menu";
@@ -35,7 +36,7 @@
       // A menu asked for while one is open ends that one natively.
       open = asked.menu;
       escaped = false;
-      ({ actions, entries } = pageMenu(asked.rows));
+      ({ actions, entries } = pageMenu(asked.rows, webext.list()));
       menu?.open({ x: asked.x ?? 0, y: asked.y ?? 0, opener: null });
       send(asked.menu, { type: "taken" });
     });

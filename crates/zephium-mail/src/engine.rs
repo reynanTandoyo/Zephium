@@ -511,11 +511,29 @@ impl MailEngine {
     async fn connect(&self, account: &Account) -> Result<ImapSession> {
         account.validate()?;
         let credential = self.credential(account).await?;
+        let first = self.sign_in(account, &credential).await;
+        let (Err(MailError::AuthFailed), Credential::Bearer(refused)) = (&first, &credential)
+        else {
+            return first;
+        };
+        // A token may be withdrawn before its time is up. A new one tells that
+        // from a sign-in that is really over (T-1259).
+        if let Some(tokens) = &self.tokens {
+            tokens.refused(&account.id).await;
+        }
+        let renewed = self.credential(account).await?;
+        if matches!(&renewed, Credential::Bearer(token) if token == refused) {
+            return first;
+        }
+        self.sign_in(account, &renewed).await
+    }
+
+    async fn sign_in(&self, account: &Account, credential: &Credential) -> Result<ImapSession> {
         ImapSession::connect(
             &*self.connector,
             &account.imap,
             &account.username,
-            &credential,
+            credential,
         )
         .await
     }

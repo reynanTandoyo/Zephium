@@ -367,7 +367,17 @@ fn whole_article(
     article: &[ArticleBlock],
 ) -> Option<ReaderArticleV1> {
     let cut = article.len() >= zephium_engine::page_article::MAX_BLOCKS;
-    let article = article_of(tab, title, url, whole_blocks(article), cut);
+    let mut blocks = whole_blocks(article);
+    // The page's own headline, which stands above the text already: "Germany"
+    // under "Germany - Wikipedia" (T-1264).
+    if blocks.first().is_some_and(|first| {
+        first.kind == ReaderBlockKindV1::Heading
+            && first.level == 1
+            && title.trim().starts_with(first.text.trim())
+    }) {
+        blocks.remove(0);
+    }
+    let article = article_of(tab, title, url, blocks, cut);
     article.readable.then_some(article)
 }
 
@@ -604,6 +614,18 @@ mod tests {
             (shown.title.as_str(), shown.word_count > 14_000),
             ("Title", true)
         );
+
+        // The page's headline is the title already; another one stays.
+        for (headline, stays) in [("Title", false), ("Another headline", true)] {
+            let mut headed = vec![ArticleBlock {
+                kind: ArticleBlockKind::Heading(1),
+                text: headline.into(),
+                links: Vec::new(),
+            }];
+            headed.extend_from_slice(&article[..20]);
+            let shown = whole_article("t", "Title - Site", None, &headed).expect("readable");
+            assert_eq!(shown.blocks.len(), 20 + usize::from(stays), "{headline}");
+        }
 
         // Too little for an article: the page read has its turn.
         assert!(whole_article("t", "", None, &article[900..]).is_none());

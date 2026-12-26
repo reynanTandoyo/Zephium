@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { IncognitoIcon } from "@hugeicons/core-free-icons";
+  import { IncognitoIcon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
   import Icon from "$shared/ui/Icon";
   const loadWorkWorkspace = () => import("./WorkWorkspace.svelte");
   // Dynamic like the panel's own path to Notes, so the feature's entry is
@@ -41,7 +41,12 @@
   import { selectionGlide } from "$features/tabs";
   import * as tabDrag from "$session/tab-drag.svelte";
   import { requestTab } from "$session/work-tab.svelte";
-  import { expanded as sidebarWidth, expandBriefly } from "$session/sidebar-mode.svelte";
+  import {
+    expanded as sidebarWidth,
+    expandBriefly,
+    toggleMode,
+  } from "$session/sidebar-mode.svelte";
+  import IconButton from "$shared/ui/IconButton";
   import { uiCommands as ui } from "$domain/ui-commands";
   import { untrack, type Component, type Snippet } from "svelte";
   import { clearRequest } from "$domain/site-data";
@@ -711,7 +716,18 @@
           <div class="rail-search"><SidebarSearch /></div>
         {:else if paneled}<ModeTabs compact standalone />{/if}
         {#if !inMode && !(toolPage && !paneled)}<AddressField {compact} /><StoreInstallRail />{/if}
-      {:else if compact}<AddressField {compact} /><StoreInstallRail />
+      {:else if compact}
+        <!-- Fork (T-1260): the rail's address field is there but not painted;
+             the way back to the full column stands in its room. -->
+        <div class="rail-unfold">
+          <AddressField {compact} />
+          {#if IS_WINDOWS}<IconButton
+              icon={SidebarLeftIcon}
+              label={m.ui_compact_mode()}
+              onclick={toggleMode}
+            />{/if}
+        </div>
+        <StoreInstallRail />
       {:else if !incognito && browserPage.enabledModes().length > 1}<div class="sidebar-head">
           <ModeTabs />
         </div>{:else if incognito}<div class="private-head" data-tauri-drag-region>
@@ -1193,6 +1209,17 @@
     color: var(--color-text);
     font-size: var(--text-body);
     font-weight: 600;
+  }
+
+  .rail-unfold {
+    position: relative;
+  }
+
+  .rail-unfold > :global(.icon-button) {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
   }
 
   .rail-search {

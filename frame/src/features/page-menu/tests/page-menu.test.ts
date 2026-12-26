@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { PageMenuRowV1 } from "$shared/ipc/bindings";
 import type { MenuEntry } from "$shared/ui/Menu";
-import { pageMenu, pageMenuChoice } from "../lib/page-menu";
+import { extensionMark, pageMenu, pageMenuChoice } from "../lib/page-menu";
 
 const row = (name: string, over: Partial<PageMenuRowV1> = {}): PageMenuRowV1 => ({
   depth: 0,
@@ -89,4 +89,28 @@ it("reads back only what it wrote", () => {
   expect(pageMenuChoice("command:bookmark.add")).toEqual({ command: "bookmark.add" });
   for (const bad of ["", "row:", "row:-1", "row:1.5", "7", "tab.close"])
     if (bad !== "row:") expect(pageMenuChoice(bad)).toBeNull();
+});
+
+it("an extension's row takes the mark of the installed extension it names", () => {
+  const installed = [
+    { name: "Bitwarden Password Manager", icon: "data:bw" },
+    { name: "VPN for Chrome: NordVPN proxy protection", icon: "data:nord" },
+    { name: "No picture", icon: null },
+  ];
+  expect(extensionMark("NordVPN", installed)).toBe("data:nord");
+  expect(extensionMark("No picture", installed)).toBeUndefined();
+  expect(extensionMark(" ", installed)).toBeUndefined();
+  const { entries } = pageMenu(
+    [
+      row("extension", { kind: "submenu", label: "Bitwarden" }),
+      row("extension", { depth: 1, label: "Generate" }),
+      row("extension", { label: "Unknown one" }),
+    ],
+    installed,
+  );
+  expect(entries[0]).toMatchObject({ kind: "submenu", image: "data:bw" });
+  // Its own rows have none, and an extension without a mark a puzzle piece.
+  expect(entries[0]).toMatchObject({ entries: [{ icon: undefined }] });
+  expect(entries[1]).not.toHaveProperty("image");
+  expect((entries[1] as { icon?: unknown }).icon).toBeDefined();
 });

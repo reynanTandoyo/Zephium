@@ -31,6 +31,13 @@ pub trait AccessTokenSource: Send + Sync {
         config: &'a ClientConfig,
         purpose: Purpose,
     ) -> BoxFuture<'a, Result<Zeroizing<String>>>;
+
+    /// The server refused the token last handed out for `account_id`: it is
+    /// dropped, so the next request fetches a new one. A source without a
+    /// cache has nothing to do.
+    fn refused<'a>(&'a self, _account_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
 }
 
 /// An [`AccessTokenSource`] that also owns the sign-in lifecycle of an
@@ -203,6 +210,10 @@ impl AccessTokenSource for TokenManager {
         purpose: Purpose,
     ) -> BoxFuture<'a, Result<Zeroizing<String>>> {
         Box::pin(self.token(account_id, config, purpose))
+    }
+
+    fn refused<'a>(&'a self, account_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(self.forget(account_id))
     }
 }
 

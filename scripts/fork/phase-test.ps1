@@ -7,16 +7,17 @@
 # folder step runs only the files that reach a changed file. Styles, config,
 # shared/testing or a failing script run the whole folders. A message catalog
 # counts as a change of the files that name one of its changed keys (T-1186).
-# Two lanes run side by side, cargo steps and frame steps; neither stops at a
-# failure. A step's output is printed in one piece when it ends.
+# Cargo steps and frame steps run side by side; neither stops at a failure. Once
+# cargo is done, three component areas run at once, and an area known to fail
+# under load runs alone at the end (T-1263). A step's output is printed in one piece when it ends.
 # Every step prints its duration, and the end shows a table of all steps.
 # Rerun only what failed (DEC-068 rule 3): when a Vitest step fails, the failed
 # test files are recorded (target\phase-test\failed-vitest.txt). The next run of
 # that step runs only those files; when they pass, the step counts as passed.
 # -Full runs the whole Vitest step again instead. An unhandled error counts
 # against the test file Vitest names for it; without a name the whole step reruns.
-# A component step of more than 20 test files runs as two Vitest processes, each
-# with half of the files, when the cargo lane is idle as it starts (T-1187).
+# A component step of more than 20 test files that runs alone is split into two
+# Vitest processes, each with half of the files (T-1187).
 # A changed vendored fork (vendor/<name>, excluded from the root workspace with
 # its own manifest and lockfile) gets the unit tests of its own manifest.
 # A step that already passed on the same inputs is skipped (DEC-068 rule 3):
@@ -606,20 +607,39 @@ function Complete-Step($run) {
   Add-Result $step "FAILED" $secs
 }
 
+# Component areas have their own queue (T-1263): one at a time while cargo
+# compiles, $componentsAtOnce of them once it is done. An area that is known to
+# fail under load runs alone at the very end.
+$componentsAtOnce = 3
+$aloneAreas = @("frame-component:src/features/work")
 $queues = @{}
-foreach ($lane in "cargo", "frame") {
-  $queues[$lane] = New-Object System.Collections.Queue
-  foreach ($step in @($steps | Where-Object { $_.Lane -eq $lane })) { $queues[$lane].Enqueue($step) }
+foreach ($lane in "cargo", "frame", "component", "alone") { $queues[$lane] = New-Object System.Collections.Queue }
+foreach ($step in $steps) {
+  $queue = if ($step.Name -in $aloneAreas) { "alone" } elseif ($step.Project -eq "component") { "component" } else { $step.Lane }
+  $queues[$queue].Enqueue($step)
 }
+$workers = @("cargo", "frame") + @(1..($componentsAtOnce - 1) | ForEach-Object { "component$_" })
 $running = @{}
+function Get-Waiting { ($queues.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum }
+# The next step for a worker, or nothing while it has to wait.
+function Get-NextStep([string]$worker) {
+  if ($worker -eq "cargo") { if ($queues["cargo"].Count -gt 0) { return $queues["cargo"].Dequeue() }; return $null }
+  $cargoDone = $queues["cargo"].Count -eq 0 -and -not $running.ContainsKey("cargo")
+  if ($worker -eq "frame" -and $queues["frame"].Count -gt 0) { return $queues["frame"].Dequeue() }
+  $frameDone = $queues["frame"].Count -eq 0
+  if ($queues["component"].Count -gt 0 -and $frameDone -and ($worker -eq "frame" -or $cargoDone)) { return $queues["component"].Dequeue() }
+  if ($queues["alone"].Count -gt 0 -and $queues["component"].Count -eq 0 -and $frameDone -and $cargoDone -and $running.Count -eq 0) { return $queues["alone"].Dequeue() }
+  return $null
+}
 try {
-  while ($queues["cargo"].Count + $queues["frame"].Count + $running.Count -gt 0) {
-    foreach ($lane in "cargo", "frame") {
+  while ((Get-Waiting) + $running.Count -gt 0) {
+    foreach ($lane in $workers) {
       $run = $running[$lane]
       if ($null -eq $run) {
-        if ($queues[$lane].Count -gt 0) {
-          $cargoIdle = $queues["cargo"].Count -eq 0 -and -not $running.ContainsKey("cargo")
-          $run = Start-Step $queues[$lane].Dequeue() $cargoIdle
+        $step = Get-NextStep $lane
+        if ($step) {
+          # A big area is split in two processes only when it runs alone.
+          $run = Start-Step $step ($step.Name -in $aloneAreas)
           if ($run) { $running[$lane] = $run }
         }
         continue
