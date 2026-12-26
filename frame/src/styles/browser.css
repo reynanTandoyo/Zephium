@@ -144,6 +144,10 @@
   min-width: 0;
   flex: 1;
   overflow-y: auto;
+
+  /* The room of the scrollbar stays on short pages too, so the page's title
+     never moves sideways from one page to the next (DEC-022). */
+  scrollbar-gutter: stable;
   border-radius: var(--radius-control) 0 0 0;
   background: transparent;
   box-shadow: -1px 0 0 var(--color-border);

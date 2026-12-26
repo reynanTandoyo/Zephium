@@ -33,11 +33,18 @@ failing compilation.
 | Preference key | Category | Upstream publisher list (runtime HTTPS fetch) | Upstream licence |
 | --- | --- | --- | --- |
 | `blocker.list.annoyances` | Annoyances | Fanboy's Annoyance List (`easylist.to`) | CC BY-SA 3.0 / GPL-3.0 |
-| `blocker.list.cookies` | Cookie notices | EasyList Cookie List (`easylist.to`) | CC BY-SA 3.0 / GPL-3.0 |
+| `blocker.list.cookies` | Cookie notices | EasyList Cookie List (uBlock's copy, `ublockorigin.github.io`) | CC BY-SA 3.0 / GPL-3.0 |
 | `blocker.list.social` | Social widgets | Fanboy's Social Blocking List (`easylist.to`) | CC BY-SA 3.0 / GPL-3.0 |
-| `blocker.list.malware` | Malware domains | Online Malicious URL Blocklist (`urlhaus.abuse.ch`) | CC0-1.0 |
-| `blocker.list.adguard_extra` | AdGuard Tracking Protection | AdGuard Tracking Protection filter (`filters.adtidy.org`) | GPL-3.0 (data list only, fetched at runtime) |
-| `blocker.list.ublock_extra` | uBlock Filters (Privacy) | uBlock Filters – Privacy (`ublockorigin.github.io`) | GPL-3.0 (data list only, fetched at runtime) |
+| `blocker.list.malware` | Malware domains | Online Malicious Domains Blocklist (`malware-filter.gitlab.io`, data of `urlhaus.abuse.ch`); each host becomes `\|\|host^` | CC0-1.0 |
+| `blocker.list.adguard_extra` | AdGuard Tracking Protection | Tracking servers of AdGuard's Tracking Protection filter (`raw.githubusercontent.com/AdguardTeam`); the full file has 550,000 rules | GPL-3.0 (data list only, fetched at runtime) |
+| `blocker.list.ublock_extra` | uBlock Filters (Annoyances) | uBlock Filters – Annoyances, others (`ublockorigin.github.io`) | GPL-3.0 (data list only, fetched at runtime) |
+
+### How the lists are combined
+
+`crates/zephium-blocker/src/optional_fit.rs` drops lines another list already
+has and adds the optional lists, smallest first, while the compiler's limits
+allow it. A list that does not fit is left out; the base lists always stay.
+Settings names a switched-on list that is not in use.
 
 ### Licensing & packaging rules
 

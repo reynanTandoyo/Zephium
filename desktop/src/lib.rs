@@ -103,6 +103,7 @@ mod assist_store;
 #[cfg(feature = "work-product")]
 mod assist_tools;
 mod assist_v2;
+mod blocker_lists;
 mod calendar;
 // Fork (T-795): what the tab menu says about the camera and microphone.
 mod boost;
@@ -2294,6 +2295,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             site_media_devices::site_media_devices,
             site_media_devices::site_media_device_set,
             blocker_status,
+            blocker_lists::blocker_unused_lists,
             blocker_stats,
             blocker_protection_summary,
             blocker_set_enabled,
@@ -8660,6 +8662,7 @@ fn finish_browser_setup(
         Some(reason) => write_diagnostic(format_args!("blocker: list updates off: {reason}")),
         None => write_diagnostic(format_args!("blocker: list updates on")),
     }
+    zephium_blocker_service::set_diagnostics(work_provider::record_diagnostic);
     let _ = MANAGED_BLOCKER.set(blocker.clone());
     let startup_optional =
         zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {

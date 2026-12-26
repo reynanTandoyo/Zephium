@@ -13,6 +13,7 @@ mod compiler;
 mod conditions;
 mod cosmetics;
 mod limits;
+mod optional_fit;
 mod priority;
 pub mod protection;
 mod report;
@@ -36,6 +37,7 @@ pub use cosmetics::{
     CosmeticReport,
 };
 pub use limits::{CompileLimitValues, CompileLimits, LimitConfigurationError};
+pub use optional_fit::{fit_optional_sources, OptionalFit};
 pub use protection::{
     sanitize_domain, BlockedItemRecord, BlockedKind, ProtectionCounts, ProtectionRecorder,
     ProtectionSnapshot,

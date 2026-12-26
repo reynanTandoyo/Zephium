@@ -289,7 +289,7 @@
                 <h4>{@render words(block)}</h4>
               {/if}
             {:else if block.kind === "list_item"}
-              <p class="list-item">• {@render words(block)}</p>
+              <p class="entry">• {@render words(block)}</p>
             {:else if block.kind === "quote"}
               <blockquote>{@render words(block)}</blockquote>
             {:else}
@@ -512,7 +512,8 @@
     margin: 0 0 1em;
   }
 
-  .body .list-item {
+  /* Not "list-item": that is a ready-made utility class with its own bullet. */
+  .body .entry {
     padding-inline-start: 1em;
   }
 

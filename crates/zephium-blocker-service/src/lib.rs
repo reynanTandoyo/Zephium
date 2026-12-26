@@ -60,6 +60,23 @@ const FAILURE_BACKOFF: [Duration; 4] = [
 const EXPIRY_REFRESH_LEAD: Duration = Duration::from_secs(24 * 60 * 60);
 const SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(1);
 
+#[cfg(feature = "official-https")]
+static DIAGNOSTICS: std::sync::OnceLock<fn(std::fmt::Arguments<'_>)> = std::sync::OnceLock::new();
+
+/// Where the service writes its log lines: counts only, never an address
+/// (fork, T-1235). The first sink stays.
+#[cfg(feature = "official-https")]
+pub fn set_diagnostics(sink: fn(std::fmt::Arguments<'_>)) {
+    let _ = DIAGNOSTICS.set(sink);
+}
+
+#[cfg(feature = "official-https")]
+fn note(line: std::fmt::Arguments<'_>) {
+    if let Some(sink) = DIAGNOSTICS.get() {
+        sink(line);
+    }
+}
+
 /// Compiler plus optional authenticated catalog updater.
 ///
 /// Expensive work remains on the two dedicated bounded workers. Calls through
@@ -107,6 +124,9 @@ pub struct ManagedBlocker {
     /// Runtime HTTPS cache for user-selected optional lists (never bundled).
     #[cfg(feature = "official-https")]
     optional_cache: Option<OptionalListCache>,
+    /// Switched-on optional lists that are not part of the policy.
+    #[cfg(feature = "official-https")]
+    unused_optional: Mutex<Vec<&'static str>>,
     /// Fork: why the list updates did not start, in the store's closed words.
     #[cfg(feature = "official-https")]
     updater_failure: std::sync::OnceLock<String>,
@@ -319,6 +339,8 @@ impl ManagedBlocker {
             #[cfg(feature = "official-https")]
             optional_cache: None,
             #[cfg(feature = "official-https")]
+            unused_optional: Mutex::new(Vec::new()),
+            #[cfg(feature = "official-https")]
             updater_failure: std::sync::OnceLock::new(),
         }))
     }
@@ -377,6 +399,8 @@ impl ManagedBlocker {
             base_catalog: Mutex::new(base_catalog),
             #[cfg(feature = "official-https")]
             optional_cache: None,
+            #[cfg(feature = "official-https")]
+            unused_optional: Mutex::new(Vec::new()),
             #[cfg(feature = "official-https")]
             updater_failure: std::sync::OnceLock::new(),
         }))
@@ -482,6 +506,8 @@ impl ManagedBlocker {
             candidate_quiet_wait: Mutex::new(None),
             base_catalog: Mutex::new(base_catalog),
             optional_cache: Some(optional_cache),
+            #[cfg(feature = "official-https")]
+            unused_optional: Mutex::new(Vec::new()),
             updater_failure: std::sync::OnceLock::new(),
         }))
     }
@@ -497,8 +523,7 @@ impl ManagedBlocker {
         let Some(cache) = self.optional_cache.clone() else {
             return false;
         };
-        let extra = cache.load_cached_sources(selection);
-        let applied = self.replace_with_optional_sources(extra);
+        let applied = self.replace_with_optional_sources(&cache, selection);
         if !selection.is_empty() {
             let service = Arc::clone(self);
             let _ = thread::Builder::new()
@@ -506,16 +531,33 @@ impl ManagedBlocker {
                 .spawn(move || {
                     let report = cache.refresh_enabled_blocking(selection, false);
                     if report.updated > 0 && !service.sealed.load(Ordering::Acquire) {
-                        let refreshed = cache.load_cached_sources(selection);
-                        let _ = service.replace_with_optional_sources(refreshed);
+                        let _ = service.replace_with_optional_sources(&cache, selection);
                     }
                 });
         }
         applied
     }
 
+    /// Settings keys of the switched-on optional lists that protect nothing
+    /// right now: not downloaded yet, or left out because all lists together
+    /// were too large (fork, T-1235).
     #[cfg(feature = "official-https")]
-    fn replace_with_optional_sources(&self, extra: Vec<zephium_blocker::PolicySource>) -> bool {
+    pub fn unused_optional_lists(&self) -> Vec<&'static str> {
+        self.unused_optional
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    #[cfg(feature = "official-https")]
+    fn replace_with_optional_sources(
+        &self,
+        cache: &OptionalListCache,
+        selection: OptionalListSelection,
+    ) -> bool {
+        let started = Instant::now();
+        let extra = cache.load_cached_sources(selection);
+        let loaded: Vec<_> = extra.iter().map(|source| source.id().to_owned()).collect();
         let base = self
             .base_catalog
             .lock()
@@ -524,9 +566,30 @@ impl ManagedBlocker {
         let Ok(static_base) = base.load_static() else {
             return false;
         };
-        let combined = static_base.with_extra_sources(extra).unwrap_or(static_base);
+        let zephium_blocker::OptionalFit { catalog, left_out } =
+            zephium_blocker::fit_optional_sources(&static_base, extra);
+        let enabled = selection.enabled_filters();
+        let unused: Vec<_> = enabled
+            .iter()
+            .filter(|filter| {
+                let id = filter.id();
+                !loaded.iter().any(|known| known == id) || left_out.iter().any(|known| known == id)
+            })
+            .map(|filter| filter.preference_key())
+            .collect();
+        note(format_args!(
+            "blocker: optional lists enabled={} missing={} left_out={} ms={}",
+            enabled.len(),
+            enabled.len().saturating_sub(loaded.len()),
+            left_out.len(),
+            started.elapsed().as_millis()
+        ));
+        *self
+            .unused_optional
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = unused;
         matches!(
-            self.compiler.replace_catalog(combined, Box::new(|| {})),
+            self.compiler.replace_catalog(catalog, Box::new(|| {})),
             CatalogReplacementDispatch::Scheduled
         )
     }
@@ -602,6 +665,8 @@ impl ManagedBlocker {
             base_catalog: Mutex::new(base_catalog),
             #[cfg(feature = "official-https")]
             optional_cache: None,
+            #[cfg(feature = "official-https")]
+            unused_optional: Mutex::new(Vec::new()),
             #[cfg(feature = "official-https")]
             updater_failure: std::sync::OnceLock::new(),
         }))

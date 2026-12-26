@@ -9,12 +9,18 @@ use adblock::filters::cosmetic::{CosmeticFilter, CosmeticFilterMask};
 use adblock::{Engine, FilterSet};
 use serde::{Deserialize, Serialize};
 
-const MAX_RULES: usize = 50_000;
+/// The base lists hold about 33,000 rules and all optional lists together about
+/// 80,000 (December 2026). Up to 50,000 were allowed before, which refused the
+/// whole policy once the optional lists were on (fork, T-1235).
+pub(crate) const MAX_RULES: usize = 120_000;
 const MAX_SELECTOR_BYTES: usize = 4 * 1024;
 const MAX_SCOPE_DOMAINS: usize = 1_024;
-const MAX_SCOPE_PREDICATES: usize = 100_000;
-const MAX_POLICY_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_SCOPE_PREDICATES: usize = 150_000;
+pub(crate) const MAX_POLICY_BYTES: usize = 16 * 1024 * 1024;
 const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
+/// The generic selector index stays in this process; pages ask it for the
+/// names they use. About 1.4 MB with every optional list.
+const MAX_GENERIC_INDEX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_CONTROLS: usize = 4_096;
 /// The generic-hide matcher's per-regex compile limits.
 const CONTROL_REGEX_SIZE_BYTES: usize = 96 * 1024;
@@ -575,7 +581,7 @@ fn build_styles(input: StyleInput) -> Result<Styles, CosmeticError> {
     let generic_index: Arc<str> = serde_json::to_string(&index)
         .map_err(|_| CosmeticError::InvalidPolicy)?
         .into();
-    if generic_index.len() > MAX_STYLESHEET_BYTES {
+    if generic_index.len() > MAX_GENERIC_INDEX_BYTES {
         return Err(CosmeticError::ResourceLimit);
     }
     let fallback_names: BTreeSet<_> = fallback_generic.into_iter().collect();

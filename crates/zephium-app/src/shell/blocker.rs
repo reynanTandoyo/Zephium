@@ -1222,6 +1222,7 @@ impl Shell {
             );
             view.site = site.map(Box::new);
             degrade_for_view(&mut view, degraded);
+            note_protection(&view);
             (self.emit)(Projection::BlockerStatus(view));
         }
     }
@@ -2848,6 +2849,21 @@ impl Shell {
     fn rollback_blocker_rejected_effect(&mut self, id: ItemId) {
         self.zoom.pending.remove(&id);
         self.items.view_creation_failed(id);
+    }
+}
+
+/// One line in the log whenever protection changes, so a policy that could not
+/// be compiled shows there (fork, T-1235). No site and no address.
+fn note_protection(view: &BlockerStatusView) {
+    static LAST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    let now = format!(
+        "protection={:?} failure={:?}",
+        view.protection, view.failure
+    );
+    let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if last.as_deref() != Some(now.as_str()) {
+        crate::diagnostic!("blocker: {now}");
+        *last = Some(now);
     }
 }
 

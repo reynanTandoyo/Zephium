@@ -72,6 +72,21 @@ impl PolicySource {
         self.contents.len()
     }
 
+    /// The source's stable identifier.
+    pub fn id(&self) -> &str {
+        self.id.as_str()
+    }
+
+    pub(crate) fn text(&self) -> &str {
+        &self.contents
+    }
+
+    /// The same source with other text (fork, T-1235).
+    pub(crate) fn with_text(mut self, text: String) -> Self {
+        self.contents = text.into();
+        self
+    }
+
     fn instantiate(&self) -> FilterSource {
         let source = FilterSource::new(
             self.id.clone(),
@@ -297,6 +312,10 @@ impl StaticPolicyCatalog {
         combined.extend(self.sources.iter().cloned());
         combined.extend(extra);
         Self::new(combined)
+    }
+
+    pub(crate) fn sources(&self) -> &[PolicySource] {
+        &self.sources
     }
 
     fn instantiate(&self) -> Vec<FilterSource> {

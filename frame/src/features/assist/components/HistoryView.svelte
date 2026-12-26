@@ -241,6 +241,7 @@
           class="row"
           data-current={entry.id === session.conversation.id || undefined}
           data-pinned={pinned || undefined}
+          data-archived={archived || undefined}
           data-armed={armed || undefined}
         >
           {#if renaming === entry.id}
@@ -462,15 +463,24 @@
   }
 
   .actions {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
   }
 
-  /* Pin and Rename appear on hover and focus without taking or giving up
-     space; Archive, Unarchive and Delete are always there, quiet (T-792). */
+  /* Pin and Rename appear on hover and focus over the end of the title, which
+     makes room by ending earlier; at rest the title has that space (T-1238).
+     Archive, Unarchive and Delete are always there, quiet (T-792). */
   .actions :global(:is(.pin, .edit)) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 100%;
     opacity: 0;
+  }
+
+  .actions :global(.edit) {
+    inset-inline-end: calc(100% + 26px);
   }
 
   .row:hover .actions :global(:is(.pin, .edit)),
@@ -521,6 +531,15 @@
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
     border-radius: var(--radius-row);
+  }
+
+  .row[data-pinned] .open {
+    padding-inline-end: 32px;
+  }
+
+  .row:not([data-archived]):hover .open,
+  .row:not([data-archived]):focus-within .open {
+    padding-inline-end: 58px;
   }
 
   .rename {

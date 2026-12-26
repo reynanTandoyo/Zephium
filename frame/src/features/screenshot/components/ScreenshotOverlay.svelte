@@ -120,6 +120,9 @@
   let regionImgEl = $state<HTMLImageElement | null>(null);
   let editorImgEl = $state<HTMLImageElement | null>(null);
   let canvasEl = $state<HTMLCanvasElement | null>(null);
+  /** A picture much taller than wide (a full page) is shown at the window's
+   *  width and scrolls; squeezed into the height nothing could be read (T-1239). */
+  let tall = $state(false);
   let stageEl = $state<HTMLDivElement | null>(null);
   let textInputEl = $state<HTMLInputElement | null>(null);
 
@@ -184,6 +187,7 @@
 
   function redrawCanvas() {
     if (!canvasEl || !editorImgEl) return;
+    tall = editorImgEl.naturalHeight > 2 * editorImgEl.naturalWidth;
     const w = editorImgEl.naturalWidth || editorImgEl.width;
     const h = editorImgEl.naturalHeight || editorImgEl.height;
     if (w <= 0 || h <= 0) return;
@@ -720,7 +724,7 @@
           />
         {/if}
 
-        <div class="canvas-stage" bind:this={stageEl}>
+        <div class="canvas-stage" class:tall bind:this={stageEl}>
           <img
             bind:this={editorImgEl}
             src={dataUrl}
@@ -977,6 +981,15 @@
     cursor: crosshair;
     border-radius: var(--radius-row);
     box-shadow: var(--shadow-tile);
+  }
+
+  .canvas-stage.tall {
+    align-items: flex-start;
+  }
+
+  .tall .markup-canvas {
+    flex: none;
+    max-height: none;
   }
 
   /* The box sits on the click point and types like the text it places: no fill, a dashed

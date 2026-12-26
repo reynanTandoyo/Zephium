@@ -1,6 +1,7 @@
 <script lang="ts">
   import * as m from "$shared/i18n/messages";
   import { onMount } from "svelte";
+  import { commands } from "$shared/ipc/bindings";
   import { blocker } from "$domain/blocker";
   import { formatDate } from "$domain/time";
   import SettingsGroup from "$shared/ui/SettingsGroup";
@@ -9,6 +10,15 @@
   import Button from "$shared/ui/Button";
   import PreferenceSwitch from "./PreferenceSwitch.svelte";
   import ProtectionView from "./ProtectionView.svelte";
+
+  const OPTIONAL_LISTS = [
+    "blocker.list.annoyances",
+    "blocker.list.cookies",
+    "blocker.list.social",
+    "blocker.list.malware",
+    "blocker.list.adguard_extra",
+    "blocker.list.ublock_extra",
+  ] as const;
 
   let status = $derived(blocker.status());
   let busy = $state(false);
@@ -29,6 +39,16 @@
     return seconds > 0 ? new Date(seconds * 1000) : null;
   });
   let listsOld = $derived(!!listsMade && Date.now() - listsMade.getTime() > LISTS_OLD_AFTER);
+  /** Switched-on lists that are not part of the protection right now (T-1235). */
+  let unused = $state.raw<string[]>([]);
+  $effect(() => {
+    // Asked again whenever the policy changes: a list may have arrived.
+    void status.projection_revision;
+    void (async () => commands.blockerUnusedLists())().then(
+      (keys) => (unused = keys ?? []),
+      () => {},
+    );
+  });
   onMount(() => {
     void blocker.refresh();
   });
@@ -100,12 +120,13 @@
     >
   {/if}
   {#if message}<p class="feedback" role="status">{message}</p>{/if}
-  <PreferenceSwitch id="blocker.list.annoyances" preference="blocker.list.annoyances" />
-  <PreferenceSwitch id="blocker.list.cookies" preference="blocker.list.cookies" />
-  <PreferenceSwitch id="blocker.list.social" preference="blocker.list.social" />
-  <PreferenceSwitch id="blocker.list.malware" preference="blocker.list.malware" />
-  <PreferenceSwitch id="blocker.list.adguard_extra" preference="blocker.list.adguard_extra" />
-  <PreferenceSwitch id="blocker.list.ublock_extra" preference="blocker.list.ublock_extra" />
+  {#each OPTIONAL_LISTS as list (list)}
+    <PreferenceSwitch
+      id={list}
+      preference={list}
+      description={unused.includes(list) ? m.blocker_list_unused() : undefined}
+    />
+  {/each}
   <PreferenceSwitch id="privacy.strip-tracking" preference="privacy.strip-tracking" />
 </SettingsGroup>
 

@@ -3,6 +3,12 @@ import { render } from "vitest-browser-svelte";
 import { blocker } from "$domain/blocker";
 import ProtectionControls from "../components/ProtectionControls.svelte";
 
+const native = vi.hoisted(() => ({ unused: vi.fn(async (): Promise<string[]> => []) }));
+vi.mock("$shared/ipc/bindings", async (importOriginal) => {
+  const real = await importOriginal<typeof import("$shared/ipc/bindings")>();
+  return { ...real, commands: { ...real.commands, blockerUnusedLists: native.unused } };
+});
+
 const copy = vi.hoisted(() => ({ localized: false }));
 vi.mock("$shared/i18n/messages", async (importOriginal) => {
   const messages = await importOriginal<Record<string, unknown>>();
@@ -155,4 +161,14 @@ test("says how old the lists in use are, and warns after a week (T-1195)", async
   const old = await render(ProtectionControls);
   await expect.element(old.getByText(/have not been updated for more than a week/u)).toBeVisible();
   vi.mocked(blocker.status).mockReturnValue(base);
+});
+
+test("a switched-on list that is not in use says so in its own row (T-1235)", async () => {
+  native.unused.mockResolvedValue(["blocker.list.cookies"]);
+  const screen = await render(ProtectionControls);
+  const row = (id: string) => screen.container.querySelector(`[data-setting="${id}"]`)!;
+  await vi.waitFor(() =>
+    expect(row("blocker.list.cookies").textContent).toContain("Not in use right now"),
+  );
+  expect(row("blocker.list.social").textContent).not.toContain("Not in use right now");
 });

@@ -3607,7 +3607,11 @@ pub(super) fn committed_origin(
 }
 
 pub(super) fn raw_content_permission(kind: wry::PermissionKind) -> wry::PermissionResponse {
-    raw_content_permission_on(kind, cfg!(windows))
+    let answer = raw_content_permission_on(kind, cfg!(windows));
+    // Fork (T-1240): which question a page asked and what became of it; a kind
+    // and an answer only, never who asked.
+    eprintln!("engine: page permission asked kind={kind:?} answer={answer:?}");
+    answer
 }
 
 /// What a human tab answers for each kind; `windows` asks WebView2 to show

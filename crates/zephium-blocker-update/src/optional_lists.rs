@@ -80,6 +80,26 @@ impl OptionalListSelection {
     }
 }
 
+/// The malware list names one host or address per line; as a plain filter such
+/// a line would match anywhere in an address. Each becomes a rule for exactly
+/// that host (fork, T-1235). Anything else in the file is dropped.
+fn host_rules(text: &str) -> String {
+    let mut rules = String::with_capacity(text.len() + text.len() / 8);
+    for host in text.lines().map(str::trim) {
+        let plain = !host.is_empty()
+            && host.contains('.')
+            && host
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'));
+        if plain {
+            rules.push_str("||");
+            rules.push_str(host);
+            rules.push_str("^\n");
+        }
+    }
+    rules
+}
+
 /// Summary of one bounded optional-list refresh pass.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct OptionalRefreshReport {
@@ -123,6 +143,11 @@ impl OptionalListCache {
         for filter in selection.enabled_filters() {
             if let (Ok(id), Some(text)) = (SourceId::new(filter.id()), self.read_validated(filter))
             {
+                let text = if filter == OptionalFilter::Malware {
+                    host_rules(&text)
+                } else {
+                    text
+                };
                 out.push(PolicySource::new(id, SourceFormat::Standard, text.into()));
             }
         }
@@ -283,6 +308,16 @@ fn unix_now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_malware_host_becomes_a_rule_for_exactly_that_host() {
+        assert_eq!(
+            host_rules(
+                "# Title: x.y\nbad.example\n 1.55.243.196 \nlocalhost\nbad.example/path\n||a.b^\n"
+            ),
+            "||bad.example^\n||1.55.243.196^\n"
+        );
+    }
 
     #[test]
     fn selection_maps_preferences_and_loads_only_enabled_cached_lists() {
