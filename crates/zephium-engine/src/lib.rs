@@ -5436,6 +5436,7 @@ mod tests {
             EngineEvent::Crashed { id },
             EngineEvent::Captured {
                 id,
+                full: false,
                 png: vec![1, 2, 3],
             },
             EngineEvent::HtmlExtracted {

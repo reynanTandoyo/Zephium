@@ -662,12 +662,13 @@ impl Shell {
                 self.on_profile_process_exit(profile, ids)
             }
             EngineEvent::Crashed { id } => self.on_crashed(id),
-            EngineEvent::Captured { id, png } => {
+            EngineEvent::Captured { id, full, png } => {
                 use base64::Engine as _;
-                let mode = self
-                    .pending_screenshot
-                    .remove(&id)
-                    .unwrap_or(zephium_ipc::ScreenshotModeView::Visible);
+                let mode = if full {
+                    zephium_ipc::ScreenshotModeView::Full
+                } else {
+                    self.take_pending_screenshot(id)
+                };
                 if png.is_empty() {
                     crate::diagnostic!(
                         "screenshot: captured id={id} mode={mode:?} bytes=0 ok=false"

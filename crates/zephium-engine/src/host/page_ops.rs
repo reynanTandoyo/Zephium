@@ -235,19 +235,20 @@ impl EngineHost {
         };
         let sink = self.sink.clone();
         let permit = view.event_permit.clone();
-        crate::platform::windows::screenshot::capture_visible(view, id, move |png| {
+        crate::platform::windows::screenshot::capture_visible(view, move |png| {
             permit.emit(
                 &sink,
                 EngineEvent::Captured {
                     id,
+                    full: false,
                     png: png.unwrap_or_default(),
                 },
             );
         });
     }
 
-    /// Captures the full scrollable page of `id` as a bounded PNG via CDP and
-    /// emits `EngineEvent::Captured`.
+    /// Captures the full scrollable page of `id` as a bounded PNG and emits
+    /// `EngineEvent::Captured`; a page that is left meanwhile answers with none.
     #[cfg(target_os = "windows")]
     pub(crate) fn capture_full_page(&self, id: ItemId) {
         let Some(view) = self.views.get(&id) else {
@@ -255,11 +256,17 @@ impl EngineHost {
         };
         let sink = self.sink.clone();
         let permit = view.event_permit.clone();
-        crate::platform::windows::screenshot::capture_full_page(view, id, move |png| {
+        let navigation = view.navigation.clone();
+        let committed = navigation.current_committed();
+        let current = std::rc::Rc::new(move || {
+            committed.is_some_and(|committed| navigation.is_current(committed))
+        });
+        crate::platform::windows::screenshot::capture_full_page(view, current, move |png| {
             permit.emit(
                 &sink,
                 EngineEvent::Captured {
                     id,
+                    full: true,
                     png: png.unwrap_or_default(),
                 },
             );

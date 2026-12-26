@@ -2150,8 +2150,11 @@ pub enum EngineEvent {
     Crashed {
         id: ItemId,
     },
+    /// A person's screenshot; empty when it failed. Every request gets one.
     Captured {
         id: ItemId,
+        /// The whole page, which may answer after a later, quicker request.
+        full: bool,
         png: Vec<u8>,
     },
     HtmlExtracted {

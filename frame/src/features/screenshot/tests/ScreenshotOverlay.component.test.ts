@@ -65,7 +65,7 @@ async function renderEditor() {
 }
 
 describe("ScreenshotOverlay", () => {
-  it("the selection bar offers the whole visible page, the full page and Close", async () => {
+  it("the selection bar shows Area as chosen and offers the visible page, the full page and Close", async () => {
     const store = createScreenshotStore();
     store.onCaptured({ mode: "region", png_base64: makeSamplePngBase64(), error: null });
     const screen = await render(ScreenshotOverlay, {
@@ -74,13 +74,51 @@ describe("ScreenshotOverlay", () => {
 
     expect(screen.container.querySelector('[data-testid="screenshot-chooser"]')).toBeNull();
     const strip = screen.getByRole("toolbar");
-    await expect.element(strip.getByText("Drag to select an area, or pick one:")).toBeVisible();
-    for (const name of ["Whole visible page", "Full page", "Close"]) {
+    for (const name of ["Area", "Visible page", "Full page", "Close"]) {
       await expect.element(strip.getByRole("button", { name, exact: true })).toBeVisible();
     }
+    const area = strip.getByRole("button", { name: "Area", exact: true });
+    await expect.element(area).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("Whole visible page goes to the editor with the uncropped image", async () => {
+  it("the hint stands over the page until a drag starts, which may start on it", async () => {
+    const store = createScreenshotStore();
+    store.onCaptured({ mode: "region", png_base64: makeSamplePngBase64(), error: null });
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
+    });
+    const hint = screen.getByText("Drag to select an area. Press Esc to cancel.");
+    await expect.element(hint).toBeVisible();
+    expect(getComputedStyle(hint.element()).pointerEvents).toBe("none");
+    const stage = screen.container.querySelector(".region-stage") as HTMLElement;
+    stage.setPointerCapture = () => {};
+    const at = stage.getBoundingClientRect();
+    stage.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        button: 0,
+        pointerId: 1,
+        clientX: at.left + at.width / 2,
+        clientY: at.top + at.height / 2,
+        bubbles: true,
+      }),
+    );
+    await expect.element(hint).not.toBeInTheDocument();
+  });
+
+  it("a running capture can be cancelled from the strip above the page", async () => {
+    const store = createScreenshotStore();
+    store.beginCapture("full");
+    const screen = await render(ScreenshotOverlay, {
+      props: { store, onSave: vi.fn().mockResolvedValue("saved") },
+    });
+    const pill = screen.getByTestId("screenshot-capturing");
+    await expect.element(pill).toHaveTextContent("Capturing screenshot…");
+    expect(pill.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(CAPTION_HEIGHT);
+    await pill.getByRole("button", { name: "Close", exact: true }).click();
+    expect(store.phase()).toBe("idle");
+  });
+
+  it("Visible page goes to the editor with the uncropped image", async () => {
     const store = createScreenshotStore();
     store.onCaptured({ mode: "region", png_base64: makeSamplePngBase64(), error: null });
     const uncropped = store.dataUrl();
@@ -88,7 +126,7 @@ describe("ScreenshotOverlay", () => {
       props: { store, onSave: vi.fn().mockResolvedValue("saved") },
     });
 
-    await screen.getByRole("button", { name: "Whole visible page", exact: true }).click();
+    await screen.getByRole("button", { name: "Visible page", exact: true }).click();
     expect(store.phase()).toBe("editor");
     expect(store.dataUrl()).toBe(uncropped);
     await vi.waitFor(() => {

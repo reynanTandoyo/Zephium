@@ -65,3 +65,56 @@ it("holds once from the region picker to the editor and lets go when a capture f
   expect(store.phase()).toBe("idle");
   expect(modal.held).toBe(0);
 });
+
+const answer = (mode: "visible" | "region" | "full") => ({ mode, png_base64: "AAAA", error: null });
+
+it("an answer that comes after a cancel opens nothing, and the next capture gets its own", () => {
+  const store = createScreenshotStore();
+  store.beginCapture("full");
+  store.close();
+  expect(store.onCaptured(answer("full"))).toBe(false);
+  expect(store.phase()).toBe("idle");
+
+  store.beginCapture("full");
+  store.close();
+  store.beginCapture("full");
+  expect(store.onCaptured(answer("full"))).toBe(false);
+  expect(store.phase()).toBe("capturing");
+  expect(store.onCaptured(answer("full"))).toBe(true);
+  expect(store.phase()).toBe("editor");
+});
+
+it("a slow full page never lands in the area picker, nor over a picture being edited", () => {
+  const store = createScreenshotStore();
+  store.beginCapture("full");
+  store.beginCapture("region");
+  expect(store.onCaptured(answer("full"))).toBe(false);
+  expect(store.phase()).toBe("capturing");
+  expect(store.onCaptured(answer("region"))).toBe(true);
+  expect(store.phase()).toBe("region");
+  store.applyRegionCrop("data:image/png;base64,BBBB");
+  expect(store.onCaptured(answer("visible"))).toBe(false);
+  expect(store.dataUrl()).toBe("data:image/png;base64,BBBB");
+});
+
+it("a capture nobody answers ends by itself and says so once", () => {
+  vi.useFakeTimers();
+  try {
+    const store = createScreenshotStore();
+    const expired = vi.fn();
+    store.beginCapture("full", expired);
+    vi.advanceTimersByTime(24_000);
+    expect(store.phase()).toBe("capturing");
+    vi.advanceTimersByTime(2_000);
+    expect(store.phase()).toBe("idle");
+    expect(expired).toHaveBeenCalledOnce();
+
+    store.beginCapture("visible", expired);
+    store.onCaptured(answer("visible"));
+    vi.advanceTimersByTime(60_000);
+    expect(store.phase()).toBe("editor");
+    expect(expired).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});

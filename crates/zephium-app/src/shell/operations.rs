@@ -1306,6 +1306,20 @@ impl Shell {
         }
     }
 
+    /// What the capture of `id` that has just answered was asked for.
+    pub(super) fn take_pending_screenshot(
+        &mut self,
+        id: ItemId,
+    ) -> zephium_ipc::ScreenshotModeView {
+        let mode = self
+            .pending_screenshot
+            .get_mut(&id)
+            .and_then(std::collections::VecDeque::pop_front);
+        self.pending_screenshot
+            .retain(|_, waiting| !waiting.is_empty());
+        mode.unwrap_or(zephium_ipc::ScreenshotModeView::Visible)
+    }
+
     fn operation_screenshot(
         &mut self,
         active: Option<ItemId>,
@@ -1315,15 +1329,20 @@ impl Shell {
             return operation_result(OperationOutcome::NoOp, OperationReason::NoFocusedWindow);
         };
         let mut native = NativeWork::default();
-        self.pending_screenshot.insert(id, mode);
         let dispatch = match mode {
             zephium_ipc::ScreenshotModeView::Visible | zephium_ipc::ScreenshotModeView::Region => {
-                self.engine.capture(id)
+                self.pending_screenshot.entry(id).or_default().push_back(mode);
+                let dispatch = self.engine.capture(id);
+                if !matches!(dispatch, NativeDispatch::Scheduled) {
+                    if let Some(waiting) = self.pending_screenshot.get_mut(&id) {
+                        waiting.pop_back();
+                    }
+                }
+                dispatch
             }
             zephium_ipc::ScreenshotModeView::Full => self.engine.capture_full_page(id),
         };
         if !matches!(dispatch, NativeDispatch::Scheduled) {
-            self.pending_screenshot.remove(&id);
             let reason = match dispatch {
                 NativeDispatch::Unsupported => "unsupported",
                 _ => "capture_failed",

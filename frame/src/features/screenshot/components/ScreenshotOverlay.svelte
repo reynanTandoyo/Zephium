@@ -3,14 +3,17 @@
     ArrowDown01Icon,
     ArrowLeftRightIcon,
     ArrowUpRight01Icon,
+    BrowserIcon,
     Cancel01Icon,
     CircleIcon,
     Copy01Icon,
+    CropIcon,
     Download04Icon,
     HighlighterIcon,
     MinusSignIcon,
     PenTool01Icon,
     Redo02Icon,
+    ScrollVerticalIcon,
     SquareIcon,
     TextIcon,
     Undo02Icon,
@@ -566,18 +569,28 @@
   >
     {#if phase === "capturing"}
       <div class="status-pill" data-testid="screenshot-capturing">
-        {m.screenshot_capturing()}
+        <span role="status">{m.screenshot_capturing()}</span>
+        <IconButton
+          icon={Cancel01Icon}
+          label={m.screenshot_close()}
+          size={14}
+          buttonSize={24}
+          onclick={() => store.close()}
+        />
       </div>
     {:else if phase === "region" && dataUrl}
       <div class="editor-shell">
         <div class="toolbar">
           <div class="toolbar-strip" role="toolbar" aria-label={m.screenshot_title()}>
-            <span class="toolbar-hint">{m.screenshot_region_hint_drag()}</span>
+            <!-- Dragging is what the picker does already: Area says so (T-1248). -->
+            <button type="button" class="strip-btn" aria-pressed="true">
+              <Icon icon={CropIcon} size={18} />{m.screenshot_use_area()}
+            </button>
             <button type="button" class="strip-btn" onclick={useWholeVisiblePage}>
-              {m.screenshot_use_visible()}
+              <Icon icon={BrowserIcon} size={18} />{m.screenshot_use_visible()}
             </button>
             <button type="button" class="strip-btn" onclick={() => store.requestMode("full")}>
-              {m.screenshot_use_full()}
+              <Icon icon={ScrollVerticalIcon} size={18} />{m.screenshot_use_full()}
             </button>
             <span class="toolbar-divider" aria-hidden="true"></span>
             <IconButton
@@ -614,6 +627,9 @@
               </div>
             {/if}
           </div>
+          {#if dragStart === null}
+            <p class="region-hint">{m.screenshot_region_hint()}</p>
+          {/if}
         </div>
       </div>
     {:else if phase === "editor" && dataUrl}
@@ -779,16 +795,23 @@
     backdrop-filter: blur(6px);
   }
 
+  /* The page lies over the chrome while it is captured; only the strip above
+     it stays free, so the note and its way out stand there. */
   .status-pill {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 50%;
     display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px 20px;
+    align-items: center;
+    gap: 6px;
+    block-size: 28px;
+    padding-inline: 12px 2px;
     border-radius: var(--radius-row);
-    background: var(--color-surface, canvas);
-    color: var(--color-ink, canvastext);
-    border: 1px solid var(--color-border, currentcolor);
-    box-shadow: var(--shadow-tile);
+    background: var(--color-control);
+    color: var(--color-text);
+    font-size: 13px;
+    white-space: nowrap;
+    transform: translateX(-50%);
   }
 
   .editor-shell {
@@ -858,21 +881,17 @@
     flex: none;
   }
 
-  .toolbar-hint {
-    padding-inline: 8px;
-    font-size: 13px;
-    color: var(--color-muted);
-    white-space: nowrap;
-  }
-
   .strip-btn {
+    display: inline-flex;
     flex: none;
+    align-items: center;
+    gap: 7px;
     block-size: 32px;
-    padding-inline: 10px;
+    padding-inline: 10px 12px;
     border: 0;
     border-radius: var(--radius-control-compact);
     background: transparent;
-    color: var(--color-text);
+    color: var(--color-muted);
     font-size: 13px;
     white-space: nowrap;
     cursor: pointer;
@@ -880,6 +899,13 @@
 
   .strip-btn:hover {
     background: var(--color-fill-hover);
+    color: var(--color-text);
+  }
+
+  .strip-btn[aria-pressed="true"] {
+    background: var(--color-fill-active);
+    color: var(--color-text);
+    cursor: default;
   }
 
   .strip-btn:focus-visible {
@@ -950,6 +976,23 @@
     display: block;
     max-width: 100%;
     max-height: calc(100vh - 120px);
+  }
+
+  /* Over the page, out of the way of the drag that may start on it. */
+  .region-hint {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    margin: 0;
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+    color: var(--color-text);
+    font-size: 13px;
+    white-space: nowrap;
+    box-shadow: var(--shadow-tile);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
   }
 
   .region-selection {

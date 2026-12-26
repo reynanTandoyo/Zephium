@@ -352,7 +352,11 @@ pub struct Shell {
     browser_page_projected: Option<(WindowId, Option<crate::BrowserPage>)>,
     browser_return_revision: u64,
     browser_after_return: Option<Box<Command>>,
-    pending_screenshot: std::collections::HashMap<ItemId, zephium_ipc::ScreenshotModeView>,
+    /// What the running captures of a tab's visible part are for, oldest first.
+    pending_screenshot: std::collections::HashMap<
+        ItemId,
+        std::collections::VecDeque<zephium_ipc::ScreenshotModeView>,
+    >,
     browser_return_ready: bool,
     /// Set while the window lays out for a return that a queued command is about to change.
     browser_return_hidden: bool,

@@ -2578,7 +2578,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-141
 - why: CLAUDE.md allows pushing only to origin and only when the user asks.
 - summary: After the user approves, publish the merge branch to the fork on GitHub and open a pull request into the fork main branch. Nothing goes to the official repository.
-- depends: T-155
 - files: remote branch origin/merge/upstream-2026-11-23
 - read: CLAUDE.md, AGENTS.md
 - problem: The merge exists only locally.
@@ -2597,6 +2596,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-11-27, claude-main): forced done outside files: DOSSIER/.state/history/VALUES/000007.md, DOSSIER/.state/history/VALUES/index.jsonl, DOSSIER/.state/journal.jsonl, DOSSIER/values.md
 - note (2026-11-27, claude-main): forced done without verify
 - note (2026-11-27, claude-main): done — The user asked to push main directly (2026-11-27), so no merge branch or pull request: git push origin main fast-forwarded 29f1ea4d8..8bf14bc8c (367 commits, including the upstream merge 70589da69). Pushed while the final full verification of main was still running; its result is recorded separately.
+- note (2026-12-26, reynan-claude): Dependency on the dropped T-155 removed, so todo check passes
 
 ### T-157 · Move the calendar off the unmaintained date library
 - status: done
@@ -9067,7 +9067,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-317
 - why: The feature needs a checked design before code.
 - summary: A note that explains what happens when two managers are installed and how a preferred manager per site will be enforced.
-- depends: T-513,T-493
+- depends: T-493
 - files: docs/fork-password-managers.md
 - read: docs/fork-password-managers.md, crates/zephium-webext/src/windows.rs, desktop/src/webext/imp/platform.rs
 - steps:
@@ -9085,6 +9085,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-06, claude-le): Skipped by lane claude-le: depends on T-513, the open hand experiment with pnpm dev on Windows that automated workers must not run (owner: the person). T-317 children wait on this task.
 - note (2026-12-06, claude-le): forced done without verify
 - note (2026-12-06, claude-le): done — Added 'Using several managers' to docs/fork-password-managers.md: today's behaviour, the decision (per-site preference enforced only by narrow_hosts; exclude_matches not used; no exclusion function), what an allow list can and cannot enforce, the answer to T-493 (only the sites the person names are switched over; a default alone changes no other manager's access) with its consequence, rules 1 to 5, limits, and the test list. Code facts checked by reading: windows.rs prepare/narrow_hosts/intersections/access_revision, platform.rs prepare_package/compat_revision, imp/mod.rs set_access/granted_sites; chrome.commands appears only in the namespace list of prepare.rs. T-513 was dropped by main, so its result is not in the guide. Open for the person: T-482 default rule (other managers get only named sites when a default is set) is the global change T-493 declined; it must wait for the person's yes. Verify run by hand: cd frame; pnpm --config.verify-deps-before-run=false exec prettier --check ../docs/fork-password-managers.md: passed after prettier --write realigned the existing manager table (whitespace only). No source file changed. macOS not checked.
+- note (2026-12-26, reynan-claude): Dependency on the dropped T-513 removed, so todo check passes
 
 ### T-480 · Prove in tests that narrowing hosts is all a manager's site choice needs
 - status: done
@@ -17018,7 +17019,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-844
 - why: No quick way back to a configured home page.
 - summary: Shows a Home button in the sidebar header when you have set a home page.
-- depends: T-850
 - files: desktop/src/keymap.rs,desktop/src/lib.rs,frame/src/features/sidebar/components/SidebarHeader.svelte,frame/src/features/sidebar/tests/SidebarHeader.component.test.ts
 - steps:
   1. On the batch branch run: git cherry-pick -x af7480aa3
@@ -17029,6 +17029,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame exec vitest run --project component src/features/sidebar/tests/SidebarHeader.component.test.ts
 - note (2026-12-13, reynan-claude): added
 - note (2026-12-13, reynan-claude): dropped — Commit review: af7480aa3 only helps with a configured home page and its appearing button needs a DEC-022 check; not worth it now.
+- note (2026-12-26, reynan-claude): Dependency on the dropped T-850 removed, so todo check passes
 
 ### T-857 · Upstream pick: a trackpad flick no longer jumps Spaces by accident (355e9620d)
 - status: done
@@ -24314,10 +24315,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): Plan (2026-12-26, waits for reynan's start): 0) probes T-1255 before the cycle; 1) one cycle, one installer. Order in CODE: screenshots T-1247, T-1246, T-1248; reader T-1245, T-1244; sidebar T-1253; settings T-1252; Mail T-1251, T-1250; page menu T-1256, T-1257, T-1258, T-1249 last, so it can be left out when it does not work; 2) tests of the changed code; 3) one build; 4) one live pass with pictures in light and dark, no unread mail opened.
 
 ### T-1255 · Probes before the cycle: reader text, long screenshots, own page menu
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-26T12:12+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-engine
 - milestone: T-1254
 - why: LES-019: prove the core idea before big changes
@@ -24331,8 +24330,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Each probe has a yes or no with numbers in the dossier.
 - verify: todo check
 - attempts: 1
+- verified: 2026-12-26
+- commit: 978922bf2
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify failed — error: 3 problem(s) found
+- note (2026-12-26, reynan-claude): done — All three probes yes, numbers in FND-315 to FND-317
 
 ### T-1256 · Page menu 1: the engine hands over the menu's rows and waits for the choice
 - status: open

@@ -1,172 +1,225 @@
-use crate::screenshot::{compute_full_page_clip, validate_png_bytes, MAX_SCREENSHOT_PNG_BYTES};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use base64::Engine as _;
-use std::{cell::RefCell, rc::Rc, time::Instant};
-use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
-use windows_core::HSTRING;
+use serde_json::json;
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
 use wry::WebViewExtWindows;
-use zephium_core::ids::ItemId;
+
+use super::automatic_pip::{call, run_isolated, ScriptRun};
+use crate::screenshot::{
+    join_pieces, place_script, restore_script, validate_png_bytes, PiecePlace, PiecePlan,
+    MAX_SCREENSHOT_PNG_BYTES, MEASURE_SCRIPT,
+};
+
+/// One capture's answer. Whoever takes it first gives it: the capture itself
+/// or its time limit, so every request is answered exactly once.
+#[derive(Clone)]
+struct Answer(Arc<Mutex<Option<Box<dyn FnOnce(Option<Vec<u8>>) + Send>>>>);
+
+impl Answer {
+    fn new(
+        kind: &'static str,
+        limit: Duration,
+        done: impl FnOnce(Option<Vec<u8>>) + Send + 'static,
+    ) -> Self {
+        let answer = Self(Arc::new(Mutex::new(Some(Box::new(done)))));
+        let late = answer.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(limit);
+            if late.open() {
+                crate::diagnostics::note(format_args!("screenshot: {kind} gave no answer in time"));
+                late.give(None);
+            }
+        });
+        answer
+    }
+
+    fn open(&self) -> bool {
+        self.0.lock().is_ok_and(|slot| slot.is_some())
+    }
+
+    fn give(&self, png: Option<Vec<u8>>) {
+        let done = self.0.lock().ok().and_then(|mut slot| slot.take());
+        if let Some(done) = done {
+            done(png);
+        }
+    }
+}
+
+const VISIBLE_LIMIT: Duration = Duration::from_secs(8);
+/// The frame waits a little longer than this (screenshot-store.svelte.ts).
+const FULL_LIMIT: Duration = Duration::from_secs(20);
 
 pub(crate) fn capture_visible(
     view: &wry::WebView,
-    id: ItemId,
-    done: impl FnOnce(Option<Vec<u8>>) + 'static,
+    done: impl FnOnce(Option<Vec<u8>>) + Send + 'static,
 ) {
-    let started = Instant::now();
-    let pending = Rc::new(RefCell::new(Some(
-        Box::new(done) as Box<dyn FnOnce(Option<Vec<u8>>)>
-    )));
-    let callback = pending.clone();
-    let handler =
-        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, response| {
-            let Some(done) = callback.borrow_mut().take() else {
-                return Ok(());
-            };
-            let elapsed_ms = started.elapsed().as_millis();
-            if result.is_err() {
-                eprintln!("engine: screenshot visible id={id} bytes=0 ms={elapsed_ms} ok=false");
-                done(None);
-                return Ok(());
-            }
-            let decoded = decode_cdp_screenshot_png(&response);
-            let bytes_len = decoded.as_ref().map_or(0, Vec::len);
-            let ok = decoded.is_some();
-            eprintln!(
-                "engine: screenshot visible id={id} bytes={bytes_len} ms={elapsed_ms} ok={ok}"
-            );
-            done(decoded);
-            Ok(())
-        }));
-    let method = HSTRING::from("Page.captureScreenshot");
-    let params = HSTRING::from(r#"{"format":"png"}"#);
-    let dispatched = unsafe {
-        view.webview()
-            .CallDevToolsProtocolMethod(&method, &params, &handler)
-    };
-    if dispatched.is_err() {
-        if let Some(done) = pending.borrow_mut().take() {
-            eprintln!(
-                "engine: screenshot visible id={id} bytes=0 ms={} ok=false",
-                started.elapsed().as_millis()
-            );
-            done(None);
-        }
-    }
+    let answer = Answer::new("visible", VISIBLE_LIMIT, done);
+    plain(&view.webview(), answer);
+}
+
+/// What the page shows right now.
+fn plain(core: &ICoreWebView2, answer: Answer) {
+    call(
+        core,
+        "Page.captureScreenshot",
+        json!({ "format": "png" }),
+        move |response| answer.give(response.as_ref().and_then(decode_cdp_screenshot_png)),
+    );
+}
+
+/// The whole page, piece by piece (fork T-1246). The page is given a tall
+/// viewport, scrolled from piece to piece and captured as it stands there:
+/// `captureBeyondViewport` took over a minute for every piece of a very long
+/// page. Afterwards the page has its own size and place again.
+struct Pieces {
+    core: ICoreWebView2,
+    current: Rc<dyn Fn() -> bool>,
+    plan: PiecePlan,
+    pieces: RefCell<Vec<(u32, Vec<u8>)>>,
+    started: Instant,
+    answer: Answer,
 }
 
 pub(crate) fn capture_full_page(
     view: &wry::WebView,
-    id: ItemId,
-    done: impl FnOnce(Option<Vec<u8>>) + 'static,
+    current: Rc<dyn Fn() -> bool>,
+    done: impl FnOnce(Option<Vec<u8>>) + Send + 'static,
 ) {
-    let started = Instant::now();
-    let webview = view.webview();
-    let pending = Rc::new(RefCell::new(Some(
-        Box::new(done) as Box<dyn FnOnce(Option<Vec<u8>>)>
-    )));
-    let webview_for_capture = webview.clone();
-    let pending_for_metrics = pending.clone();
+    let answer = Answer::new("full", FULL_LIMIT, done);
+    let core = view.webview();
+    let next = core.clone();
+    run(&core, MEASURE_SCRIPT, current.clone(), move |value| {
+        let Some(plan) = value.as_ref().and_then(PiecePlan::read) else {
+            // The page says nothing usable about its size: what is visible.
+            return plain(&next, answer);
+        };
+        if plan.single() {
+            return plain(&next, answer);
+        }
+        let pieces = Rc::new(Pieces {
+            core: next.clone(),
+            current,
+            plan,
+            pieces: RefCell::default(),
+            started: Instant::now(),
+            answer,
+        });
+        call(
+            &next,
+            "Emulation.setScrollbarsHidden",
+            json!({ "hidden": true }),
+            |_| {},
+        );
+        let size = json!({
+            "width": 0, "height": plan.piece, "deviceScaleFactor": plan.scale, "mobile": false,
+        });
+        call(
+            &next,
+            "Emulation.setDeviceMetricsOverride",
+            size,
+            move |response| {
+                if response.is_some() {
+                    advance(pieces, 0);
+                } else {
+                    finish(&pieces, false);
+                }
+            },
+        );
+    });
+}
 
-    let metrics_handler =
-        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, response| {
-            let params = build_full_page_params(result.is_ok().then_some(response.as_str()));
-            let method = HSTRING::from("Page.captureScreenshot");
-            let params_hstring = HSTRING::from(params);
-            let pending_for_capture = pending_for_metrics.clone();
-            let capture_handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
-                move |cap_result, cap_response| {
-                    let Some(done) = pending_for_capture.borrow_mut().take() else {
-                        return Ok(());
-                    };
-                    let elapsed_ms = started.elapsed().as_millis();
-                    if cap_result.is_err() {
-                        eprintln!(
-                            "engine: screenshot full id={id} bytes=0 ms={elapsed_ms} ok=false"
-                        );
-                        done(None);
-                        return Ok(());
-                    }
-                    let decoded = decode_cdp_screenshot_png(&cap_response);
-                    let bytes_len = decoded.as_ref().map_or(0, Vec::len);
-                    let ok = decoded.is_some();
-                    eprintln!(
-                        "engine: screenshot full id={id} bytes={bytes_len} ms={elapsed_ms} ok={ok}"
-                    );
-                    done(decoded);
-                    Ok(())
-                },
-            ));
-            let dispatched = unsafe {
-                webview_for_capture.CallDevToolsProtocolMethod(
-                    &method,
-                    &params_hstring,
-                    &capture_handler,
-                )
+/// Runs one of the fixed scripts in the browser's own world of the page.
+fn run(
+    core: &ICoreWebView2,
+    script: impl Into<String>,
+    current: Rc<dyn Fn() -> bool>,
+    done: impl FnOnce(Option<serde_json::Value>) + 'static,
+) {
+    let done = Cell::new(Some(done));
+    run_isolated(
+        core.clone(),
+        script.into(),
+        current,
+        Rc::new(move |run| {
+            if let Some(done) = done.take() {
+                done(match run {
+                    ScriptRun::Answer(value) => value,
+                    ScriptRun::Stale | ScriptRun::Failed => None,
+                });
+            }
+        }),
+    );
+}
+
+/// Scrolls to piece `index`, takes it and goes on to the next.
+fn advance(state: Rc<Pieces>, index: u32) {
+    if !state.answer.open() {
+        return finish(&state, false);
+    }
+    let script = place_script(index * state.plan.piece, index);
+    let current = state.current.clone();
+    let core = state.core.clone();
+    run(&core, script, current, move |value| {
+        let Some(place) = value.as_ref().and_then(PiecePlace::read) else {
+            return finish(&state, false);
+        };
+        let core = state.core.clone();
+        let format = json!({ "format": "png" });
+        call(&core, "Page.captureScreenshot", format, move |response| {
+            let Some(png) = response.as_ref().and_then(decode_cdp_screenshot_png) else {
+                return finish(&state, false);
             };
-            if dispatched.is_err() {
-                if let Some(done) = pending_for_metrics.borrow_mut().take() {
-                    eprintln!(
-                        "engine: screenshot full id={id} bytes=0 ms={} ok=false",
-                        started.elapsed().as_millis()
-                    );
-                    done(None);
-                }
+            state.pieces.borrow_mut().push((place.top, png));
+            if place.last(state.plan.piece) || index + 1 >= state.plan.most() {
+                finish(&state, true);
+            } else {
+                advance(state, index + 1);
             }
-            Ok(())
-        }));
-
-    let method = HSTRING::from("Page.getLayoutMetrics");
-    let params = HSTRING::from("{}");
-    let dispatched =
-        unsafe { webview.CallDevToolsProtocolMethod(&method, &params, &metrics_handler) };
-    if dispatched.is_err() {
-        if let Some(done) = pending.borrow_mut().take() {
-            eprintln!(
-                "engine: screenshot full id={id} bytes=0 ms={} ok=false",
-                started.elapsed().as_millis()
-            );
-            done(None);
-        }
-    }
+        });
+    });
 }
 
-fn build_full_page_params(metrics_json: Option<&str>) -> String {
-    if let Some(raw) = metrics_json {
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) {
-            let size = value
-                .get("cssContentSize")
-                .or_else(|| value.get("contentSize"));
-            if let Some(size) = size {
-                let width = size.get("width").and_then(serde_json::Value::as_f64);
-                let height = size.get("height").and_then(serde_json::Value::as_f64);
-                if let (Some(w), Some(h)) = (width, height) {
-                    if let Some(clip) = compute_full_page_clip(w, h) {
-                        return serde_json::json!({
-                            "format": "png",
-                            "captureBeyondViewport": true,
-                            "clip": {
-                                "x": 0,
-                                "y": 0,
-                                "width": clip.width,
-                                "height": clip.height,
-                                "scale": clip.scale,
-                            }
-                        })
-                        .to_string();
-                    }
-                }
-            }
-        }
+/// Gives the page back as it was, then joins the pieces off the main thread.
+fn finish(state: &Pieces, complete: bool) {
+    call(
+        &state.core,
+        "Emulation.clearDeviceMetricsOverride",
+        json!({}),
+        |_| {},
+    );
+    call(
+        &state.core,
+        "Emulation.setScrollbarsHidden",
+        json!({ "hidden": false }),
+        |_| {},
+    );
+    let script = restore_script(state.plan.left, state.plan.top);
+    run(&state.core, script, state.current.clone(), |_| {});
+    let pieces = state.pieces.take();
+    let (answer, scale) = (state.answer.clone(), state.plan.scale);
+    let (count, taken) = (pieces.len(), state.started.elapsed().as_millis());
+    if !complete {
+        crate::diagnostics::note(format_args!(
+            "screenshot: full stopped pieces={count} ms={taken}"
+        ));
+        return answer.give(None);
     }
-    serde_json::json!({
-        "format": "png",
-        "captureBeyondViewport": true,
-    })
-    .to_string()
+    std::thread::spawn(move || {
+        let joined = join_pieces(pieces, scale);
+        crate::diagnostics::note(format_args!(
+            "screenshot: full pieces={count} scale={scale:.2} captured_ms={taken} ok={}",
+            joined.is_ok()
+        ));
+        answer.give(joined.ok());
+    });
 }
 
-fn decode_cdp_screenshot_png(response_json: &str) -> Option<Vec<u8>> {
-    let value: serde_json::Value = serde_json::from_str(response_json).ok()?;
-    let data = value.get("data")?.as_str()?;
+fn decode_cdp_screenshot_png(response: &serde_json::Value) -> Option<Vec<u8>> {
+    let data = response.get("data")?.as_str()?;
     // Reject obviously oversized base64 before allocating.
     let max_b64 = (MAX_SCREENSHOT_PNG_BYTES / 3 + 2) * 4;
     if data.is_empty() || data.len() > max_b64 {

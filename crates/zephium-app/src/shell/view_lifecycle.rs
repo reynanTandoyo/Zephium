@@ -1698,6 +1698,7 @@ impl Shell {
         }
         self.cancel_pending_presentation(id);
         self.cancel_discard_probe(id);
+        self.pending_screenshot.remove(&id);
         // `Crashed` is emitted only after the engine has physically removed
         // and revoked the exact native-view generation. Sending a second,
         // id-only close here could be reordered behind recovery and destroy

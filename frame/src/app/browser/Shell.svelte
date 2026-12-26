@@ -507,8 +507,7 @@
     void screenshotNativeEvents.screenshot
       .listen((event) => {
         if (!active) return;
-        screenshot.onCaptured(event.payload);
-        if (event.payload.error) {
+        if (screenshot.onCaptured(event.payload) && event.payload.error) {
           notices.show(m.screenshot_capture_failed());
         }
       })
@@ -523,7 +522,7 @@
   });
 
   function requestScreenshot(mode: ScreenshotModeView) {
-    screenshot.beginCapture(mode);
+    screenshot.beginCapture(mode, () => notices.show(m.screenshot_capture_failed()));
     const id =
       mode === "full"
         ? "page.screenshot.full"

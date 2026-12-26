@@ -3,6 +3,9 @@ import type { ScreenshotCapturedView, ScreenshotModeView } from "$shared/ipc/bin
 
 export type ScreenshotPhase = "idle" | "capturing" | "region" | "editor";
 
+/** Longer than the engine's own limit, which answers every capture. */
+const ANSWER_LIMIT_MS = 25_000;
+
 export type ScreenshotStore = ReturnType<typeof createScreenshotStore>;
 
 export function createScreenshotStore() {
@@ -15,6 +18,22 @@ export function createScreenshotStore() {
   let ended = $state(0);
   let release: (() => void) | null = null;
   let modeHandler: ((mode: ScreenshotModeView) => void) | null = null;
+  let expired: ReturnType<typeof setTimeout> | undefined;
+  /** Captures that were given up; the answer each still gets is thrown away. */
+  let owed: { mode: ScreenshotModeView; until: number }[] = [];
+
+  function giveUp() {
+    if (phase === "capturing") owed.push({ mode, until: Date.now() + ANSWER_LIMIT_MS });
+  }
+
+  /** Whether this answer belongs to a capture that was given up. */
+  function settleOwed(answered: ScreenshotModeView): boolean {
+    owed = owed.filter((entry) => entry.until > Date.now());
+    const at = owed.findIndex((entry) => entry.mode === answered);
+    if (at < 0) return false;
+    owed.splice(at, 1);
+    return true;
+  }
 
   /**
    * Pages are native views above the chrome, so the region picker and the
@@ -23,6 +42,7 @@ export function createScreenshotStore() {
    */
   function enter(next: ScreenshotPhase) {
     phase = next;
+    clearTimeout(expired);
     const covers = next === "region" || next === "editor";
     if (covers && !release) release = holdChromeModal();
     if (!covers && release) {
@@ -43,24 +63,39 @@ export function createScreenshotStore() {
     modeHandler?.(next);
   }
 
-  function beginCapture(nextMode: ScreenshotModeView) {
+  /** `onExpired` tells the person when no answer comes at all. */
+  function beginCapture(nextMode: ScreenshotModeView, onExpired?: () => void) {
+    giveUp();
     ended += 1;
     mode = nextMode;
     error = null;
     dataUrl = null;
     enter("capturing");
+    expired = setTimeout(() => {
+      error = "capture_failed";
+      enter("idle");
+      onExpired?.();
+    }, ANSWER_LIMIT_MS);
   }
 
-  function onCaptured(payload: ScreenshotCapturedView) {
+  /**
+   * Whether the answer was used. One that comes after a cancel, or while a
+   * picture is being worked on, changes nothing (T-1247).
+   */
+  function onCaptured(payload: ScreenshotCapturedView): boolean {
+    if (settleOwed(payload.mode)) return false;
+    if (phase !== "idle" && phase !== "capturing") return false;
+    if (phase === "capturing" && payload.mode !== mode) return false;
     mode = payload.mode;
     if (!payload.png_base64) {
       error = payload.error ?? "capture_failed";
       enter("idle");
-      return;
+      return true;
     }
     error = null;
     dataUrl = `data:image/png;base64,${payload.png_base64}`;
     enter(payload.mode === "region" ? "region" : "editor");
+    return true;
   }
 
   function applyRegionCrop(croppedDataUrl: string) {
@@ -69,6 +104,7 @@ export function createScreenshotStore() {
   }
 
   function close() {
+    giveUp();
     ended += 1;
     enter("idle");
     dataUrl = null;

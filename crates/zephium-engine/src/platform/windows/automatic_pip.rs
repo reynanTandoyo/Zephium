@@ -27,7 +27,16 @@ pub(crate) fn automatic_pip_reporting(
     current: Rc<dyn Fn() -> bool>,
     report: Rc<dyn Fn(ScriptRun)>,
 ) {
-    let core = view.webview();
+    run_isolated(view.webview(), script, current, report);
+}
+
+/// The same for a caller that keeps the page itself and not its view.
+pub(super) fn run_isolated(
+    core: ICoreWebView2,
+    script: String,
+    current: Rc<dyn Fn() -> bool>,
+    report: Rc<dyn Fn(ScriptRun)>,
+) {
     let next = core.clone();
     let first_report = report.clone();
     call(
