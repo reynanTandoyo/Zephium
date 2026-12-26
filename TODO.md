@@ -24783,7 +24783,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Collecting list since 2026-12-26. No code until reynan says so.
 - note (2026-12-26, reynan-claude): added
 
-### T-1277 · Ask Zephium: a website taken off a chat comes back with the next message
+### T-1277 · Ask Zephium: a website taken off a chat stays off, and Mail, Calendar and Work start without one
 - status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: bug · area: features/assist
@@ -24795,8 +24795,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - steps:
   1. Keep the choice for the whole chat: sending a message and changing the tab leave it off.
   2. It comes back only when the person adds the page again with the plus button, or starts a new chat. Each chat keeps its own choice while Zephium runs.
-  3. The plus menu offers the page in front whenever it is off.
-- accept: Close the chip, send three messages and change the tab in between: the chip stays away and no page is sent. Add it with plus: it is back. A new chat starts with the chip.
+  3. In Mail, Calendar and Work no website is included by default (DEC of reynan, 2026-12-26), because the page behind is not visible. Going from Browse to one of them leaves the page out, going back to Browse includes it again unless the person took it off.
+  4. A page the person added with plus stays in the chat in every mode.
+  5. The plus menu offers the page in front whenever it is off.
+- accept: Browse: close the chip, send three messages and change the tab in between: the chip stays away and no page is sent. Add it with plus: it is back. Mail, Calendar and Work: a chat has no website chip and sends no page until the person adds one.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist
 - note (2026-12-26, reynan-claude): added
 
