@@ -20,6 +20,14 @@ build_cmd = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fork/phase-bu
 # Required: phase start refuses until live_check_cmd is set to a non-empty command.
 live_check_cmd = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fork/phase-live-check.ps1"
 
+# A failed step runs once more, alone, before it counts as failed (reynan, T-1275).
+# phase asks for a task for each test that passes only when alone.
+retry_failed_alone = true
+
+# `phase finish` deletes the compile cache only above this size (reynan, T-1274).
+# Zephium's cache was 65 GB, so phase's default of 20 would delete it every time.
+max_build_cache_gb = 90
+
 # The worker models per todo level (1 to 4) are built into phase.exe since 0.11.0;
 # `phase status` lists them. Set [[agents.levels.N]] here only to override a level.
 [agents]
