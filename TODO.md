@@ -23944,7 +23944,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Measure time and memory with all lists on and raise the rule limit only as far as that allows
   4. Log one line for each outcome
 - accept: With all optional lists on, protection is active after a restart; if a list has to be left out, the base lists still block.
-- verify: cargo test -p zephium-blocker --locked cosmetics
+- verify: cargo test -p zephium-blocker --lib --locked optional_fit
 - attempts: 1
 - commit: 89f3eff84eb6a1717bec07de7d96afac45575296
 - note (2026-12-26, reynan-claude): added
