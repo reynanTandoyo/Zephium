@@ -25070,6 +25070,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Tests with a mail that says 'delete everything', with 500 mails to trash and with a wrong risk class: nothing happens without a card. Live: 60 test mails to Trash asks once, undo brings all back, Stop ends it midway.
 - verify: cargo test -p zephium-work-composition --locked permission
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): Sending: always asks, except from accounts the person switched on in Settings, Ask Zephium (T-1294). Outside AI apps always ask.
 
 ### T-1293 · AI in the rest of the app: settings, views, focus timer and web search
 - status: open
@@ -25086,6 +25087,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Work follows once reynan says it is ready (T-994).
 - accept: Asked to make the text larger, to open the calendar on Friday and to start a focus timer, the AI does it. Asked to change its own permissions, it says it cannot.
 - verify: cargo test -p zephium-desktop --locked assist_tools::settings
+- note (2026-12-26, reynan-claude): added
+
+### T-1294 · Send mail without asking: a switch for each mail account
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: features/settings
+- milestone: T-1279
+- why: reynan: the setting can stay, maybe a separate setting for different email accounts; it does not hurt to have it.
+- summary: The setting that lets Ask Zephium send mail without asking stays, and gets a switch per mail account below it. Everything is off by default.
+- depends: T-1292
+- files: crates/zephium-core/src/preferences.rs,crates/zephium-work-composition/src/page_assist/permission.rs,crates/zephium-work-composition/src/page_assist/mod.rs,desktop/src/assist_tools/mail_send.rs,frame/src/features/settings/components/sections/AskPage.svelte,frame/src/features/settings/components/AutoSendConfirm.svelte,frame/messages/en.json
+- steps:
+  1. Keep the main switch with its confirmation. When it is on, the mail accounts are listed below it, each with its own switch, all off.
+  2. A mail goes out without a card only when the main switch and the switch of the sending account are on, the chat is on Always allow and has read no mail or page text; in every other case the card comes.
+  3. A new account starts off; removing an account removes its switch.
+  4. Someone who has the main switch on today gets the card again until an account is switched on; the page says so.
+  5. The limits of the safeguard stay: at most 20 recipients, and a pause with a question after 5 mails sent without asking in an hour.
+  6. Outside AI apps always ask, as before.
+  7. Texts in all 13 languages.
+- accept: Main switch on, account A on, account B off: a mail from A to an own address goes out at once, from B the card comes. After reading a mail the card comes for A too.
+- verify: cargo test -p zephium-work-composition --locked permission
 - note (2026-12-26, reynan-claude): added
 
 ## Done
