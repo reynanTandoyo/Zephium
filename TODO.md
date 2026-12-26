@@ -24080,6 +24080,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Show only the kinds where the choice works
 - accept: Camera on Never: no question and a refusal; on Ask: the question.
 - verify: cargo test -p zephium-engine --lib --locked permission
+- verified: 2026-12-26
 - commit: 2d08c69f9
 - by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
