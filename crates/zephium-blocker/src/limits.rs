@@ -5,7 +5,9 @@ const HARD_MAX_SOURCE_BYTES: usize = 16 * 1024 * 1024;
 const HARD_MAX_TOTAL_SOURCE_BYTES: usize = 32 * 1024 * 1024;
 const HARD_MAX_LINE_BYTES: usize = 64 * 1024;
 const HARD_MAX_PHYSICAL_LINES: usize = 500_000;
-const HARD_MAX_RULES: usize = 250_000;
+// 250,000 before the fork: the base lists hold about 176,000 rules and every
+// optional list together about 236,000 (December 2026, T-1235).
+const HARD_MAX_RULES: usize = 300_000;
 const HARD_MAX_WEBKIT_RULES: usize = 140_000;
 const HARD_MAX_WEBKIT_JSON_BYTES: usize = 32 * 1024 * 1024;
 const HARD_MAX_REQUEST_URL_BYTES: usize = 32 * 1024;

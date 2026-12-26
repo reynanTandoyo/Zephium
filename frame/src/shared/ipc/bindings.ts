@@ -970,6 +970,8 @@ export const commands = {
 	 */
 	siteMediaDeviceSet: (origin: string, kind: MediaDeviceKindView, label: string | null) => typedError<boolean, null>(__TAURI_INVOKE("site_media_device_set", { origin, kind, label })),
 	blockerStatus: () => typedError<BlockerStatusView, null>(__TAURI_INVOKE("blocker_status")),
+	/**  Settings keys of the switched-on lists that protect nothing right now. */
+	blockerUnusedLists: () => __TAURI_INVOKE<string[]>("blocker_unused_lists"),
 	blockerStats: (profile: string) => typedError<BlockerStatsView, null>(__TAURI_INVOKE("blocker_stats", { profile })),
 	blockerProtectionSummary: (site: string | null) => __TAURI_INVOKE<ProtectionSummaryView>("blocker_protection_summary", { site }),
 	blockerSetEnabled: (enabled: boolean) => __TAURI_INVOKE<OperationAdmission>("blocker_set_enabled", { enabled }),

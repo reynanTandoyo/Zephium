@@ -435,7 +435,7 @@ reported upstream when it applies there.
 | Resource | Ceiling |
 |---|---:|
 | One source / all sources | 16 MiB / 32 MiB |
-| Source count / candidate rules | 32 / 250,000 |
+| Source count / candidate rules | 32 / 300,000 |
 | Physical line / lines | 64 KiB / 500,000 |
 | WebKit rules / JSON | 140,000 / 32 MiB |
 | Runtime regexes / raw pattern bytes | 4,096 / 2 MiB |
