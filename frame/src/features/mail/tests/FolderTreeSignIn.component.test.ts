@@ -221,6 +221,8 @@ test("folded, the account's name carries a warning mark; unfolded, the row says 
   await goneByItself(row);
   await toggle().click();
   await expect.element(mark).not.toBeInTheDocument();
+  // The fold is remembered: the next test starts unfolded.
+  await toggle().click();
 });
 
 test("the finished row stays while the pointer is on the account, so no folder moves under a click", async () => {

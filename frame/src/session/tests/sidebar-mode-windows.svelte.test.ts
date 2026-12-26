@@ -65,7 +65,9 @@ it("a drag past the threshold lands on the rail, and out of it on the full colum
 });
 
 it("a rail that was stored is a rail again at the next start", async () => {
+  vi.stubGlobal("window", new EventTarget());
   await init();
+  vi.unstubAllGlobals();
   expect(sidebarMode()).toBe("compact");
 });
 

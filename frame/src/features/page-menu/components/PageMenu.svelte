@@ -36,7 +36,7 @@
       open = asked.menu;
       escaped = false;
       ({ actions, entries } = pageMenu(asked.rows));
-      menu?.open({ x: asked.x, y: asked.y, opener: null });
+      menu?.open({ x: asked.x ?? 0, y: asked.y ?? 0, opener: null });
       send(asked.menu, { type: "taken" });
     });
   });

@@ -161,7 +161,8 @@
     }
   });
 
-  // Tick boxes (T-1250): the mouse's way to the same choice as Ctrl+click. The
+  // Tick boxes (T-1250): the mouse's way to the same choice as Ctrl+click; the
+  // keyboard has its own, so Tab still goes from mail to mail. The
   // first tick starts afresh, because the mail that is open counts as chosen.
   let ticking = $state(false);
   $effect(() => {
@@ -622,6 +623,7 @@
                 type="button"
                 class="tick"
                 role="checkbox"
+                tabindex="-1"
                 aria-checked={choosing && store.selected.has(thread.key)}
                 aria-label={m.mail_chosen_tick({
                   subject: thread.subject || m.mail_no_subject(),
