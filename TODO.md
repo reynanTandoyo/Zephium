@@ -24666,6 +24666,92 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings
 - note (2026-12-26, reynan-claude): added
 
+### T-1269 · Milestone: faster delivery cycle, less repeated work in TEST
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: milestone · area: tooling
+- goal: A small fix after a failed test run is tested again in about 2 minutes instead of 6 to 8, and a first test run uses more than 2 of the 16 processor threads.
+- summary: TEST took 71 percent of the last 7 cycles and used 2.3 of 16 threads on average. These tasks remove repeated work and run independent steps together.
+- note (2026-12-26, reynan-claude): added
+
+### T-1270 · Test script 1: after a fix run only what the fix can change
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: infra · area: tooling
+- milestone: T-1269
+- why: Repeated runs were 109 of 331 minutes of test script time in the last 7 cycles.
+- summary: One changed line in a mail test repeated all Rust checks (6.7 minutes); one changed screen test repeated all frame checks (8 minutes).
+- files: scripts/fork/phase-test.ps1
+- steps:
+  1. Key each Rust step on its own crate and the workspace crates it depends on, not on all Rust sources. A change under a crate's tests folder counts for that crate only.
+  2. Skip frame-build when only test files changed since it passed; limit lint and format to the changed files on a repeated run.
+  3. A change to Cargo.lock, the toolchain or shared config still repeats everything.
+- accept: With -List after a change to one file in crates/zephium-mail/tests only the mail steps are listed. After a change to one component test there is no frame-build step and no Rust step.
+- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- note (2026-12-26, reynan-claude): added
+
+### T-1271 · Test script 2: report covered task checks after a failed run too
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: infra · area: tooling
+- milestone: T-1269
+- why: phase leaves reported checks alone when test_cmd fails, but it has to get the report.
+- summary: When a step fails the script stops before it tells phase which task checks it already ran, so phase runs them again: 4.7 and 4.6 minutes in the last two cycles.
+- files: scripts/fork/phase-test.ps1
+- steps:
+  1. Write PHASE_COVERED_CHECKS_PATH before the script exits with a failure.
+  2. Print the PHASE-STEP lines phase documents, so its history names the failed steps.
+- accept: After a run with one failed step, phase runs none of the task checks whose tests passed in that run, and phase history names the failed step.
+- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- note (2026-12-26, reynan-claude): added
+
+### T-1272 · Test script 3: run the frame checks together and split the main window tests in four
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: infra · area: tooling
+- milestone: T-1269
+- why: Measured 2026-12-26 with other projects running beside it.
+- summary: The five code checks take 186 seconds one after another and 122 together. The main window tests take 304 seconds in two parts and 199 in four.
+- files: scripts/fork/phase-test.ps1
+- steps:
+  1. Run the i18n step first, then typecheck, lint, stylelint, format and knip at the same time.
+  2. Split the main window tests into four parts and put the parts in the shared queue; limit how many browser runs go at once by free memory and processor load.
+  3. Compare failures of the parallel run with a run one after another before keeping it.
+- accept: Same number of tests passed as before and no new failure in three runs in a row; the time of both steps is written down.
+- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- note (2026-12-26, reynan-claude): added
+
+### T-1273 · Test script 4: one Rust call for all changed crates
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: infra · area: tooling
+- milestone: T-1269
+- why: The main app crate alone spends 3 of its 4 minutes compiling.
+- summary: Rust steps run one crate at a time, up to 16 calls after each other, and most of that time is compiling.
+- files: scripts/fork/phase-test.ps1
+- steps:
+  1. Measure first: clippy for all changed crates in one call against one call each, and the same for the tests.
+  2. Keep it only when it is faster and still tells which crate failed; crates that need their own features or runner stay separate.
+- accept: Both times are written down; the faster way is in the script and a failure still names its crate.
+- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- note (2026-12-26, reynan-claude): added
+
+### T-1274 · Keep the compile cache between cycles while the disk has room
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: infra · area: tooling
+- milestone: T-1269
+- why: It removed 64.8 GB on 2026-12-26 with 180 GB free. The saving is not measured yet.
+- summary: phase finish deletes the Rust test cache after every cycle, so the next cycle compiles everything again.
+- files: phase.toml
+- steps:
+  1. Set clean_cmd in phase.toml to a small script that cleans only under 100 GB free disk space.
+  2. Measure one cycle start with and without the cache.
+  3. Print phase config accept for reynan if phase asks for it.
+- accept: After phase finish with enough disk space target/debug is still there; below the limit it is removed; the difference is written down.
+- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
