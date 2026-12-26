@@ -496,6 +496,27 @@ function Start-Part($run) {
   $info.UseShellExecute = $false
   $run.Process = [System.Diagnostics.Process]::Start($info)
 }
+# A Vitest browser process now and then freezes and writes nothing more; the
+# run once waited two hours for one (2026-12-26). Silent for this long, it is
+# ended and started once more; frozen again, it is ended and the step fails.
+$frozenAfterMinutes = 6
+$restarted = @{}
+function Restart-Frozen($run, $part) {
+  if ($run.Step.Project -ne "component" -or $part.Process.HasExited) { return }
+  $quietSince = $part.Process.StartTime
+  $log = Get-Item $part.Log -ErrorAction SilentlyContinue
+  if ($log -and $log.LastWriteTime -gt $quietSince) { $quietSince = $log.LastWriteTime }
+  if (((Get-Date) - $quietSince).TotalMinutes -lt $frozenAfterMinutes) { return }
+  taskkill /T /F /PID $part.Process.Id | Out-Null
+  $part.Process.WaitForExit(10000) | Out-Null
+  if ($restarted.ContainsKey($part.Log)) {
+    Write-Host "=== $($run.Step.Name): frozen again after a restart; ended"
+    return
+  }
+  $restarted[$part.Log] = $true
+  Write-Host "=== $($run.Step.Name): silent for $frozenAfterMinutes minutes; ended and started once more"
+  Start-Part $part
+}
 # Starts a step, or records it as skipped and returns $null.
 function Start-Step($step, [bool]$cargoIdle) {
   $key = Get-StepKey $step
@@ -601,6 +622,7 @@ try {
         }
         continue
       }
+      foreach ($part in @(if ($run.Halves.Count -gt 0) { $run.Halves } else { $run })) { Restart-Frozen $run $part }
       if ($run.Halves.Count -gt 0) {
         if (@($run.Halves | Where-Object { -not $_.Process.HasExited }).Count -gt 0) { continue }
         foreach ($half in $run.Halves) {
