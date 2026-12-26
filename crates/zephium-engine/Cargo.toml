@@ -114,6 +114,9 @@ zeroize = "=1.9.2"
 
 [dev-dependencies]
 tempfile.workspace = true
+# Fork (T-1295): phase tests each crate on its own, so the tests turn on what
+# the desktop turns on; without it these tests would be left out.
+zephium-engine = { path = ".", features = ["agentic-browser"] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 wry = { workspace = true, features = ["windows-cleanup-qualification"] }

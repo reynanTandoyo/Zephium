@@ -1,0 +1,14 @@
+# Cargo config of the vendored forks' own tests (phase-test.mjs, T-1295).
+
+# These test programs are only run, never debugged: a third of the disk space.
+[profile.dev]
+debug = false
+incremental = false
+
+# Tauri imports functions that only Common Controls v6 exports. Its test program has
+# no application manifest, so without this it cannot start on Windows (T-1159).
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+  "-C", "link-arg=/MANIFEST:EMBED",
+  "-C", "link-arg=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'",
+]

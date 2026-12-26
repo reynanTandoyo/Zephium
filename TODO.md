@@ -25114,6 +25114,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-work-composition --locked permission
 - note (2026-12-26, reynan-claude): added
 
+### T-1295 · Tests run through phase test-changed (phase 1.10.0)
+- status: open
+- owner: —
+- priority: P0 · difficulty: 4 · type: chore · area: ci
+- why: phase 1.10.0 refuses to start a cycle unless the tests run through phase test-changed (reynan, 2026-12-27).
+- summary: phase now picks which tests a change needs. The own test script loses its selection; quick checks run first, the rest goes through phase.
+- files: phase.toml,scripts/fork/phase-test.ps1,scripts/fork/affected-tests.mjs,scripts/fork/affected-tests.test.mjs,scripts/fork/user-folder-runner.toml,scripts/fork/run-in-user-folder.ps1,frame/vitest.config.ts,CLAUDE.md,AGENTS.md
+- steps:
+  1. Quick checks as test stages
+  2. test_cmd through phase test-changed, bindings drift and fork tests after it
+  3. Prove with --dry-run, --all, --audit and one changed file
+- accept: phase test-changed finds every test project; --all is green; --audit shows no MISSED; a changed file picks the right tests
+- verify: phase test-changed --dry-run
+- note (2026-12-27, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)

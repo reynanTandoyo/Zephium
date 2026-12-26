@@ -7816,6 +7816,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "zephium-blocker",
+ "zephium-blocker-service",
  "zephium-blocker-update",
  "zephium-core",
 ]
@@ -7837,6 +7838,7 @@ dependencies = [
  "url",
  "windows",
  "zephium-blocker",
+ "zephium-blocker-update",
  "zephium-core",
  "zephium-update-transport",
 ]
@@ -8043,6 +8045,7 @@ dependencies = [
  "zephium-blocker",
  "zephium-core",
  "zephium-download-booster",
+ "zephium-engine",
  "zephium-webext",
  "zephium-webext-macos",
  "zeroize",
@@ -8151,6 +8154,7 @@ dependencies = [
  "url",
  "windows",
  "zephium-credentials",
+ "zephium-mcp",
  "zeroize",
 ]
 

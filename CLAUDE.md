@@ -203,11 +203,16 @@ reynan's time is the cost that matters. Every agent follows these steps:
   CODE -> TEST -> BUILD -> LIVE_TEST -> DONE. `phase.toml` at the root sets
   the commands; the guard hooks in `.claude/settings.json` and
   `.agents/hooks.json` (both local) block test and build runs during CODE.
-- `phase run test` runs `scripts/fork/phase-test.ps1`: only the checks of
-  what changed since the last push (`origin/main`) (DEC-068), every failure listed.
-  After the fixes are committed, the next `phase run test` repeats only the
-  steps that failed or whose inputs changed (passes are remembered in
-  `target\phase-test`). `-List` shows the plan without running it.
+- `phase run test` first runs the quick checks of `phase.toml` (`[[test_stages]]`:
+  fmt, clippy, frame-check, frame-build), then `scripts/fork/phase-test.mjs`.
+  That script starts `phase test-changed`, which alone picks the tests a change
+  needs (DEC-068, DEC-120), then checks the generated bindings and runs the
+  vendored forks' own tests. Never add a test selection of our own.
+  `phase test-changed --dry-run` shows the plan, `--explain <file>` shows which
+  tests read a file.
+- phase runs each frame test file alone and records every file it reads, so the
+  Vitest setup must not read all of `frame/src`: `frame/vitest-one.ts` prepares
+  only what the one test uses.
 - `phase run build` runs `scripts/fork/phase-build.ps1` (disk check, then
   `pnpm build:custom`, secret lines dropped). `phase run live-check` runs
   `scripts/fork/phase-live-check.ps1` (install, start, log check); the

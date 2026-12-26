@@ -925,10 +925,20 @@ pub(super) fn test_sources(store: &OfficialStore, validators: &FilterValidators)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    // Fork (T-1295): below some Windows checkouts the owner change these folders
+    // need is refused (FND-027), so Windows takes the temp folder.
+    pub(crate) fn test_folder() -> std::path::PathBuf {
+        if cfg!(windows) {
+            std::env::temp_dir()
+        } else {
+            std::env::current_dir().unwrap()
+        }
+    }
+
     fn root() -> tempfile::TempDir {
-        tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap()
+        tempfile::tempdir_in(test_folder()).unwrap()
     }
 
     #[test]

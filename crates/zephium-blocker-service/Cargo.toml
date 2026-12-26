@@ -20,6 +20,9 @@ zephium-blocker-update.workspace = true
 zephium-core.workspace = true
 
 [dev-dependencies]
+# Fork (T-1295): phase tests each crate on its own, so the tests turn on what
+# the desktop turns on; without it these tests would be left out.
+zephium-blocker-service = { path = ".", features = ["official-https"] }
 tempfile.workspace = true
 
 [[example]]

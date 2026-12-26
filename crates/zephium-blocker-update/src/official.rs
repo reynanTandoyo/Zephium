@@ -1051,7 +1051,7 @@ mod tests {
         }
     }
     fn fixture() -> (tempfile::TempDir, OfficialStore, Package) {
-        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let dir = tempfile::tempdir_in(crate::official_store::tests::test_folder()).unwrap();
         let mut store = OfficialStore::open(dir.path().join("official"), 100, now()).unwrap();
         let validators = FilterValidators {
             etag: Some("\"stable\"".into()),
@@ -1115,7 +1115,7 @@ mod tests {
 
     #[test]
     fn a_fresh_restart_preserves_due_time_and_never_admits_a_startup_request() {
-        let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let dir = tempfile::tempdir_in(crate::official_store::tests::test_folder()).unwrap();
         let root = dir.path().join("official");
         let seed = seed(now());
         let worker = OfficialWorker::start(root.clone(), seed.clone()).unwrap();

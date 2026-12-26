@@ -10,10 +10,12 @@ presets = ["rust", "node"]
 target_branch = "main"
 
 # Commands for `phase run test` and `phase run build`. Set both before TEST and BUILD.
-# Fork: targeted tests of what the branch changed against main (DEC-068), the
-# Zephium Custom installer (never plain `pnpm build`), and a real install + start
-# with a log check. The batch's feature checks follow from the written checklist.
-test_cmd = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fork/phase-test.ps1"
+# Fork: phase picks the tests a change needs (`phase test-changed`, DEC-068, DEC-120).
+# phase-test.mjs only adds what has to run around them: the bindings check after the
+# desktop's tests, and the vendored forks' own tests. The build is the Zephium Custom
+# installer (never plain `pnpm build`), and the live check a real install + start with
+# a log check. The batch's feature checks follow from the written checklist.
+test_cmd = "node scripts/fork/phase-test.mjs"
 build_cmd = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fork/phase-build.ps1"
 
 # Command for `phase run live-check` in LIVE_TEST. It must run the project for real (DEC-018).
@@ -27,6 +29,35 @@ retry_failed_alone = true
 # `phase finish` deletes the compile cache only above this size (reynan, T-1274).
 # 90 was too much for the disk (reynan, 2026-12-26). T-1274 makes the cache smaller first.
 max_build_cache_gb = 40
+
+# Quick checks, one after another before the tests; the first that fails stops the run.
+# The clippy command names the same NASM switch as rust_args below, so both share one
+# compile cache.
+[[test_stages]]
+name = "fmt"
+cmd = "cargo fmt --all -- --check"
+
+[[test_stages]]
+name = "clippy"
+cmd = """cargo clippy --config "env.AWS_LC_SYS_PREBUILT_NASM='1'" --workspace --all-targets --locked -- -D warnings"""
+
+[[test_stages]]
+name = "frame-check"
+cmd = "node scripts/fork/frame-check.mjs"
+
+# The installer build stops when a bundle outgrows its budget; find that here (batch 36).
+[[test_stages]]
+name = "frame-build"
+cmd = "pnpm --dir frame run build && pnpm --dir frame run check:styles"
+
+# How `phase test-changed` starts the tests. The update crate's tests build aws-lc,
+# which needs NASM or its own ready objects (T-1195). phase-js.mjs runs one test file
+# and reads pnpm-lock.yaml, which stands for everything in node_modules.
+[test_select]
+rust_args = ["--locked", "--config", "env.AWS_LC_SYS_PREBUILT_NASM='1'"]
+js_runner = "pnpm --silent -w exec node scripts/fork/phase-js.mjs vitest"
+ignore = ["node_modules"]
+jobs = 6
 
 # The worker models per todo level (1 to 4) are built into phase.exe since 0.11.0;
 # `phase status` lists them. Set [[agents.levels.N]] here only to override a level.

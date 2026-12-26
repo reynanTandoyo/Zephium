@@ -1837,11 +1837,21 @@ mod tests {
         );
     }
 
+    // Fork (T-1295): below some Windows checkouts the owner change these folders
+    // need is refused (FND-027), so Windows takes the temp folder.
+    fn test_folder() -> std::path::PathBuf {
+        if cfg!(windows) {
+            std::env::temp_dir()
+        } else {
+            std::env::current_dir().unwrap()
+        }
+    }
+
     pub(super) fn private_root() -> tempfile::TempDir {
         // macOS exposes `/var` through an OS-managed symlink; cache admission
         // intentionally rejects every symlink in the path chain. Keeping test
         // roots below the checked-out workspace exercises the real invariant.
-        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let root = tempfile::tempdir_in(test_folder()).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

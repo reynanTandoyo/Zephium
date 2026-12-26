@@ -28,6 +28,9 @@ url.workspace = true
 zephium-update-transport = { workspace = true, optional = true }
 
 [dev-dependencies]
+# Fork (T-1295): phase tests each crate on its own, so the tests turn on what
+# the desktop turns on; without it these tests would be left out.
+zephium-blocker-update = { path = ".", features = ["official-https"] }
 aws-lc-rs = "=1.18.1"
 jiff = "0.2"
 tempfile.workspace = true

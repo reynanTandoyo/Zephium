@@ -131,6 +131,16 @@ fn compile(worker: &WorkerBlocker, profile: u128) -> Arc<ContentRules> {
     rules
 }
 
+// Fork (T-1295): below some Windows checkouts the owner change these folders
+// need is refused (FND-027), so Windows takes the temp folder.
+fn test_folder() -> std::path::PathBuf {
+    if cfg!(windows) {
+        std::env::temp_dir()
+    } else {
+        std::env::current_dir().unwrap()
+    }
+}
+
 #[test]
 #[cfg_attr(
     windows,
@@ -139,7 +149,7 @@ fn compile(worker: &WorkerBlocker, profile: u128) -> Arc<ContentRules> {
 fn release_seed_recovers_after_byte_release_and_restart_without_source_loading() {
     // Avoid OS-owned /var -> /private/var symlinks: production intentionally
     // refuses symlinked cache path components.
-    let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let root = tempfile::tempdir_in(test_folder()).unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -233,7 +243,7 @@ fn duplicate_source_domains_survive_cache_restart_without_source_loading() {
         "||excluded.invalid^$script,domain=~first.invalid|~second.invalid|~first.invalid\n",
         "@@||allowed.invalid^$script,domain=first.invalid|second.invalid|first.invalid\n",
     );
-    let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let root = tempfile::tempdir_in(test_folder()).unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
