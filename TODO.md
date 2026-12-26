@@ -24034,15 +24034,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P3 · difficulty: 4 · type: bug · area: backend
+- milestone: T-1208
 - why: Second look at the installed app, 2026-12-26 (T-1229)
 - summary: A click on a notification request is refused at once and no question appears, though Settings says Ask; the camera question works
-- files: crates/zephium-engine/src/host/,vendor/wry/src/webview2/
+- files: vendor/wry/,crates/zephium-engine/src/,crates/zephium-app/src/,crates/zephium-core/src/permissions/,crates/zephium-ipc/src/lib.rs,desktop/src/,frame/,scripts/fork/
 - steps:
   1. Hold the request open (deferral) in vendor/wry for notifications only
   2. Ask with Zephium's permission card, which exists for macOS; remember the answer per website
   3. Until then the default permission Allow (after T-1242) is the only way
 - accept: Clicking a notification request asks, or the setting says why not.
-- verify: cargo test -p zephium-engine --locked permission
+- verify: cargo test -p zephium-app --lib --locked page_permission
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): blocked — First a look at the new log line (kind and answer) on the installed app, then the fix
 - note (2026-12-26, reynan-claude): unblocked
@@ -24086,6 +24087,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Defaults reach the engine at start and at every change; three kinds without a working default are gone from the page
+- note (2026-12-26, reynan-claude): Live check 2026-12-26: camera on Never is refused, on Ask the question appears. Notifications on Allow not confirmed (another window was in front); repeated with T-1240.
+
+### T-1243 · Test script: tell phase which task checks it already ran
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: infra · area: tooling
+- milestone: T-1208
+- why: Measured on 2026-12-26
+- summary: phase 1.3 and later skips a task check that test_cmd reports in PHASE_COVERED_CHECKS_PATH; phase-test.ps1 reports none, so 21 checks ran twice (10 min 31 s) in batch 43.
+- files: scripts/fork/phase-test.ps1
+- steps:
+  1. Read PHASE_TASK_CHECKS_PATH after a passed run
+  2. Report a task only when a step that really ran, or a remembered pass on the same inputs, covers all its tests
+- accept: A cycle whose tasks name tests of the run finishes without repeating them; an uncovered check still runs.
+- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- note (2026-12-26, reynan-claude): added
 
 ## Done
 
