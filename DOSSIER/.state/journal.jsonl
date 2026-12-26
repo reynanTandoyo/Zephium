@@ -933,3 +933,6 @@
 {"time":"2026-12-26T19:30:08+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-132","event":"created","detail":"approved"}
 {"time":"2026-12-26T19:36:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-327","event":"created","detail":"approved"}
 {"time":"2026-12-26T19:36:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-328","event":"created","detail":"approved"}
+{"time":"2026-12-26T19:39:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-329","event":"created","detail":"approved"}
+{"time":"2026-12-26T19:39:51+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-329","event":"changed","detail":"section Observation"}
+{"time":"2026-12-26T19:39:51+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-329","event":"changed","detail":"field title"}
