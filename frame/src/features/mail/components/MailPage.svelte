@@ -1471,7 +1471,10 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    block-size: 100%;
+
+    /* The shell has no gap at the bottom here; the panels end 8px above the
+       window's edge, like Tasks and Notes. */
+    block-size: calc(100% - 8px);
     min-block-size: 0;
     color: var(--color-text);
     container-type: inline-size;

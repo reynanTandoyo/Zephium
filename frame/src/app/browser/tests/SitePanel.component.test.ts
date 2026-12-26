@@ -173,7 +173,8 @@ test("the shield and the switch are one row: the shield leads, what the switch d
   ).toBeLessThan(1);
   expect(head.offsetHeight).toBe(34);
   expect(head.querySelectorAll("svg")).toHaveLength(1);
-  expect(head.querySelector(".status")).toBeNull();
+  // The connection is said in words too, under the name (T-1226).
+  expect(head.querySelector(".status")?.textContent).toBe("Secure");
 });
 
 test("a page at its default zoom with no decisions has just the site, blocking and its data", async () => {

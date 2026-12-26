@@ -672,7 +672,7 @@
 <div
   class="shell flex h-screen w-screen p-2"
   data-tauri-drag-region
-  class:pb-0={browserPage.currentPage() === "work"}
+  class:pb-0={inMode}
   data-caption={IS_WINDOWS || undefined}
   style:--caption-height={IS_WINDOWS ? `${CAPTION_HEIGHT}px` : undefined}
   data-zephium-active-tab={tabs.activeId() ?? ""}

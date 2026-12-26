@@ -7,7 +7,8 @@
 
   /** The first row of the panel: a shield that says whether the connection can
    *  be trusted, what the control at the row's end does, and the control. The
-   *  words under the name say it too, secure or not (T-1226). With no `label` the status itself takes the name's place. */
+   *  words under the name say it too, secure or not (T-1226). With no `label`
+   *  the status itself takes the name's place. */
   let {
     page,
     label = null,
