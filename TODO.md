@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.11.0 -->
+<!-- todo-tool: 1.12.0 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -24118,6 +24118,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Covered task checks are reported; skipped or narrowed steps cover nothing
+
+### T-1244 · Reader view shows only the first part of a long article
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: desktop
+- why: reynan, 2026-12-26: 'reader view is supposed to only show the summary?'
+- summary: Reader view must show the whole article. It takes its text from the page read made for the AI (page_read), which is capped: WHOLE_PAGE 320 nodes and 32 KB, then SemanticReadBudget::EXTRACTION 256 items and 48 KB, and every link counts as an item. Log: 9 to 10 blocks with 441 and 706 words on 2026-12-26, 28 blocks on earlier Wikipedia checks. Likely cause, read from code and log, not yet proven on a page.
+- files: desktop/src/reader.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-engine/src/host/page_reader.rs,crates/zephium-agentic/src/semantic_observation.rs,crates/zephium-agentic/src/semantic_read.rs
+- steps:
+  1. Prove it first: compare the words of a long Wikipedia article and of a news article on the page with the reader's extract_ok line, and find which limit is hit
+  2. Give the reader its own read of the article text with its own larger bounds; leave the AI read budget unchanged
+  3. When a bound is still reached, say in the reader that the article continues on the page, and log it
+- accept: A long Wikipedia article and a long news article are shown to their last paragraph; the AI page read is unchanged.
+- verify: cargo test -p zephium-desktop --locked reader
+- note (2026-12-26, reynan-claude): added
 
 ## Done
 
