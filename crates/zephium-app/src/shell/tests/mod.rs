@@ -1077,7 +1077,10 @@ impl Engine for FakeEngine {
         ));
     }
     fn capture(&self, _id: ItemId) -> NativeDispatch {
-        NativeDispatch::Unsupported
+        self.native_admission()
+    }
+    fn capture_full_page(&self, _id: ItemId) -> NativeDispatch {
+        self.native_admission()
     }
     fn extract_html(&self, id: ItemId) -> NativeDispatch {
         self.log(format!("extract {id}"));
@@ -2842,6 +2845,7 @@ mod private;
 mod profile_deletion;
 mod profiles;
 mod projections;
+mod screenshots;
 mod search;
 mod shutdown;
 mod sidebar_card;
