@@ -947,6 +947,11 @@ export const commands = {
 	 *  it closed. Main chrome only; the shell sanitizes them again.
 	 */
 	chromeMenuFloat: (rects: MenuFloatRect[]) => __TAURI_INVOKE<void>("chrome_menu_float", { rects }),
+	/**
+	 *  What became of the menu numbered `menu`. Main frame only; the engine
+	 *  refuses an old number, a separator and a disabled row.
+	 */
+	pageMenuAnswer: (menu: number, answer: PageMenuAnswerInput) => __TAURI_INVOKE<void>("page_menu_answer", { menu, answer }),
 	tabSetMuted: (id: string, muted: boolean) => __TAURI_INVOKE<OperationAdmission>("tab_set_muted", { id, muted }),
 	mediaPlayer: (id: string, action: MediaPlayerAction) => __TAURI_INVOKE<OperationAdmission>("media_player", { id, action }),
 	/**
@@ -1455,6 +1460,7 @@ export const events = {
 	noteOpenRequested: makeEvent<NoteOpenRequested>("note-open-requested"),
 	notesChanged: makeEvent<NotesChanged>("notes-changed"),
 	operationProcessed: makeEvent<OperationProcessed>("operation-processed"),
+	pageMenuAsked: makeEvent<PageMenuAsked>("page-menu-asked"),
 	pagePermissionPromptChanged: makeEvent<PagePermissionPromptChanged>("page-permission-prompt-changed"),
 	resourceChanged: makeEvent<ResourceChanged>("resource-changed"),
 	runtimeStatusChanged: makeEvent<RuntimeStatusChanged>("runtime-status-changed"),
@@ -4553,6 +4559,40 @@ export type PageAssistToolV1 = {
 	state: PageAssistToolStateV1,
 };
 
+export type PageMenuAnswerInput =
+/**  The frame shows the menu. */
+{ type: "taken" } |
+/**  The row with this number, counted over all rows. */
+{ type: "row"; row: number } |
+/**  Nothing was chosen; `back` gives the page the keyboard again. */
+{ type: "closed"; back: boolean };
+
+export type PageMenuAsked = PageMenuV1;
+
+export type PageMenuRowKindV1 = "command" | "check" | "radio" | "separator" | "submenu";
+
+/**  One row; a submenu's rows follow it, one `depth` further in. */
+export type PageMenuRowV1 = {
+	depth: number,
+	kind: PageMenuRowKindV1,
+	/**  The runtime's name for it, one of Zephium's command ids, or `glance`. */
+	name: string,
+	label: string,
+	hint: string | null,
+	enabled: boolean,
+	checked: boolean,
+	/**  `data:image/png;base64,...` */
+	icon: string | null,
+};
+
+export type PageMenuV1 = {
+	menu: number,
+	/**  Where it was asked for, in the window's own pixels. */
+	x: number | null,
+	y: number | null,
+	rows: PageMenuRowV1[],
+};
+
 /**
  *  Closed page capability names rendered by browser-owned chrome. Native
  *  permission strings and page-controlled labels never cross this boundary.
@@ -4908,6 +4948,8 @@ export type ReaderArticleV1 = {
 	blocks: ReaderBlockV1[],
 	pictures: ReaderPictureV1[],
 	readable: boolean,
+	/**  The article goes on: only its first part is here (T-1244). */
+	cut: boolean,
 };
 
 export type ReaderBlockKindV1 = "heading" | "paragraph" | "list_item" | "quote";
