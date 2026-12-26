@@ -24235,6 +24235,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run typecheck
 - note (2026-12-26, reynan-claude): added
 
+### T-1251 · New design for Sign in again and Try again in the Mail and Calendar sidebars
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: frame
+- why: reynan, 2026-12-26: 'the reload/sign in again button looks terrible you need to redesign it'
+- summary: In a narrow sidebar the shared block SignInAgain shows a small red line, a bright white button and a grey square beside it, none of them in line with the folder rows. Proposal shown to reynan on 2026-12-26: one row the size of a folder row, soft amber, warning sign in the icon column, 'Sign in again', and Try again as a small round-cornered icon at its end. While the browser waits the same row says so and its end icon cancels; when it worked it says so with a tick. The account's folders are dimmed until then.
+- files: frame/src/features/accounts/components/SignInAgain.svelte,frame/src/features/accounts/tests/,frame/src/features/mail/components/FolderTree.svelte,frame/src/features/mail/tests/,frame/src/features/calendar/components/CalendarList.svelte,frame/src/features/calendar/tests/,frame/messages/
+- steps:
+  1. Narrow layout of SignInAgain as one row (container query); Settings keeps its wide layout
+  2. All states in the same row: failed, waiting, checking, done, problem with its reason (may take a second line), password account
+  3. Unfolded account: the row replaces the mark beside the name; folded: the mark stays
+  4. Dim the folders of an account that is signed out; they stay usable for mails already loaded
+  5. Names and tooltips stay (Sign in again to NAME, Try NAME again); contrast in light and dark; no movement on a change of state (DEC-022)
+  6. Component tests for each state; picture of Mail and Calendar in both themes
+- accept: The row lines up with the folder rows, both actions work from it, and it matches the picture reynan agreed to, in Mail and Calendar.
+- verify: pnpm --dir frame run typecheck
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
