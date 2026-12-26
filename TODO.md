@@ -24030,21 +24030,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Pictures more than twice as tall as wide are shown at window width and scroll
 
-### T-1240 · Websites cannot ask for notifications: the request is refused without a question
-- status: blocked
+### T-1240 · Websites cannot ask for notifications: Zephium needs its own question
+- status: open
 - owner: —
-- priority: P3 · difficulty: 2 · type: bug · area: backend
-- milestone: T-1208
+- priority: P3 · difficulty: 4 · type: bug · area: backend
 - why: Second look at the installed app, 2026-12-26 (T-1229)
 - summary: A click on a notification request is refused at once and no question appears, though Settings says Ask; the camera question works
 - files: crates/zephium-engine/src/host/,vendor/wry/src/webview2/
 - steps:
-  1. Find out if the web engine suppresses the question
-  2. Ask with Zephium's own question or say in Settings that notifications must be allowed there
+  1. Hold the request open (deferral) in vendor/wry for notifications only
+  2. Ask with Zephium's permission card, which exists for macOS; remember the answer per website
+  3. Until then the default permission Allow (after T-1242) is the only way
 - accept: Clicking a notification request asks, or the setting says why not.
 - verify: cargo test -p zephium-engine --locked permission
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): blocked — First a look at the new log line (kind and answer) on the installed app, then the fix
+- note (2026-12-26, reynan-claude): unblocked
 
 ### T-1241 · Appearance still writes colors beside Colours
 - status: done
@@ -24064,6 +24065,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — One spelling in the English texts
+
+### T-1242 · Settings: the default permissions (Allow, Ask, Never) have no effect
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: backend
+- milestone: T-1208
+- why: Found while looking into T-1240, 2026-12-26
+- summary: The choices on Websites > Permissions are stored but nothing reads them: with Camera on Never a website still asks.
+- files: crates/zephium-engine/src/host/,desktop/src/,frame/src/features/settings/components/sections/PermissionsPage.svelte,frame/messages/
+- steps:
+  1. Give the choices to the engine at start and at every change
+  2. Never refuses, Allow allows, Ask asks as today; a saved decision for one website still wins
+  3. Show only the kinds where the choice works
+- accept: Camera on Never: no question and a refusal; on Ask: the question.
+- verify: cargo test -p zephium-engine --lib --locked permission
+- note (2026-12-26, reynan-claude): added
 
 ## Done
 
