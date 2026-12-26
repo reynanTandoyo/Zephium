@@ -2,13 +2,16 @@
 # LES-014 · Worker branches arrive with tests that never ran
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-11T11:56:33+01:00
 - author: reynan
 - via: reynan-claude
 - confidence: experience
 - topic: process
+- approved: 2026-12-26T09:25:56+01:00 by reynan
+- valid-from: 2026-12-26T09:25:56+01:00
 - history: 2026-12-11T11:56:33+01:00 reynan via reynan-claude: created
+- history: 2026-12-26T09:25:56+01:00 reynan via reynan-claude: approved
 
 ## Statement
 

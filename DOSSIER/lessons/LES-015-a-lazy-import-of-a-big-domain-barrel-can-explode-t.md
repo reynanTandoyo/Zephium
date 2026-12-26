@@ -2,7 +2,7 @@
 # LES-015 · A lazy import of a big domain barrel can explode the browser startup graph
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-13T00:07:14+01:00
 - author: reynan
 - via: reynan-claude
@@ -11,7 +11,10 @@
 - check-state: owed
 - task: T-790
 - topic: build-release
+- approved: 2026-12-26T09:25:56+01:00 by reynan
+- valid-from: 2026-12-26T09:25:56+01:00
 - history: 2026-12-13T00:07:14+01:00 reynan via reynan-claude: created
+- history: 2026-12-26T09:25:56+01:00 reynan via reynan-claude: approved
 
 ## Statement
 

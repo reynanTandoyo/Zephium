@@ -2,13 +2,16 @@
 # FND-029 · With 7 to 8 parallel lane workers, the single global heavy-command lock (C:\Proj
 
 - kind: finding
-- status: draft
+- status: approved
 - created: 2026-12-06T21:13:46+01:00
 - author: reynan
 - via: reynan-claude
 - tags: inbox
 - topic: process
+- approved: 2026-12-26T09:25:56+01:00 by reynan
+- valid-from: 2026-12-26T09:25:56+01:00
 - history: 2026-12-06T21:13:46+01:00 reynan via reynan-claude: created
+- history: 2026-12-26T09:25:56+01:00 reynan via reynan-claude: approved
 
 ## Observation
 

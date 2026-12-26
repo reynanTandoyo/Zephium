@@ -2,13 +2,16 @@
 # LES-029 · Live checks must not open unread mails: opening marks them read. Use mails that
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-26T05:39:16+01:00
 - author: reynan
 - via: reynan-claude
 - confidence: measured
 - topic: process
+- approved: 2026-12-26T09:25:56+01:00 by reynan
+- valid-from: 2026-12-26T09:25:56+01:00
 - history: 2026-12-26T05:39:16+01:00 reynan via reynan-claude: created
+- history: 2026-12-26T09:25:56+01:00 reynan via reynan-claude: approved
 
 ## Statement
 

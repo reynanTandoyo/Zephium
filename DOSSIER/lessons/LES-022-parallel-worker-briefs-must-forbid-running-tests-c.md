@@ -2,13 +2,16 @@
 # LES-022 · Parallel worker briefs must forbid running tests, clippy, builds and frame check
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-14T22:33:45+01:00
 - author: reynan
 - via: reynan-claude
 - confidence: experience
 - topic: process
+- approved: 2026-12-26T09:25:56+01:00 by reynan
+- valid-from: 2026-12-26T09:25:56+01:00
 - history: 2026-12-14T22:33:45+01:00 reynan via reynan-claude: created
+- history: 2026-12-26T09:25:56+01:00 reynan via reynan-claude: approved
 
 ## Statement
 

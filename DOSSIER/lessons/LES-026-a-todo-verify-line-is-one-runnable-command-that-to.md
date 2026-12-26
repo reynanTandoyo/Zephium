@@ -2,14 +2,17 @@
 # LES-026 · A todo verify line is one runnable command that todo runs in PowerShell: prose s
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-17T09:33:58+01:00
 - author: reynan
 - via: reynan-claude
 - confidence: measured
 - task: T-1014
 - topic: process
+- approved: 2026-12-26T09:25:56+01:00 by reynan
+- valid-from: 2026-12-26T09:25:56+01:00
 - history: 2026-12-17T09:33:58+01:00 reynan via reynan-claude: created
+- history: 2026-12-26T09:25:56+01:00 reynan via reynan-claude: approved
 
 ## Statement
 
