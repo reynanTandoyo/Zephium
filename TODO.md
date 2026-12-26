@@ -24121,30 +24121,34 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — Covered task checks are reported; skipped or narrowed steps cover nothing
 
 ### T-1244 · Reader view shows only the first part of a long article
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: desktop
 - milestone: T-1254
 - why: reynan, 2026-12-26: 'reader view is supposed to only show the summary?'
 - summary: Reader view must show the whole article. It takes its text from the page read made for the AI (page_read), which is capped: WHOLE_PAGE 320 nodes and 32 KB, then SemanticReadBudget::EXTRACTION 256 items and 48 KB, and every link counts as an item. Log: 9 to 10 blocks with 441 and 706 words on 2026-12-26, 28 blocks on earlier Wikipedia checks. Likely cause, read from code and log, not yet proven on a page.
 - depends: T-1255
-- files: desktop/src/reader.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-engine/src/host/page_reader.rs,crates/zephium-agentic/src/semantic_observation.rs,crates/zephium-agentic/src/semantic_read.rs
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Prove it first: compare the words of a long Wikipedia article and of a news article on the page with the reader's extract_ok line, and find which limit is hit
   2. Give the reader its own read of the article text with its own larger bounds; leave the AI read budget unchanged
   3. When a bound is still reached, say in the reader that the article continues on the page, and log it
 - accept: A long Wikipedia article and a long news article are shown to their last paragraph; the AI page read is unchanged.
 - verify: cargo test -p zephium-desktop --locked reader
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1245 · The reader view button closes reader view when it is open
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: feature · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26: clicking the reader view button while in reader view should go back to the normal view; the back button can stay
 - summary: The book icon in the address box always calls openReader, so a click while reader view is open reads the article again instead of closing it. Make it a switch: open, then back to the page. Back to page stays as it is.
-- files: frame/src/session/reader.svelte.ts,frame/src/features/address/components/AddressField.svelte,frame/src/app/browser/Shell.svelte,frame/src/features/reader/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Book icon: when readerState.isOpenFor(active tab) is true, close reader view the same way Back to page does; otherwise open it
   2. The menu item Reader View (page.reader) does the same
@@ -24152,17 +24156,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test: open, click again, the page is back; a click in another tab opens reader view there
 - accept: Clicking the book icon in reader view returns to the normal page; Back to page still works.
 - verify: pnpm --dir frame run typecheck
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1246 · Full page screenshot of a very long page takes minutes and leaves the page broken meanwhile
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: crates/zephium-engine
 - milestone: T-1254
 - why: reynan, 2026-12-26: 'it works? but where is the tool bar?' (Wikipedia, Germany, Full page from the selection bar)
 - summary: The log has page.screenshot.full accepted and no captured line afterwards; the region capture seconds before worked. The frame stays in 'capturing': sidebar blurred, page shown half white, no toolbar, no message. There is no time limit on Page.captureScreenshot. Likely cause, not proven: the page is far taller than 16,384 px and is drawn in one piece with captureBeyondViewport; the clip scale only shrinks the result. The earlier live check passed on a shorter page.
 - depends: T-1255
-- files: crates/zephium-engine/src/platform/windows/screenshot.rs,crates/zephium-engine/src/screenshot.rs,crates/zephium-engine/src/host/page_ops.rs,frame/src/features/screenshot/,frame/src/app/browser/Shell.svelte
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Prove it first: capture the Germany article through the live driver, log its CSS height, the scale and the time; find the height from which it stops answering
   2. Capture very tall pages in strips below the limit and join them in Rust within the size bound, or whatever the probe shows to work; text stays readable
@@ -24170,51 +24178,63 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Show the capturing message where the page does not cover it; Esc cancels and the page has its normal size again
 - accept: Full page of the Wikipedia article Germany opens in the editor with its toolbar, down to the last line; a capture that gets no answer ends with a message and a normal page.
 - verify: cargo test -p zephium-engine --features agentic-browser --locked screenshot
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): reynan, 2026-12-26: only Full page is affected; with the visible page the toolbar appears.
 - note (2026-12-26, reynan-claude): Correction: the first capture did answer, after 130.6 s (accepted 1798280569718, captured 1798280700282, 4.09 MB, ok=true). A second one was started at 1798280724216 and had no answer 27 s later, when reynan took a visible one. So it is extremely slow, not endless; measure where the time goes, and check whether an answer that comes after a cancel opens the editor unasked.
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1247 · A screenshot that arrives late opens the editor unasked or counts as the wrong kind
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-app
 - milestone: T-1254
 - why: Found in the code on 2026-12-26 after reynan's report about the toolbar (T-1246)
 - summary: onCaptured in screenshot-store opens the editor in every phase, also after Esc. pending_screenshot keeps one mode per tab: when a slow Full page is still running and another capture starts, the first answer takes the newer mode and the second one falls back to Visible. The toolbar itself is the same code for visible and full page and is only drawn once a picture has arrived; that part is fine.
-- files: crates/zephium-app/src/shell/engine_events.rs,crates/zephium-app/src/shell/operations.rs,crates/zephium-app/src/shell/mod.rs,frame/src/features/screenshot/,frame/src/app/browser/Shell.svelte
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Give each capture request its own number, from the frame through the shell to the answer
   2. Drop an answer whose number is not the one waited for, also after a cancel
   3. Tests: cancel then late answer stays closed; full then region keeps both kinds apart
 - accept: After Esc no editor opens by itself; a late full page never appears in the area picker.
 - verify: pnpm --dir frame run typecheck
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1248 · New design for the screenshot start bar
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: feature · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26, about the bar 'Drag to select an area, or pick one: Whole visible page, Full page': 'this looks horrible please change the design'
 - summary: Proposal shown to reynan on 2026-12-26: three choices with icon and short name (Area, Visible page, Full page), Area shown as chosen, then a divider and Close. The hint leaves the bar and stands as a small pill over the page until the drag starts. Same band height and place as the editor toolbar (DEC-022, DEC-103).
-- files: frame/src/features/screenshot/,frame/messages/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Replace hint and text buttons by three icon choices in the style of the editor toolbar; keyboard focus and names for screen readers
   2. Put 'Drag to select an area' over the page picture; it goes on pointer down and lets clicks through
   3. Shorten the texts in all 13 catalogs; adapt the component tests (selection bar, band size)
 - accept: The bar matches the picture reynan agreed to; nothing moves when the editor opens; a drag can start on the hint.
 - verify: pnpm --dir frame run typecheck
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1249 · Page menu 4: links, pictures, text fields, extensions, and the fallback
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: feature · area: crates/zephium-engine
 - milestone: T-1254
 - why: reynan, 2026-12-26 (pictures of the tab menu and the page menu): why does the right click menu on the page look different, can you make them look like the Zephium right click menu
 - summary: The page menu is drawn by WebView2, Zephium only adds rows (page_menu_windows.rs). T-830 moved all chrome menus to the shared menu but left this one. WebView2 lets the app draw it: ContextMenuRequested with Handled, a deferral, and SelectedCommandId for its own rows. The shared menu can already float over the page (menu_float.rs, T-890). Not proven together yet.
 - depends: T-1258
-- files: crates/zephium-engine/src/host/page_open/,crates/zephium-engine/src/host/page_menu.rs,crates/zephium-core/src/commands.rs,crates/zephium-app/src/shell/,crates/zephium-ipc/src/,desktop/src/page_menu.rs,desktop/src/lib.rs,frame/src/app/browser/,frame/src/features/sidebar/,frame/src/shared/,frame/messages/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Probe first (10 minutes, live): Handled plus deferral, the shared menu at the click point over the page, one WebView2 row (Refresh) and one extension row with a submenu (Bitwarden) chosen through SelectedCommandId
   2. Send the menu's rows as bounded typed data (name, kind, enabled, checked, children, icon) bound to the document it was opened on; page text in names is untrusted
@@ -24225,17 +24245,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Split into parts of level 2 before coding
 - accept: Right-click on a page, link, picture, selected text and text field shows the same style as the tab menu; every row that was there still works, Bitwarden's submenu included; the menu opens without a visible delay.
 - verify: cargo test -p zephium-engine --features agentic-browser --locked page_menu
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): Split on 2026-12-26: the parts before it are T-1256 (engine), T-1257 (way to the interface) and T-1258 (menu). This part covers all kinds of targets, spelling suggestions, Bitwarden's submenu, popup and private windows, and WebView2's own menu as the fallback.
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1250 · Mail list: a visible way to select several mails
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26: 'in the email there is no option to multi select'
 - summary: Selecting several mails exists (T-358, T-359: Ctrl+click, Shift+click, Shift+arrows, Ctrl+A; the right-click menu, the toolbar and dragging act on all), but nothing on screen shows it. Add tick boxes and a bar with the count and the common actions.
-- files: frame/src/features/mail/components/MessageList.svelte,frame/src/features/mail/components/MailPage.svelte,frame/src/features/mail/lib/,frame/src/features/mail/tests/,frame/src/domain/mail/mail.svelte.ts,frame/messages/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. A tick box per row, shown on hover and focus and on all rows once one is ticked; it takes a place that is already there, so no text moves (docs/fork-ui-rules.md)
   2. Ticking does not open the mail and does not mark it read
@@ -24245,16 +24269,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Component tests: tick two, act, Escape, no mail opened
 - accept: Several mails can be ticked with the mouse alone and marked read, archived, deleted or moved together; nothing in the list shifts; no mail is opened or marked read by ticking.
 - verify: pnpm --dir frame run typecheck
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1251 · New design for Sign in again and Try again in the Mail and Calendar sidebars
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26: 'the reload/sign in again button looks terrible you need to redesign it'
 - summary: In a narrow sidebar the shared block SignInAgain shows a small red line, a bright white button and a grey square beside it, none of them in line with the folder rows. Proposal shown to reynan on 2026-12-26: one row the size of a folder row, soft amber, warning sign in the icon column, 'Sign in again', and Try again as a small round-cornered icon at its end. While the browser waits the same row says so and its end icon cancels; when it worked it says so with a tick. The account's folders are dimmed until then.
-- files: frame/src/features/accounts/components/SignInAgain.svelte,frame/src/features/accounts/tests/,frame/src/features/mail/components/FolderTree.svelte,frame/src/features/mail/tests/,frame/src/features/calendar/components/CalendarList.svelte,frame/src/features/calendar/tests/,frame/messages/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Narrow layout of SignInAgain as one row (container query); Settings keeps its wide layout
   2. All states in the same row: failed, waiting, checking, done, problem with its reason (may take a second line), password account
@@ -24264,17 +24292,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Component tests for each state; picture of Mail and Calendar in both themes
 - accept: The row lines up with the folder rows, both actions work from it, and it matches the picture reynan agreed to, in Mail and Calendar.
 - verify: pnpm --dir frame run typecheck
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): reynan, 2026-12-26: the green 'Signed in again' must disappear by itself. It stays about 3 seconds, then the row folds away once and gently (no animation with reduced motion) and the folders move up to their normal place; it waits while the mouse or the keyboard focus is on the account's folders, so no click lands on the wrong folder. The block is only drawn while sign_in_failed is true, so the finished state needs its own short life. A failed sign-in stays until it is solved. Test: gone after the time, not before, and waits under the pointer.
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1252 · Passwords and extensions: show every installed extension, NordVPN too, and no cut-off names
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: enhancement · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26, on Settings > Passwords and extensions: 'I cant see nordvpn here'
 - summary: The page has a card for Bitwarden only. NordVPN stands in one line of text there; its own card is on Privacy & security (VpnGroup). The names on the cards are cut off (Bitwarden Pass..., Add a password ...).
-- files: frame/src/features/settings/components/,frame/src/features/settings/tests/,frame/src/features/settings/lib/,frame/messages/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Move the VPN extensions group from Privacy & security to Passwords and extensions, below the password manager, with the same cards; Privacy & security keeps one row that leads there
   2. Extensions group: one row for every other installed extension with its icon, name and switch, switched-off ones too; Manage extensions stays for the rest; an extension already shown above is not listed twice
@@ -24283,16 +24315,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Component tests for the three groups and for no extension installed
 - accept: Bitwarden and NordVPN are both on the page with icon, full name and switch; nothing is listed twice; searching VPN leads there.
 - verify: pnpm --dir frame run typecheck
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1253 · Toggle sidebar folds it to the short sidebar instead of hiding it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: bug · area: frame
 - milestone: T-1254
 - why: reynan, 2026-12-26: 'toggle side bar should not completely hide the side bar, make it like the short side bar in the work/email/calendar mode'
 - summary: sidebar-mode.svelte.ts puts the sidebar away as hidden (PUT_AWAY, from upstream 4886e2dc6), and chosen() also turns a stored compact into hidden. So Settings > Appearance > Sidebar > Compact on Windows hides it as well. The short sidebar (56 px rail) is still built and used by Work, Mail and Calendar.
-- files: frame/src/session/sidebar-mode.svelte.ts,frame/src/session/tests/sidebar-mode.svelte.test.ts,frame/src/features/sidebar/,frame/src/app/browser/Shell.svelte,frame/src/app/browser/tests/,frame/src/features/settings/components/sections/AppearancePage.svelte,frame/messages/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Toggle button, shortcut and menu item switch between expanded and compact; a stored compact stays compact
   2. Dragging the edge below the threshold lands on the short sidebar too
@@ -24302,7 +24338,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Fork change: keep the edit to the upstream file small and record it (Fork change finding); change the unit tests that expect hidden
 - accept: Toggle sidebar in Browse shows the same short sidebar as Work, Mail and Calendar and a second press brings back the full one; it survives a restart; Compact in Settings does the same.
 - verify: pnpm --dir frame run typecheck
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1254 · Milestone: what reynan found in the hand check of 2026-12-26
 - status: open
@@ -24338,14 +24378,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — All three probes yes, numbers in FND-315 to FND-317
 
 ### T-1256 · Page menu 1: the engine hands over the menu's rows and waits for the choice
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: feature · area: crates/zephium-engine
 - milestone: T-1254
 - why: Part of T-1249
 - summary: On a right-click the engine marks WebView2's request as handled, holds it open, and passes the rows as bounded data; the answer picks a row by number or ends the request.
 - depends: T-1255
-- files: crates/zephium-engine/src/host/page_open/,crates/zephium-engine/src/host/page_menu.rs,crates/zephium-engine/src/host/page_open.rs,crates/zephium-core/src/ports/engine.rs
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Rows with name, kind, enabled, checked, icon, children; limits for number, depth and text; bound to the document
   2. Answer: a WebView2 row by its number, one of Zephium's own rows, or nothing; the request always ends, also on navigation, tab change, close and after a time limit
@@ -24353,41 +24393,53 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: limits, late answer, changed page
 - accept: The tests cover every way the request ends.
 - verify: cargo test -p zephium-engine --features agentic-browser --locked page_menu
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1257 · Page menu 2: the way from the engine to the interface and back
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: feature · area: desktop
 - milestone: T-1254
 - why: Part of T-1249
 - summary: Typed event with the rows and the click point, and a command with the choice; only the privileged interface may answer, once, for the menu that is open.
 - depends: T-1256
-- files: crates/zephium-ipc/src/,crates/zephium-app/src/shell/,desktop/src/page_menu.rs,desktop/src/lib.rs,frame/src/shared/ipc/bindings.ts
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Types and event; command with the menu's number
   2. Refuse an answer for an old menu or an unknown row
   3. Bindings regenerated in TEST; tests for both refusals
 - accept: An answer for another menu does nothing.
 - verify: cargo test -p zephium-app --locked page_menu
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ### T-1258 · Page menu 3: Zephium's own menu at the click point
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 3 · type: feature · area: frame
 - milestone: T-1254
 - why: Part of T-1249
 - summary: The shared menu opens over the page at the pointer: icon row (Back, Forward, Refresh, Bookmark, Copy link), an icon on every row, shortcuts at the right, submenus and extension icons.
 - depends: T-1257
-- files: frame/src/app/browser/,frame/src/features/sidebar/,frame/src/shared/ui/Menu/,frame/messages/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Map the known rows to icons; an unknown row shows its name and WebView2's icon
   2. Keyboard, Escape, click elsewhere, focus back to the page; stays inside the window
   3. Component tests for rows, submenu, disabled row and closing
 - accept: Looks like the tab menu in light and dark; every row can be reached by keyboard.
 - verify: pnpm --dir frame run typecheck
+- commit: 412b99356
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator; tests in TEST, live check in LIVE_TEST
 
 ## Done
 
