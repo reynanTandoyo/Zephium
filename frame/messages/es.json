@@ -5362,6 +5362,7 @@
   "reader_stop": "Detener",
   "reader_extract_failed": "No se pudo extraer el texto del artículo de esta página.",
   "reader_empty": "No se encontró contenido de artículo legible en esta página.",
+  "reader_cut": "Este artículo es muy largo. El resto está en la propia página.",
   "reader_reading_time": "{minutes} min de lectura",
   "glance_label": "Link preview",
   "glance_open_tab": "Open as tab",

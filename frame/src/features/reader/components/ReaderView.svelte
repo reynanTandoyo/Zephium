@@ -66,14 +66,20 @@
 
   let readingMinutes = $derived(article ? Math.max(1, Math.round(article.word_count / 220)) : 0);
 
-  function articlePlainText(): string {
-    if (!article) return "";
+  /** The engine refuses a very long text to speak, so an article goes in parts. */
+  const SPOKEN_PART_CHARS = 4_000;
+
+  function spokenParts(): string[] {
+    if (!article) return [];
     const parts: string[] = [];
-    if (article.title) parts.push(article.title);
-    for (const block of article.blocks) {
-      parts.push(block.text);
+    for (const text of [article.title, ...article.blocks.map((block) => block.text)]) {
+      if (!text) continue;
+      const last = parts[parts.length - 1];
+      if (last !== undefined && last.length + text.length < SPOKEN_PART_CHARS)
+        parts[parts.length - 1] = `${last}. ${text}`;
+      else parts.push(text);
     }
-    return parts.join(". ");
+    return parts;
   }
 
   function startOrResumeSpeech() {
@@ -85,17 +91,15 @@
       return;
     }
     synth.cancel();
-    const text = articlePlainText();
-    if (!text) return;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.onend = () => {
-      speaking = "idle";
-    };
-    utterance.onerror = () => {
-      speaking = "idle";
-    };
+    const parts = spokenParts();
+    if (parts.length === 0) return;
     speaking = "playing";
-    synth.speak(utterance);
+    parts.forEach((part, at) => {
+      const utterance = new SpeechSynthesisUtterance(part);
+      if (at === parts.length - 1) utterance.onend = () => (speaking = "idle");
+      utterance.onerror = () => (speaking = "idle");
+      synth.speak(utterance);
+    });
   }
 
   function pauseSpeech() {
@@ -297,6 +301,7 @@
             {/if}
           {/each}
           {@render picturesAt(article.blocks.length, true)}
+          {#if article.cut}<p class="status">{m.reader_cut()}</p>{/if}
         </div>
       {/if}
     </article>

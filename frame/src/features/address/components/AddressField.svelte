@@ -24,7 +24,7 @@
   import CaptureControl from "$shared/ui/CaptureControl";
   import { preferences } from "$domain/preferences";
   import * as find from "../lib/find.svelte";
-  import { looksLikeArticleUrl, openReader, readerState } from "$session/reader.svelte";
+  import { looksLikeArticleUrl, readerState, toggleReader } from "$session/reader.svelte";
   import { closeTranslate, translateActiveTab, translateState } from "$session/translate.svelte";
   import { flushSync, untrack, type Snippet } from "svelte";
   import { duration, easing, reducedMotion } from "$shared/lib/motion";
@@ -475,7 +475,7 @@
               size={14}
               buttonSize={24}
               active={readerState.isOpenFor(tabs.activeId())}
-              onclick={() => void openReader(tabs.activeId())}
+              onclick={() => toggleReader(tabs.activeId())}
             />
           {/if}
           <!-- Fork (T-959): translates the page in place; pressed while its bar is open. -->

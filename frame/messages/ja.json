@@ -5362,6 +5362,7 @@
   "reader_stop": "停止",
   "reader_extract_failed": "このページから記事のテキストを抽出できませんでした。",
   "reader_empty": "このページには読める記事コンテンツが見つかりませんでした。",
+  "reader_cut": "この記事はとても長いため、続きは元のページにあります。",
   "reader_reading_time": "読了時間 約{minutes}分",
   "glance_label": "Link preview",
   "glance_open_tab": "Open as tab",

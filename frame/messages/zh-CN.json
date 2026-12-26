@@ -5362,6 +5362,7 @@
   "reader_stop": "停止",
   "reader_extract_failed": "无法从此页面提取文章文本。",
   "reader_empty": "在此页面上未找到可阅读的文章内容。",
+  "reader_cut": "这篇文章很长，其余内容请在原网页查看。",
   "reader_reading_time": "阅读需 {minutes} 分钟",
   "glance_label": "Link preview",
   "glance_open_tab": "Open as tab",

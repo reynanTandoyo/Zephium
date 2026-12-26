@@ -5362,6 +5362,7 @@
   "reader_stop": "Остановить",
   "reader_extract_failed": "Не удалось извлечь текст статьи с этой страницы.",
   "reader_empty": "На этой странице не найдено читаемого содержимого статьи.",
+  "reader_cut": "Эта статья очень длинная. Продолжение — на самой странице.",
   "reader_reading_time": "Время чтения: {minutes} мин",
   "glance_label": "Link preview",
   "glance_open_tab": "Open as tab",

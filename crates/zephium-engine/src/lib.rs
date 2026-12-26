@@ -54,6 +54,7 @@ pub use host::default_permissions::{
     default_permission_names, set_default_permission, DefaultPermission,
 };
 // Fork (T-1231): the article's pictures for Reader view.
+pub mod page_article;
 pub mod page_pictures;
 // Fork (T-959): in-place page translation scripts.
 pub mod page_translate;
@@ -1979,6 +1980,22 @@ impl WebviewEngine {
             Box::new(done) as Box<dyn FnOnce(Vec<process_use::ProcessOwner>) + Send>,
             |done| done(Vec::new()),
             |host, done| host.process_owners(done),
+        );
+    }
+
+    /// Fork (T-1244): the blocks of `tab`'s article, whole; empty when the
+    /// document is not the one at `epoch`. `done` runs once on the main thread
+    /// or is dropped unrun, so a caller must time out.
+    pub fn page_article(
+        &self,
+        tab: ItemId,
+        epoch: u64,
+        done: impl FnOnce(Vec<page_article::ArticleBlock>) + Send + 'static,
+    ) {
+        self.answer_on_host(
+            Box::new(done) as Box<dyn FnOnce(Vec<page_article::ArticleBlock>) + Send>,
+            |done| done(Vec::new()),
+            move |host, done| host.page_article(tab, epoch, done),
         );
     }
 

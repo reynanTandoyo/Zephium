@@ -334,7 +334,10 @@ mod tests {
         ] {
             assert_eq!(PiecePlan::read(&bad), None, "{bad}");
         }
-        assert_eq!(PiecePlace::read(&serde_json::json!({"top": -4, "height": 9})), None);
+        assert_eq!(
+            PiecePlace::read(&serde_json::json!({"top": -4, "height": 9})),
+            None
+        );
     }
 
     #[test]
@@ -354,7 +357,9 @@ mod tests {
         };
         // The second piece stands over the end of the first one.
         let joined = join_pieces(vec![(0, piece([200, 0, 0])), (6, piece([0, 200, 0]))], 1.0);
-        let picture = image::load_from_memory(&joined.unwrap()).unwrap().into_rgb8();
+        let picture = image::load_from_memory(&joined.unwrap())
+            .unwrap()
+            .into_rgb8();
         assert_eq!(picture.dimensions(), (4, 16));
         assert_eq!(picture.get_pixel(1, 5).0, [200, 0, 0]);
         assert_eq!(picture.get_pixel(1, 6).0, [0, 200, 0]);

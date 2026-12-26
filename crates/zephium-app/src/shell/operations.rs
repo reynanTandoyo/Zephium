@@ -1331,7 +1331,10 @@ impl Shell {
         let mut native = NativeWork::default();
         let dispatch = match mode {
             zephium_ipc::ScreenshotModeView::Visible | zephium_ipc::ScreenshotModeView::Region => {
-                self.pending_screenshot.entry(id).or_default().push_back(mode);
+                self.pending_screenshot
+                    .entry(id)
+                    .or_default()
+                    .push_back(mode);
                 let dispatch = self.engine.capture(id);
                 if !matches!(dispatch, NativeDispatch::Scheduled) {
                     if let Some(waiting) = self.pending_screenshot.get_mut(&id) {

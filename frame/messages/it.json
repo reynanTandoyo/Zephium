@@ -5362,6 +5362,7 @@
   "reader_stop": "Interrompi",
   "reader_extract_failed": "Impossibile estrarre il testo dell’articolo da questa pagina.",
   "reader_empty": "Nessun contenuto leggibile dell’articolo trovato in questa pagina.",
+  "reader_cut": "Questo articolo è molto lungo. Il resto si trova nella pagina stessa.",
   "reader_reading_time": "{minutes} min di lettura",
   "glance_label": "Link preview",
   "glance_open_tab": "Open as tab",

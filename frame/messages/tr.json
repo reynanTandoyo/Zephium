@@ -5362,6 +5362,7 @@
   "reader_stop": "Durdur",
   "reader_extract_failed": "Bu sayfadan makale metni ayıklanamadı.",
   "reader_empty": "Bu sayfada okunabilir makale içeriği bulunamadı.",
+  "reader_cut": "Bu makale çok uzun. Devamı sayfanın kendisinde.",
   "reader_reading_time": "{minutes} dk okuma",
   "glance_label": "Link preview",
   "glance_open_tab": "Open as tab",

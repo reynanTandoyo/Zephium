@@ -115,6 +115,12 @@ export function closeReader(): void {
   error = null;
 }
 
+/** The reader's button and command: in, and back to the page (T-1245, DEC-128). */
+export function toggleReader(tabId: string | null | undefined): void {
+  if (readerState.isOpenFor(tabId)) closeReader();
+  else void openReader(tabId);
+}
+
 /**
  * The reader shows the document it was opened on: when its tab goes to
  * another one (a link, Back, the address bar), the reader closes and the page

@@ -5362,6 +5362,7 @@
   "reader_stop": "Зупинити",
   "reader_extract_failed": "Не вдалося витягти текст статті з цієї сторінки.",
   "reader_empty": "На цій сторінці не знайдено придатного для читання вмісту статті.",
+  "reader_cut": "Ця стаття дуже довга. Решта — на самій сторінці.",
   "reader_reading_time": "Час читання: {minutes} хв",
   "glance_label": "Link preview",
   "glance_open_tab": "Open as tab",

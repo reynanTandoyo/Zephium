@@ -7,7 +7,13 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("$shared/ipc/bindings", () => ({ commands: mocks }));
 
-import { closeReader, followReaderTab, openReader, readerState } from "$session/reader.svelte";
+import {
+  closeReader,
+  followReaderTab,
+  openReader,
+  readerState,
+  toggleReader,
+} from "$session/reader.svelte";
 
 beforeEach(() => {
   closeReader();
@@ -44,4 +50,18 @@ it("learns the document again for each opening", async () => {
   await openReader("a");
   followReaderTab("a", "https://news.test/two");
   expect(readerState.isOpenFor("a")).toBe(true);
+});
+
+it("the reader's button opens it and goes back to the page", () => {
+  toggleReader("a");
+  expect(readerState.isOpenFor("a")).toBe(true);
+  toggleReader("a");
+  expect(readerState.isOpenFor("a")).toBe(false);
+  expect(mocks.pageReaderCover).toHaveBeenLastCalledWith("a", false);
+  // In another tab it opens there instead of closing the first one's.
+  toggleReader("a");
+  toggleReader("b");
+  expect(readerState.isOpenFor("b")).toBe(true);
+  toggleReader(null);
+  expect(readerState.isOpenFor("b")).toBe(true);
 });

@@ -1,9 +1,11 @@
-//! Reader mode (fork T-947): extracts article passages from the active tab via
-//! the engine's isolated-world `page_read` API and maps them into plain-text
-//! structured blocks. Untrusted page content is never returned as raw HTML.
+//! Reader mode (fork T-947): takes the article of the active tab from the
+//! engine's isolated world, whole (`page_article`, T-1244), or from the
+//! assistant's bounded `page_read` where a page has no such text, and maps it
+//! into plain-text structured blocks. Untrusted page content is never returned as raw HTML.
 
 use super::*;
 use serde::{Deserialize, Serialize};
+use zephium_engine::page_article::{ArticleBlock, ArticleBlockKind};
 use zephium_engine::page_pictures::PageItem;
 use zephium_engine::page_reader::{PagePassage, PageRole};
 
@@ -118,6 +120,8 @@ pub(crate) struct ReaderArticleV1 {
     pub(crate) blocks: Vec<ReaderBlockV1>,
     pub(crate) pictures: Vec<ReaderPictureV1>,
     pub(crate) readable: bool,
+    /// The article goes on: only its first part is here (T-1244).
+    pub(crate) cut: bool,
 }
 
 /// A picture of the article, drawn anew by Zephium (T-1231).
@@ -265,6 +269,7 @@ fn empty_article(tab: String) -> ReaderArticleV1 {
         blocks: Vec::new(),
         pictures: Vec::new(),
         readable: false,
+        cut: false,
     }
 }
 
@@ -328,6 +333,44 @@ fn collect_blocks(passages: &[PagePassage], max_region: u8) -> Vec<ReaderBlockV1
     blocks
 }
 
+/// The whole article's blocks as the reader shows them.
+fn whole_blocks(article: &[ArticleBlock]) -> Vec<ReaderBlockV1> {
+    let mut blocks: Vec<ReaderBlockV1> = Vec::with_capacity(article.len());
+    for block in article {
+        let text = without_footnotes(&block.text);
+        let (kind, level) = match block.kind {
+            ArticleBlockKind::Heading(level) => (ReaderBlockKindV1::Heading, level.clamp(1, 6)),
+            ArticleBlockKind::Paragraph => (ReaderBlockKindV1::Paragraph, 0),
+            ArticleBlockKind::ListItem => (ReaderBlockKindV1::ListItem, 0),
+            ArticleBlockKind::Quote => (ReaderBlockKindV1::Quote, 0),
+        };
+        if text.trim().is_empty() || blocks.last().is_some_and(|last| last.text == text) {
+            continue;
+        }
+        let runs = runs(&text, &block.links);
+        blocks.push(ReaderBlockV1 {
+            kind,
+            level,
+            text,
+            runs,
+        });
+    }
+    blocks
+}
+
+/// The article from its own reading; `None` when the page has too little text
+/// in paragraphs for one.
+fn whole_article(
+    tab: &str,
+    title: &str,
+    url: Option<&str>,
+    article: &[ArticleBlock],
+) -> Option<ReaderArticleV1> {
+    let cut = article.len() >= zephium_engine::page_article::MAX_BLOCKS;
+    let article = article_of(tab, title, url, whole_blocks(article), cut);
+    article.readable.then_some(article)
+}
+
 /// Maps engine `PagePassage` items into a plain-text `ReaderArticleV1`.
 pub(crate) fn extract_article(
     tab: &str,
@@ -339,6 +382,17 @@ pub(crate) fn extract_article(
     if blocks.len() < MIN_READABLE_BLOCKS {
         blocks = collect_blocks(passages, 1);
     }
+    let cut = blocks.len() >= MAX_BLOCKS;
+    article_of(tab, title, url, blocks, cut)
+}
+
+fn article_of(
+    tab: &str,
+    title: &str,
+    url: Option<&str>,
+    blocks: Vec<ReaderBlockV1>,
+    cut: bool,
+) -> ReaderArticleV1 {
     let word_count: u32 = blocks
         .iter()
         .map(|b| b.text.split_whitespace().count() as u32)
@@ -354,6 +408,7 @@ pub(crate) fn extract_article(
         blocks,
         pictures: Vec::new(),
         readable,
+        cut,
     }
 }
 
@@ -414,23 +469,39 @@ pub(crate) async fn page_reader_extract(caller: WebviewWindow, tab: String) -> R
             return empty_article(tab);
         };
         let (tx, rx) = tokio::sync::oneshot::channel();
-        engine.page_read(item, epoch, move |result| {
-            let _ = tx.send(result);
+        engine.page_article(item, epoch, move |blocks| {
+            let _ = tx.send(blocks);
         });
-        let read = match tokio::time::timeout(std::time::Duration::from_secs(6), rx).await {
-            Ok(Ok(Ok(read))) => read,
-            Ok(Ok(Err(failure))) => {
-                crate::write_diagnostic(format_args!(
-                    "reader: extract_engine_err kind={failure:?}"
-                ));
-                return empty_article(tab);
-            }
-            Ok(Err(_)) | Err(_) => {
-                crate::write_diagnostic(format_args!("reader: extract_timeout"));
-                return empty_article(tab);
+        let blocks = tokio::time::timeout(std::time::Duration::from_secs(4), rx)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default();
+        let whole = whole_article(&tab, &title, url.as_deref(), &blocks);
+        let source = if whole.is_some() { "article" } else { "page" };
+        let mut article = match whole {
+            Some(article) => article,
+            None => {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                engine.page_read(item, epoch, move |result| {
+                    let _ = tx.send(result);
+                });
+                let read = match tokio::time::timeout(std::time::Duration::from_secs(6), rx).await {
+                    Ok(Ok(Ok(read))) => read,
+                    Ok(Ok(Err(failure))) => {
+                        crate::write_diagnostic(format_args!(
+                            "reader: extract_engine_err kind={failure:?}"
+                        ));
+                        return empty_article(tab);
+                    }
+                    Ok(Err(_)) | Err(_) => {
+                        crate::write_diagnostic(format_args!("reader: extract_timeout"));
+                        return empty_article(tab);
+                    }
+                };
+                extract_article(&tab, &title, url.as_deref(), &read.passages)
             }
         };
-        let mut article = extract_article(&tab, &title, url.as_deref(), &read.passages);
         let (tx, rx) = tokio::sync::oneshot::channel();
         engine.page_pictures(item, epoch, move |items| {
             let _ = tx.send(items);
@@ -447,7 +518,7 @@ pub(crate) async fn page_reader_extract(caller: WebviewWindow, tab: String) -> R
             _ => crate::write_diagnostic(format_args!("reader: pictures_unanswered")),
         }
         crate::write_diagnostic(format_args!(
-            "reader: extract_ok blocks={} pictures={} words={} readable={}",
+            "reader: extract_ok source={source} blocks={} pictures={} words={} readable={}",
             article.blocks.len(),
             article.pictures.len(),
             article.word_count,
@@ -506,6 +577,53 @@ mod tests {
         assert_eq!(article.blocks[1].kind, ReaderBlockKindV1::Paragraph);
         assert_eq!(article.blocks[2].kind, ReaderBlockKindV1::ListItem);
         assert_eq!(article.blocks[3].kind, ReaderBlockKindV1::Paragraph);
+    }
+
+    #[test]
+    fn a_long_article_is_whole_with_its_links_and_quotes() {
+        let long = "One sentence of an article with a word in it and enough more words to read.";
+        let mut article: Vec<_> = (0..900)
+            .map(|n| ArticleBlock {
+                kind: ArticleBlockKind::Paragraph,
+                text: format!("{n} {long}[12]"),
+                links: vec![("word".into(), "https://example.org/word".into())],
+            })
+            .collect();
+        article.push(ArticleBlock {
+            kind: ArticleBlockKind::Quote,
+            text: "The last words".into(),
+            links: Vec::new(),
+        });
+        let shown = whole_article("t", " Title ", Some("https://example.org/a"), &article)
+            .expect("readable");
+        assert_eq!((shown.blocks.len(), shown.cut), (901, false));
+        assert_eq!(shown.blocks[899].text, format!("899 {long}"));
+        assert_eq!(shown.blocks[899].runs.len(), 3);
+        assert_eq!(shown.blocks[900].kind, ReaderBlockKindV1::Quote);
+        assert_eq!(
+            (shown.title.as_str(), shown.word_count > 14_000),
+            ("Title", true)
+        );
+
+        // Too little for an article: the page read has its turn.
+        assert!(whole_article("t", "", None, &article[900..]).is_none());
+        let endless = vec![article[0].clone(); zephium_engine::page_article::MAX_BLOCKS];
+        assert_eq!(
+            whole_blocks(&endless).len(),
+            1,
+            "a repeated block stands once"
+        );
+        let endless: Vec<_> = (0..zephium_engine::page_article::MAX_BLOCKS)
+            .map(|n| ArticleBlock {
+                text: format!("{n} {long}"),
+                ..article[0].clone()
+            })
+            .collect();
+        assert!(
+            whole_article("t", "", None, &endless)
+                .expect("readable")
+                .cut
+        );
     }
 
     #[test]
