@@ -8,7 +8,9 @@ import { tabs } from "$domain/tabs";
 import { surface } from "$domain/surface";
 import Shell from "../Shell.svelte";
 import * as launch from "$session/motion.svelte";
-import { loadSettings } from "$features/settings";
+import { loadCalendarPage } from "$features/calendar";
+import { loadMailPage } from "$features/mail";
+import { loadSettings, loadSettingsNavigation } from "$features/settings";
 
 vi.mock("../WorkWorkspace.svelte", async () => await import("./StageStub.svelte"));
 vi.mock("$shared/ipc/bindings", async () => {
@@ -19,8 +21,9 @@ vi.mock("$shared/ipc/bindings", async () => {
   });
 });
 
-// Prepare the lazy screen before measuring its settled wakeups.
-await loadSettings();
+// Prepare the lazy screens before measuring: the shell warms these four in the
+// background, and the test server sets a timer for each style it inserts.
+await Promise.all([loadSettings(), loadSettingsNavigation(), loadMailPage(), loadCalendarPage()]);
 const counter = wakeupCounter();
 afterEach(() => {
   surface.dispose();
