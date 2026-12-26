@@ -10,11 +10,11 @@
 - valid-from: 2026-12-26T19:39:40+01:00
 - task: T-1280
 - topic: ai-apps
-- title: AI tools against the interface: Ask Zephium has 9 mail tools; missing are accou
 - history: 2026-12-26T19:39:40+01:00 reynan via reynan-claude: created
 - history: 2026-12-26T19:39:40+01:00 reynan via reynan-claude: approved
 - history: 2026-12-26T19:39:51+01:00 reynan via reynan-claude: changed — section Observation
 - history: 2026-12-26T19:39:51+01:00 reynan via reynan-claude: changed — field title
+- history: 2026-12-26T19:39:59+01:00 reynan via reynan-claude: changed — field title
 
 ## Observation
 

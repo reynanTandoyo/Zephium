@@ -936,3 +936,4 @@
 {"time":"2026-12-26T19:39:40+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-329","event":"created","detail":"approved"}
 {"time":"2026-12-26T19:39:51+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-329","event":"changed","detail":"section Observation"}
 {"time":"2026-12-26T19:39:51+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-329","event":"changed","detail":"field title"}
+{"time":"2026-12-26T19:39:59+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-329","event":"changed","detail":"field title"}
