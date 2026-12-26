@@ -611,3 +611,171 @@ fn native_resource_save_reaches_broker_only_for_current_foreground_menu() {
         assert_eq!(started.get(), expected);
     }
 }
+
+/// The rows of a menu with their numbers, a submenu's rows after its own.
+fn menu_rows(
+    items: &ICoreWebView2ContextMenuItemCollection,
+    depth: u8,
+    out: &mut Vec<(u8, String, String, i32)>,
+) {
+    let read = |value: windows::core::PWSTR| {
+        let text = unsafe { value.to_string() }.unwrap();
+        unsafe { windows::Win32::System::Com::CoTaskMemFree(Some(value.0.cast())) };
+        text
+    };
+    let mut count = 0;
+    unsafe { items.Count(&mut count) }.unwrap();
+    for index in 0..count {
+        let item = unsafe { items.GetValueAtIndex(index) }.unwrap();
+        let (mut name, mut label) = (windows::core::PWSTR::null(), windows::core::PWSTR::null());
+        let mut command = 0;
+        let mut kind = COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND::default();
+        unsafe {
+            item.Name(&mut name).unwrap();
+            item.Label(&mut label).unwrap();
+            item.CommandId(&mut command).unwrap();
+            item.Kind(&mut kind).unwrap();
+        }
+        out.push((depth, read(name), read(label), command));
+        if kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SUBMENU {
+            menu_rows(&unsafe { item.Children() }.unwrap(), depth + 1, out);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires installed WebView2; uses a disposable profile, a loopback page and a test extension"]
+fn a_held_page_menu_runs_the_row_chosen_later() {
+    use windows::core::Interface;
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
+    }
+    let profile = tempfile::tempdir().unwrap();
+    let extensions = tempfile::tempdir().unwrap();
+    let extension = extensions.path().join("menu");
+    std::fs::create_dir(&extension).unwrap();
+    for (name, text) in [
+        ("manifest.json", r#"{"manifest_version":3,"name":"Menu fixture","version":"1","permissions":["contextMenus"],"background":{"service_worker":"b.js"},"content_scripts":[{"matches":["http://127.0.0.1/*"],"js":["c.js"]}]}"#),
+        ("b.js", "const add=()=>chrome.contextMenus.removeAll(()=>{chrome.contextMenus.create({id:'p',title:'Parent'});chrome.contextMenus.create({id:'one',parentId:'p',title:'One'});chrome.contextMenus.create({id:'two',parentId:'p',title:'Two'});});add();chrome.contextMenus.onClicked.addListener((i,t)=>chrome.tabs.sendMessage(t.id,i.menuItemId));"),
+        ("c.js", "chrome.runtime.onMessage.addListener((m)=>{document.title='picked '+m;});"),
+    ] {
+        std::fs::write(extension.join(name), text).unwrap();
+    }
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = format!(
+        "http://127.0.0.1:{}/",
+        listener.local_addr().unwrap().port()
+    );
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(mut socket) = socket else { return };
+            let _ = socket.set_read_timeout(Some(Duration::from_secs(2)));
+            let _ = socket.read(&mut [0; 4096]);
+            let body = "<!doctype html><title>start</title><body style='height:400px'>text";
+            let _ = write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        }
+    });
+    let host = Host::new();
+    unsafe {
+        let _ = ShowWindow(host.0, SW_SHOWNOACTIVATE);
+    }
+    type Held = (
+        ICoreWebView2ContextMenuRequestedEventArgs,
+        ICoreWebView2Deferral,
+    );
+    let held: Rc<RefCell<Option<Held>>> = Rc::default();
+    let holder = held.clone();
+    let loads = Rc::new(std::cell::Cell::new(0));
+    let loaded = loads.clone();
+    let mut context = wry::WebContext::new(Some(profile.path().to_owned()));
+    let view = WebViewBuilder::new_with_web_context(&mut context)
+        // The profile is disposable and holds the fixture extension alone.
+        .with_browser_extension_startup_gate(|_, _| Ok(()))
+        .with_on_page_load_handler(move |event, url| {
+            if matches!(event, wry::PageLoadEvent::Finished) && url.starts_with("http") {
+                loaded.set(loaded.get() + 1);
+            }
+        })
+        .with_url(&address)
+        .with_native_context_menu_handler(move |_, args| {
+            let deferral = unsafe { args.GetDeferral() }.unwrap();
+            *holder.borrow_mut() = Some((args.clone(), deferral));
+            false
+        })
+        .build_as_child(&host)
+        .unwrap();
+    until(|| loads.get() == 1);
+    let wait = |ms: u64| {
+        let end = Instant::now() + Duration::from_millis(ms);
+        until(|| Instant::now() >= end);
+    };
+    let added = Rc::new(std::cell::Cell::new(false));
+    let done = added.clone();
+    unsafe {
+        view.webview()
+            .cast::<ICoreWebView2_13>()
+            .unwrap()
+            .Profile()
+            .unwrap()
+            .cast::<ICoreWebView2Profile7>()
+            .unwrap()
+            .AddBrowserExtension(
+                &windows::core::HSTRING::from(extension.as_os_str()),
+                &webview2_com::ProfileAddBrowserExtensionCompletedHandler::create(Box::new(
+                    move |status, _| {
+                        status.unwrap();
+                        done.set(true);
+                        Ok(())
+                    },
+                )),
+            )
+            .unwrap();
+    }
+    until(|| added.get());
+    wait(1_500);
+    // The extension's worker starts after the first page: the page is loaded anew.
+    unsafe { view.webview().Reload() }.unwrap();
+    until(|| loads.get() == 2);
+    let title = || {
+        protocol(
+            &view,
+            "Runtime.evaluate",
+            serde_json::json!({"expression":"document.title"}),
+        )["result"]["value"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let choose = |wanted: Option<&str>| {
+        for kind in ["mousePressed", "mouseReleased"] {
+            protocol(
+                &view,
+                "Input.dispatchMouseEvent",
+                serde_json::json!({"type":kind,"x":50,"y":50,"button":"right","clickCount":1}),
+            );
+        }
+        until(|| held.borrow().is_some());
+        let (args, deferral) = held.borrow_mut().take().unwrap();
+        let mut rows = Vec::new();
+        menu_rows(&unsafe { args.MenuItems() }.unwrap(), 0, &mut rows);
+        // As long as a person takes to choose.
+        wait(900);
+        if let Some(wanted) = wanted {
+            let row = rows
+                .iter()
+                .find(|row| row.1 == wanted || row.2 == wanted)
+                .unwrap_or_else(|| panic!("{rows:?}"));
+            unsafe { args.SetSelectedCommandId(row.3) }.unwrap();
+        }
+        unsafe { deferral.Complete() }.unwrap();
+        rows
+    };
+    let rows = choose(None);
+    println!("ROWS {rows:?}");
+    wait(300);
+    assert_eq!((title().as_str(), loads.get()), ("start", 2));
+    choose(Some("Two"));
+    until(|| title() == "picked two");
+    choose(Some("reload"));
+    until(|| loads.get() == 3);
+}

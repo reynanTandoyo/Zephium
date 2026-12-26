@@ -24314,13 +24314,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): Plan (2026-12-26, waits for reynan's start): 0) probes T-1255 before the cycle; 1) one cycle, one installer. Order in CODE: screenshots T-1247, T-1246, T-1248; reader T-1245, T-1244; sidebar T-1253; settings T-1252; Mail T-1251, T-1250; page menu T-1256, T-1257, T-1258, T-1249 last, so it can be left out when it does not work; 2) tests of the changed code; 3) one build; 4) one live pass with pictures in light and dark, no unread mail opened.
 
 ### T-1255 · Probes before the cycle: reader text, long screenshots, own page menu
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-26T12:12+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: chore · area: crates/zephium-engine
 - milestone: T-1254
 - why: LES-019: prove the core idea before big changes
 - summary: Three short live checks that decide how T-1244, T-1246 and T-1249 are built. At most 10 minutes each, no product code.
-- files: target/plan33/,TODO.md,DOSSIER/
+- files: target/plan33/,TODO.md,DOSSIER/,crates/zephium-engine/src/host/browser_windows_qualification.rs
 - steps:
   1. Reader: on a long Wikipedia and a long news article count the words on the page and in the reader; try the reading-order script of the reader pictures as the source of the text
   2. Screenshot: capture the Germany article in strips of several heights; time and picture size of each, page restored afterwards
