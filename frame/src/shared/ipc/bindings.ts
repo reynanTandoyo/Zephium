@@ -4902,6 +4902,7 @@ export type ReaderArticleV1 = {
 	url: string | null,
 	word_count: number,
 	blocks: ReaderBlockV1[],
+	pictures: ReaderPictureV1[],
 	readable: boolean,
 };
 
@@ -4913,6 +4914,18 @@ export type ReaderBlockV1 = {
 	text: string,
 	/**  `text` cut into plain and link pieces; joined they are `text` again. */
 	runs: ReaderRunV1[],
+};
+
+/**  A picture of the article, drawn anew by Zephium (T-1231). */
+export type ReaderPictureV1 = {
+	/**  How many blocks stand before it. */
+	after: number,
+	/**  `data:image/{png,jpeg};base64,...` */
+	data_url: string,
+	alt: string,
+	caption: string,
+	width: number,
+	height: number,
 };
 
 /**  A piece of a block's text; `href` when it is a link (T-1199). */

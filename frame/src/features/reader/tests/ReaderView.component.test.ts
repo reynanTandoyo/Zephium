@@ -83,7 +83,7 @@ describe("ReaderView", () => {
     });
     await openReader("tab-7");
     render(ReaderView);
-    await expect.element(document.querySelector(".body img")).toBeInTheDocument();
+    await vi.waitFor(() => expect(document.querySelector(".body img")).not.toBeNull());
     const order = [...document.querySelectorAll(".body > *")].map(
       (item) => item.querySelector("img")?.alt ?? item.textContent,
     );
