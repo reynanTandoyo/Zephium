@@ -278,8 +278,9 @@ describe("Calendar side panel look (T-794)", () => {
     const box = rect(column()!);
     const scroller = column()!.querySelector<HTMLElement>("aside.panel")!;
     expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
-    // The panel scrolls; the column around it does not grow past the page.
-    expect(box.height).toBeCloseTo(360, 0);
+    // The panel scrolls; the column around it does not grow past the page,
+    // whose panels end 8px above its edge (T-1233).
+    expect(box.height).toBeCloseTo(360 - 8, 0);
     scroller.scrollTop = scroller.scrollHeight;
     await nextFrame();
     expect(rect(column()!)).toEqual(box);
