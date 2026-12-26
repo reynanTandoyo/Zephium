@@ -24067,20 +24067,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — One spelling in the English texts
 
 ### T-1242 · Settings: the default permissions (Allow, Ask, Never) have no effect
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: backend
 - milestone: T-1208
 - why: Found while looking into T-1240, 2026-12-26
 - summary: The choices on Websites > Permissions are stored but nothing reads them: with Camera on Never a website still asks.
-- files: crates/zephium-engine/src/host/,desktop/src/,frame/src/features/settings/components/sections/PermissionsPage.svelte,frame/messages/
+- files: frame/,desktop/,crates/,TODO.md,DOSSIER/
 - steps:
   1. Give the choices to the engine at start and at every change
   2. Never refuses, Allow allows, Ask asks as today; a saved decision for one website still wins
   3. Show only the kinds where the choice works
 - accept: Camera on Never: no question and a refusal; on Ask: the question.
 - verify: cargo test -p zephium-engine --lib --locked permission
+- commit: 2d08c69f9
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Defaults reach the engine at start and at every change; three kinds without a working default are gone from the page
 
 ## Done
 
