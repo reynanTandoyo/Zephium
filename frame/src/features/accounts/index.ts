@@ -10,4 +10,6 @@ export const loadAccountsSettings = () => import("./components/AccountsList.svel
 export { reasonText } from "./lib/text";
 /** "Sign in again" and "Try again" beside a failed sign-in (T-779), for Mail and Calendar. */
 export { default as SignInAgain } from "./components/SignInAgain.svelte";
+/** The same as one row of a sidebar, which goes away once it is solved (T-1251). */
+export { default as SignInRow } from "./components/SignInRow.svelte";
 export type { RetryResult } from "./components/SignInAgain.svelte";

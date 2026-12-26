@@ -1,13 +1,15 @@
 import { commands } from "$shared/ipc/bindings";
 import { settle } from "$domain/operations";
 import { observe } from "$shared/lib/observe";
+import { IS_WINDOWS } from "$shared/platform";
 
 /** Compact is the rail that Work, Tasks and tools put the column into; the
- *  shape a person picks is expanded or hidden. */
+ *  shape a person picks is expanded or hidden, and on Windows the rail too. */
 export type SidebarMode = "default" | "compact" | "hidden";
 
-/** What the toggle puts the column into. */
-const PUT_AWAY: SidebarMode = "hidden";
+/** What the toggle puts the column into. Fork (T-1253, DEC-131): on Windows
+ *  the rail, as in Work, Mail and Calendar; hiding is a choice in Settings. */
+const PUT_AWAY: SidebarMode = IS_WINDOWS ? "compact" : "hidden";
 
 /** The rail width. Native admits it as a real sidebar width, not a mode flag. */
 export const COMPACT_WIDTH = 56;
@@ -192,10 +194,12 @@ export function adoptResizeWidth(value: number, revision = resizeRevision) {
   }
   // A fast drag overshoots the bounds; it lands on the nearest one.
   const next = resolveDragWidth(Math.max(COMPACT_WIDTH, Math.min(MAX_EXPANDED_WIDTH, value)));
-  if (next.mode === "hidden") {
+  if (next.mode !== "default") {
     expandedWidth = next.expanded;
     resizeSettlement++;
-    setMode("hidden");
+    // Back into the rail it started from, the released width still goes.
+    if (next.mode === mode) publish(true);
+    else setMode(next.mode);
     return;
   }
   const changed = next.mode !== mode;
@@ -241,7 +245,8 @@ function save(next: SidebarMode) {
   void commands.settingSet(MODE_SETTING, next);
 }
 
-/** The rail was once a shape a person picked; it is the hidden one now. */
+/** The rail was once a shape a person picked; it is the hidden one now, except
+ *  on Windows, where it can be picked. */
 const chosen = (stored: SidebarMode): SidebarMode => (stored === "compact" ? PUT_AWAY : stored);
 
 /** A stored preference reached this column: from here, or from elsewhere. */

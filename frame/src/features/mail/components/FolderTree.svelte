@@ -34,7 +34,7 @@
     type MenuAction,
     type MenuEntry,
   } from "$shared/ui/Menu";
-  import { SignInAgain, type RetryResult } from "$features/accounts";
+  import { SignInRow, type RetryResult } from "$features/accounts";
   import { splitFolders } from "../lib/folder-groups";
   import { accountMenu, folderMenu } from "../lib/menus";
   import { folderLabel, reasonText } from "../lib/text";
@@ -498,7 +498,8 @@
           <span class="dot" style:background={account.colour} aria-hidden="true"></span>
           <span class="who">{account.display_name}</span>
         </button>
-        {#if account.sign_in_failed}
+        {#if account.sign_in_failed && collapsed}
+          <!-- Unfolded, the row below says it (T-1251). -->
           {@const warning = `${account.display_name || account.email}: ${m.accounts_sign_in_failed()}`}
           <button
             type="button"
@@ -552,24 +553,26 @@
           </div>
         {/if}
       {/if}
-      <div class="folders" id={listId} hidden={collapsed}>
-        {#if account.sign_in_failed}
-          <!-- Sign in again and Try again sit under the account's name
-               (T-779, DEC-081): status and actions on the folder icons'
-               start edge, both actions in one row (T-789). -->
-          <div class="failed-sign-in">
-            <SignInAgain
-              mail={account}
-              name={account.display_name || account.email}
-              message={m.accounts_sign_in_failed()}
-              onretry={() => retrySignIn(account.id)}
-              onpassword={onpassword ? () => onpassword(account) : undefined}
-              onsignedin={(outcome) => {
-                if (outcome.mail) store.accountRenewed(outcome.mail);
-              }}
-            />
-          </div>
-        {/if}
+      <div
+        class="folders"
+        id={listId}
+        hidden={collapsed}
+        data-signed-out={account.sign_in_failed || undefined}
+      >
+        <!-- "Sign in again" stands under the account's name (T-779, DEC-081)
+             as one row like the folders below it (T-1251). -->
+        <SignInRow
+          class="failed-sign-in"
+          failed={account.sign_in_failed === true}
+          mail={account}
+          name={account.display_name || account.email}
+          message={m.accounts_sign_in_failed()}
+          onretry={() => retrySignIn(account.id)}
+          onpassword={onpassword ? () => onpassword(account) : undefined}
+          onsignedin={(outcome) => {
+            if (outcome.mail) store.accountRenewed(outcome.mail);
+          }}
+        />
         {#if store.folderFailures.includes(account.id)}
           <p class="failed" role="status">{m.mail_folders_failed()}</p>
         {/if}
@@ -846,9 +849,14 @@
 
   /* The folder rows' inset, so the status line and the buttons share the
      start edge of the folder icons and the account's chevron above. */
-  .failed-sign-in {
-    padding: 4px 10px 8px;
-    min-inline-size: 0;
+  .folders :global(.failed-sign-in) {
+    margin-block: 2px;
+  }
+
+  /* No new mail comes in until the account is signed in; what is here can
+     still be read. */
+  .folders[data-signed-out] .folder {
+    opacity: 0.6;
   }
 
   .folder {

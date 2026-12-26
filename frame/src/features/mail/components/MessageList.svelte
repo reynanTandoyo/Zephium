@@ -5,11 +5,19 @@
 -->
 <script lang="ts">
   import { untrack } from "svelte";
+  import Archive01Icon from "@hugeicons/core-free-icons/Archive01Icon";
   import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
   import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
+  import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+  import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
   import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
   import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
   import FolderAddIcon from "@hugeicons/core-free-icons/FolderAddIcon";
+  import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
+  import MailOpen01Icon from "@hugeicons/core-free-icons/MailOpen01Icon";
+  import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+  import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
+  import TickDouble02Icon from "@hugeicons/core-free-icons/TickDouble02Icon";
   import * as m from "$shared/i18n/messages";
   import {
     ALL_INBOXES,
@@ -153,6 +161,43 @@
     }
   });
 
+  // Tick boxes (T-1250): the mouse's way to the same choice as Ctrl+click. The
+  // first tick starts afresh, because the mail that is open counts as chosen.
+  let ticking = $state(false);
+  $effect(() => {
+    if (store.selected.size === 0) ticking = false;
+  });
+  const choosing = $derived(store.selected.size > 1 || (ticking && store.selected.size > 0));
+  const chosenSeen = $derived(store.selectedRows()[0]?.message.flags.seen ?? true);
+
+  /** Ticking never opens a mail, so it stays unread. */
+  function tick(event: MouseEvent, thread: MailThread) {
+    if (!choosing) store.clearSelection();
+    ticking = true;
+    if (event.shiftKey) store.selectRange(thread);
+    else store.toggleSelect(thread);
+  }
+
+  function endChoosing() {
+    ticking = false;
+    store.clearSelection();
+  }
+
+  function openChosenMenu(event: MouseEvent) {
+    menuRows = store.selectedRows();
+    const built = menuFor();
+    menuActions = built.actions;
+    menuEntries = built.entries;
+    menuKeepsFocus = false;
+    menu?.open(event);
+  }
+
+  function chosenKeys(event: KeyboardEvent) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    endChoosing();
+  }
+
   /** Click chooses: Ctrl or Cmd toggles a row, Shift takes a range, a plain click opens. */
   function choose(event: MouseEvent, thread: MailThread) {
     if (event.shiftKey || event.ctrlKey || event.metaKey) {
@@ -161,6 +206,7 @@
       else store.toggleSelect(thread);
       return;
     }
+    ticking = false;
     store.selectOnly(thread);
     onopen(thread);
   }
@@ -179,6 +225,7 @@
   }
 
   function chooseMessage(thread: MailThread, row: MailRow) {
+    ticking = false;
     store.selectOnly(thread);
     onopen(thread, row);
   }
@@ -397,38 +444,93 @@
 </script>
 
 <div class="list" role="region" aria-label={m.mail_list()}>
-  <div class="filters" role="group" aria-label={m.mail_list()}>
-    {#each filterOptions as opt (opt.id)}
-      <button
-        type="button"
-        class="filter-chip"
-        aria-pressed={store.listFilter === opt.id}
-        onclick={() => (store.listFilter = opt.id)}
-      >
-        {opt.label()}
-      </button>
-    {/each}
-    <!-- Always there and one line, so the row never moves (DEC-022): says a
+  <div class="head">
+    <div class="filters" role="group" aria-label={m.mail_list()} inert={choosing}>
+      {#each filterOptions as opt (opt.id)}
+        <button
+          type="button"
+          class="filter-chip"
+          aria-pressed={store.listFilter === opt.id}
+          onclick={() => (store.listFilter = opt.id)}
+        >
+          {opt.label()}
+        </button>
+      {/each}
+      <!-- Always there and one line, so the row never moves (DEC-022): says a
          server search is still reading folders until the last one answered (T-777). -->
-    <span class="search-progress" role="status">
-      {#if store.searchProgress}
-        {m.mail_search_progress({
-          done: store.searchProgress.done,
-          total: store.searchProgress.total,
-        })}
-      {/if}
-    </span>
-    {#if onsavesearch}
-      <!-- Always there, so the row never moves; usable once something is chosen (DEC-022). -->
-      <span class="save-search">
-        <IconButton
-          icon={FolderAddIcon}
-          label={m.mail_saved_search_save()}
-          size={14}
-          disabled={!store.canSaveSearch}
-          onclick={(event: MouseEvent) => onsavesearch(event.currentTarget as HTMLElement)}
-        />
+      <span class="search-progress" role="status">
+        {#if store.searchProgress}
+          {m.mail_search_progress({
+            done: store.searchProgress.done,
+            total: store.searchProgress.total,
+          })}
+        {/if}
       </span>
+      {#if onsavesearch}
+        <!-- Always there, so the row never moves; usable once something is chosen (DEC-022). -->
+        <span class="save-search">
+          <IconButton
+            icon={FolderAddIcon}
+            label={m.mail_saved_search_save()}
+            size={14}
+            disabled={!store.canSaveSearch}
+            onclick={(event: MouseEvent) => onsavesearch(event.currentTarget as HTMLElement)}
+          />
+        </span>
+      {/if}
+    </div>
+    {#if choosing}
+      <!-- Over the filters, which keep their place beneath: nothing moves (DEC-022). -->
+      <div
+        class="chosen"
+        role="toolbar"
+        tabindex="-1"
+        aria-label={m.mail_actions()}
+        onkeydown={chosenKeys}
+      >
+        <IconButton
+          icon={Cancel01Icon}
+          label={m.mail_chosen_end()}
+          size={14}
+          onclick={endChoosing}
+        />
+        <span class="chosen-count" role="status"
+          >{m.mail_chosen_count({ count: store.selected.size })}</span
+        >
+        <IconButton
+          icon={TickDouble02Icon}
+          label={m.mail_chosen_all()}
+          size={15}
+          onclick={() => {
+            selectAll();
+            ticking = true;
+          }}
+        />
+        <IconButton
+          icon={chosenSeen ? Mail01Icon : MailOpen01Icon}
+          label={chosenSeen ? m.mail_action_mark_unread() : m.mail_action_mark_read()}
+          size={15}
+          onclick={() => onmenu?.("message.toggle_read", store.selectedRows())}
+        />
+        <IconButton
+          icon={Archive01Icon}
+          label={m.mail_action_archive()}
+          size={15}
+          onclick={() => onmenu?.("message.archive", store.selectedRows())}
+        />
+        <IconButton
+          icon={Delete02Icon}
+          label={m.mail_action_delete()}
+          size={15}
+          onclick={() => onmenu?.("message.delete", store.selectedRows())}
+        />
+        <IconButton
+          icon={MoreHorizontalIcon}
+          label={m.mail_chosen_more()}
+          size={15}
+          onclick={openChosenMenu}
+        />
+      </div>
     {/if}
   </div>
   {#if store.fromCache}
@@ -473,6 +575,7 @@
             aria-selected={selected}
             data-virtual-index={slice.first + offset}
             data-expanded={expanded || undefined}
+            data-choosing={choosing || undefined}
             style:block-size={`${itemHeight(thread)}px`}
           >
             <div class="row-head" style:block-size={`${rowHeight - 5}px`}>
@@ -514,6 +617,18 @@
                       aria-label={m.mail_flagged()}><Icon icon={Flag01Icon} size={14} /></span
                     >{/if}
                 </span>
+              </button>
+              <button
+                type="button"
+                class="tick"
+                role="checkbox"
+                aria-checked={choosing && store.selected.has(thread.key)}
+                aria-label={m.mail_chosen_tick({
+                  subject: thread.subject || m.mail_no_subject(),
+                })}
+                onclick={(event) => tick(event, thread)}
+              >
+                <span class="box" aria-hidden="true"><Icon icon={Tick02Icon} size={12} /></span>
               </button>
               {#if multi}
                 <button
@@ -611,6 +726,88 @@
     box-sizing: border-box;
     padding: 2px 6px;
     border-block-end: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+  }
+
+  .head {
+    position: relative;
+  }
+
+  .chosen {
+    position: absolute;
+    inset: 0 0 1px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-inline: 6px;
+  }
+
+  .filters[inert] {
+    visibility: hidden;
+  }
+
+  .chosen-count {
+    flex: 1;
+    min-inline-size: 0;
+    padding-inline-start: 4px;
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: var(--text-caption);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The tick box has its own corner at the end of the last line, free on
+     every row, so it comes and goes without moving a word. */
+  .tick {
+    position: absolute;
+    inset-block-end: 2px;
+    inset-inline-end: 4px;
+    display: grid;
+    place-items: center;
+    inline-size: 32px;
+    block-size: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  li:hover .tick,
+  .tick:focus-visible,
+  li[data-choosing] .tick {
+    opacity: 1;
+  }
+
+  .box {
+    display: grid;
+    place-items: center;
+    inline-size: 16px;
+    block-size: 16px;
+    border: 1.5px solid var(--color-muted);
+    border-radius: 5px;
+    box-sizing: border-box;
+    color: transparent;
+  }
+
+  .tick:hover .box {
+    border-color: var(--color-text);
+  }
+
+  .tick[aria-checked="true"] .box {
+    border-color: var(--color-text);
+    background: var(--color-text);
+    color: var(--color-surface);
+  }
+
+  .tick:focus-visible {
+    outline: none;
+  }
+
+  .tick:focus-visible .box {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
   }
 
   .filters {
@@ -721,6 +918,10 @@
     align-items: center;
     gap: 6px;
     min-inline-size: 0;
+  }
+
+  .bottom {
+    padding-inline-end: 22px;
   }
 
   .from {

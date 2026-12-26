@@ -107,7 +107,7 @@ const retryButton = () => page.getByRole("button", { name: "Try Family again" })
 
 test("only the refused account shows the message with both buttons", async () => {
   const { host } = await mount();
-  await expect.element(page.getByText(/Sign-in failed/u)).toBeVisible();
+  expect(host.querySelector(".sign-in-failed")!.textContent).toMatch(/Sign-in failed/u);
   await expect.element(signInButton()).toBeVisible();
   await expect.element(retryButton()).toBeVisible();
   expect(host.querySelectorAll(".sign-in-failed")).toHaveLength(1);
@@ -121,7 +121,7 @@ test("signing in again stores the grant for the calendar and reads the lists aga
   native.renew.mockResolvedValue(ok(google));
   const before = row()!.getBoundingClientRect();
   await userEvent.click(signInButton());
-  await expect.element(page.getByText("Signed in again.")).toBeVisible();
+  await expect.element(page.getByText("Signed in again.").first()).toBeVisible();
   expect(native.signIn).toHaveBeenCalledWith(google.id, "google", google.oauth!.client_id, null, [
     "calendar",
   ]);
@@ -177,7 +177,7 @@ test("both buttons work from the keyboard", async () => {
   native.renew.mockResolvedValue(ok(google));
   (signInButton().element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
-  await expect.element(page.getByText("Signed in again.")).toBeVisible();
+  await expect.element(page.getByText("Signed in again.").first()).toBeVisible();
   expect(native.renew).toHaveBeenCalledTimes(1);
 
   store.sync.mockResolvedValueOnce({ ok: false, error: "network" });

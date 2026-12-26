@@ -249,3 +249,61 @@ test("chosen rows use the same highlight in light and dark themes and nothing mo
     expect(chosenSubjects()).toEqual([]);
   }
 });
+
+const box = (uid: number) =>
+  page.getByRole("checkbox", { name: `Select: Subject ${uid}`, exact: true });
+
+test("ticking chooses mails without opening them, and the bar acts on all of them", async () => {
+  const onopen = vi.fn();
+  const onmenu = vi.fn();
+  render(MessageList, { store: storeWith(5), onopen, onmenu });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+  // The open mail is chosen too; the first tick starts afresh.
+  click(1);
+  await tick();
+  onopen.mockClear();
+  const places = () => rows().map(rect);
+  const before = { rows: places(), filters: rect(document.querySelector(".filters")!) };
+
+  await box(2).click();
+  await box(4).click();
+  expect(chosenSubjects()).toEqual(["Subject 2", "Subject 4"]);
+  await expect.element(box(2)).toBeChecked();
+  await expect.element(box(1)).not.toBeChecked();
+  await expect.element(page.getByText("2 selected")).toBeVisible();
+  expect(onopen).not.toHaveBeenCalled();
+  // Nothing moved: not a row, not the filters beneath the bar (DEC-022).
+  expect(places()).toEqual(before.rows);
+  expect(rect(document.querySelector(".filters")!)).toEqual(before.filters);
+
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  expect(onmenu).toHaveBeenCalledExactlyOnceWith("message.archive", expect.any(Array));
+  expect(
+    onmenu.mock.calls[0]![1].map((row: { message: { subject: string } }) => row.message.subject),
+  ).toEqual(["Subject 2", "Subject 4"]);
+
+  await page.getByRole("button", { name: "Select all mails loaded here" }).click();
+  await expect.element(page.getByText("5 selected")).toBeVisible();
+  await page.getByRole("button", { name: "End selection" }).click();
+  await expect.element(page.getByText("5 selected")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Unread", exact: true })).toBeVisible();
+});
+
+test("the last tick taken away, a plain click and Escape each end the choosing", async () => {
+  render(MessageList, { store: storeWith(3), onopen: vi.fn() });
+  await expect.element(page.getByText("Subject 1")).toBeVisible();
+  const bar = page.getByText(/^\d selected$/u);
+  await box(1).click();
+  await expect.element(bar).toBeVisible();
+  await box(1).click();
+  await expect.element(bar).not.toBeInTheDocument();
+
+  await box(1).click();
+  click(3);
+  await expect.element(bar).not.toBeInTheDocument();
+
+  await box(2).click();
+  await expect.element(bar).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(bar).not.toBeInTheDocument();
+});

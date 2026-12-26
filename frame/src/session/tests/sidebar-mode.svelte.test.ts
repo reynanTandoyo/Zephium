@@ -15,6 +15,12 @@ vi.mock("$shared/ipc/bindings", async () => {
   });
 });
 
+// Off Windows the toggle hides the column; Windows has its own file.
+vi.mock("$shared/platform", async (original) => ({
+  ...(await original<typeof import("$shared/platform")>()),
+  IS_WINDOWS: false,
+}));
+
 const {
   COMPACT_WIDTH,
   MAX_EXPANDED_WIDTH,

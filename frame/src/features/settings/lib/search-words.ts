@@ -34,7 +34,7 @@ export const searchWords: Readonly<Record<string, string>> = {
   "page.colours":
     "color colour swatch palette highlight labels farbe farben farbpalette markierung",
   "page.privacy":
-    "vpn tracking tracker safety incognito private history cookies cookie verlauf sicherheit datenschutz privat inkognito",
+    "tracking tracker safety incognito private history cookies cookie verlauf sicherheit datenschutz privat inkognito",
   "page.profiles":
     "profile user person avatar work personal switch separate accounts profil benutzer person arbeit privat wechseln getrennte konten",
   "page.work":
@@ -65,7 +65,7 @@ export const searchWords: Readonly<Record<string, string>> = {
   "page.websites":
     "website websites site permission permissions cookies cookie data camera microphone location berechtigung berechtigungen kamera mikrofon standort websitedaten",
   "page.passwords":
-    "password passwords passkey passkeys bitwarden 1password nordpass lastpass password manager extension extensions add-on addon plugin passwort passwörter kennwort passwortmanager erweiterung erweiterungen",
+    "vpn nordvpn password passwords passkey passkeys bitwarden 1password nordpass lastpass password manager extension extensions add-on addon plugin passwort passwörter kennwort passwortmanager erweiterung erweiterungen",
   "page.ask":
     "ask zephium chat assistant send email automatically python allow approve assistent e-mail senden erlauben",
 };

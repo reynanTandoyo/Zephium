@@ -76,12 +76,20 @@ async function mount(acct: MailAccountV1, onpassword = vi.fn(), width = 232) {
 const box = (el: Element) => el.getBoundingClientRect();
 const frame = () => new Promise((done) => requestAnimationFrame(() => done(null)));
 
+/** The row says it worked and then goes, once the pointer is off the account. */
+async function goneByItself(row: () => HTMLElement | null) {
+  await expect.element(page.getByText("Signed in again.").first()).toBeVisible();
+  await userEvent.hover(document.documentElement, { position: { x: 700, y: 500 } });
+  (document.activeElement as HTMLElement | null)?.blur();
+  await vi.waitFor(() => expect(row()).toBeNull(), { timeout: 6_000 });
+}
+
 const signInButton = () => page.getByRole("button", { name: "Sign in again to Work" });
 const retryButton = () => page.getByRole("button", { name: "Try Work again" });
 
 test("both buttons sit beside the message and the folders below never move", async () => {
   const { row } = await mount(google);
-  await expect.element(page.getByText(/Sign-in failed/u)).toBeVisible();
+  expect(row()!.textContent).toContain("Sign-in failed");
   await expect.element(signInButton()).toBeVisible();
   await expect.element(retryButton()).toBeVisible();
   // The first folder under the row: it must not move while the row works.
@@ -96,7 +104,7 @@ test("both buttons sit beside the message and the folders below never move", asy
   let finish!: (value: unknown) => void;
   native.signIn.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
   await signInButton().click();
-  await expect.element(page.getByText("Waiting for the browser…")).toBeVisible();
+  await expect.element(page.getByText("Waiting for the browser…").first()).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Cancel sign-in" })).toBeVisible();
   expect(row()!.getBoundingClientRect().height).toBe(before.row);
   expect(inbox.getBoundingClientRect().y).toBe(before.inbox);
@@ -106,7 +114,7 @@ test("both buttons sit beside the message and the folders below never move", asy
   expect(native.cancel).toHaveBeenCalledOnce();
   finish({ status: "error", error: "cancelled" });
   await expect.element(retryButton()).toBeVisible();
-  await expect.element(page.getByText(/Sign-in failed/u)).toBeVisible();
+  await expect.element(signInButton()).toBeVisible();
   expect(native.update).not.toHaveBeenCalled();
 });
 
@@ -128,8 +136,8 @@ test("Sign in again on a Google account signs in with its client and stores the 
     password: null,
     oauth_grant: "h1",
   });
-  // Only native code's answer clears the mark, and the row goes with it.
-  await vi.waitFor(() => expect(row()).toBeNull());
+  // Only native code's answer clears the failure; the row then goes by itself.
+  await goneByItself(row);
   expect(store.accounts[0]!.sign_in_failed).toBe(false);
 });
 
@@ -143,9 +151,8 @@ test("a refused sign-in says why beside the message and stores nothing", async (
     .toHaveTextContent("Sign-in failed: The provider rejected this client ID or secret.");
   expect(native.update).not.toHaveBeenCalled();
   expect(store.accounts[0]!.sign_in_failed).toBe(true);
-  // The reason takes the message's slot: the row may grow only if the reason
-  // needs more lines than the message, never by a row of its own.
-  expect(row()!.querySelectorAll("p.shown")).toHaveLength(1);
+  // The reason stands under the row, which stays to be tried again.
+  await expect.element(signInButton()).toBeEnabled();
   expect(row()!.getBoundingClientRect().height).toBeGreaterThanOrEqual(height);
 });
 
@@ -171,7 +178,7 @@ test("Try again reads the account without changes and clears the mark only when 
 
   native.sync.mockResolvedValueOnce(ok(folders));
   await retryButton().click();
-  await vi.waitFor(() => expect(row()).toBeNull());
+  await goneByItself(row);
   expect(store.accounts[0]!.sign_in_failed).toBe(false);
   expect(native.signIn).not.toHaveBeenCalled();
 });
@@ -194,79 +201,84 @@ test("both buttons work from the keyboard", async () => {
   await vi.waitFor(() => expect(native.sync).toHaveBeenCalledOnce());
 });
 
-test("the account's own row carries a warning mark, folded too, until the sign-in succeeds", async () => {
+test("folded, the account's name carries a warning mark; unfolded, the row says it", async () => {
   const { row } = await mount(google);
   const mark = page.getByRole("button", { name: "Work: Sign-in failed" });
   const toggle = () => page.getByRole("button", { name: /^(Expand|Collapse) .*Work/u });
-  await expect.element(mark).toBeVisible();
+  await expect.element(signInButton()).toBeVisible();
+  await expect.element(mark).not.toBeInTheDocument();
   const height = box(toggle().element()).height;
   await toggle().click();
   await expect.element(mark).toBeVisible();
   await expect.element(signInButton()).not.toBeInTheDocument();
+  expect(box(toggle().element()).height).toBe(height);
   // The mark unfolds the account and lands on "Sign in again".
   await mark.click();
   await vi.waitFor(() => expect(document.activeElement).toBe(signInButton().element()));
   native.signIn.mockResolvedValue(ok(grant));
   native.update.mockResolvedValue(ok({ ...google, sign_in_failed: false }));
   await signInButton().click();
-  await vi.waitFor(() => expect(row()).toBeNull());
+  await goneByItself(row);
+  await toggle().click();
   await expect.element(mark).not.toBeInTheDocument();
-  expect(box(toggle().element()).height).toBe(height);
 });
 
-// T-789: the block is one aligned unit under the account's name. The status
-// line and both actions start on the folder icons' edge, the two actions sit
-// in one row at one height, the status cell holds no empty lines, and the
-// wait swaps only the words and the secondary action in place.
-test("status and both actions share the folder icons' edge in one row, in every state, language and sidebar width", async () => {
+test("the finished row stays while the pointer is on the account, so no folder moves under a click", async () => {
+  const { row } = await mount(google);
+  native.signIn.mockResolvedValue(ok(grant));
+  native.update.mockResolvedValue(ok({ ...google, sign_in_failed: false }));
+  await signInButton().click();
+  await expect.element(page.getByText("Signed in again.").first()).toBeVisible();
+  const inbox = row()!.parentElement!.querySelector<HTMLElement>("button.folder")!;
+  await userEvent.hover(inbox);
+  const at = box(inbox).y;
+  await new Promise((done) => setTimeout(done, 3_600));
+  expect(row()).not.toBeNull();
+  expect(box(inbox).y).toBe(at);
+  await goneByItself(row);
+  expect(box(inbox).y).toBeLessThan(at);
+});
+
+// T-1251: one row in the shape of the folders below it, in every state,
+// language and sidebar width; only its words and its end change.
+test("the row lines up with the folders in every state, language and sidebar width", async () => {
   // The Mail sidebar is 220px, 180px in a narrow window (MailPage.svelte).
   for (const width of [219, 179]) {
     for (const locale of ["en", "de", "ru"]) {
       await applyLanguage(locale);
       const tag = `${locale}/${width}`;
       const { screen, row } = await mount(google, vi.fn(), width);
-      // Named in the language shown.
       await expect
         .element(page.getByRole("button", { name: m.accounts_sign_in_again_for({ name: "Work" }) }))
         .toBeVisible();
       await frame();
       const block = row()!;
-      const icon = block.parentElement!.querySelector("button.folder svg")!;
       const inbox = block.parentElement!.querySelector<HTMLElement>("button.folder")!;
-      const texts = block.querySelector<HTMLElement>(".texts")!;
-      const shownText = () => block.querySelector<HTMLElement>("p.shown")!;
-      const primary = block.querySelector<HTMLElement>(".actions > button")!;
-      const secondary = () => block.querySelector<HTMLElement>(".slot.shown button")!;
-      const edge = box(icon).x;
-
-      // Failed: message, then Sign in again and Try again side by side.
-      expect(Math.abs(box(shownText()).x - edge), `${tag} text edge`).toBeLessThanOrEqual(1);
-      expect(Math.abs(box(primary).x - edge), `${tag} button edge`).toBeLessThanOrEqual(1);
-      expect(box(secondary()).y, `${tag} one row`).toBe(box(primary).y);
-      expect(box(secondary()).height, `${tag} one height`).toBe(box(primary).height);
-      expect(box(secondary()).x, `${tag} after primary`).toBeGreaterThan(box(primary).x);
-      // The actions end inside the block: nothing sticks out of the sidebar.
-      expect(box(secondary()).right, `${tag} inside`).toBeLessThanOrEqual(box(block).right);
-      // No reserved empty lines: every status text is short, so the shared
-      // cell is one line (two where a narrow column wraps a long word).
-      expect(box(texts).height, `${tag} no gap`).toBeLessThanOrEqual(
-        locale === "en" && width === 219 ? 16 : 32,
+      const line = block.querySelector<HTMLElement>(".line")!;
+      const main = block.querySelector<HTMLButtonElement>("button.main")!;
+      const end = () => line.querySelector<HTMLElement>("button:not(.main)")!;
+      const icon = () => box(main.querySelector("svg")!).x;
+      expect(
+        Math.abs(icon() - box(inbox.querySelector("svg")!).x),
+        `${tag} icon edge`,
+      ).toBeLessThanOrEqual(1);
+      expect(Math.abs(box(line).height - box(inbox).height), `${tag} height`).toBeLessThanOrEqual(
+        3,
       );
-      const before = { block: box(block).height, inbox: box(inbox).y, cell: box(secondary()) };
+      expect(box(end()).right, `${tag} inside`).toBeLessThanOrEqual(box(line).right);
+      expect(box(main).right, `${tag} beside`).toBeLessThanOrEqual(box(end()).x);
+      const before = { line: box(line).height, inbox: box(inbox).y, end: box(end()) };
 
-      // Waiting: the words and the secondary action swap in place.
       let finish!: (value: unknown) => void;
       native.signIn.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-      primary.click();
-      await vi.waitFor(() => expect(block.querySelector(".slot.shown button")).not.toBeNull());
-      await vi.waitFor(() => expect(primary.hasAttribute("disabled")).toBe(true));
+      main.click();
+      await vi.waitFor(() => expect(main.disabled).toBe(true));
       await frame();
-      expect(Math.abs(box(shownText()).x - edge), `${tag} wait edge`).toBeLessThanOrEqual(1);
-      expect(box(secondary()), `${tag} same cell`).toEqual(before.cell);
-      expect(box(block).height, `${tag} same block`).toBe(before.block);
+      expect(box(end()), `${tag} same end`).toEqual(before.end);
+      expect(box(line).height, `${tag} same row`).toBe(before.line);
       expect(box(inbox).y, `${tag} folders still`).toBe(before.inbox);
       finish({ status: "error", error: "cancelled" });
-      await vi.waitFor(() => expect(primary.hasAttribute("disabled")).toBe(false));
+      await vi.waitFor(() => expect(main.disabled).toBe(false));
       await screen.unmount();
       screen.container.remove();
     }

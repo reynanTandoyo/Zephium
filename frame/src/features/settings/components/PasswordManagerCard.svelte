@@ -142,7 +142,9 @@
     font-weight: 600;
   }
 
+  /* A long name takes a second line inside the card (T-1252). */
   .pm-name {
+    display: -webkit-box;
     max-width: 100%;
     overflow: hidden;
     color: var(--color-text);
@@ -151,7 +153,10 @@
     line-height: 1.3;
     text-align: center;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
 
   .pm-footer {

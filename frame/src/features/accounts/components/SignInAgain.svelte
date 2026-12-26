@@ -26,8 +26,11 @@
 
 <script lang="ts">
   import { untrack, type Snippet } from "svelte";
+  import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
   import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+  import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
   import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
+  import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
   import * as m from "$shared/i18n/messages";
   import type { CalendarAccountV1, MailAccountV1 } from "$shared/ipc/bindings";
   import {
@@ -41,6 +44,7 @@
   } from "$domain/accounts";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
+  import IconButton from "$shared/ui/IconButton";
   import { tooltip } from "$shared/ui/Tooltip";
   import { calendarReasonText, oauthReasonText, reasonText } from "../lib/text";
 
@@ -56,6 +60,7 @@
     onpassword,
     onsignedin,
     trailing,
+    row = false,
   }: {
     mail?: MailAccountV1 | null;
     calendar?: CalendarAccountV1 | null;
@@ -80,6 +85,8 @@
     onsignedin?: (outcome: Extract<SignInAgainOutcome, { ok: true }>) => void;
     /** Further actions at the end of the action row, such as Remove. */
     trailing?: Snippet;
+    /** One line in the shape of a sidebar's row (T-1251), for Mail and Calendar. */
+    row?: boolean;
   } = $props();
 
   const uid = $props.id();
@@ -174,78 +181,148 @@
   }
 </script>
 
-<div class="sign-in-again" role="group" aria-label={name}>
-  <div class="layout">
-    <!-- Every text takes the same cell: the tallest present decides the
+{#if row}
+  {@const canSignIn = (oauth || showPassword) && !locked}
+  {@const idle = phase === "failed" || phase === "problem"}
+  {@const words =
+    phase === "waiting"
+      ? m.mail_oauth_signing_in()
+      : phase === "retrying"
+        ? m.mail_loading()
+        : idle
+          ? canSignIn
+            ? m.accounts_sign_in_again()
+            : (message ?? "")
+          : m.accounts_signed_in_again()}
+  <div class="sign-in-again" role="group" aria-label={name}>
+    <!-- One row the size of the rows below it: its words and its end change
+         with the state, nothing around it moves (DEC-022). -->
+    <div class="line" data-phase={phase}>
+      <button
+        type="button"
+        class="main"
+        disabled={!canSignIn || waiting || retrying}
+        aria-label={idle && canSignIn ? m.accounts_sign_in_again_for({ name }) : undefined}
+        aria-describedby={`${uid}-status`}
+        onclick={() => void signIn()}
+        use:tooltip={{ label: message ?? words }}
+      >
+        <span class="state" aria-hidden="true"
+          ><Icon
+            icon={idle
+              ? Alert02Icon
+              : phase === "waiting" || phase === "retrying"
+                ? Clock01Icon
+                : Tick02Icon}
+            size={16}
+          /></span
+        ><span class="words">{words}</span>
+      </button>
+      {#if waiting && oauth}
+        <IconButton
+          icon={Cancel01Icon}
+          label={m.mail_oauth_cancel()}
+          size={14}
+          buttonSize={26}
+          onclick={cancelSignInAgain}
+        />
+      {:else if failed && onretry}
+        <IconButton
+          icon={Refresh01Icon}
+          label={m.accounts_sign_in_retry_for({ name })}
+          size={14}
+          buttonSize={26}
+          disabled={retrying}
+          onclick={() => void retry()}
+        />
+      {/if}
+    </div>
+    {#if problem !== null}
+      <p class="reason" role="alert">{problem}</p>
+    {/if}
+    <span class="spoken" id={`${uid}-status`} aria-live="polite"
+      >{idle ? (message ?? "") : words}</span
+    >
+  </div>
+{:else}
+  <div class="sign-in-again" role="group" aria-label={name}>
+    <div class="layout">
+      <!-- Every text takes the same cell: the tallest present decides the
          height, so a change of state never moves what follows. The texts
          are short on purpose, so the cell holds no empty lines. -->
-    <div class="texts" id={`${uid}-status`} aria-live="polite">
-      {#if failed && message !== null}
-        <p class="text" class:shown={phase === "failed"}>{message}</p>
-      {/if}
-      {#if !failed}
-        <p class="text calm" class:shown={phase === "current"}>{m.accounts_sign_in_current()}</p>
-      {/if}
-      <p class="text calm" class:shown={phase === "waiting"}>{m.mail_oauth_signing_in()}</p>
-      <p class="text calm" class:shown={phase === "retrying"}>{m.mail_loading()}</p>
-      <p class="text calm" class:shown={phase === "done"}>{m.accounts_signed_in_again()}</p>
-      {#if problem !== null}
-        <p class="text problem shown" role="alert">{problem}</p>
-      {/if}
-    </div>
-    <div class="actions">
-      {#if oauth || showPassword}
-        <!-- Busy without the pending dots: they would widen the button and
+      <div class="texts" id={`${uid}-status`} aria-live="polite">
+        {#if failed && message !== null}
+          <p class="text" class:shown={phase === "failed"}>{message}</p>
+        {/if}
+        {#if !failed}
+          <p class="text calm" class:shown={phase === "current"}>{m.accounts_sign_in_current()}</p>
+        {/if}
+        <p class="text calm" class:shown={phase === "waiting"}>{m.mail_oauth_signing_in()}</p>
+        <p class="text calm" class:shown={phase === "retrying"}>{m.mail_loading()}</p>
+        <p class="text calm" class:shown={phase === "done"}>{m.accounts_signed_in_again()}</p>
+        {#if problem !== null}
+          <p class="text problem shown" role="alert">{problem}</p>
+        {/if}
+      </div>
+      <div class="actions">
+        {#if oauth || showPassword}
+          <!-- Busy without the pending dots: they would widen the button and
              rewrap the row; the status line says what is happening. Lit only
              while something needs doing. -->
-        <Button
-          size="compact"
-          variant={failed ? "primary" : "secondary"}
-          disabled={locked || waiting || retrying}
-          aria-label={changesPassword ? undefined : m.accounts_sign_in_again_for({ name })}
-          aria-describedby={`${uid}-status`}
-          onclick={() => void signIn()}
-          >{changesPassword ? passwordLabel : m.accounts_sign_in_again()}</Button
-        >
-      {/if}
-      {#if oauth || onretry}
-        <!-- Cancel and Try again share one cell sized for the wider, so the
+          <Button
+            size="compact"
+            variant={failed ? "primary" : "secondary"}
+            disabled={locked || waiting || retrying}
+            aria-label={changesPassword ? undefined : m.accounts_sign_in_again_for({ name })}
+            aria-describedby={`${uid}-status`}
+            onclick={() => void signIn()}
+            >{changesPassword ? passwordLabel : m.accounts_sign_in_again()}</Button
+          >
+        {/if}
+        {#if oauth || onretry}
+          <!-- Cancel and Try again share one cell sized for the wider, so the
              swap while the browser waits never rewraps the row. -->
-        <span class="swap">
-          {#if oauth}
-            <span class="slot" class:shown={waiting} use:tooltip={{ label: m.mail_oauth_cancel() }}>
-              <Button size="compact" class="sign-in-secondary" onclick={cancelSignInAgain}
-                ><span class="glyph" aria-hidden="true"><Icon icon={Cancel01Icon} size={14} /></span
-                ><span class="word">{m.mail_oauth_cancel()}</span></Button
+          <span class="swap">
+            {#if oauth}
+              <span
+                class="slot"
+                class:shown={waiting}
+                use:tooltip={{ label: m.mail_oauth_cancel() }}
               >
-            </span>
-          {/if}
-          {#if onretry}
-            <span
-              class="slot"
-              class:shown={!waiting && failed}
-              use:tooltip={{ label: m.mail_retry() }}
-            >
-              <Button
-                size="compact"
-                class="sign-in-secondary"
-                disabled={retrying}
-                aria-label={m.accounts_sign_in_retry_for({ name })}
-                onclick={() => void retry()}
-                ><span class="glyph" aria-hidden="true"
-                  ><Icon icon={Refresh01Icon} size={14} /></span
-                ><span class="word">{m.mail_retry()}</span></Button
+                <Button size="compact" class="sign-in-secondary" onclick={cancelSignInAgain}
+                  ><span class="glyph" aria-hidden="true"
+                    ><Icon icon={Cancel01Icon} size={14} /></span
+                  ><span class="word">{m.mail_oauth_cancel()}</span></Button
+                >
+              </span>
+            {/if}
+            {#if onretry}
+              <span
+                class="slot"
+                class:shown={!waiting && failed}
+                use:tooltip={{ label: m.mail_retry() }}
               >
-            </span>
-          {/if}
-        </span>
-      {/if}
-      {#if trailing}
-        <span class="trailing">{@render trailing()}</span>
-      {/if}
+                <Button
+                  size="compact"
+                  class="sign-in-secondary"
+                  disabled={retrying}
+                  aria-label={m.accounts_sign_in_retry_for({ name })}
+                  onclick={() => void retry()}
+                  ><span class="glyph" aria-hidden="true"
+                    ><Icon icon={Refresh01Icon} size={14} /></span
+                  ><span class="word">{m.mail_retry()}</span></Button
+                >
+              </span>
+            {/if}
+          </span>
+        {/if}
+        {#if trailing}
+          <span class="trailing">{@render trailing()}</span>
+        {/if}
+      </div>
     </div>
   </div>
-</div>
+{/if}
 
 <style>
   /* The block is its own size container: the sidebars are narrow, Settings
@@ -253,6 +330,93 @@
   .sign-in-again {
     container: sign-in-again / inline-size;
     min-inline-size: 0;
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-inline-size: 0;
+    padding-inline-end: 4px;
+    border-radius: var(--radius-row);
+    background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  }
+
+  .line[data-phase="failed"]:hover,
+  .line[data-phase="problem"]:hover {
+    background: color-mix(in srgb, var(--color-warning) 22%, transparent);
+  }
+
+  .line[data-phase="waiting"],
+  .line[data-phase="retrying"] {
+    background: var(--color-fill);
+  }
+
+  .line[data-phase="done"],
+  .line[data-phase="current"] {
+    background: transparent;
+    color: var(--color-success);
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    padding: 6px 4px 6px 10px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-body);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .main:disabled {
+    cursor: default;
+  }
+
+  .main:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+  }
+
+  .state {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .line[data-phase="failed"] .state,
+  .line[data-phase="problem"] .state {
+    color: var(--color-warning);
+  }
+
+  .words {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .reason {
+    margin: 0;
+    padding: 4px 10px 2px;
+    color: var(--color-danger);
+    font-size: var(--text-label);
+    line-height: 16px;
+    overflow-wrap: anywhere;
+  }
+
+  .spoken {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .layout {

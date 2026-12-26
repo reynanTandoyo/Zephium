@@ -102,6 +102,7 @@
   }
 
   .pm-add-label {
+    display: -webkit-box;
     max-width: 100%;
     overflow: hidden;
     font-size: var(--text-body);
@@ -109,7 +110,10 @@
     line-height: 1.3;
     text-align: center;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
 
   @media (prefers-reduced-motion: reduce) {

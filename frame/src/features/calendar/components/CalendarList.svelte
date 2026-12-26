@@ -22,7 +22,7 @@
   import { calendar, calendarFold } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
   import type { CalendarAccountV1, CalendarV1 } from "$shared/ipc/bindings";
-  import { SignInAgain, type RetryResult } from "$features/accounts";
+  import { SignInRow, type RetryResult } from "$features/accounts";
   import { faultText, safeColor } from "../lib/format";
   import { calendarMenu } from "../lib/menus";
 
@@ -142,21 +142,20 @@
           <span class="account-name">{group.account.name}</span>
         </button>
       </h3>
-      {#if refused.includes(group.account.id)}
-        <!-- The server refused the sign-in: the way out sits beside the message (T-779). -->
-        <div class="sign-in-failed">
-          <SignInAgain
-            calendar={group.account}
-            name={group.account.name}
-            message={m.calendar_sign_in_failed()}
-            onretry={() => retrySignIn(group.account.id)}
-            onpassword={group.account.kind === "caldav" && onpassword
-              ? () => onpassword(group.account)
-              : undefined}
-            onsignedin={() => void calendar.refresh()}
-          />
-        </div>
-      {/if}
+      <!-- The server refused the sign-in: the way out stands under the name
+           (T-779), as one row (T-1251). -->
+      <SignInRow
+        class="sign-in-failed"
+        failed={refused.includes(group.account.id)}
+        calendar={group.account}
+        name={group.account.name}
+        message={m.calendar_sign_in_failed()}
+        onretry={() => retrySignIn(group.account.id)}
+        onpassword={group.account.kind === "caldav" && onpassword
+          ? () => onpassword(group.account)
+          : undefined}
+        onsignedin={() => void calendar.refresh()}
+      />
       <ul id={listId(group.account.id)} hidden={collapsed}>
         {#each group.calendars as entry (entry.id)}
           <li
@@ -272,10 +271,8 @@
     white-space: nowrap;
   }
 
-  .sign-in-failed {
-    padding-block: 2px 6px;
-    padding-inline: 18px 0;
-    min-inline-size: 0;
+  section :global(.sign-in-failed) {
+    margin-block: 2px 4px;
   }
 
   ul {
