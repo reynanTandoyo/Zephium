@@ -24742,6 +24742,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Both times are written down; the faster way is in the script and a failure still names its crate.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): Measured 2026-12-26 before the cycle, four crates changed (desktop, engine, mail, oauth), other projects beside it: clippy 66 s one by one, 29 s in one call; compiling the tests 340 s and 252 s. Together 406 s against 281 s, 31 percent less, so one call is used. One round only; stopped early because of disk space.
 
 ### T-1274 · Keep the compile cache between cycles: size limit for Zephium
 - status: open
