@@ -24550,6 +24550,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: todo check
 - note (2026-12-26, reynan-claude): added
 
+### T-1264 · Reader view begins with the pictures of the page's info box
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-engine
+- milestone: T-1254
+- why: Live check of batch 48 (T-1244)
+- summary: On Wikipedia Germany the flag, the coat of arms and the maps of the info box stand one under the other before the first sentence, and the title is there twice. The text already leaves the info box out.
+- files: crates/zephium-engine/src/page_pictures.rs,crates/zephium-engine/src/page_article.rs,desktop/src/reader.rs
+- steps:
+  1. The picture list leaves out what the text leaves out (.infobox, .navbox and the like)
+  2. A first heading equal to the title is not shown a second time
+  3. Unit tests
+- accept: Wikipedia Germany begins with its first sentence; pictures in the text stay.
+- verify: cargo test -p zephium-desktop --locked reader
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
