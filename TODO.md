@@ -23768,6 +23768,49 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --locked reader
 - note (2026-12-25, reynan-claude): added
 
+### T-1232 · Calendar: free time and weekends are shaded too light on the plain panel
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- milestone: T-1211
+- why: Seen in the live check of batch 42, 2026-12-26
+- summary: The shade was made for the coloured background (T-1200 replaced it): free hours are now a bright grey, brighter than the events.
+- files: frame/src/features/calendar/components/TimeGrid.svelte,frame/src/features/calendar/components/MonthGrid.svelte
+- steps:
+  1. Halve the shade in week, day and month view in both looks; the working hours stay the calm part
+- accept: Events are the brightest thing on the page.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/WorkingHoursMonth.component.test.ts
+- note (2026-12-26, reynan-claude): added
+
+### T-1233 · Mail and Calendar panels touch the window's bottom edge
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- milestone: T-1211
+- why: Seen in the live check of batch 42, 2026-12-26
+- summary: Shell drops its bottom padding in the modes (pb-0 with inMode), so the rounded panels end at the window's edge; Tasks and Notes keep 8 px.
+- files: frame/src/app/browser/Shell.svelte
+- steps:
+  1. Keep the 8 px in Mail and Calendar; look at Work before changing it there
+- accept: The three pages end at the same line.
+- verify: pnpm --dir frame run typecheck
+- note (2026-12-26, reynan-claude): added
+
+### T-1234 · Resources page: still 16% of a core while open, the goal is 8%
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: frame
+- milestone: T-1211
+- why: Measured in the live check of batch 42, 2026-12-26
+- summary: After T-1205 (no gliding bars, a sample every 2 s) the page needs 16% of a core and 1.6% of the graphics chip instead of 45 to 47% and 4.8%. The Tasks page needs 0%.
+- files: frame/src/features/resources/,desktop/src/resources.rs
+- steps:
+  1. Measure which part costs: the native sample or drawing the rows
+  2. Do less there: rows keep their order between samples and only changed numbers are drawn
+- accept: At most 8% of a core on the installed app.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/resources
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
