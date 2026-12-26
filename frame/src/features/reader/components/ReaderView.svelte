@@ -136,6 +136,19 @@
         onclick={() => openLink(href)}>{run.text}</button
       >{:else}{run.text}{/if}{:else}{block.text}{/each}{/snippet}
 
+{#snippet picturesAt(
+  count: number,
+  last = false,
+)}{#each article?.pictures ?? [] as picture, at (at)}{#if picture.after === count || (last && picture.after > count)}<figure
+      >
+        <img
+          src={picture.data_url}
+          alt={picture.alt}
+          width={picture.width}
+          height={picture.height}
+        />{#if picture.caption}<figcaption>{picture.caption}</figcaption>{/if}
+      </figure>{/if}{/each}{/snippet}
+
 <section
   class="reader-root"
   data-theme={prefs.theme}
@@ -266,6 +279,7 @@
         </div>
         <div class="body">
           {#each article.blocks as block, idx (idx)}
+            {@render picturesAt(idx)}
             {#if block.kind === "heading"}
               {#if block.level <= 2}
                 <h2>{@render words(block)}</h2>
@@ -282,6 +296,7 @@
               <p>{@render words(block)}</p>
             {/if}
           {/each}
+          {@render picturesAt(article.blocks.length, true)}
         </div>
       {/if}
     </article>
@@ -506,6 +521,26 @@
     padding-inline-start: 1em;
     border-inline-start: 3px solid var(--reader-border);
     color: var(--reader-muted);
+  }
+
+  .body figure {
+    margin: 1.5em 0;
+  }
+
+  .body img {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+    margin-inline: auto;
+    border-radius: var(--radius-inset);
+  }
+
+  .body figcaption {
+    margin-block-start: 0.5em;
+    color: var(--reader-muted);
+    font-size: 0.8em;
+    line-height: 1.45;
+    text-align: center;
   }
 
   .status {

@@ -61,6 +61,8 @@ mod page_permissions;
     any(target_os = "macos", target_os = "windows")
 ))]
 pub(crate) mod page_reader;
+// Fork (T-1231): the article's pictures for Reader view.
+mod page_pictures;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod page_translate;
 mod permits;

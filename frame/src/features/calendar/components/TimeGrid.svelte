@@ -906,7 +906,7 @@
 
   /* Decorative: free time is shaded under the lines and events; the layer takes no pointer. */
   .free {
-    --shade-free: color-mix(in srgb, var(--color-fill-strong) 70%, transparent);
+    --shade-free: color-mix(in srgb, var(--color-fill-strong) 30%, transparent);
 
     position: absolute;
     inset: 0;

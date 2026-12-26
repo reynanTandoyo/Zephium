@@ -4,6 +4,7 @@
 
 use super::*;
 use serde::{Deserialize, Serialize};
+use zephium_engine::page_pictures::PageItem;
 use zephium_engine::page_reader::{PagePassage, PageRole};
 
 const MAX_BLOCKS: usize = 500;
@@ -115,7 +116,143 @@ pub(crate) struct ReaderArticleV1 {
     pub(crate) url: Option<String>,
     pub(crate) word_count: u32,
     pub(crate) blocks: Vec<ReaderBlockV1>,
+    pub(crate) pictures: Vec<ReaderPictureV1>,
     pub(crate) readable: bool,
+}
+
+/// A picture of the article, drawn anew by Zephium (T-1231).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, specta::Type)]
+pub(crate) struct ReaderPictureV1 {
+    /// How many blocks stand before it.
+    pub(crate) after: u32,
+    /// `data:image/{png,jpeg};base64,...`
+    pub(crate) data_url: String,
+    pub(crate) alt: String,
+    pub(crate) caption: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+/// Widest a picture is kept; the reader's widest column is narrower.
+const MAX_PICTURE_WIDTH: u32 = 1_000;
+const MAX_PICTURE_HEIGHT: u32 = 1_400;
+const MAX_PICTURE_SIDE: u32 = 10_000;
+const MAX_PICTURE_ALLOC: u64 = 160 * 1_024 * 1_024;
+
+/// A text this long, in letters and digits, stands for itself anywhere.
+const DISTINCT_KEY: usize = 30;
+/// A shorter one is only looked for this many blocks ahead.
+const NEAR_BLOCKS: usize = 6;
+
+/// What two readings of one text have in common: its first letters and digits.
+fn key(text: &str) -> String {
+    text.chars()
+        .filter(|char| char.is_alphanumeric())
+        .take(40)
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// The pictures with the number of blocks before each. The page's texts are
+/// found again among the blocks in order; a picture before the first or after
+/// the last of them belongs to the page around the article, except one that
+/// stands just above the text.
+fn placed(items: &[PageItem], blocks: &[ReaderBlockV1]) -> Vec<(u32, usize)> {
+    let keys: Vec<String> = blocks.iter().map(|block| key(&block.text)).collect();
+    let mut found = Vec::new();
+    let mut waiting: Vec<(u32, usize)> = Vec::new();
+    let mut next = 0;
+    for (index, item) in items.iter().enumerate() {
+        match item {
+            PageItem::Picture(_) => waiting.push((next as u32, index)),
+            PageItem::Text(text) => {
+                let text = key(text);
+                // A short text far ahead is a table of contents or a chance
+                // match; following it would skip all that stands between.
+                let far = text.chars().count() >= DISTINCT_KEY;
+                let Some(ahead) = keys[next..]
+                    .iter()
+                    .position(|known| !text.is_empty() && *known == text)
+                    .filter(|ahead| far || *ahead <= NEAR_BLOCKS)
+                else {
+                    continue;
+                };
+                if next == 0 {
+                    // Only the last one before the article can be its own.
+                    waiting.drain(..waiting.len().saturating_sub(1));
+                }
+                next += ahead + 1;
+                found.append(&mut waiting);
+            }
+        }
+    }
+    found
+}
+
+/// Decodes a picture under fixed limits and writes it anew, so the frame only
+/// ever gets bytes Zephium made itself.
+fn redrawn(base64: &str) -> Option<(String, u32, u32)> {
+    use base64::Engine as _;
+    use image::{DynamicImage, ImageFormat, ImageReader};
+    let engine = base64::engine::general_purpose::STANDARD;
+    let bytes = engine.decode(base64).ok()?;
+    let mut reader = ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    if !matches!(
+        reader.format()?,
+        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif
+    ) {
+        return None;
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_PICTURE_SIDE);
+    limits.max_image_height = Some(MAX_PICTURE_SIDE);
+    limits.max_alloc = Some(MAX_PICTURE_ALLOC);
+    reader.limits(limits);
+    let mut picture = reader.decode().ok()?;
+    if picture.width() > MAX_PICTURE_WIDTH || picture.height() > MAX_PICTURE_HEIGHT {
+        picture = picture.thumbnail(MAX_PICTURE_WIDTH, MAX_PICTURE_HEIGHT);
+    }
+    let (width, height) = (picture.width(), picture.height());
+    let (picture, format, kind) = if picture.color().has_alpha() {
+        (
+            DynamicImage::ImageRgba8(picture.into_rgba8()),
+            ImageFormat::Png,
+            "png",
+        )
+    } else {
+        (
+            DynamicImage::ImageRgb8(picture.into_rgb8()),
+            ImageFormat::Jpeg,
+            "jpeg",
+        )
+    };
+    let mut out = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut out, format).ok()?;
+    let data = engine.encode(out.into_inner());
+    Some((format!("data:image/{kind};base64,{data}"), width, height))
+}
+
+/// The article's pictures, ready to show.
+fn pictures(items: &[PageItem], blocks: &[ReaderBlockV1]) -> Vec<ReaderPictureV1> {
+    placed(items, blocks)
+        .into_iter()
+        .filter_map(|(after, index)| {
+            let PageItem::Picture(picture) = &items[index] else {
+                return None;
+            };
+            let (data_url, width, height) = redrawn(picture.base64.as_deref()?)?;
+            Some(ReaderPictureV1 {
+                after,
+                data_url,
+                alt: picture.alt.clone(),
+                caption: picture.caption.clone(),
+                width,
+                height,
+            })
+        })
+        .collect()
 }
 
 fn empty_article(tab: String) -> ReaderArticleV1 {
@@ -126,6 +263,7 @@ fn empty_article(tab: String) -> ReaderArticleV1 {
         url: None,
         word_count: 0,
         blocks: Vec::new(),
+        pictures: Vec::new(),
         readable: false,
     }
 }
@@ -214,6 +352,7 @@ pub(crate) fn extract_article(
         url: url.map(str::to_owned),
         word_count,
         blocks,
+        pictures: Vec::new(),
         readable,
     }
 }
@@ -291,10 +430,26 @@ pub(crate) async fn page_reader_extract(caller: WebviewWindow, tab: String) -> R
                 return empty_article(tab);
             }
         };
-        let article = extract_article(&tab, &title, url.as_deref(), &read.passages);
+        let mut article = extract_article(&tab, &title, url.as_deref(), &read.passages);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        engine.page_pictures(item, epoch, move |items| {
+            let _ = tx.send(items);
+        });
+        // Without its pictures the article is still worth reading.
+        match tokio::time::timeout(std::time::Duration::from_millis(2_500), rx).await {
+            Ok(Ok(items)) => {
+                let blocks = article.blocks.clone();
+                article.pictures =
+                    tauri::async_runtime::spawn_blocking(move || pictures(&items, &blocks))
+                        .await
+                        .unwrap_or_default();
+            }
+            _ => crate::write_diagnostic(format_args!("reader: pictures_unanswered")),
+        }
         crate::write_diagnostic(format_args!(
-            "reader: extract_ok blocks={} words={} readable={}",
+            "reader: extract_ok blocks={} pictures={} words={} readable={}",
             article.blocks.len(),
+            article.pictures.len(),
             article.word_count,
             article.readable
         ));
@@ -390,6 +545,79 @@ mod tests {
             assert_eq!(joined, block.text);
         }
         assert_eq!(blocks[1].runs.len(), 1);
+    }
+
+    fn picture(base64: Option<String>) -> PageItem {
+        PageItem::Picture(zephium_engine::page_pictures::PagePicture {
+            alt: "A cat".to_owned(),
+            caption: String::new(),
+            base64,
+        })
+    }
+
+    fn file(width: u32, height: u32, format: image::ImageFormat) -> String {
+        use base64::Engine as _;
+        let mut out = std::io::Cursor::new(Vec::new());
+        let drawn = image::DynamicImage::ImageRgb8(image::RgbImage::new(width, height));
+        drawn.write_to(&mut out, format).unwrap();
+        base64::engine::general_purpose::STANDARD.encode(out.into_inner())
+    }
+
+    #[test]
+    fn pictures_stand_where_the_page_has_them() {
+        let passages = vec![
+            passage(1, PageRole::Heading(1), "Web browser", 0),
+            passage(2, PageRole::Text, "A web browser , often shortened", 0),
+            passage(3, PageRole::Text, "The second paragraph", 0),
+        ];
+        let blocks = collect_blocks(&passages, 0);
+        let text = |text: &str| PageItem::Text(text.to_owned());
+        let items = [
+            picture(None), // the site's logo
+            text("Menu entry"),
+            picture(None), // just above the title
+            text("Web browser"),
+            picture(None),
+            text("A web browser, often shortened"),
+            text("a box that is not in the article"),
+            picture(None),
+            text("The second paragraph"),
+            picture(None), // more stories, below the article
+        ];
+        assert_eq!(placed(&items, &blocks), [(0, 2), (1, 4), (2, 7)]);
+        assert_eq!(placed(&items[..3], &blocks), []);
+        assert_eq!(placed(&items, &[]), []);
+    }
+
+    #[test]
+    fn a_table_of_contents_does_not_move_the_pictures() {
+        let mut passages = vec![passage(1, PageRole::Heading(1), "Web browser", 0)];
+        for id in 2..20 {
+            passages.push(passage(id, PageRole::Text, &format!("Paragraph {id}"), 0));
+        }
+        passages.push(passage(20, PageRole::Heading(2), "History", 0));
+        let blocks = collect_blocks(&passages, 0);
+        let text = |text: &str| PageItem::Text(text.to_owned());
+        let items = [
+            text("Web browser"),
+            text("History"),
+            text("Paragraph 2"),
+            picture(None),
+            text("Paragraph 3"),
+        ];
+        assert_eq!(placed(&items, &blocks), [(2, 3)]);
+    }
+
+    #[test]
+    fn pictures_are_drawn_anew_and_bounded() {
+        let (url, width, height) = redrawn(&file(2_000, 1_000, image::ImageFormat::Png)).unwrap();
+        assert!(url.starts_with("data:image/jpeg;base64,"));
+        assert_eq!((width, height), (1_000, 500));
+        let small = redrawn(&file(200, 100, image::ImageFormat::Jpeg)).unwrap();
+        assert_eq!((small.1, small.2), (200, 100));
+        assert!(redrawn("not base64 !").is_none());
+        assert!(redrawn("PHN2Zy8+").is_none(), "a vector file is not drawn");
+        assert!(redrawn(&file(MAX_PICTURE_SIDE + 1, 1, image::ImageFormat::Png)).is_none());
     }
 
     #[test]

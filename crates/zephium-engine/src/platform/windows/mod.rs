@@ -45,6 +45,9 @@ pub(crate) use http_auth::BasicAuthResponder;
 mod audio;
 pub use audio::{install_audio_observer, AudioObserver};
 mod automatic_pip;
+// Fork (T-1231): the article's pictures for Reader view.
+mod page_pictures;
+pub(crate) use page_pictures::page_pictures;
 mod favicon;
 pub(crate) mod screenshot;
 pub use favicon::{install_favicon_observer, FaviconObserver};

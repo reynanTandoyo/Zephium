@@ -180,6 +180,7 @@
       live={chartLive}
       height={64}
       axis={false}
+      still
       label={m.resources_chart_memory()}
       describe={(index) => `${CHART_SLOTS - index}s`}
       format={(value) => formatBytes(value)}

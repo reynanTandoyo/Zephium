@@ -49,6 +49,8 @@ pub use reputation::{
 pub mod page_reader;
 #[cfg(all(target_os = "macos", feature = "blocker-bench"))]
 pub use platform::macos::qa_capture::capture_window_png;
+// Fork (T-1231): the article's pictures for Reader view.
+pub mod page_pictures;
 // Fork (T-959): in-place page translation scripts.
 pub mod page_translate;
 mod pane_geometry;
@@ -1973,6 +1975,23 @@ impl WebviewEngine {
             Box::new(done) as Box<dyn FnOnce(Vec<process_use::ProcessOwner>) + Send>,
             |done| done(Vec::new()),
             |host, done| host.process_owners(done),
+        );
+    }
+
+    /// Fork (T-1231): `tab`'s texts and pictures in reading order, the pictures
+    /// as the page has already loaded them; empty when the document is not the
+    /// one at `epoch`. `done` runs once on the main thread or is dropped unrun,
+    /// so a caller must time out.
+    pub fn page_pictures(
+        &self,
+        tab: ItemId,
+        epoch: u64,
+        done: impl FnOnce(Vec<page_pictures::PageItem>) + Send + 'static,
+    ) {
+        self.answer_on_host(
+            Box::new(done) as Box<dyn FnOnce(Vec<page_pictures::PageItem>) + Send>,
+            |done| done(Vec::new()),
+            move |host, done| host.page_pictures(tab, epoch, done),
         );
     }
 

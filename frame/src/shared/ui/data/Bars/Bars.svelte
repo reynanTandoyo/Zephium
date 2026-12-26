@@ -17,6 +17,7 @@
     format,
     height = 120,
     axis = true,
+    still = false,
     selected = -1,
     onselect,
   }: {
@@ -36,6 +37,9 @@
     height?: number;
     /** Values along the trailing edge; off where the chart is narrow. */
     axis?: boolean;
+    /** Bars jump to new values. For a chart that gets new data every few
+     *  seconds, where gliding would keep the window drawing without a pause. */
+    still?: boolean;
     selected?: number;
     /** Choosing a bucket, by click or Enter. */
     onselect?: (index: number) => void;
@@ -93,7 +97,7 @@
   }
 </script>
 
-<figure class="bars" class:axis style:--plot-height={`${height}px`}>
+<figure class="bars" class:axis class:still style:--plot-height={`${height}px`}>
   <!-- Arrow keys walk the buckets, so it is announced as a slider whose
        value is the bucket in the readout. -->
   <div
@@ -277,6 +281,11 @@
       transform var(--motion-page) var(--ease-emphasized),
       background-color var(--motion-fast) var(--ease-out);
     animation: rise var(--motion-page) var(--ease-emphasized) var(--rise) backwards;
+  }
+
+  .still .bar {
+    animation: none;
+    transition: none;
   }
 
   .stub {

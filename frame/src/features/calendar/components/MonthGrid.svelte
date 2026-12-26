@@ -302,7 +302,7 @@
 
   /* Non-working days are dimmed; the cell keeps its size. */
   .cell[data-free] {
-    background: color-mix(in srgb, var(--color-fill-strong) 70%, transparent);
+    background: color-mix(in srgb, var(--color-fill-strong) 30%, transparent);
   }
 
   .number {

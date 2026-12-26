@@ -54,6 +54,44 @@ describe("ReaderView", () => {
     closeReader();
   });
 
+  it("shows the article's pictures at their place, with their words", async () => {
+    const dot =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=";
+    const block = (text: string) => ({
+      kind: "paragraph",
+      level: 0,
+      text,
+      runs: [{ text, href: null }],
+    });
+    const picture = (after: number, alt: string, caption: string) => ({
+      after,
+      data_url: dot,
+      alt,
+      caption,
+      width: 1,
+      height: 1,
+    });
+    mocks.pageReaderExtract.mockResolvedValue({
+      tab: "tab-7",
+      title: "Cats",
+      site: null,
+      url: null,
+      word_count: 80,
+      readable: true,
+      blocks: [block("First"), block("Second")],
+      pictures: [picture(1, "A cat", "The <b>cat</b>"), picture(9, "Its tail", "")],
+    });
+    await openReader("tab-7");
+    render(ReaderView);
+    await expect.element(document.querySelector(".body img")).toBeInTheDocument();
+    const order = [...document.querySelectorAll(".body > *")].map(
+      (item) => item.querySelector("img")?.alt ?? item.textContent,
+    );
+    expect(order).toEqual(["First", "A cat", "Second", "Its tail"]);
+    expect(document.querySelector("figcaption")?.textContent).toBe("The <b>cat</b>");
+    expect(document.querySelectorAll("figcaption")).toHaveLength(1);
+  });
+
   it("renders extracted article as plain text (never raw HTML), switches theme, and reads aloud", async () => {
     mocks.pageReaderExtract.mockResolvedValue({
       tab: "tab-42",

@@ -207,6 +207,10 @@
             <Button variant="secondary" size="compact" onclick={onshowall}
               >{m.task_show_all()}</Button
             >
+          {:else if density === "page" && !session.trash && !searching && scope !== "completed"}
+            <Button variant="secondary" size="compact" onclick={() => composer?.focus()}
+              >{m.task_new_action()}</Button
+            >
           {/if}
         {/snippet}
       </EmptyState>

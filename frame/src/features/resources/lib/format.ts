@@ -2,6 +2,21 @@ import type { ResourceGroupKind, ResourceGroupView } from "$shared/ipc/bindings"
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 
+/** Making a formatter costs far more than using one, and every sample needs dozens. */
+const made = new Map<string, Intl.NumberFormat>();
+function numbers(digits: number, locale?: string): Intl.NumberFormat {
+  const key = `${locale ?? ""}:${digits}`;
+  let number = made.get(key);
+  if (!number) {
+    number = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    made.set(key, number);
+  }
+  return number;
+}
+
 /** A size the way a task manager shows it: whole KB and MB, one decimal from GB. */
 export function formatBytes(bytes: number | null, locale?: string): string {
   if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return "—";
@@ -12,22 +27,14 @@ export function formatBytes(bytes: number | null, locale?: string): string {
     unit += 1;
   }
   const digits = unit >= 3 ? 1 : 0;
-  const number = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-  return `${number.format(value)} ${UNITS[unit]}`;
+  return `${numbers(digits, locale).format(value)} ${UNITS[unit]}`;
 }
 
 /** A share of the machine: one decimal under 10, whole numbers above, a dash when unread. */
 export function formatPercent(value: number | null, locale?: string): string {
   if (value === null || !Number.isFinite(value)) return "—";
   const digits = value < 10 ? 1 : 0;
-  const number = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-  return `${number.format(Math.max(0, value))} %`;
+  return `${numbers(digits, locale).format(Math.max(0, value))} %`;
 }
 
 const FIXED: ResourceGroupKind[] = ["app", "interface", "browser", "gpu", "utility", "background"];

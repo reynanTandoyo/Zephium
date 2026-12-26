@@ -94,7 +94,7 @@ fn evaluated(response: Option<serde_json::Value>) -> ScriptRun {
     }
 }
 
-fn call(
+pub(super) fn call(
     core: &ICoreWebView2,
     method: &str,
     parameters: serde_json::Value,
