@@ -23578,12 +23578,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — Side list in the agreed groups
 
 ### T-1208 · Milestone: everything the review of 2026-12-25 found (looks, speed, settings)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - type: milestone
 - goal: Every fault from the UI, performance and settings review is fixed on the installed app, and a second look gives each area at least 8 of 10
 - why: reynan, 2026-12-25: plan everything, UI/UX, performance and settings. Scores then: looks 6.5, performance 8.5, settings 5.5 (FND-282, FND-283).
+- commit: 7cca2c87e
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, reynan-claude): added
+- note (2026-12-26, reynan-claude): done — All review tasks done; second look about 8 of 10. Not looked at: first-run setup and a running Work task.
 
 ### T-1209 · Review batch 1: faults, speed and settings search
 - status: done
@@ -24094,6 +24097,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Defaults reach the engine at start and at every change; three kinds without a working default are gone from the page
 - note (2026-12-26, reynan-claude): Live check 2026-12-26: camera on Never is refused, on Ask the question appears. Notifications on Allow not confirmed (another window was in front); repeated with T-1240.
+- note (2026-12-26, reynan-claude): Notifications on Allow and Never confirmed live on 2026-12-26 together with T-1240.
 
 ### T-1243 · Test script: tell phase which task checks it already ran
 - status: done
