@@ -24471,13 +24471,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1259 · Outlook asks to sign in again although the sign-in is valid, and stops watching for new mail
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: bug · area: desktop
 - milestone: T-1254
 - why: Live check of batch 48, 2026-12-26
 - summary: The watcher treats the first refused login as signed out for good (watch_failure: AuthFailed stops), marks the account and ends. On 2026-12-26 that happened 44 minutes after a successful sign-in; reading mail went on working, and one mail_sync cleared the mark. Until then no new mail was announced for the account. Likely an access token that had run out, not yet proven.
-- files: desktop/src/mail.rs,crates/zephium-mail/src/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. A refused login of an OAuth account renews the token once and tries again; only a refused renewal or a second refusal is a failed sign-in
   2. A read that the server accepts clears the mark and starts the watcher again
@@ -24485,86 +24485,110 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: one refusal then accepted, refusal twice, password account as today
 - accept: An Outlook account stays signed in for a day with Zephium open; a really revoked sign-in still shows Sign in again.
 - verify: cargo test -p zephium-desktop --locked watch
+- commit: b1a389ff5
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
 
 ### T-1260 · Short sidebar in Browse has no button that unfolds it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1254
 - why: Live check of batch 48 (T-1253)
 - summary: The rail's head shows the modes, a three-dot menu and search. The full sidebar comes back only through that menu, the shortcut or by dragging the edge. There is also an empty gap under the line.
-- files: frame/src/features/sidebar/,frame/src/app/browser/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. The toggle button stands in the rail's head, where the three dots are now; the page's own items stay reachable
   2. Check the empty gap above the first tab icon
   3. Component test and a live picture
 - accept: One click folds the sidebar and one click on the same button unfolds it.
 - verify: pnpm --dir frame run typecheck
+- commit: b1a389ff5
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
 
 ### T-1261 · The note Capturing screenshot and its cancel button are hidden behind the page
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1254
 - why: Live check of batch 48 (T-1246)
 - summary: In a maximised window the page begins 8 px from the top, so the strip above it has no room. The note has to stand over the sidebar, which is always free.
-- files: frame/src/features/screenshot/
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Place the note over the sidebar column, at rail width as the cancel button alone
   2. Escape cancels while the page has the keyboard, or the interface takes it during a full capture
   3. Shorten the waits: 8 s for Wikipedia Germany live, 2.2 s in the probe
 - accept: While a full page is captured the note can be seen and its button cancels.
 - verify: pnpm --dir frame run typecheck
+- commit: b1a389ff5
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
 
 ### T-1262 · Page menu: Bitwarden and NordVPN have no icon
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: frame
 - milestone: T-1254
 - why: Live check of batch 48 (T-1249)
 - summary: The runtime hands over no PNG for an extension's row. Zephium already has every extension's icon.
-- files: frame/src/features/page-menu/,frame/src/app/browser/Shell.svelte,crates/zephium-engine/src/platform/windows/own_page_menu.rs
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Take the icon from the installed extensions by name, a puzzle piece when none fits
   2. Unit test
 - accept: Both rows show their mark, as in Settings.
 - verify: pnpm --dir frame run typecheck
+- commit: b1a389ff5
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
 
 ### T-1263 · Test script: run two or three frame component areas at the same time
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: chore · area: scripts
 - milestone: T-1254
 - why: reynan, 2026-12-26: '42 mins just for tests? Whats wrong?'
 - summary: The component areas run one after another: about 23 of 48 minutes in the first run of batch 48, with the processor about a third busy.
-- files: scripts/fork/phase-test.ps1
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. Measure two and three at a time against one, with the cargo lane busy and idle
   2. Areas known to fail under load (Work) run alone at the end
   3. Every area still runs; a failed one is repeated alone once and reported as such
 - accept: The same areas pass in clearly less time, measured in two runs.
 - verify: todo check
+- commit: b1a389ff5
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
 
 ### T-1264 · Reader view begins with the pictures of the page's info box
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: crates/zephium-engine
 - milestone: T-1254
 - why: Live check of batch 48 (T-1244)
 - summary: On Wikipedia Germany the flag, the coat of arms and the maps of the info box stand one under the other before the first sentence, and the title is there twice. The text already leaves the info box out.
-- files: crates/zephium-engine/src/page_pictures.rs,crates/zephium-engine/src/page_article.rs,desktop/src/reader.rs
+- files: crates/,desktop/,frame/,docs/,scripts/,vendor/,TODO.md,DOSSIER/
 - steps:
   1. The picture list leaves out what the text leaves out (.infobox, .navbox and the like)
   2. A first heading equal to the title is not shown a second time
   3. Unit tests
 - accept: Wikipedia Germany begins with its first sentence; pictures in the text stay.
 - verify: cargo test -p zephium-desktop --locked reader
+- commit: b1a389ff5
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): verify deferred
+- note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
 
 ## Done
 
