@@ -24134,6 +24134,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --locked reader
 - note (2026-12-26, reynan-claude): added
 
+### T-1245 · The reader view button closes reader view when it is open
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: frame
+- why: reynan, 2026-12-26: clicking the reader view button while in reader view should go back to the normal view; the back button can stay
+- summary: The book icon in the address box always calls openReader, so a click while reader view is open reads the article again instead of closing it. Make it a switch: open, then back to the page. Back to page stays as it is.
+- files: frame/src/session/reader.svelte.ts,frame/src/features/address/components/AddressField.svelte,frame/src/app/browser/Shell.svelte,frame/src/features/reader/
+- steps:
+  1. Book icon: when readerState.isOpenFor(active tab) is true, close reader view the same way Back to page does; otherwise open it
+  2. The menu item Reader View (page.reader) does the same
+  3. Keep Back to page; reading aloud stops on closing, as with Back to page
+  4. Component test: open, click again, the page is back; a click in another tab opens reader view there
+- accept: Clicking the book icon in reader view returns to the normal page; Back to page still works.
+- verify: pnpm --dir frame run typecheck
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
