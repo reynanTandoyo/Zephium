@@ -774,12 +774,6 @@
     cursor: pointer;
   }
 
-  li:hover .tick,
-  .tick:focus-visible,
-  li[data-choosing] .tick {
-    opacity: 1;
-  }
-
   .box {
     display: grid;
     place-items: center;
@@ -803,11 +797,17 @@
 
   .tick:focus-visible {
     outline: none;
+    opacity: 1;
   }
 
   .tick:focus-visible .box {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
+  }
+
+  li:hover .tick,
+  li[data-choosing] .tick {
+    opacity: 1;
   }
 
   .filters {

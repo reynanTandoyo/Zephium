@@ -14,10 +14,12 @@ use crate::screenshot::{
     MAX_SCREENSHOT_PNG_BYTES, MEASURE_SCRIPT,
 };
 
+type Done = Box<dyn FnOnce(Option<Vec<u8>>) + Send>;
+
 /// One capture's answer. Whoever takes it first gives it: the capture itself
 /// or its time limit, so every request is answered exactly once.
 #[derive(Clone)]
-struct Answer(Arc<Mutex<Option<Box<dyn FnOnce(Option<Vec<u8>>) + Send>>>>);
+struct Answer(Arc<Mutex<Option<Done>>>);
 
 impl Answer {
     fn new(

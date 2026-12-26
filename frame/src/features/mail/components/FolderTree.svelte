@@ -853,12 +853,6 @@
     margin-block: 2px;
   }
 
-  /* No new mail comes in until the account is signed in; what is here can
-     still be read. */
-  .folders[data-signed-out] .folder {
-    opacity: 0.6;
-  }
-
   .folder {
     display: flex;
     align-items: center;
@@ -906,5 +900,11 @@
     color: var(--color-muted);
     font-size: var(--text-label);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* No new mail comes in until the account is signed in; what is here can
+     still be read. */
+  .folders[data-signed-out] .folder {
+    opacity: 0.6;
   }
 </style>

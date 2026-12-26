@@ -90,8 +90,7 @@ export function pageMenuChoice(id: string): PageMenuChoice | null {
 /** Takes the separators away that stand first, last or beside another. */
 function tidy(entries: MenuEntry[]): MenuEntry[] {
   const kept = entries.filter(
-    (entry, at) =>
-      entry.kind !== "separator" || (at > 0 && entries[at - 1]!.kind !== "separator"),
+    (entry, at) => entry.kind !== "separator" || (at > 0 && entries[at - 1]!.kind !== "separator"),
   );
   while (kept[0]?.kind === "separator") kept.shift();
   while (kept.at(-1)?.kind === "separator") kept.pop();
@@ -117,7 +116,11 @@ export function pageMenu(rows: readonly PageMenuRowV1[]): {
   // The page itself was clicked, not a link, a picture or a field on it.
   if (lifted.size > 0 && rows.some((row) => row.name === "page.save"))
     actions.push(
-      { id: `${COMMAND}bookmark.add`, label: m.native_bookmark_this_page(), icon: BookmarkAdd01Icon },
+      {
+        id: `${COMMAND}bookmark.add`,
+        label: m.native_bookmark_this_page(),
+        icon: BookmarkAdd01Icon,
+      },
       { id: `${COMMAND}page.copyLink`, label: m.native_copy_link(), icon: Link01Icon },
     );
 
@@ -135,7 +138,13 @@ export function pageMenu(rows: readonly PageMenuRowV1[]): {
       const icon = ICONS[row.name];
       const mark = row.icon ? { image: row.icon } : {};
       if (row.kind === "submenu") {
-        entries.push({ kind: "submenu", label: row.label, icon, ...mark, entries: list(depth + 1) });
+        entries.push({
+          kind: "submenu",
+          label: row.label,
+          icon,
+          ...mark,
+          entries: list(depth + 1),
+        });
         continue;
       }
       entries.push({

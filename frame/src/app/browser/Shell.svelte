@@ -28,7 +28,11 @@
   import { createScreenshotStore, loadScreenshotOverlay } from "$features/screenshot";
   import { loadPageMenu } from "$features/page-menu";
   import { events as screenshotNativeEvents } from "$shared/ipc/native-events";
-  import type { PageMenuV1, ScreenshotModeView, ScreenshotSaveOutcomeView } from "$shared/ipc/bindings";
+  import type {
+    PageMenuV1,
+    ScreenshotModeView,
+    ScreenshotSaveOutcomeView,
+  } from "$shared/ipc/bindings";
   import { sidebarTree } from "$features/tabs";
   import { SidebarBody } from "$features/tabs";
   import { TabList, loadTabMenu } from "$features/tabs";
