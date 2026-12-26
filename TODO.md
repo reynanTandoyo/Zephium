@@ -23931,8 +23931,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — The chart glided 30 bars per sample; it now jumps, and number formats are kept
 
 ### T-1235 · Ad blocker switches itself off when the optional lists are on (limit of 50,000 hide rules)
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 3 · type: bug · area: backend
 - milestone: T-1208
 - why: Live check of batch 43/44, 2026-12-26. Hidden until T-1195 because the lists could not be read before.
@@ -23946,11 +23946,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With all optional lists on, protection is active after a restart; if a list has to be left out, the base lists still block.
 - verify: cargo test -p zephium-blocker --lib --locked optional_fit
 - attempts: 1
+- verified: 2026-12-26
 - commit: 89f3eff84eb6a1717bec07de7d96afac45575296
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): verify deferred
 - note (2026-12-26, reynan-claude): done — Shared rules count once, too large lists are left out, working addresses, notice in Settings, log lines
 - note (2026-12-26, phase): stuck — verify failed after done: worker::tests::the_badware_list_s_cosmetics_stay_in_the_policy | test result: FAILED. 15 passed; 3 failed; 0 ignored; 0 measured; 174 filtered out; finished in 0.15s | error: test failed, to rerun pass `-p zephium-blocker --lib`
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-1236 · Reader view shows two bullet points per list entry
 - status: done
