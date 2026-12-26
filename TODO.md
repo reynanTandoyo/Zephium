@@ -24271,6 +24271,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run typecheck
 - note (2026-12-26, reynan-claude): added
 
+### T-1253 · Toggle sidebar folds it to the short sidebar instead of hiding it
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: frame
+- why: reynan, 2026-12-26: 'toggle side bar should not completely hide the side bar, make it like the short side bar in the work/email/calendar mode'
+- summary: sidebar-mode.svelte.ts puts the sidebar away as hidden (PUT_AWAY, from upstream 4886e2dc6), and chosen() also turns a stored compact into hidden. So Settings > Appearance > Sidebar > Compact on Windows hides it as well. The short sidebar (56 px rail) is still built and used by Work, Mail and Calendar.
+- files: frame/src/session/sidebar-mode.svelte.ts,frame/src/session/tests/sidebar-mode.svelte.test.ts,frame/src/features/sidebar/,frame/src/app/browser/Shell.svelte,frame/src/app/browser/tests/,frame/src/features/settings/components/sections/AppearancePage.svelte,frame/messages/
+- steps:
+  1. Toggle button, shortcut and menu item switch between expanded and compact; a stored compact stays compact
+  2. Dragging the edge below the threshold lands on the short sidebar too
+  3. Settings on Windows: Expanded, Compact and Hidden; Hidden keeps today's behaviour (comes out at the window's edge)
+  4. A stored hidden from the old toggle becomes compact once, since Windows never offered Hidden in Settings
+  5. Check in Browse: address field, tabs, Spaces, extensions, Essentials, profile button, split chooser, tools beside the rail, private window; no jump when switching to Work, Mail or Calendar and back (DEC-022)
+  6. Fork change: keep the edit to the upstream file small and record it (Fork change finding); change the unit tests that expect hidden
+- accept: Toggle sidebar in Browse shows the same short sidebar as Work, Mail and Calendar and a second press brings back the full one; it survives a restart; Compact in Settings does the same.
+- verify: pnpm --dir frame run typecheck
+- note (2026-12-26, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
