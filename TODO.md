@@ -24252,6 +24252,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The row lines up with the folder rows, both actions work from it, and it matches the picture reynan agreed to, in Mail and Calendar.
 - verify: pnpm --dir frame run typecheck
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-26, reynan-claude): reynan, 2026-12-26: the green 'Signed in again' must disappear by itself. It stays about 3 seconds, then the row folds away once and gently (no animation with reduced motion) and the folders move up to their normal place; it waits while the mouse or the keyboard focus is on the account's folders, so no click lands on the wrong folder. The block is only drawn while sign_in_failed is true, so the finished state needs its own short life. A failed sign-in stays until it is solved. Test: gone after the time, not before, and waits under the pointer.
 
 ## Done
 
