@@ -25506,8 +25506,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1330, T-1331, T-1332, T-1333, T-1334, T-1335, T-1336, T-1337, T-1338, T-1339, T-1340
 
 ### T-1330 · AI groups 1: the module that turns group tools into inner tools
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1330-claude
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Few tools for the model, one simple tool per action for us.
@@ -25524,8 +25524,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests with small example specs for each function.
 - accept: The module is complete and tested; nobody uses it yet.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: edebb5cacde339fc86f0b5e681cc6b1a836dee70
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1330-claude): verify deferred
+- note (2026-12-28, phase-T-1330-claude): done — New module page_assist/app_groups.rs: Area, Row, Group, GROUPS, offered, conflicts, resolve, kinds_ok, with tests; not compiled yet (CODE phase), tests run in phase run test.
 
 ### T-1331 · AI groups 2: rows for all present tools and empty files for the new ones
 - status: open
