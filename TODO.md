@@ -25102,6 +25102,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): All tasks are done. Not measured yet: the two times of the goal (first test run, second run after a small fix) in a normal cycle with phase 2.3.0. Read them from the next cycle, then close.
 - note (2026-12-27, reynan-claude): Measured in the cycle for T-1265: first test run 46 min 39 s (1448 of 2183 groups ran, because bindings.ts and zephium-core changed; 6 min more waiting for another project), second run after a small fix 10 min 9 s (293 groups, 213 of them zephium-app). The goal is not met. The group times of the first run add up to 46 min although jobs = 6, so the run is not parallel somewhere. Next cycle: run with time stamps (target/plan33/ts.py), find the part that waits, then file it in phase or fix it here.
+- note (2026-12-27, reynan-claude): Cause found: 26 of the 47 minutes were 83 cargo builds one after another; zephium-core was compiled 23 times. Filed as an issue in the phase repository.
 
 ### T-1270 · Test script 2: after a fix run only what the fix can change
 - status: dropped
@@ -26665,8 +26666,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1321-claude): done — Wrong arguments are named to the model, preview refusals show Failed with a closed reason, and both log lines name the tool. Extra files: tests.rs, conversation.rs, agent.rs (allowed by coordinator).
 
 ### T-1322 · Ask Zephium: all other tools name the wrong argument too
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1322-claude
+- claimed: 2026-12-27T23:47+01:00
+- session: 1e722766-3e83-4cc7-a38e-6aced02112a4
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1291
 - why: Same answer from every tool.
@@ -26684,8 +26687,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1323 · mail_search works without search words
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1323-claude
+- claimed: 2026-12-27T23:47+01:00
+- session: ebb39985-5ecf-458a-ac1e-a847502743fd
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1291
 - why: "All unread mails" cannot be asked today.
@@ -26703,14 +26708,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1324 · Ask Zephium: the card shows the fixed name and "Did not work" with a reason
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1324-claude
 - priority: P1 · difficulty: 1 · type: bug · area: features/assist
 - milestone: T-1291
 - why: It looks like a broken connection today.
 - summary: The card takes its name from the new texts and says in plain words why something did not work.
 - depends: T-1320, T-1321
-- files: frame/src/features/assist/lib/tool-names.ts,frame/src/features/assist/components/blocks/ToolBlock.svelte,frame/src/features/assist/tests/tool-names.test.ts,frame/src/features/assist/tests/ToolNames.component.test.ts
+- files: frame/src/features/assist/lib/tool-names.ts,frame/src/features/assist/components/blocks/ToolBlock.svelte,frame/src/features/assist/tests/tool-names.test.ts,frame/src/features/assist/tests/ToolNames.component.test.ts,frame/src/features/assist/components/Reply.svelte,frame/src/features/assist/tests/ToolBlock.component.test.ts
 - steps:
   1. tool-names.ts: a map from tool name to its message function, and toolName(name) that falls back to m.ask_tool_unknown(); reasonText(code) for the codes private, disabled, argument, invalid, not_found, unavailable, too_large (invalid uses the text of argument).
   2. ToolBlock.svelte: heading is ask2_send_title for the send card as before, else toolName(block.tool.name). The word for the state failed is ask_tool_failed, with reasonText below it when a reason is given, in the reserved .state area.
@@ -26718,8 +26723,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. tool-names.test.ts: every ask_tool_<name> key of en.json, except failed, unknown and reason_*, has an entry in the map. Component test: the name is the same while asking, running, done and failed; a failed call followed by a good one shows one card.
 - accept: A forced wrong call shows the same name as a good one and a reason.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/ToolNames.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/assist/tests/tool-names.test.ts
+- commit: 04e291cd2be1d2cca5be03ba201c673cc17b8400
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-27, phase-T-1324-claude): verify deferred
+- note (2026-12-27, phase-T-1324-claude): done — Fixed name per tool from the catalog table, failed card shows Did not work with its reason in the reserved state row, a failed call the same tool retries is not drawn. Files beyond the brief: Reply.svelte (the list skips the retried failure), ToolBlock.component.test.ts (German heading now E-Mail lesen). Component and unit tests written, not run (CODE).
 
 ### T-1325 · A test calls every AI tool with wrong input
 - status: open
