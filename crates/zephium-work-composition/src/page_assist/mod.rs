@@ -189,6 +189,8 @@ struct Live {
     /// is untrusted and must not reach a tool through a follow-up question.
     /// Memory only; a conversation holding mail is never saved.
     held_mail: bool,
+    /// Areas whose on-demand tools `more_tools` loaded. Memory only.
+    tool_areas: HashSet<app_groups::Area>,
     /// How many messages, counted from the start of the chat, the session
     /// store already holds. A new chat starts at 0.
     saved: u32,
@@ -321,6 +323,7 @@ impl Live {
             touched,
             model: None,
             held_mail: false,
+            tool_areas: HashSet::new(),
             saved: 0,
             dirty: false,
             permission: None,
@@ -2427,6 +2430,20 @@ impl PageAssist {
     }
 
     /// Whether `conversation` ever held mail, so its turns run without tools.
+    fn tool_areas(&self, conversation: &str) -> HashSet<app_groups::Area> {
+        self.state()
+            .live
+            .get(conversation)
+            .map(|live| live.tool_areas.clone())
+            .unwrap_or_default()
+    }
+
+    fn load_tool_area(&self, conversation: &str, area: app_groups::Area) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.tool_areas.insert(area);
+        }
+    }
+
     fn held_mail(&self, conversation: &str) -> bool {
         self.state()
             .live

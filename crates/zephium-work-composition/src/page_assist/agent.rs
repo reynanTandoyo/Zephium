@@ -2,15 +2,18 @@
 //! model and run the tools it asks for until it answers. Text streams as it
 //! comes, cited and paced; every tool's effect is admitted against the reads
 //! of this reply. Every wait races the reply's cancellation.
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 use zephium_core::ids::ProfileId;
 use zephium_core::work::model::{
     work_model_cache_key, WorkModelEvent, WorkModelMessage, WorkModelPart, WorkModelRequest,
-    WorkModelStop, WorkModelSystemBlock, WorkModelToolChoice, WorkModelToolResult, WorkModelUsage,
+    WorkModelStop, WorkModelSystemBlock, WorkModelTool, WorkModelToolChoice, WorkModelToolResult,
+    WorkModelUsage,
 };
 use zephium_ipc::page_assist::*;
 use zephium_page_assist::actions::{Step, Verb};
@@ -20,6 +23,8 @@ use zephium_page_assist::refs::{self, Ref};
 use zephium_page_assist::stream::CiteRewriter;
 use zephium_page_assist::{css, guard, prompt, suggest, text};
 
+use super::app_groups::{self, Area, Row};
+use super::app_tools::ToolSpec;
 use super::port::{
     BringRequest, Glow, ReadFailure, ResolvedModel, Role, StepEffect, StepFailure, StepRequest,
     WorkStart,
@@ -893,21 +898,13 @@ async fn body(reply: &Reply) -> End {
         cache: true,
     }];
     // Once a conversation has held mail, every turn is answered in text only.
-    let tools = if model.entry.supports.tools && !reply.service.held_mail(&reply.conversation) {
-        // The page tools first, then the app tools, in the same order every
-        // call so the cache key stays stable.
-        let mut definitions = tools::definitions();
-        let app = reply.service.app_tools();
-        definitions.extend(super::app_groups::offered(
-            app.rows(),
-            &app.specs(),
-            |group, _| !group.on_demand,
-        ));
-        definitions
+    let with_tools = model.entry.supports.tools && !reply.service.held_mail(&reply.conversation);
+    let mut tools = if with_tools {
+        offered_tools(reply)
     } else {
         Vec::new()
     };
-    let cache_key = work_model_cache_key(&system, &tools);
+    let mut cache_key = work_model_cache_key(&system, &tools);
     let mut text = Text::default();
     let mut usage = WorkModelUsage::default();
     let mut ran = 0usize;
@@ -976,6 +973,13 @@ async fn body(reply: &Reply) -> End {
             ran += 1;
             let outcome = if ran > MAX_TOOLS {
                 Err("Too many tool calls in one reply; answer with what you have.".to_owned())
+            } else if with_tools && call.name == MORE_TOOLS {
+                let outcome = more_tools(reply, &call.arguments);
+                if outcome.is_ok() {
+                    tools = offered_tools(reply);
+                    cache_key = work_model_cache_key(&system, &tools);
+                }
+                outcome
             } else {
                 match tools::parse(&call.name, &call.arguments) {
                     Some(parsed) => {
@@ -1003,9 +1007,13 @@ async fn body(reply: &Reply) -> End {
             let listed = super::app_run::listed(reply.service.app_tools().as_ref(), &call);
             reply.note(format_args!(
                 "tool name={} ok={} result_bytes={}",
-                listed
-                    .as_deref()
-                    .unwrap_or_else(|| tools::known(&call.name)),
+                listed.as_deref().unwrap_or_else(|| {
+                    if call.name == MORE_TOOLS {
+                        MORE_TOOLS
+                    } else {
+                        tools::known(&call.name)
+                    }
+                }),
                 !is_error,
                 content.len()
             ));
@@ -1032,6 +1040,94 @@ async fn body(reply: &Reply) -> End {
         return End::Failed(PageAssistFaultV1::NoAnswer);
     }
     End::Done(Some(fault::cost(&model.entry, &usage)))
+}
+
+/// The tool that loads the on-demand groups of one area into the chat.
+const MORE_TOOLS: &str = "more_tools";
+
+const AREAS: [(Area, &str); 4] = [
+    (Area::Mail, "mail"),
+    (Area::Calendar, "calendar"),
+    (Area::Browser, "browser"),
+    (Area::Personal, "personal"),
+];
+
+/// The tools of the next model call: the page tools, then the app tools with
+/// the areas this chat has loaded, then `more_tools` while an area is left. The
+/// order is the same every call, so the cache key only follows the list.
+fn offered_tools(reply: &Reply) -> Vec<WorkModelTool> {
+    let loaded = reply.service.tool_areas(&reply.conversation);
+    let app = reply.service.app_tools();
+    let (rows, specs) = (app.rows(), app.specs());
+    let mut definitions = tools::definitions();
+    definitions.extend(app_groups::offered(rows, &specs, |group, _| {
+        !group.on_demand || loaded.contains(&group.area)
+    }));
+    definitions.extend(more_tools_definition(&unloaded(rows, &specs, &loaded)));
+    definitions
+}
+
+/// Each area that still has a group to load, with what that adds.
+fn unloaded(
+    rows: &[Row],
+    specs: &[ToolSpec],
+    loaded: &HashSet<Area>,
+) -> Vec<(Area, &'static str, String)> {
+    let has_tool = |group: &str| {
+        rows.iter()
+            .any(|row| row.group == group && specs.iter().any(|spec| spec.def.name == row.inner))
+    };
+    AREAS
+        .iter()
+        .filter(|(area, _)| !loaded.contains(area))
+        .filter_map(|&(area, name)| {
+            let adds: Vec<&str> = app_groups::GROUPS
+                .iter()
+                .filter(|group| group.area == area && group.on_demand && has_tool(group.name))
+                .map(|group| group.description)
+                .collect();
+            (!adds.is_empty()).then(|| (area, name, adds.join(" ")))
+        })
+        .collect()
+}
+
+fn more_tools_definition(left: &[(Area, &'static str, String)]) -> Option<WorkModelTool> {
+    if left.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = left.iter().map(|(_, name, _)| *name).collect();
+    let adds: Vec<String> = left
+        .iter()
+        .map(|(_, name, adds)| format!("{name}: {adds}"))
+        .collect();
+    Some(WorkModelTool {
+        name: MORE_TOOLS.to_owned(),
+        description: format!("Load more tools for one area. {}", adds.join(" ")),
+        schema: json!({
+            "type": "object",
+            "properties": {"area": {"type": "string", "enum": names}},
+            "required": ["area"],
+            "additionalProperties": false,
+        }),
+        strict: false,
+    })
+}
+
+/// Loads an area into the chat. It reads nothing, so it shows no card.
+fn more_tools(reply: &Reply, arguments: &Value) -> ToolOutcome {
+    let app = reply.service.app_tools();
+    let loaded = reply.service.tool_areas(&reply.conversation);
+    let left = unloaded(app.rows(), &app.specs(), &loaded);
+    let wanted = arguments.get("area").and_then(Value::as_str);
+    let Some(&(area, name, _)) = left.iter().find(|(_, name, _)| Some(*name) == wanted) else {
+        let names: Vec<&str> = left.iter().map(|(_, name, _)| *name).collect();
+        return Err(format!(
+            "The argument `area` is missing or has nothing left to load. Areas left: {}.",
+            names.join(", ")
+        ));
+    };
+    reply.service.load_tool_area(&reply.conversation, area);
+    Ok(format!("The {name} tools are loaded."))
 }
 
 async fn run_tool(reply: &Reply, text: &mut Text, call: Call) -> Result<ToolOutcome, End> {

@@ -4414,6 +4414,42 @@ async fn a_group_call_runs_the_inner_tool_with_its_card_and_risk() {
 }
 
 #[tokio::test]
+async fn more_tools_loads_an_area_once_and_only_for_its_chat() {
+    const ROWS: &[app_groups::Row] = &[app_groups::Row {
+        group: "mail_delete",
+        action: "delete",
+        inner: "notes_delete",
+        outside: false,
+    }];
+    let h = harness(vec![
+        tool("more_tools", json!({"area": "mail"})),
+        tool("more_tools", json!({"area": "mail"})),
+        say("Done."),
+        say("Hello."),
+    ]);
+    let tools = fake_tools(&h);
+    *tools.rows.lock().unwrap() = ROWS;
+    ask_in(&h, SPACE, TAB, "Delete for good").await.unwrap();
+    h.settle().await;
+    let count = |request: usize, name: &str| {
+        h.requests()[request]
+            .tools
+            .iter()
+            .filter(|tool| tool.name == name)
+            .count()
+    };
+    assert_eq!((count(0, "more_tools"), count(0, "mail_delete")), (1, 0));
+    assert_eq!((count(1, "more_tools"), count(1, "mail_delete")), (0, 1));
+    assert_eq!(count(2, "mail_delete"), 1);
+    assert!(!h.tool_result(1).1);
+    assert!(h.tool_result(2).1, "the area is loaded only once");
+    assert!(tools.previews().is_empty() && tools.runs().is_empty());
+    ask_in(&h, "space-2", TAB, "Hi").await.unwrap();
+    h.settle().await;
+    assert_eq!((count(3, "more_tools"), count(3, "mail_delete")), (1, 0));
+}
+
+#[tokio::test]
 async fn an_unknown_action_names_the_allowed_ones_and_shows_no_card() {
     let h = harness(vec![
         tool("personal_change", json!({"action": "burn"})),
