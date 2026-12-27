@@ -356,3 +356,28 @@ Back to browsing
 ### `session` (1)
 
 Side panel
+
+## Clicks without a command
+
+Search of 2026-12-28 over the `onclick`, `onselect` and `onSelect` handlers in
+`frame/src`, traced to clipboard, speech and browser storage use; a handler was
+not followed one by one. Paths are under `frame/src`. Pure looking is not listed.
+
+| File | Label | Why it matters |
+| --- | --- | --- |
+| `domain/tabs/tabs.svelte.ts` (menus in `app/browser/Shell.svelte`) | Copy Link (page and tab) | Listed as "command only", but the interface writes the clipboard itself |
+| `features/address/components/PageQrCard.svelte` | Copy link | Same |
+| `features/bookmarks/components/BookmarksPanel.svelte` | Copy Link | Same |
+| `features/search/lib/search-surface.svelte.ts` | Copy Link, copy a result | Same |
+| `features/screenshot/components/ScreenshotOverlay.svelte` | Copy | The finished picture reaches the clipboard with no command |
+| `features/mail/components/MailPage.svelte` | Copy | Copies mail text with no command |
+| `features/notes/components/NoteList.svelte`, `NotesPage.svelte`, `features/tools/components/previews/NotesView.svelte` | Copy as Markdown | Copies a note with no command |
+| `features/assist/components/Reply.svelte`, `features/source/components/SourcePage.svelte` | Copy | Copies an answer or page source with no command |
+| `features/work/components/compare/Compare.svelte`, `WorkResultInspector.svelte`, `local/CommandRecord.svelte`; `shared/ui/data/Artifact`, `shared/ui/data/Chart` | Copy | Copies results, tables and code with no command |
+| `features/settings` (`ThemeColors`, `AboutPage`, `McpServerPage`) | Copy theme, Copy Diagnostics, Copy setup | Same; settings stay without an AI tool |
+| `features/reader/components/ReaderView.svelte` | Read aloud, Pause, Stop | Speech is started by the interface, so nothing else can start or stop it |
+| `features/work/components/cards/NoteCard.svelte` | Note colour | A lasting choice kept only in the interface's storage, not in the note |
+
+Counted as view only: reader font, size, width and theme (`session/reader.svelte.ts`),
+PDF zoom, rotate and light paper, and drawing, undo and redo on a screenshot that
+is not yet saved.
