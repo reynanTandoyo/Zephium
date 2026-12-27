@@ -26463,7 +26463,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 
 ### T-1382 · AI: delete a note or a task, with undo
-- status: open
+- status: dropped
 - owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: tasks
 - milestone: T-1288
@@ -26479,6 +26479,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A test note is deleted and comes back with Undo.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-28, reynan-claude): dropped — done by T-1406 (note_delete and task_delete with undo); T-1331 gives them their rows
 
 ### T-1289 · AI in the browser 3: handle every kind of page element
 - status: open
