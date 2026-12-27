@@ -406,8 +406,8 @@ fn slot_line(slot: (i64, i64), zone: &zephium_calendar::jiff::tz::TimeZone) -> S
     )
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
-    let date = json!({"type": "string", "description": "YYYY-MM-DD"});
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
+    let date = json!({"type": "string", "maxLength": 10, "description": "YYYY-MM-DD"});
     vec![
         spec(
             LIST,
@@ -441,7 +441,7 @@ fn tool_specs() -> Vec<ToolSpec> {
 
 /// Gates are applied by the caller; this validates the arguments and describes
 /// the call with its dates only.
-fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
+pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
     let (label, from, to) = match tool {
         LIST => {
             let list = parse_list(args)?;

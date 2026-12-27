@@ -246,7 +246,7 @@ async fn recent_headers(args: &SearchArgs) -> Result<(Vec<AskHeader>, bool), Too
     Ok((newest_first(rows, args.limit), from_cache))
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             SEARCH,
@@ -268,7 +268,7 @@ fn tool_specs() -> Vec<ToolSpec> {
             json!({
                 "account": {"type": "string", "maxLength": MAX_ACCOUNT},
                 "folder": {"type": "string", "maxLength": MAX_FOLDER},
-                "uid": {"type": "integer", "minimum": 1}
+                "uid": {"type": "integer", "minimum": 1, "maximum": u32::MAX}
             }),
             &["account", "folder", "uid"],
             Source::Mail,
@@ -279,7 +279,7 @@ fn tool_specs() -> Vec<ToolSpec> {
 
 /// Gates first, then the arguments. Pure: the preview and the run both start
 /// here, so neither can touch the cache or a server for a refused call.
-fn check(
+pub(super) fn check(
     private: bool,
     enabled: bool,
     tool: &str,

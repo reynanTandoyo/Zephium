@@ -273,11 +273,11 @@ fn error_outcome(error: ResourceError) -> Result<String, ToolRefusal> {
     }
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
-    let id = json!({"type": "string", "description": "A task id from tasks_list."});
-    let revision =
-        json!({"type": "string", "description": "The revision tasks_list printed for this task."});
-    let date = json!({"type": "string", "description": "YYYY-MM-DD"});
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
+    let id =
+        json!({"type": "string", "maxLength": 64, "description": "A task id from tasks_list."});
+    let revision = json!({"type": "string", "maxLength": 32, "description": "The revision tasks_list printed for this task."});
+    let date = json!({"type": "string", "maxLength": 10, "description": "YYYY-MM-DD"});
     vec![
         spec(
             LIST,
@@ -293,11 +293,11 @@ fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             CREATE,
-            "Add a task.",
+            "Add a task to the person's tasks, with an optional due date.",
             json!({
                 "title": {"type": "string", "maxLength": MAX_TITLE},
                 "due": date.clone(),
-                "list": {"type": "string", "description": "A task list id."}
+                "list": {"type": "string", "maxLength": 64, "description": "A task list id."}
             }),
             &["title"],
             Source::Tasks,
@@ -329,7 +329,7 @@ fn tool_specs() -> Vec<ToolSpec> {
 }
 
 /// Validates a call and describes it. No gate, no shell.
-fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
+pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
     let mut preview = ToolPreview::default();
     match tool {
         LIST => {

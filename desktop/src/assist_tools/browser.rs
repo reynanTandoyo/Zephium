@@ -140,7 +140,7 @@ fn label(tool: &str) -> &'static str {
 
 /// Validates the call against `rows` and describes it. Pure: no shell, no
 /// window state.
-fn check(
+pub(super) fn check(
     tool: &str,
     args: &Value,
     rows: &[TabInfo],
@@ -174,10 +174,11 @@ fn check(
     }
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let tab = json!({
         "tab": {
             "type": "string",
+            "maxLength": MAX_TAB_ID,
             "description": "A tab id exactly as list_all_tabs printed it."
         }
     });

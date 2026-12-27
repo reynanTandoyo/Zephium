@@ -85,7 +85,7 @@ impl SandboxTools {
 }
 
 /// The script and its time limit, once valid.
-struct Call {
+pub(super) struct Call {
     code: String,
     seconds: u64,
 }
@@ -100,7 +100,7 @@ fn valid_code(code: &str) -> bool {
             .any(|ch| ch.is_control() && ch != '\n' && ch != '\t')
 }
 
-fn parse(args: &Value) -> Result<Call, ToolRefusal> {
+pub(super) fn parse(args: &Value) -> Result<Call, ToolRefusal> {
     if !only_keys(args, &["code", "seconds"]) {
         return Err(ToolRefusal::Invalid);
     }
@@ -163,8 +163,10 @@ fn format_output(output: &RunOutput) -> String {
     cut(&text, MAX_RESULT_BYTES)
 }
 
-impl AppTools for SandboxTools {
-    fn specs(&self) -> Vec<ToolSpec> {
+impl SandboxTools {
+    /// The one tool this adapter offers: its schema, source and risk. Needs no
+    /// store or app, so the contract tests read it directly.
+    pub(super) fn tool_specs() -> Vec<ToolSpec> {
         vec![ToolSpec {
             def: WorkModelTool {
                 name: TOOL.into(),
@@ -196,6 +198,12 @@ impl AppTools for SandboxTools {
             source: Source::Sandbox,
             risk: Risk::Change,
         }]
+    }
+}
+
+impl AppTools for SandboxTools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        Self::tool_specs()
     }
 
     fn preview<'a>(

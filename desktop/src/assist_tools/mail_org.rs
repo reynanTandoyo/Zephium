@@ -47,7 +47,7 @@ impl MailOrgTools {
 
 /// A checked call: what to do and to which messages (duplicates merged).
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Plan {
+pub(super) struct Plan {
     action: AskOrg,
     refs: Vec<MailRefV1>,
 }
@@ -231,7 +231,7 @@ fn done_text(done: usize) -> String {
     format!("Done: {done} message(s)")
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let refs = json!({
         "type": "array",
         "minItems": 1,
@@ -242,7 +242,7 @@ fn tool_specs() -> Vec<ToolSpec> {
             "properties": {
                 "account": {"type": "string", "maxLength": 64},
                 "folder": {"type": "string", "maxLength": MAX_FOLDER},
-                "uid": {"type": "integer", "minimum": 1}
+                "uid": {"type": "integer", "minimum": 1, "maximum": u32::MAX}
             },
             "required": ["account", "folder", "uid"],
             "additionalProperties": false
@@ -293,7 +293,12 @@ fn tool_specs() -> Vec<ToolSpec> {
 }
 
 /// Gates first, then the arguments; shared by the preview and the run.
-fn check(private: bool, enabled: bool, tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
+pub(super) fn check(
+    private: bool,
+    enabled: bool,
+    tool: &str,
+    args: &Value,
+) -> Result<Plan, ToolRefusal> {
     mail_gate(private, enabled)?;
     plan(tool, args)
 }

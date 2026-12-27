@@ -75,7 +75,7 @@ fn allowed_key(key: &str) -> Option<&'static str> {
 }
 
 /// The keys `settings_read` is asked for, or all of them.
-fn parse_read(args: &Value) -> Result<Vec<&'static str>, ToolRefusal> {
+pub(super) fn parse_read(args: &Value) -> Result<Vec<&'static str>, ToolRefusal> {
     if !only_keys(args, &["keys"]) {
         return Err(ToolRefusal::Invalid);
     }
@@ -121,7 +121,7 @@ fn value_text(value: &Value) -> Option<String> {
 }
 
 /// The key and value of `settings_change`, both checked.
-fn parse_change(args: &Value) -> Result<(&'static str, String), ToolRefusal> {
+pub(super) fn parse_change(args: &Value) -> Result<(&'static str, String), ToolRefusal> {
     if !only_keys(args, &["key", "value"]) {
         return Err(ToolRefusal::Invalid);
     }
@@ -155,7 +155,7 @@ fn shown(value: Option<String>) -> String {
     value.map_or_else(|| "(default)".to_owned(), |v| one_line(&v, 100))
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             READ,
@@ -177,7 +177,7 @@ fn tool_specs() -> Vec<ToolSpec> {
             "Change one appearance or behaviour setting. Only the settings settings_read lists can be changed.",
             json!({
                 "key": {"type": "string", "enum": ASK_MAY_USE},
-                "value": {"type": "string", "description": "The new value, for example dark, true or 14."}
+                "value": {"type": "string", "maxLength": MAX_VALUE_CHARS, "description": "The new value, for example dark, true or 14."}
             }),
             &["key", "value"],
             Source::Settings,

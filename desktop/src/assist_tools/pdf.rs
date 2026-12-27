@@ -105,7 +105,7 @@ fn read_text(text: &str, truncated: bool, from_char: usize) -> String {
     out
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             LIST,
@@ -119,7 +119,7 @@ fn tool_specs() -> Vec<ToolSpec> {
             READ,
             "Read the text of an open PDF. Use a document id from pdf_list_open. Long documents are read in parts: continue at the from_char the last line names.",
             json!({
-                "document_id": {"type": "string", "description": "A document id from pdf_list_open."},
+                "document_id": {"type": "string", "maxLength": 64, "description": "A document id from pdf_list_open."},
                 "from_char": {"type": "integer", "minimum": 0, "maximum": MAX_FROM_CHAR},
                 "max_chars": {"type": "integer", "minimum": 1, "maximum": MAX_READ_CHARS}
             }),
@@ -130,7 +130,7 @@ fn tool_specs() -> Vec<ToolSpec> {
     ]
 }
 
-fn preview_of(
+pub(super) fn preview_of(
     tool: &str,
     args: &Value,
     documents: &[(String, String)],

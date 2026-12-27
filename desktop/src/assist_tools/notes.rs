@@ -185,8 +185,9 @@ fn error_outcome(error: NoteError) -> Result<String, ToolRefusal> {
     }
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
-    let id = json!({"type": "string", "description": "A note id from notes_search."});
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
+    let id =
+        json!({"type": "string", "maxLength": 64, "description": "A note id from notes_search."});
     let markdown = json!({"type": "string", "maxLength": MAX_MARKDOWN, "description": "The note text. The first line is the title."});
     vec![
         spec(
@@ -218,7 +219,7 @@ fn tool_specs() -> Vec<ToolSpec> {
             "Replace the text of a note. base_revision must be the revision note_read printed; the edit is refused if the note changed since.",
             json!({
                 "id": id,
-                "base_revision": {"type": "string", "description": "The revision note_read printed."},
+                "base_revision": {"type": "string", "maxLength": 64, "description": "The revision note_read printed."},
                 "markdown": markdown
             }),
             &["id", "base_revision", "markdown"],
@@ -229,7 +230,7 @@ fn tool_specs() -> Vec<ToolSpec> {
 }
 
 /// Validates a call and describes it. No store, no shell.
-fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
+pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
     let mut preview = ToolPreview::default();
     match tool {
         SEARCH => {

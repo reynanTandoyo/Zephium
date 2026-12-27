@@ -476,11 +476,12 @@ fn updated_draft(
     Ok(draft)
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
-    let local = json!({"type": "string", "description": "Local time as YYYY-MM-DDTHH:MM"});
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
+    let local =
+        json!({"type": "string", "maxLength": 16, "description": "Local time as YYYY-MM-DDTHH:MM"});
     let target = json!({
-        "uid": {"type": "string", "description": "An event uid from calendar_list."},
-        "calendar": {"type": "string", "description": "The calendar id from calendar_list."}
+        "uid": {"type": "string", "maxLength": MAX_UID, "description": "An event uid from calendar_list."},
+        "calendar": {"type": "string", "maxLength": MAX_ID, "description": "The calendar id from calendar_list."}
     });
     let mut update = target.as_object().cloned().unwrap_or_default();
     update.insert(
@@ -505,11 +506,11 @@ fn tool_specs() -> Vec<ToolSpec> {
                 "title": {"type": "string", "maxLength": MAX_TITLE},
                 "start": local.clone(),
                 "end": local,
-                "date": {"type": "string", "description": "YYYY-MM-DD, for an all-day event"},
+                "date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD, for an all-day event"},
                 "calendar": {"type": "string", "maxLength": MAX_ID},
                 "location": {"type": "string", "maxLength": MAX_LOCATION},
                 "notes": {"type": "string", "maxLength": MAX_NOTES},
-                "reminder_minutes": {"type": "integer", "enum": REMINDERS}
+                "reminder_minutes": {"type": "integer", "enum": REMINDERS, "maximum": 60}
             }),
             &["title"],
             Source::Calendar,
@@ -595,7 +596,7 @@ fn parse_respond(args: &Value) -> Result<RespondArgs, ToolRefusal> {
 }
 
 /// Validates the arguments against `zone`; no gate, no service.
-fn check(tool: &str, args: &Value, zone: &TimeZone) -> Result<(), ToolRefusal> {
+pub(super) fn check(tool: &str, args: &Value, zone: &TimeZone) -> Result<(), ToolRefusal> {
     match tool {
         CREATE => parse_create(args, zone).map(|_| ()),
         UPDATE => parse_update(args).map(|_| ()),

@@ -31,6 +31,8 @@ mod pdf;
 mod sandbox;
 mod settings;
 mod tasks;
+#[cfg(test)]
+mod contract_tests;
 
 /// Every adapter, in the order they were registered. A tool name offered twice
 /// belongs to the first adapter that offers it.

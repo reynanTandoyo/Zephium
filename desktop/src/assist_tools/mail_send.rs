@@ -39,7 +39,7 @@ impl MailSendTools {
 /// A checked message. Addresses are trimmed and merged without regard to case;
 /// an address named in To is not repeated in Cc.
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Message {
+pub(super) struct Message {
     account: Option<String>,
     to: Vec<String>,
     cc: Vec<String>,
@@ -202,7 +202,7 @@ fn preview_of(tool: &str, from: &str, message: &Message) -> ToolPreview {
     }
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let addresses = json!({
         "type": "array",
         "items": {"type": "string", "maxLength": MAX_ADDRESS},
@@ -238,7 +238,12 @@ fn tool_specs() -> Vec<ToolSpec> {
 
 /// Gates in their order (private, switched off), then the validator. The
 /// account is looked up afterwards, so an unknown account is the last refusal.
-fn check(private: bool, enabled: bool, tool: &str, args: &Value) -> Result<Message, ToolRefusal> {
+pub(super) fn check(
+    private: bool,
+    enabled: bool,
+    tool: &str,
+    args: &Value,
+) -> Result<Message, ToolRefusal> {
     mail_gate(private, enabled)?;
     validate(tool, args)
 }

@@ -238,7 +238,7 @@ fn lines_or(lines: &[String], none: &str) -> String {
     }
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let query = json!({"type": "string", "maxLength": MAX_QUERY});
     vec![
         spec(
@@ -260,7 +260,7 @@ fn tool_specs() -> Vec<ToolSpec> {
         spec(
             BOOKMARK_REMOVE,
             "Remove one bookmark by the id bookmarks_search printed. A folder cannot be removed.",
-            json!({"id": {"type": "integer", "minimum": 1}}),
+            json!({"id": {"type": "integer", "minimum": 1, "maximum": i64::MAX}}),
             &["id"],
             Source::Bookmarks,
             Risk::Destructive,
@@ -289,7 +289,7 @@ fn tool_specs() -> Vec<ToolSpec> {
 }
 
 /// Validates a call without touching any store.
-fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
+pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
     let mut preview = ToolPreview::default();
     match tool {
         BOOKMARKS_SEARCH => {
