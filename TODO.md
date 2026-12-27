@@ -25442,8 +25442,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1327-claude): done — ai_coverage.rs: the table names tools as lists; five tests read the tool names of the contract adapter sources and the outside list (catalog.rs): every tool named by a row or in EXTRA with a reason, every row name exists, EXTRA holds real tools no row names, no tool name has a Never word. Three rows named tools that do not exist: open_tab is now browse_open, focus_tab and close_tab; mail_delete and note_delete are Open T-1406 (new follow-up task). rustfmt clean; cargo not run in CODE.
 
 ### T-1328 · AI coverage 1c: every native command is sorted too
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1328-claude
+- claimed: 2026-12-28T00:24+01:00
+- session: ad2ba826-245c-4e71-9d21-64e222394e50
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: The approved list has actions; new commands would slip past it.
@@ -27340,16 +27342,65 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1329-claude): added
 
 ### T-1406 · AI deletes: delete for good with an always-ask, and delete a note or task with undo
-- status: claimed
+- status: done
 - owner: phase-T-1406-claude
-- claimed: 2026-12-28T00:21+01:00
-- session: 0d2d161c-2903-465a-bddf-c3f52520fcd0
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: The coverage table names tools for these two rows that do not exist, so the rows need a task that will add them.
 - summary: The AI cannot delete a mail for good, or delete a note or a task with undo. Both rows of the approved list are in the Rare group with no tool and no task yet.
 - accept: A delete for good asks first and removes only the mails the person picked; a note or task delete can be undone.
+- commit: 17d4328f9b38cc314df334dbcc956b28420de3d2
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1327-claude): added
+- note (2026-12-28, phase-T-1406-claude): done — Finished by its worker, landed by the orchestrator: mail_delete (only in Trash, always asks), note_delete and task_delete with undo
+
+### T-1407 · No command: mail text formatting buttons (give one or record why not)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- note (2026-12-28, phase-T-1328-claude): added
+
+### T-1408 · No command: fold and expand mail folders (give one or record why not)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- note (2026-12-28, phase-T-1328-claude): added
+
+### T-1409 · No command: calendar day, week, month, year view (give one or record why not)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- note (2026-12-28, phase-T-1328-claude): added
+
+### T-1410 · No command: calendar previous, next, today (give one or record why not)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- note (2026-12-28, phase-T-1328-claude): added
+
+### T-1411 · No command: fold the calendar account list (give one or record why not)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- note (2026-12-28, phase-T-1328-claude): added
+
+### T-1412 · No command: click, type, choose, scroll on a page (give one or record why not)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- note (2026-12-28, phase-T-1328-claude): added
+
+### T-1413 · No command: screenshot drawing tools (give one or record why not)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- note (2026-12-28, phase-T-1328-claude): added
+
+### T-1414 · No command: block of anything in a private window (give one or record why not)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- note (2026-12-28, phase-T-1328-claude): added
 
 ## Done
 
