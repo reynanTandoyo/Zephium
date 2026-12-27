@@ -77,7 +77,7 @@
         <DropdownMenu.Item
           class="ui-menu-item"
           disabled={!session.attachable || session.pageAttached}
-          onSelect={() => (session.pageOff = false)}
+          onSelect={() => session.includePage()}
         >
           <span class="ui-menu-icon" aria-hidden="true"><Icon icon={Globe02Icon} size={15} /></span
           >{m.assist_attach_page()}

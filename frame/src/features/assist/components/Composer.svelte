@@ -184,7 +184,7 @@
         <li class="chip" title={page.title}>
           <FavIcon image={mark?.image ?? null} tone={mark?.tone} size={14} fallback={Globe02Icon} />
           <span class="name">{page.host}</span>
-          {@render drop(page.host, () => (session.pageOff = true))}
+          {@render drop(page.host, () => session.leavePageOut())}
         </li>
       {/if}
       {#each others as other (other.id)}

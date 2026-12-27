@@ -71,6 +71,8 @@ export const MESSAGE_LIMIT = 2048;
 const FRESH = 3;
 const MAX_ATTACHMENTS = 6;
 const MAX_OTHERS = 3;
+/** How many chats keep their page choice; the choice of the oldest goes first. */
+const PAGE_CHOICES = 50;
 
 /** A picked element, with the address its page had when it was picked. */
 export type Pick = PageAssistPickV1 & { url: string | null };
@@ -117,8 +119,8 @@ export class AssistSession {
   picks = $state.raw<Pick[]>([]);
   /** The tab an element is being picked on. */
   picking = $state<string | null>(null);
-  /** The person took the page chip off for the next message. */
-  pageOff = $state(false);
+  /** The page chip's choice per chat, by conversation id: "off" once the person took the page off, "on" once they added it back. A chat with no entry takes its page. */
+  private pageChoice = $state.raw<Readonly<Record<string, "on" | "off">>>({});
   /** Other tabs of the Space the person attached to the next message. */
   others = $state.raw<string[]>([]);
   selectionOn = $state(false);
@@ -178,6 +180,11 @@ export class AssistSession {
     return this.status?.availability === "ready" && !!this.status.page;
   }
 
+  /** The person took the page off this chat; it stays off for the whole chat until they add it back. */
+  get pageOff(): boolean {
+    return this.pageChoice[this.conversation.id] === "off";
+  }
+
   get pageAttached(): boolean {
     return this.attachable && !this.pageOff;
   }
@@ -229,7 +236,6 @@ export class AssistSession {
     }
     if (tab === this.tab) return;
     this.tab = tab;
-    this.pageOff = false;
     this.selectionOn = false;
     this.styles = null;
     if (tab && this.others.includes(tab))
@@ -243,7 +249,6 @@ export class AssistSession {
   }
 
   private reset() {
-    this.pageOff = false;
     this.selectionOn = false;
     this.notice = null;
   }
@@ -495,7 +500,6 @@ export class AssistSession {
     const sent = {
       picks: this.picks,
       others: this.others,
-      pageOff: this.pageOff,
       selectionOn: this.selectionOn,
     };
     try {
@@ -516,7 +520,6 @@ export class AssistSession {
       if (composed) {
         this.picks = this.picks.filter((pick) => !sent.picks.includes(pick));
         this.others = this.others.filter((tab) => !sent.others.includes(tab));
-        if (this.pageOff === sent.pageOff) this.pageOff = false;
         if (this.selectionOn === sent.selectionOn) this.selectionOn = false;
       }
       return true;
@@ -599,9 +602,27 @@ export class AssistSession {
     void quietly(commands.pageAssistDetach(pick.tab, pick.pick), false);
   }
 
+  /** The person took the page chip off the shown chat; it stays off until they add it back. */
+  leavePageOut() {
+    this.setPageChoice("off");
+  }
+
+  /** The person added the page to the shown chat again. */
+  includePage() {
+    this.setPageChoice("on");
+  }
+
+  /** Records the choice for the shown chat, moving it to the newest; the oldest choices go past PAGE_CHOICES. */
+  private setPageChoice(choice: "on" | "off") {
+    const id = this.conversation.id;
+    const others = Object.entries(this.pageChoice).filter(([key]) => key !== id);
+    const kept: [string, "on" | "off"][] = [...others, [id, choice]];
+    this.pageChoice = Object.fromEntries(kept.slice(-PAGE_CHOICES));
+  }
+
   /** Another of the Space's tabs goes along with the next message; the one in front is the page chip. */
   attachTab(tab: string) {
-    if (tab === this.tab) this.pageOff = false;
+    if (tab === this.tab) this.includePage();
     else if (!this.others.includes(tab)) this.others = [...this.others, tab].slice(-MAX_OTHERS);
   }
 
