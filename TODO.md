@@ -25418,8 +25418,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1326-claude): done — Added desktop/src/ai_coverage.rs: the 110 rows of docs/fork-ai-coverage.md as a table (44/27/24/15), three tests (sections and bullets both ways, counts, tool or task per row). lib.rs gets one cfg(test) mod line. Transcription checked against the document; rustfmt clean; cargo tests not run in CODE.
 
 ### T-1327 · AI coverage 1b: a test ties the list to the real tools
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1327-claude
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: A tool that disappears must be noticed.
@@ -25434,8 +25434,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The failure text names the row or the tool.
 - accept: Removing a tool or adding one without a row makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 7c58528313fc513ccbb00eeff73f87dbd9fd9a51
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1327-claude): verify deferred
+- note (2026-12-28, phase-T-1327-claude): done — ai_coverage.rs: the table names tools as lists; five tests read the tool names of the contract adapter sources and the outside list (catalog.rs): every tool named by a row or in EXTRA with a reason, every row name exists, EXTRA holds real tools no row names, no tool name has a Never word. Three rows named tools that do not exist: open_tab is now browse_open, focus_tab and close_tab; mail_delete and note_delete are Open T-1406 (new follow-up task). rustfmt clean; cargo not run in CODE.
 
 ### T-1328 · AI coverage 1c: every native command is sorted too
 - status: open
@@ -27334,6 +27338,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The note colour is kept only in the interface storage; choosing it should be a command and be stored with the note.
 - accept: Choosing a note colour runs a command and the colour survives a cleared interface storage.
 - note (2026-12-28, phase-T-1329-claude): added
+
+### T-1406 · AI deletes: delete for good with an always-ask, and delete a note or task with undo
+- status: claimed
+- owner: phase-T-1406-claude
+- claimed: 2026-12-28T00:21+01:00
+- session: 0d2d161c-2903-465a-bddf-c3f52520fcd0
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1280
+- why: The coverage table names tools for these two rows that do not exist, so the rows need a task that will add them.
+- summary: The AI cannot delete a mail for good, or delete a note or a task with undo. Both rows of the approved list are in the Rare group with no tool and no task yet.
+- accept: A delete for good asks first and removes only the mails the person picked; a note or task delete can be undone.
+- note (2026-12-28, phase-T-1327-claude): added
 
 ## Done
 
