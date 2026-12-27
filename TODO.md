@@ -24912,8 +24912,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1313, T-1314
 
 ### T-1313 · Essentials 2e-1: the frame knows the Essentials and the edit request
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1313-claude
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1304
 - why: The right-click menu, the window and Settings share it.
@@ -24928,8 +24928,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Unit test: list keeps the order and prefers the own name; openEdit and closeEdit change editing().
 - accept: The module works alone; nothing on screen changes.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/tabs/tests/essentials.svelte.test.ts
+- commit: 0d06958ca0cfc132420ca5a861984416d1147d9d
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
+- note (2026-12-27, phase-T-1313-claude): verify deferred
+- note (2026-12-27, phase-T-1313-claude): done — Essentials 2e-1: essentials.svelte.ts gives the frame list(), openEdit/closeEdit/editing(), edit() and add() over the settled commands; index exports essentials; unit test covers order, own name and the edit request. Verify check runs in TEST.
 
 ### T-1314 · Essentials 2e-2: the Edit window
 - status: open
