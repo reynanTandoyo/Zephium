@@ -24827,8 +24827,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1300-claude): done — Fork: EditEssential and AddEssential shell commands with the keep-alive checks, edit of closed and running Essentials, and add refusal for private windows and non-web addresses; 9 new tests in shell/tests/essential_pages.rs; fmt checked by hand, tests run by phase in TEST.
 
 ### T-1301 · Essentials 2b: the interface learns the start page and own name
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1301-claude
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: The tile, the Edit window and the Settings list show them.
@@ -24843,7 +24843,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test in shell/tests/essential_pages.rs: an Essential shows start page and name in the projection, a normal tab shows None, and an edit is projected at once.
 - accept: The projection carries the field for Essentials only.
 - verify: cargo test -p zephium-app --lib --locked
+- commit: f6e24f8f2fba7304c1003122f30b8cfb44141869
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1301-claude): verify deferred
+- note (2026-12-27, phase-T-1301-claude): done — Fork: TabView gets an optional essential field (start page and own name) from a new EssentialView type; the projection fills it for Essentials in Favorites; 3 new tests in shell/tests/essential_pages.rs (Essential projects start page and name, ordinary tab projects none, edit projected at once and kept after close). rustfmt --check passes on the three files; tests and clippy run by phase in TEST.
 
 ### T-1302 · Essentials 2c: desktop commands and the generated interface contract
 - status: open
@@ -27078,6 +27082,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Run `pnpm --dir frame run i18n`.
 - accept: All 13 catalogs have the three keys.
 - verify: pnpm --dir frame run check
+- note (2026-12-27, reynan-claude): added
+
+### T-1401 · Essentials 2a-2: a closed Essential gets a fitting title when its start page changes
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: essentials
+- milestone: T-1267
+- why: Found while merging T-1300: after an edit, a closed Essential without an own name keeps the title of the old page.
+- summary: Editing the address of a closed Essential also sets its title, by the rule that closing already uses.
+- depends: T-1301
+- files: crates/zephium-app/src/shell/essential_pages.rs,crates/zephium-app/src/shell/tests/essential_pages.rs
+- read: crates/zephium-app/src/shell/essential_pages.rs
+- steps:
+  1. In operation_edit_essential, for a closed Essential: read the address and title of the tab before set_unloaded_url. After it worked, call self.items.set_title(id, kept_title(own name, new start page, old address, old title)), as apply_essential_pages does. A running Essential keeps its title.
+  2. Tests: a closed Essential called YouTube that gets https://example.org/ and no name is called example.org; with a name it has the name; a running one keeps its title.
+  3. Test for the full list: with MAX_PAGES entries, editing an Essential without an entry gives Rejected with ItemLimitReached and changes nothing.
+- accept: The tile of an edited closed Essential never shows the title of the old page.
+- verify: cargo test -p zephium-app --lib --locked
 - note (2026-12-27, reynan-claude): added
 
 ## Done
