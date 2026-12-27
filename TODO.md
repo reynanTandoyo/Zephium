@@ -24707,8 +24707,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1309-claude): done — Shell remembers the start page of an Essential when it is made (remember, forget, start_page_of). Private windows and non-web addresses remember nothing; reorders keep the first address. Temporary narrow expect(dead_code) on start_page_of (used by T-1310), from_setting and retain (used by T-1311): T-1310 and T-1311 must delete their lines. Tests in shell/tests/essential_pages.rs, not run in CODE.
 
 ### T-1310 · Essentials 1c-2: a closed Essential goes back to its start page
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1310-claude
 - priority: P1 · difficulty: 1 · type: bug · area: essentials
 - milestone: T-1299
 - why: This is the bug reynan reported: YouTube opens the last video.
@@ -24724,8 +24724,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: navigate an Essential elsewhere, close it, the tile has the start page and a fitting title; close it twice; the setting has exactly one entry; an ordinary tab still closes as before.
 - accept: Watch a video in the YouTube Essential, close it, click it: youtube.com opens.
 - verify: cargo test -p zephium-app --lib --locked
+- commit: 8e9ef797a6c966a5f62c8b274b9e4b5223225be8
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): T-1309 leaves an expect(dead_code) line on start_page_of: delete it here, because the function is used now.
+- note (2026-12-27, phase-T-1310-claude): verify deferred
+- note (2026-12-27, phase-T-1310-claude): done — Closed Essentials reopen at their start page (start_page_of as the address, own name kept, title from name, tab on page, catalog title or host). Old id forgotten on close; restored id remembered. Expect(dead_code) on start_page_of removed. Tests added in shell/tests/essential_pages.rs; not run in CODE.
 
 ### T-1311 · Essentials 1c-3: Essentials start at their start page and old ones are repaired
 - status: open
