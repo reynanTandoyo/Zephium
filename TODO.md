@@ -25587,8 +25587,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1332-claude): done — Ask Zephium offers the group tools (on-demand ones held back until T-1333); calls resolve to the inner tool before card, permission, approval and log; inner names still work. Tests written, not run (CODE); not compiled.
 
 ### T-1333 · AI groups 4: rare tools are loaded when a chat needs them
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1333-claude
+- claimed: 2026-12-28T00:43+01:00
+- session: fbc24a78-4c5b-4ca0-b46b-6661129c78ce
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: 27 of the actions are rare and should cost nothing until used.
@@ -25627,10 +25629,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1335 · AI groups 6: outside AI apps get the groups
-- status: claimed
+- status: done
 - owner: phase-T-1335-claude
-- claimed: 2026-12-28T00:38+01:00
-- session: eaa463bf-c4c2-4b32-9372-d3f7d94a222a
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Too many tools fill the context of the app (DEC-136).
@@ -25647,8 +25647,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: an app with Read sees only look groups; an action the right does not allow is refused although the group is listed; the old names still run.
 - accept: A connected app sees few tools and can do everything it could before.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: bcd17a122e1d10d1ed0f608b73fb0e2894d41d4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1335-claude): verify deferred
+- note (2026-12-28, phase-T-1335-claude): done — tools/list shows group tools (only actions the right allows) plus page_read and browse_*; tools/call resolves a group to its inner tool before all checks; old single names still run. mail_delete added to the catalog (Destructive, always asks). app_groups::resolve: a group called without action whose row has the same inner name is that tool (added app_groups.rs to files). focus_tab, close_tab and bookmark rows are outside=true but have no catalog row, so outside apps do not get them. Not compiled or tested yet (deferred to TEST).
 
 ### T-1336 · One mail_send for Ask Zephium and outside apps
 - status: open
