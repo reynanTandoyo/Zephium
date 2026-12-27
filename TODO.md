@@ -24879,6 +24879,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - goal: A small fix after a failed test run is tested again in about 2 minutes instead of 6 to 8, and a first test run is clearly shorter than the 15 minutes of batch 49 with the same tests passing.
 - summary: TEST took 71 percent of the last 7 cycles and used 2.3 of 16 threads on average. These tasks remove repeated work and run independent steps together.
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): All tasks are done. Not measured yet: the two times of the goal (first test run, second run after a small fix) in a normal cycle with phase 2.3.0. Read them from the next cycle, then close.
 
 ### T-1270 · Test script 2: after a fix run only what the fix can change
 - status: dropped
@@ -24955,21 +24956,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): dropped — Replaced by T-1295: phase builds and starts the Rust tests itself, one call per crate; clippy runs once for all crates.
 
 ### T-1274 · Keep the compile cache between cycles: size limit for Zephium
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: The compile from zero costs about 1.5 to 2 minutes per cycle (84 and 109 seconds, phase issue 43).
 - summary: phase keeps the compile cache up to max_build_cache_gb. Zephium's limit is 40 GB; the cache was 65 GB after a cycle, more than half of it incremental data, so it has to get smaller to be kept at all.
-- files: phase.toml,scripts/fork/phase-test.ps1
+- files: phase.toml, scripts/fork/phase-clean.ps1, CLAUDE.md
 - steps:
   1. Limit 40 GB in phase.toml (done).
   2. Measure in a normal cycle: size with less debug information (line tables only) and without the incremental data, and the compile time of each.
   3. Take the smallest variant that does not slow down a repeated run by more than 10 percent. If it stays above 40 GB, the cache is deleted after each cycle as before.
 - accept: phase finish says the cache was kept and it is at most 40 GB, or the task says why that is not worth it.
-- verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
+- verify: phase config diff
+- verified: 2026-12-27
+- commit: 811534e1f
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): Measured 2026-12-27: only file and line as debug information, none for packages: 31 GB after all tests, clippy and incremental data, before 72 GB. Below the 40 GB limit, so the cache stays. Settings are in phase.toml.
+- note (2026-12-27, reynan-claude): files added: CLAUDE.md — The project rules name the clean step.
+- note (2026-12-27, reynan-claude): done — After every test and clippy the cache is 53 GB, 22 GB of it incremental data. phase finish now deletes the incremental data first: 31 GB stay, and the next test run compiled no crate again. The whole cache goes only when that is not enough.
 
 ### T-1275 · Repeat failed steps once, alone, before calling them failed
 - status: dropped
@@ -25327,8 +25333,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 
 ### T-1295 · Tests run through phase test-changed (phase 1.10.0)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P0 · difficulty: 4 · type: chore · area: ci
 - why: phase 1.10.0 refuses to start a cycle unless the tests run through phase test-changed (reynan, 2026-12-27).
 - summary: phase now picks which tests a change needs. The own test script loses its selection; quick checks run first, the rest goes through phase.
@@ -25339,9 +25345,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Prove with --dry-run, --all, --audit and one changed file
 - accept: phase test-changed finds every test project; --all is green; --audit shows no MISSED; a changed file picks the right tests
 - verify: phase test-changed --dry-run
+- verified: 2026-12-27
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Done: switch, scripts, quick checks; every Rust test (6843) and every frame test file ran and passed at least once after the fixes. Open: one uninterrupted --all and one --audit through phase, both wait for phase 1.14.0 (phase issue 51: the 1.24 GB record makes each test wait 17 s). Then reynan accepts the config and one phase run test follows.
 - note (2026-12-27, reynan-claude): Full run with phase 2.2.0 done and all groups green. Still open: phase test-changed --audit, then reynan accepts the config, then one phase run test.
+- note (2026-12-27, reynan-claude): done — phase test-changed --audit on 2026-12-27: all 2177 test groups ran, 0 missed. Config accepted, phase run test passed (39 of 2177 picked, 0 failed). Commits: see the ones of 2026-12-27 for phase.toml and scripts/fork.
 
 ### T-1296 · Refactor the tests so they fit phase (phase help tests)
 - status: done
