@@ -25532,15 +25532,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1330-claude): done — New module page_assist/app_groups.rs: Area, Row, Group, GROUPS, offered, conflicts, resolve, kinds_ok, with tests; not compiled yet (CODE phase), tests run in phase run test.
 
 ### T-1331 · AI groups 2: rows for all present tools and empty files for the new ones
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1331-claude
+- claimed: 2026-12-28T00:32+01:00
+- session: 30d0f3be-2be0-4291-a83e-f4b98bb6a413
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Later tasks then add one tool each without touching shared files.
 - summary: Every tool gets its row, and every planned family gets a registered, empty file.
 - final: Touches many files once and fixes the names that all later tasks use.
 - depends: T-1330
-- files: desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/mail_folders.rs,desktop/src/assist_tools/mail_more.rs,desktop/src/assist_tools/mail_later.rs,desktop/src/assist_tools/mail_drafts.rs,desktop/src/assist_tools/mail_files.rs,desktop/src/assist_tools/mail_people.rs,desktop/src/assist_tools/mail_rules.rs,desktop/src/assist_tools/calendar_more.rs,desktop/src/assist_tools/calendar_series.rs,desktop/src/assist_tools/calendar_guests.rs,desktop/src/assist_tools/calendar_files.rs,desktop/src/assist_tools/tabs.rs,desktop/src/assist_tools/spaces.rs,desktop/src/assist_tools/saved.rs,desktop/src/assist_tools/downloads.rs,desktop/src/assist_tools/page_tools.rs,desktop/src/assist_tools/app_views.rs,desktop/src/mail.rs,desktop/src/mail_ask_folders.rs,desktop/src/mail_ask_later.rs,desktop/src/mail_ask_drafts.rs,desktop/src/mail_ask_files.rs,desktop/src/mail_ask_people.rs
+- files: crates/zephium-work-composition/src/page_assist/mod.rs,desktop/src/assist_tools/browser.rs,desktop/src/assist_tools/calendar_read.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/assist_tools/contract_tests.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/notes.rs,desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/tasks.rs,desktop/src/mail.rs,desktop/src/mcp_server/tools/calendar.rs,desktop/src/mcp_server/tools/invitation.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tools/mod.rs,desktop/src/assist_tools/app_views.rs,desktop/src/assist_tools/calendar_files.rs,desktop/src/assist_tools/calendar_guests.rs,desktop/src/assist_tools/calendar_more.rs,desktop/src/assist_tools/calendar_series.rs,desktop/src/assist_tools/downloads.rs,desktop/src/assist_tools/mail_drafts.rs,desktop/src/assist_tools/mail_files.rs,desktop/src/assist_tools/mail_folders.rs,desktop/src/assist_tools/mail_later.rs,desktop/src/assist_tools/mail_more.rs,desktop/src/assist_tools/mail_people.rs,desktop/src/assist_tools/mail_rules.rs,desktop/src/assist_tools/page_tools.rs,desktop/src/assist_tools/saved.rs,desktop/src/assist_tools/spaces.rs,desktop/src/assist_tools/tabs.rs,desktop/src/mail_ask_drafts.rs,desktop/src/mail_ask_files.rs,desktop/src/mail_ask_folders.rs,desktop/src/mail_ask_later.rs,desktop/src/mail_ask_people.rs
 - read: docs/fork-ai-tools.md,desktop/src/assist_tools/mail_org.rs
 - steps:
   1. Each new adapter file: a struct with the app (and the store where data.rs has it), `pub(super) const ROWS: &[Row] = &[];`, tool_specs() that returns an empty list, and an AppTools implementation that refuses every name as Invalid. Register all in build().

@@ -13,11 +13,14 @@ use super::{
     sandbox, settings, tasks,
 };
 
+/// A pure check of a call: whether the tool accepts these arguments.
+type Admitted = Box<dyn Fn(&str, &Value) -> bool>;
+
 /// One adapter: the specs it offers, and its pure check of a call. The gates
 /// are passed as open (not private, switched on), so only the arguments count.
 struct Adapter {
     specs: Vec<ToolSpec>,
-    admitted: Box<dyn Fn(&str, &Value) -> bool>,
+    admitted: Admitted,
 }
 
 impl Adapter {

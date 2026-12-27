@@ -5,8 +5,8 @@
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
 mod agent;
-mod app_run;
 pub mod app_groups;
+mod app_run;
 pub mod app_tools;
 mod fault;
 pub mod permission;
