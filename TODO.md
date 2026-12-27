@@ -25410,6 +25410,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Document and table say the same, or the test names the difference.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1327 · AI coverage 1b: a test ties the list to the real tools
 - status: open
@@ -25429,6 +25430,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Removing a tool or adding one without a row makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1328 · AI coverage 1c: every native command is sorted too
 - status: open
@@ -25449,6 +25451,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A new command without a line makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1329 · AI coverage 1d: find clicks that run no command
 - status: open
@@ -25467,6 +25470,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The document lists every gap, or says that there is none.
 - verify: node -e "process.exit(require('fs').readFileSync('docs/fork-ai-coverage.md','utf8').includes('## Clicks without a command')?0:1)"
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1281 · AI coverage 2: three MCP connections (mail, calendar, browser), one engine, few tools
 - status: open
@@ -25501,6 +25505,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The module is complete and tested; nobody uses it yet.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1331 · AI groups 2: rows for all present tools and empty files for the new ones
 - status: open
@@ -25521,6 +25526,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Everything works as before; the new files are ready to be filled.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1332 · AI groups 3: Ask Zephium uses the groups
 - status: open
@@ -25543,6 +25549,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Everything Ask could do before still works through the groups.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1333 · AI groups 4: rare tools are loaded when a chat needs them
 - status: open
@@ -25563,6 +25570,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Asked to create a mail folder, the AI loads the mail tools and does it.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1334 · AI groups 5: a test keeps the tool list small
 - status: open
@@ -25581,6 +25589,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The test passes and names the largest tools when it fails.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1335 · AI groups 6: outside AI apps get the groups
 - status: open
@@ -25602,6 +25611,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A connected app sees few tools and can do everything it could before.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1336 · One mail_send for Ask Zephium and outside apps
 - status: open
@@ -25622,6 +25632,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Ask Zephium can reply and forward; the card shows sender, recipients, Cc and subject.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1337 · Three connections 1: the bridge says which area it wants
 - status: open
@@ -25643,6 +25654,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A mail connection sees no calendar or browser tool.
 - verify: cargo test -p zephium-mcp --lib --locked && cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1338 · Three connections 2: setup text for each area
 - status: open
@@ -25661,6 +25673,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The text for three areas has three entries; without areas nothing changes.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1339 · Three connections 3: "Set up for me" and Settings offer the areas
 - status: open
@@ -25681,6 +25694,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: An app set up with Mail and Calendar has two entries; setting it up again with Mail leaves one.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1340 · Three connections 4: texts in 12 more languages
 - status: open
@@ -26601,8 +26615,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1320, T-1321, T-1322, T-1323, T-1324, T-1325
 
 ### T-1320 · Ask Zephium: a fixed name for every tool in 13 languages (texts)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1320-claude
 - priority: P1 · difficulty: 1 · type: bug · area: features/assist
 - milestone: T-1291
 - why: The same tool shows two names today, and only in English.
@@ -26616,18 +26630,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run `pnpm --dir frame run i18n`.
 - accept: All 13 catalogs have the same new keys and the typecheck passes.
 - verify: pnpm --dir frame run check
+- commit: db793873aacf8310b553e0d35c3e7d175cafaebb
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1320-claude): verify deferred
+- note (2026-12-27, phase-T-1320-claude): done — Added 59 ask_tool_* keys (51 tools, 8 reasons and fallbacks) to all 13 catalogs; pnpm frame run i18n compiled them. Page tool labels were written by hand because page_assist/tools.rs has no label match.
 
 ### T-1321 · Ask Zephium: a wrong tool call says what was wrong
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1321-claude
+- claimed: 2026-12-27T23:32+01:00
+- session: 87f76b43-bf49-419c-873e-3f9aecdd66d2
 - priority: P1 · difficulty: 2 · type: bug · area: page_assist
 - milestone: T-1291
 - why: The model gets "not valid" without which argument, and the log has no reason.
 - summary: A refusal can name its argument; card, model and log get the reason.
 - final: Changes the shared refusal type, the card contract and both callers at once; the agent has to keep them consistent.
 - depends: T-1278
-- files: crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-ipc/src/page_assist.rs,frame/src/shared/ipc/bindings.ts,desktop/src/mcp_server/handler.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_org.rs
+- files: crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-ipc/src/page_assist.rs,frame/src/shared/ipc/bindings.ts,desktop/src/mcp_server/handler.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_org.rs,crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-page-assist/src/conversation.rs
 - read: desktop/src/assist_tools/common.rs
 - steps:
   1. app_tools.rs: add `ToolRefusal::Argument(&'static str)` (the name of the argument) and `reason_code()`. Its message: "The argument `<name>` is missing or not valid. Check the schema and call again."
@@ -26639,6 +26659,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A forced wrong call says which argument is wrong, in the answer to the model and in the log.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): forced set (owner was phase-T-1321-claude)
 
 ### T-1322 · Ask Zephium: all other tools name the wrong argument too
 - status: open
@@ -26657,6 +26678,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A wrong argument is named by every tool.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1323 · mail_search works without search words
 - status: open
@@ -26675,6 +26697,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Ask for all unread mails: the first call works.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1324 · Ask Zephium: the card shows the fixed name and "Did not work" with a reason
 - status: open
@@ -26693,6 +26716,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A forced wrong call shows the same name as a good one and a reason.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/ToolNames.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/assist/tests/tool-names.test.ts
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1325 · A test calls every AI tool with wrong input
 - status: open
@@ -26712,6 +26736,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The test fails for a tool without limits or with an open schema.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1292 · AI safeguard: the AI cannot wreck the mailbox, calendar or browser
 - status: open
@@ -26743,6 +26768,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every changing call carries its number.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1342 · AI safeguard 2: the amount limit
 - status: open
@@ -26761,6 +26787,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The counter is complete and tested; nobody uses it yet.
 - verify: cargo test -p zephium-mcp --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1343 · AI safeguard 3: Ask Zephium keeps the amount limit
 - status: open
@@ -26781,6 +26808,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: 60 mails to Trash with Always allow ask once.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1344 · AI safeguard 4: outside AI apps keep the amount limit
 - status: open
@@ -26801,6 +26829,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: An outside app cannot empty a mailbox without a yes.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1345 · AI safeguard 5: up to 500 mails in one call, in parts, with Stop
 - status: open
@@ -26821,6 +26850,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: 60 test mails to Trash: one question, Stop ends it midway and the number is right.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1346 · AI safeguard 6: moving mail can be undone as a whole
 - status: open
@@ -26841,6 +26871,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: 60 test mails to Trash, Undo: all are back in their folder.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1347 · AI safeguard 7: no tool without the right risk class
 - status: open
@@ -26859,6 +26890,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A tool with a wrong class makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1348 · AI safeguard 8: tests with hostile mail
 - status: open
@@ -26877,6 +26909,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Nothing happens without a card.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1293 · AI in the rest of the app: settings, views, focus timer and web search
 - status: open
@@ -27218,6 +27251,26 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1401-claude): done — Closed Essential's title follows its new start page (kept_title, same rule as bootstrap); own name removed with the same address no longer stays as title; 4 tests added + full-list refusal test; MAX_PAGES made pub(super) for the test; rustfmt --check passes on both files; tests not run in CODE (phase run test in TEST)
 - note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 - note (2026-12-27, phase): done — verify passed again after give-back
+
+### T-1402 · AI tools: a list that ends at its limit says that there is more
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: ai-apps
+- milestone: T-1276
+- why: Found in T-1318: 20 mails of 900 look like all of them, so the AI answers wrongly.
+- summary: When a list stops at the number asked for and more exist, the last line says so and how to go on.
+- depends: T-1322, T-1323
+- files: desktop/src/mcp_server/tools/mail.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/tasks.rs
+- read: desktop/src/assist_tools/common.rs
+- steps:
+  1. In each of the three files the list text is built from rows.iter().take(limit). Ask the source for limit + 1 rows, but never more than the source allows; show limit rows.
+  2. When there is one row more, end with the line `(there are more; ask for the next ones)`. In mail_list name the argument for the next page and its value: before_uid and the number of the last row shown. Reserve the room for this line inside the byte limit, as the line for the saved copy does.
+  3. When the source cannot give one row more because of its own upper limit, say `(there may be more)` if exactly limit rows came.
+  4. Tests in each file: fewer rows than the limit, exactly the limit, one more; the byte limit is kept.
+- accept: The AI can tell a complete list from a cut one.
+- verify: cargo test -p zephium-desktop --lib --locked
+- note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ## Done
 
