@@ -27459,6 +27459,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --lib --locked
 - final: It decides what programs outside Zephium may reach.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): Orchestrator: docs/fork-mcp-server.md must also describe the three connections of T-1337: the optional area in the hello (the proof covers nonce, | and area), the bridge argument --area mail|calendar|browser, the server names zephium-mail, zephium-calendar and zephium-browser, and that a connection without an area sees everything as before.
 
 ## Done
 
