@@ -7,6 +7,7 @@ use zephium_core::item::Placement;
 
 use super::kept_sites;
 use super::Shell;
+use super::*;
 
 /// The app setting that holds every Essential's start page and own name.
 pub(super) const ESSENTIAL_PAGES_SETTING: &str = "fork.essential_pages";
@@ -205,6 +206,93 @@ impl Shell {
             .get(id)
             .map(|page| page.url.clone())
             .or_else(|| self.items.tab(id)?.url.clone())
+    }
+
+    /// Fork (T-1300): changes the own name and start page of Essential `id`
+    /// of the focused space, with the same checks as keep-alive. A closed
+    /// Essential opens the new address next time; a running one is not
+    /// navigated and keeps its page until it closes. Nothing changes for an
+    /// address that is not a plain web address, a list that is full, or the
+    /// same name and address as now.
+    pub(super) fn operation_edit_essential(
+        &mut self,
+        id: ItemId,
+        name: &str,
+        url: &str,
+    ) -> OperationDisposition {
+        let Some((profile, space)) = self
+            .windows
+            .focused()
+            .map(|window| (window.profile, window.space))
+        else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+        };
+        if !self.item_in_scope(id, profile, space) || self.incognito_profile(profile) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        if self.items.get(id).map(|item| item.placement) != Some(Placement::Favorites { space }) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        let Some(start) = start_page(url) else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        };
+        let page = EssentialPage {
+            url: start.clone(),
+            name: own_name(name),
+        };
+        if self.essential_pages.get(id) == Some(&page) {
+            return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+        }
+        let previous = self.essential_pages.get(id).cloned();
+        if !self.essential_pages.set(id, page) {
+            return operation_result(
+                OperationOutcome::Rejected,
+                OperationReason::ItemLimitReached,
+            );
+        }
+        let closed = self.items.tab(id).is_some_and(|tab| !tab.has_view());
+        if closed && !self.items.set_unloaded_url(id, start) {
+            // Put the saved list back as it was: nothing changed.
+            match previous {
+                Some(old) => {
+                    let _ = self.essential_pages.set(id, old);
+                }
+                None => {
+                    let _ = self.essential_pages.remove(id);
+                }
+            }
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        self.save_essential_pages();
+        mutation_result(self.commit(Vec::new()))
+    }
+
+    /// Fork (T-1300): keeps `url` as a new Essential of the focused space,
+    /// titled by its host and unloaded until it is opened. A private window
+    /// adds nothing, and an address already kept is not kept again.
+    pub(super) fn operation_add_essential(&mut self, url: &str) -> OperationDisposition {
+        let Some((profile, space)) = self
+            .windows
+            .focused()
+            .map(|window| (window.profile, window.space))
+        else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::NoFocusedWindow);
+        };
+        if self.incognito_profile(profile) {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidScope);
+        }
+        let Some(start) = start_page(url) else {
+            return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        };
+        let title = start.host_str().unwrap_or_default().to_owned();
+        let site = crate::ImportedSite {
+            url: start.to_string(),
+            title,
+        };
+        if self.keep_imported_sites(space, vec![site]) == 0 {
+            return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
+        }
+        operation_result(OperationOutcome::Applied, OperationReason::MutationApplied)
     }
 
     /// Fork (T-1311): at bootstrap, gives every Essential of a regular profile

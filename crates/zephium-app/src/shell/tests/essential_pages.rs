@@ -561,7 +561,10 @@ fn a_kept_running_essential_stays_marked_on_another_host_and_after_a_close() {
         id,
         "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
     );
-    assert!(shell.keep_alive_essential(id), "a sign-in page keeps the mark");
+    assert!(
+        shell.keep_alive_essential(id),
+        "a sign-in page keeps the mark"
+    );
 
     shell.handle(Command::Close(id));
     assert!(
@@ -592,4 +595,197 @@ fn the_teams_essential_on_a_sign_in_page_still_takes_the_meeting() {
         .calls()
         .iter()
         .any(|call| call == &format!("navigate {teams} {MEETING_LINK}")));
+}
+
+/// Edits the own name and start page of `id` as the Edit window does.
+fn edit(shell: &mut Shell, id: ItemId, name: &str, url: &str) -> OperationDisposition {
+    shell.handle_operation(Command::EditEssential {
+        id,
+        name: name.into(),
+        url: url.into(),
+    })
+}
+
+#[test]
+fn editing_a_closed_essential_opens_the_new_address() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    shell.handle(Command::Close(id));
+    let closed = sole_essential(&shell);
+
+    let edited = edit(&mut shell, closed, "Claude", "https://claude.ai/");
+
+    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_eq!(edited.reason, OperationReason::MutationApplied);
+    assert_eq!(
+        restored_url(&shell, closed).as_deref(),
+        Some("https://claude.ai/")
+    );
+    let pages = saved_pages(&store);
+    assert_eq!(
+        pages[closed.to_string().as_str()]["url"],
+        "https://claude.ai/"
+    );
+    assert_eq!(pages[closed.to_string().as_str()]["name"], "Claude");
+
+    shell.handle(Command::Activate(closed));
+    assert!(engine
+        .calls()
+        .iter()
+        .any(|call| call.starts_with(&format!("create {closed} https://claude.ai/"))));
+}
+
+#[test]
+fn editing_a_running_essential_does_not_navigate_and_counts_after_it_closes() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+
+    let edited = edit(&mut shell, id, "", "https://claude.ai/");
+
+    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert!(engine
+        .calls()
+        .iter()
+        .all(|call| !call.contains("claude.ai")));
+    assert_eq!(
+        restored_url(&shell, id).as_deref(),
+        Some("https://www.youtube.com/")
+    );
+
+    shell.handle(Command::Close(id));
+
+    let restored = sole_essential(&shell);
+    assert_eq!(
+        restored_url(&shell, restored).as_deref(),
+        Some("https://claude.ai/")
+    );
+}
+
+#[test]
+fn editing_to_the_same_name_and_address_changes_nothing() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    let before = saved_pages(&store);
+
+    let same = edit(&mut shell, id, "", "https://www.youtube.com/");
+
+    assert_eq!(same.outcome, OperationOutcome::NoOp);
+    assert_eq!(same.reason, OperationReason::StateUnchanged);
+    assert_eq!(saved_pages(&store), before);
+}
+
+#[test]
+fn a_javascript_address_is_refused_and_changes_nothing() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    shell.handle(Command::Close(id));
+    let closed = sole_essential(&shell);
+    let before = saved_pages(&store);
+
+    let refused = edit(&mut shell, closed, "Bad", "javascript:alert(1)");
+
+    assert_eq!(refused.outcome, OperationOutcome::Rejected);
+    assert_eq!(refused.reason, OperationReason::InvalidInput);
+    assert_eq!(saved_pages(&store), before);
+    assert_eq!(
+        restored_url(&shell, closed).as_deref(),
+        Some("https://www.youtube.com/")
+    );
+}
+
+#[test]
+fn an_ordinary_tab_cannot_be_edited_as_an_essential() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    shell.handle(Command::Open);
+    let id = active_id(&screen);
+    navigate_and_commit(&mut shell, id, "https://plain.example/");
+
+    let refused = edit(&mut shell, id, "Plain", "https://claude.ai/");
+
+    assert_eq!(refused.outcome, OperationOutcome::Rejected);
+    assert_eq!(refused.reason, OperationReason::InvalidInput);
+    assert!(store.app_setting(ESSENTIAL_PAGES_SETTING).is_none());
+    assert_eq!(
+        restored_url(&shell, id).as_deref(),
+        Some("https://plain.example/")
+    );
+}
+
+#[test]
+fn a_private_window_neither_edits_nor_adds_an_essential() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    let before = saved_pages(&store);
+    shell.handle(Command::Run("window.newPrivate".into()));
+
+    let edited = edit(&mut shell, id, "Mine", "https://claude.ai/");
+    assert_eq!(edited.outcome, OperationOutcome::Rejected);
+    assert_eq!(edited.reason, OperationReason::InvalidScope);
+
+    let added = shell.handle_operation(Command::AddEssential {
+        url: "https://claude.ai/".into(),
+    });
+    assert_eq!(added.outcome, OperationOutcome::Rejected);
+    assert_eq!(added.reason, OperationReason::InvalidScope);
+    assert_eq!(saved_pages(&store), before);
+}
+
+#[test]
+fn adding_the_same_address_twice_adds_one_essential() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let space = shell.windows.focused().unwrap().space;
+    let add = |shell: &mut Shell| {
+        shell.handle_operation(Command::AddEssential {
+            url: "https://claude.ai/".into(),
+        })
+    };
+
+    let first = add(&mut shell);
+    assert_eq!(first.outcome, OperationOutcome::Applied);
+    assert_eq!(first.reason, OperationReason::MutationApplied);
+    let again = add(&mut shell);
+    assert_eq!(again.outcome, OperationOutcome::NoOp);
+    assert_eq!(again.reason, OperationReason::StateUnchanged);
+
+    let roots = shell.items.roots(Placement::Favorites { space });
+    assert_eq!(roots.len(), 1);
+    let tab = shell.items.tab(roots[0]).unwrap();
+    assert_eq!(tab.title, "claude.ai");
+    assert_eq!(
+        restored_url(&shell, roots[0]).as_deref(),
+        Some("https://claude.ai/")
+    );
+    assert_eq!(
+        saved_pages(&store).as_object().map(|map| map.len()),
+        Some(1)
+    );
+}
+
+#[test]
+fn adding_a_javascript_address_is_refused() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+
+    let refused = shell.handle_operation(Command::AddEssential {
+        url: "javascript:alert(1)".into(),
+    });
+
+    assert_eq!(refused.outcome, OperationOutcome::Rejected);
+    assert_eq!(refused.reason, OperationReason::InvalidInput);
+    assert!(store.app_setting(ESSENTIAL_PAGES_SETTING).is_none());
 }

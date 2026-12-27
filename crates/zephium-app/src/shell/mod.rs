@@ -990,6 +990,12 @@ impl Shell {
             Command::SetEssentialKeepAlive { id, keep } => {
                 let _ = self.operation_set_essential_keep_alive(id, keep);
             }
+            Command::EditEssential { id, name, url } => {
+                let _ = self.operation_edit_essential(id, &name, &url);
+            }
+            Command::AddEssential { url } => {
+                let _ = self.operation_add_essential(&url);
+            }
             Command::PreloadKeepAliveEssentials => {
                 self.preload_keep_alive_essentials();
             }

@@ -1297,6 +1297,8 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::WorkPaneHide
             | Command::SetTabEssential { .. }
             | Command::SetEssentialKeepAlive { .. }
+            | Command::EditEssential { .. }
+            | Command::AddEssential { .. }
             | Command::KeepSite(_)
             | Command::ReleaseSite(_)
             | Command::RenameFocusedProfile(_)

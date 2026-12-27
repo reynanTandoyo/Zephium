@@ -24,6 +24,10 @@ impl Shell {
             Command::SetEssentialKeepAlive { id, keep } => {
                 self.operation_set_essential_keep_alive(id, keep)
             }
+            Command::EditEssential { id, name, url } => {
+                self.operation_edit_essential(id, &name, &url)
+            }
+            Command::AddEssential { url } => self.operation_add_essential(&url),
             Command::ActivateKeepAliveEssential(id) => {
                 self.operation_activate_keep_alive_essential(id)
             }

@@ -548,6 +548,18 @@ pub enum Command {
         id: ItemId,
         keep: bool,
     },
+    /// Fork: changes the own name and start page of one Essential of the
+    /// focused space. An empty name clears the own name.
+    EditEssential {
+        id: ItemId,
+        name: String,
+        url: String,
+    },
+    /// Fork: keeps `url` as a new Essential of the focused space, titled by
+    /// its host. An address already kept is not kept again.
+    AddEssential {
+        url: String,
+    },
     /// Fork: once per launch, loads the kept-running Essentials quietly.
     PreloadKeepAliveEssentials,
     /// Fork: a kept-running Essential asks for attention (a clicked
