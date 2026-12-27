@@ -85,6 +85,10 @@ pub struct TabView {
     #[serde(default)]
     #[specta(optional)]
     pub pdf: Option<u32>,
+    /// Fork: the start page and own name of an Essential; absent for every other tab.
+    #[serde(default)]
+    #[specta(optional)]
+    pub essential: Option<EssentialView>,
 }
 
 /// The sidebar's player: the media of the tab that most recently started
@@ -141,6 +145,14 @@ pub struct TabAudioView {
     pub muted: bool,
     /// The engine can mute this tab; without it the speaker only informs.
     pub can_mute: bool,
+}
+
+/// Fork: an Essential's start page, the address a closed Essential opens, and
+/// the name the person gave it, if any. The tile and the Edit window show both.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct EssentialView {
+    pub start_url: String,
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

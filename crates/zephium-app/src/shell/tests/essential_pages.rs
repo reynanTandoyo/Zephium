@@ -789,3 +789,82 @@ fn adding_a_javascript_address_is_refused() {
     assert_eq!(refused.reason, OperationReason::InvalidInput);
     assert!(store.app_setting(ESSENTIAL_PAGES_SETTING).is_none());
 }
+
+/// The Essential view a start page and own name make.
+fn essential_view(start_url: &str, name: Option<&str>) -> zephium_ipc::EssentialView {
+    zephium_ipc::EssentialView {
+        start_url: start_url.into(),
+        name: name.map(str::to_owned),
+    }
+}
+
+/// The tab `id` as the screen holds it last.
+fn projected_tab(screen: &Screen, id: ItemId) -> zephium_ipc::TabView {
+    let id = id.to_string();
+    last(screen)
+        .tabs
+        .into_iter()
+        .find(|tab| tab.id == id)
+        .expect("the tab is projected")
+}
+
+/// The start page and own name the screen holds for `id`.
+fn projected_essential(screen: &Screen, id: ItemId) -> Option<zephium_ipc::EssentialView> {
+    projected_tab(screen, id).essential
+}
+
+#[test]
+fn an_essential_projects_its_start_page_and_own_name() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    navigate_and_commit(&mut shell, id, "https://www.youtube.com/watch?v=abc");
+
+    let edited = edit(&mut shell, id, "Clips", "https://www.youtube.com/");
+
+    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_eq!(
+        projected_essential(&screen, id),
+        Some(essential_view("https://www.youtube.com/", Some("Clips")))
+    );
+}
+
+#[test]
+fn an_ordinary_tab_projects_no_essential() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    shell.handle(Command::Open);
+    let id = active_id(&screen);
+    navigate_and_commit(&mut shell, id, "https://plain.example/");
+
+    assert_eq!(projected_tab(&screen, id).essential, None);
+}
+
+#[test]
+fn an_edit_is_projected_at_once_and_follows_the_closed_essential() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    assert_eq!(
+        projected_essential(&screen, id),
+        Some(essential_view("https://www.youtube.com/", None))
+    );
+
+    let edited = edit(&mut shell, id, "Claude", "https://claude.ai/");
+
+    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_eq!(
+        projected_essential(&screen, id),
+        Some(essential_view("https://claude.ai/", Some("Claude")))
+    );
+
+    shell.handle(Command::Close(id));
+    let closed = sole_essential(&shell);
+    assert_eq!(
+        projected_essential(&screen, closed),
+        Some(essential_view("https://claude.ai/", Some("Claude")))
+    );
+}

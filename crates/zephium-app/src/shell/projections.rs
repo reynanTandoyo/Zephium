@@ -480,6 +480,7 @@ impl Shell {
             view.availability = None;
             view.zoom = None;
             view.extension_name = None;
+            view.essential = None;
         }
         self.stable_revision(id, view)
     }
@@ -508,6 +509,20 @@ impl Shell {
         }
     }
 
+    /// Fork (T-1301): the start page and own name of Essential `id`, for the
+    /// interface. Only an item in Favorites with an entry has them.
+    fn essential_view(&self, id: ItemId) -> Option<zephium_ipc::EssentialView> {
+        let item = self.items.get(id)?;
+        if !matches!(item.placement, Placement::Favorites { .. }) {
+            return None;
+        }
+        let page = self.essential_pages.get(id)?;
+        Some(zephium_ipc::EssentialView {
+            start_url: page.url.to_string(),
+            name: page.name.clone(),
+        })
+    }
+
     pub(super) fn presentation_tab_view(
         &self,
         id: ItemId,
@@ -520,6 +535,7 @@ impl Shell {
             muted: tab.audio.muted,
             can_mute: self.engine.can_mute(),
         });
+        view.essential = self.essential_view(id);
         if self.crash.presentations.contains(&id) && view.failure.is_none() {
             view.failure = view.url.clone().map(|url| zephium_ipc::TabFailure {
                 url,
@@ -901,5 +917,6 @@ fn tab_view(
         audio: None,
         extension_name: None,
         pdf: tab.pdf.as_ref().map(|cover| cover.document),
+        essential: None,
     }
 }
