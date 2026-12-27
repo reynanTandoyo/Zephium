@@ -864,6 +864,23 @@ impl Items {
         true
     }
 
+    /// Points a web tab that has no view at another address, such as the start
+    /// page of an Essential. A tab with a view keeps the page it shows, and its
+    /// title stays as it was.
+    pub fn set_unloaded_url(&mut self, id: ItemId, url: Url) -> bool {
+        if !navigation::is_allowed(&url) {
+            return false;
+        }
+        let Some(tab) = self.tab_mut(id) else {
+            return false;
+        };
+        if tab.content != TabContent::Web || tab.has_view() {
+            return false;
+        }
+        tab.url = Some(url);
+        true
+    }
+
     /// Drops the tab's failure, so the page under it, if any, shows again.
     pub fn clear_navigation_failure(&mut self, id: ItemId) -> bool {
         self.tab_mut(id)
@@ -1357,6 +1374,30 @@ mod tests {
         let script = Url::parse("javascript:alert(1)").unwrap();
         assert!(!items.insert_unloaded_tab(id(2), kept, script, "x"));
         assert!(items.tab(id(2)).is_none());
+    }
+
+    #[test]
+    fn an_unloaded_tab_takes_a_new_address_only_while_it_has_no_view() {
+        let mut items = Items::default();
+        let video = Url::parse("https://www.youtube.com/watch?v=abc").unwrap();
+        let start = Url::parse("https://www.youtube.com/").unwrap();
+        let other = Url::parse("https://example.com/").unwrap();
+        assert!(items.insert_unloaded_tab(id(1), today(), video, "Video"));
+
+        assert!(items.set_unloaded_url(id(1), start.clone()));
+        let tab = items.tab(id(1)).unwrap();
+        assert_eq!(tab.url.as_ref(), Some(&start));
+        assert_eq!(tab.title, "Video");
+
+        let script = Url::parse("javascript:alert(1)").unwrap();
+        assert!(!items.set_unloaded_url(id(1), script));
+        assert_eq!(items.tab(id(1)).unwrap().url.as_ref(), Some(&start));
+
+        assert_eq!(items.ensure_view(id(1)).len(), 1);
+        assert!(!items.set_unloaded_url(id(1), other.clone()));
+        assert_eq!(items.tab(id(1)).unwrap().url.as_ref(), Some(&start));
+
+        assert!(!items.set_unloaded_url(id(9), other));
     }
 
     #[test]
