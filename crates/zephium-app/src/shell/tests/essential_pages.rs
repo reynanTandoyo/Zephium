@@ -482,3 +482,114 @@ fn a_blank_essential_stays_blank_and_gets_no_start_page() {
     assert!(restarted.essential_pages.get(id).is_none());
     assert_eq!(saved_pages(&store), serde_json::json!({}));
 }
+
+/// A meeting address Calendar sends for Teams.
+const MEETING_LINK: &str =
+    "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0";
+
+#[test]
+fn a_youtube_essential_on_a_video_is_not_kept_a_second_time() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    navigate_and_commit(&mut shell, id, "https://www.youtube.com/watch?v=abc");
+    let space = shell.windows.focused().unwrap().space;
+    let before = shell.items.roots(Placement::Favorites { space }).len();
+
+    let again = shell.handle_operation(Command::KeepSite("youtube".into()));
+
+    assert_eq!(again.outcome, OperationOutcome::NoOp);
+    assert_eq!(
+        shell.items.roots(Placement::Favorites { space }).len(),
+        before
+    );
+}
+
+#[test]
+fn an_imported_essential_on_a_kept_start_page_is_not_kept_twice() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    navigate_and_commit(&mut shell, id, "https://www.youtube.com/watch?v=abc");
+    let space = shell.windows.focused().unwrap().space;
+    let site = crate::ImportedSite {
+        url: "https://www.youtube.com/".into(),
+        title: "YouTube".into(),
+    };
+
+    let added = shell.keep_imported_sites(space, vec![site]);
+
+    assert_eq!(added, 0);
+    assert_eq!(shell.items.roots(Placement::Favorites { space }).len(), 1);
+}
+
+#[test]
+fn a_catalog_site_on_a_video_is_let_go_by_its_start_page() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    shell.handle(Command::Close(id));
+    let restored = sole_essential(&shell);
+    // Closed and never opened, its tab is now on a video: only the start page
+    // still names it as YouTube.
+    let video = url::Url::parse("https://www.youtube.com/watch?v=abc").expect("a valid address");
+    assert!(shell.items.set_unloaded_url(restored, video));
+    let space = shell.windows.focused().unwrap().space;
+
+    let released = shell.handle_operation(Command::ReleaseSite("youtube".into()));
+
+    assert_ne!(released.outcome, OperationOutcome::Rejected);
+    assert!(shell.items.roots(Placement::Favorites { space }).is_empty());
+    assert_eq!(saved_pages(&store), serde_json::json!({}));
+}
+
+#[test]
+fn a_kept_running_essential_stays_marked_on_another_host_and_after_a_close() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://teams.microsoft.com/");
+    let marked = shell.handle_operation(Command::SetEssentialKeepAlive { id, keep: true });
+    assert_ne!(marked.outcome, OperationOutcome::Rejected);
+    assert!(shell.keep_alive_essential(id));
+
+    navigate_and_commit(
+        &mut shell,
+        id,
+        "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    );
+    assert!(shell.keep_alive_essential(id), "a sign-in page keeps the mark");
+
+    shell.handle(Command::Close(id));
+    assert!(
+        shell.keep_alive_essential(sole_essential(&shell)),
+        "a closed Essential keeps the mark"
+    );
+}
+
+#[test]
+fn the_teams_essential_on_a_sign_in_page_still_takes_the_meeting() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    shell.handle_operation(Command::KeepSite("teams".into()));
+    let teams = sole_essential(&shell);
+    shell.handle(Command::Activate(teams));
+    navigate_and_commit(
+        &mut shell,
+        teams,
+        "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    );
+
+    let opened = shell.handle_operation(Command::OpenMeetingUrl(MEETING_LINK.into()));
+
+    assert_ne!(opened.outcome, OperationOutcome::Rejected);
+    assert_eq!(shell.windows.focused().unwrap().active, Some(teams));
+    assert!(engine
+        .calls()
+        .iter()
+        .any(|call| call == &format!("navigate {teams} {MEETING_LINK}")));
+}

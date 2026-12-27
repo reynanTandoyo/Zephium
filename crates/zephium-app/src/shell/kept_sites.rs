@@ -94,12 +94,11 @@ impl Shell {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         };
         let placement = Placement::Favorites { space };
-        let kept = self.items.roots(placement).iter().any(|existing| {
-            self.items
-                .tab(*existing)
-                .and_then(|tab| tab.url.as_ref())
-                .is_some_and(|existing| existing == &url)
-        });
+        let kept = self
+            .items
+            .roots(placement)
+            .iter()
+            .any(|existing| self.start_page_of(*existing).as_ref() == Some(&url));
         if kept {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
@@ -136,12 +135,7 @@ impl Shell {
             .roots(placement)
             .iter()
             .copied()
-            .find(|existing| {
-                self.items
-                    .tab(*existing)
-                    .and_then(|tab| tab.url.as_ref())
-                    .is_some_and(|existing| existing == &url)
-            })
+            .find(|existing| self.start_page_of(*existing).as_ref() == Some(&url))
         else {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         };
@@ -168,7 +162,7 @@ impl Shell {
             .items
             .roots(placement)
             .iter()
-            .filter_map(|existing| self.items.tab(*existing)?.url.clone())
+            .filter_map(|existing| self.start_page_of(*existing))
             .collect();
         let mut added = 0;
         for site in sites.into_iter().take(MAX_IMPORTED_ESSENTIALS) {
@@ -218,9 +212,10 @@ impl Shell {
     }
 
     /// Fork: the host a kept-running Essential is recorded by, the same form
-    /// the `essentials.keep_alive` setting holds.
+    /// the `essentials.keep_alive` setting holds. It is the host of the start
+    /// page, so a sign-in page on another host keeps the mark.
     fn keep_alive_host(&self, id: ItemId) -> Option<String> {
-        let url = self.items.tab(id)?.url.as_ref()?;
+        let url = self.start_page_of(id)?;
         zephium_core::time::normalize_site(url.as_str())
     }
 
@@ -488,17 +483,31 @@ impl Shell {
     /// the page, so the caller opens a new tab instead.
     fn open_in_teams_essential(&mut self, url: &url::Url) -> Option<OperationDisposition> {
         let space = self.windows.focused()?.space;
-        let id = self
-            .items
-            .roots(Placement::Favorites { space })
+        let roots = self.items.roots(Placement::Favorites { space });
+        let web = |id: ItemId| {
+            self.items
+                .tab(id)
+                .is_some_and(|tab| tab.content == zephium_core::item::TabContent::Web)
+        };
+        // The start page is looked at first, so an Essential on a sign-in page
+        // of another host is still the Teams one; the present address decides
+        // only when no start page is Teams.
+        let id = roots
             .iter()
             .copied()
             .find(|id| {
-                self.items.tab(*id).is_some_and(|tab| {
-                    tab.content == zephium_core::item::TabContent::Web
-                        && tab
-                            .url
-                            .as_ref()
+                web(*id)
+                    && self
+                        .start_page_of(*id)
+                        .is_some_and(|page| page.host_str().is_some_and(is_teams_host))
+            })
+            .or_else(|| {
+                roots.iter().copied().find(|id| {
+                    web(*id)
+                        && self
+                            .items
+                            .tab(*id)
+                            .and_then(|tab| tab.url.as_ref())
                             .and_then(url::Url::host_str)
                             .is_some_and(is_teams_host)
                 })
