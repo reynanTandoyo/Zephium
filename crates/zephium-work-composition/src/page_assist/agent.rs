@@ -1000,9 +1000,19 @@ async fn body(reply: &Reply) -> End {
                 Ok(content) => (content, false),
                 Err(content) => (content, true),
             };
+            // An app tool is logged by the name in its spec, never by the
+            // model's own text.
+            let listed = reply
+                .service
+                .app_tools()
+                .specs()
+                .into_iter()
+                .find(|spec| spec.def.name == call.name);
             reply.note(format_args!(
                 "tool name={} ok={} result_bytes={}",
-                tools::known(&call.name),
+                listed
+                    .as_ref()
+                    .map_or_else(|| tools::known(&call.name), |spec| &spec.def.name),
                 !is_error,
                 content.len()
             ));

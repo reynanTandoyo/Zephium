@@ -56,9 +56,9 @@ fn parse_refs(args: &Value) -> Result<Vec<MailRefV1>, ToolRefusal> {
     let list = args
         .get("refs")
         .and_then(Value::as_array)
-        .ok_or(ToolRefusal::Invalid)?;
+        .ok_or(ToolRefusal::Argument("refs"))?;
     if list.is_empty() || list.len() > MAX_REFS {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("refs"));
     }
     let mut seen = HashSet::new();
     let mut refs = Vec::with_capacity(list.len());
@@ -75,10 +75,10 @@ fn parse_refs(args: &Value) -> Result<Vec<MailRefV1>, ToolRefusal> {
     Ok(refs)
 }
 
-fn flag_arg(args: &Value, key: &str) -> Result<bool, ToolRefusal> {
+fn flag_arg(args: &Value, key: &'static str) -> Result<bool, ToolRefusal> {
     args.get(key)
         .and_then(Value::as_bool)
-        .ok_or(ToolRefusal::Invalid)
+        .ok_or(ToolRefusal::Argument(key))
 }
 
 /// The checked plan of `tool`, or why it is refused. No gate, no store.
@@ -99,7 +99,7 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
         MOVE => {
             let folder = str_arg(args, "to_folder", MAX_FOLDER)
                 .filter(|folder| id_text_ok(folder, MAX_FOLDER))
-                .ok_or(ToolRefusal::Invalid)?;
+                .ok_or(ToolRefusal::Argument("to_folder"))?;
             AskOrg::Move(folder)
         }
         ARCHIVE => AskOrg::Archive,
@@ -409,7 +409,11 @@ mod tests {
             json!({"refs": "x"}),
             json!({"refs": 5}),
         ] {
-            assert_eq!(plan(TRASH, &bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(
+                plan(TRASH, &bad),
+                Err(ToolRefusal::Argument("refs")),
+                "{bad}"
+            );
         }
     }
 
@@ -423,12 +427,14 @@ mod tests {
         long[0]["folder"] = json!("f".repeat(257));
         let mut control = refs(1);
         control[0]["account"] = json!("m\u{7}1");
-        for bad in [bad_uid, extra, long, control, json!([1])] {
-            assert_eq!(
-                plan(ARCHIVE, &json!({"refs": bad})),
-                Err(ToolRefusal::Invalid),
-                "{bad}"
-            );
+        for (bad, refusal) in [
+            (bad_uid, ToolRefusal::Argument("uid")),
+            (extra, ToolRefusal::Invalid),
+            (long, ToolRefusal::Argument("folder")),
+            (control, ToolRefusal::Argument("account")),
+            (json!([1]), ToolRefusal::Invalid),
+        ] {
+            assert_eq!(plan(ARCHIVE, &json!({"refs": bad})), Err(refusal), "{bad}");
         }
     }
 
@@ -470,12 +476,12 @@ mod tests {
     fn each_tool_takes_its_own_arguments_only() {
         assert_eq!(
             plan(MARK_READ, &json!({"refs": refs(1)})),
-            Err(ToolRefusal::Invalid),
+            Err(ToolRefusal::Argument("read")),
             "read is required"
         );
         assert_eq!(
             plan(MARK_READ, &json!({"refs": refs(1), "read": "yes"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("read"))
         );
         assert_eq!(
             plan(FLAG, &json!({"refs": refs(1), "flagged": false}))
@@ -525,13 +531,13 @@ mod tests {
         ] {
             assert_eq!(
                 plan(MOVE, &json!({"refs": refs(1), "to_folder": bad})),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument("to_folder")),
                 "{bad}"
             );
         }
         assert_eq!(
             plan(MOVE, &json!({"refs": refs(1)})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("to_folder"))
         );
         assert!(plan(
             MOVE,

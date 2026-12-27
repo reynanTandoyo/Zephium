@@ -593,6 +593,7 @@ mod tests {
             }],
             body: body.map(str::to_owned),
             state: PageAssistToolStateV1::Done,
+            reason: None,
         }
     }
 

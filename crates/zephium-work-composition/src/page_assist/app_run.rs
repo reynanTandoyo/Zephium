@@ -91,16 +91,28 @@ fn card(
         rows,
         body,
         state,
+        reason: None,
     };
     tool.is_valid().then_some(tool)
 }
 
-fn log(reply: &Reply, spec: &ToolSpec, verdict: &str, ok: bool) {
+fn log(reply: &Reply, spec: &ToolSpec, verdict: &str, ok: bool, refusal: Option<ToolRefusal>) {
     // Names and categories only: never an argument or a result.
+    let reason = refusal.map_or_else(String::new, |refusal| {
+        format!(" reason={}", refusal.reason_code())
+    });
     reply.note(format_args!(
-        "app_tool name={} verdict={verdict} ok={ok}",
+        "app_tool name={} verdict={verdict} ok={ok}{reason}",
         spec.def.name
     ));
+}
+
+/// The label-only card of a call that did not work, with why.
+fn failed_card(spec: &ToolSpec, refusal: ToolRefusal) -> Option<PageAssistBlockV1> {
+    card(spec, None, PageAssistToolStateV1::Failed).map(|mut tool| {
+        tool.reason = Some(refusal.reason_code().to_owned());
+        PageAssistBlockV1::Tool { tool }
+    })
 }
 
 /// The row of a finished card that names its undo record.
@@ -188,7 +200,7 @@ pub(super) async fn run(
                 let mut declined = asking;
                 declined.state = PageAssistToolStateV1::Declined;
                 reply.set_block(block, PageAssistBlockV1::Tool { tool: declined });
-                log(reply, &spec, "declined", false);
+                log(reply, &spec, "declined", false, None);
                 return Some(Err(NOT_ALLOWED.to_owned()));
             }
             if let Some(id) = approval_id.as_deref() {
@@ -199,7 +211,7 @@ pub(super) async fn run(
                     let mut refused = asking;
                     refused.state = PageAssistToolStateV1::Refused;
                     reply.set_block(block, PageAssistBlockV1::Tool { tool: refused });
-                    log(reply, &spec, "approval_refused", false);
+                    log(reply, &spec, "approval_refused", false, None);
                     return Some(Err(NOT_ALLOWED.to_owned()));
                 }
             }
@@ -246,27 +258,25 @@ pub(super) async fn run(
             if spec.source == Source::Mail {
                 reply.service.note_mail_read(&reply.conversation);
             }
-            log(reply, &spec, verdict_name, true);
+            log(reply, &spec, verdict_name, true, None);
             Some(Ok(prompt::tool_block(&spec.def.name, &content)))
         }
         Err(refusal) => {
-            if let Some(failed) = card(&spec, None, PageAssistToolStateV1::Failed)
-                .map(|tool| PageAssistBlockV1::Tool { tool })
-            {
+            if let Some(failed) = failed_card(&spec, refusal) {
                 reply.set_block(block, failed);
             }
-            log(reply, &spec, verdict_name, false);
-            Some(Err(refusal.message().to_owned()))
+            log(reply, &spec, verdict_name, false, Some(refusal));
+            Some(Err(refusal.message().into_owned()))
         }
     }
 }
 
-/// A call the adapter refused before anything ran: a label-only Refused card
-/// and a closed sentence for the model.
+/// A call the adapter refused before anything ran: a label-only Failed card
+/// with its reason, and a closed sentence for the model.
 fn refuse(reply: &Reply, text: &mut Text, spec: &ToolSpec, refusal: ToolRefusal) -> ToolOutcome {
-    if let Some(tool) = card(spec, None, PageAssistToolStateV1::Refused) {
-        reply.add_block(text, PageAssistBlockV1::Tool { tool });
+    if let Some(block) = failed_card(spec, refusal) {
+        reply.add_block(text, block);
     }
-    log(reply, spec, "refused", false);
-    Err(refusal.message().to_owned())
+    log(reply, spec, "refused", false, Some(refusal));
+    Err(refusal.message().into_owned())
 }

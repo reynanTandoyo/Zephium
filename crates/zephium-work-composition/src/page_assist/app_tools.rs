@@ -8,6 +8,8 @@
 //! called (see `docs/fork-ask-zephium.md`, D6). An adapter never decides on its
 //! own that an action is allowed.
 
+use std::borrow::Cow;
+
 use serde_json::Value;
 use zephium_core::ids::ProfileId;
 use zephium_core::work::model::WorkModelTool;
@@ -93,6 +95,7 @@ pub struct ToolOutput {
 
 /// Why a tool did not run. The model gets only the closed sentence of
 /// [`ToolRefusal::message`], never text from outside.
+/// The only variable part is an argument's name from the tool's own schema.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum ToolRefusal {
     /// A private window is in front.
@@ -101,6 +104,8 @@ pub enum ToolRefusal {
     Disabled,
     /// The arguments are not valid.
     Invalid,
+    /// One argument, named here, is missing or not valid.
+    Argument(&'static str),
     /// The thing asked for does not exist.
     NotFound,
     /// The tool cannot run on this computer now.
@@ -111,14 +116,32 @@ pub enum ToolRefusal {
 
 impl ToolRefusal {
     /// A closed sentence for the model.
-    pub fn message(self) -> &'static str {
-        match self {
+    pub fn message(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::Private => "This tool is not available in a private window.",
             Self::Disabled => "This tool is switched off in Settings.",
             Self::Invalid => "The arguments of this call are not valid.",
+            Self::Argument(name) => {
+                return Cow::Owned(format!(
+                "The argument `{name}` is missing or not valid. Check the schema and call again."
+            ))
+            }
             Self::NotFound => "What this call names was not found.",
             Self::Unavailable => "This tool is not available on this computer right now.",
             Self::TooLarge => "The result is too large to return.",
+        })
+    }
+
+    /// The closed code for the card and the log; never an argument's name.
+    pub fn reason_code(self) -> &'static str {
+        match self {
+            Self::Private => "private_window",
+            Self::Disabled => "disabled",
+            Self::Invalid => "invalid",
+            Self::Argument(_) => "argument",
+            Self::NotFound => "not_found",
+            Self::Unavailable => "unavailable",
+            Self::TooLarge => "too_large",
         }
     }
 }
@@ -331,6 +354,7 @@ mod tests {
             ToolRefusal::Private,
             ToolRefusal::Disabled,
             ToolRefusal::Invalid,
+            ToolRefusal::Argument("uid"),
             ToolRefusal::NotFound,
             ToolRefusal::Unavailable,
             ToolRefusal::TooLarge,
@@ -339,8 +363,18 @@ mod tests {
         for refusal in all {
             let sentence = refusal.message();
             assert!(!sentence.is_empty());
-            assert!(seen.insert(sentence), "{sentence} repeats");
+            assert!(seen.insert(sentence.clone()), "{sentence} repeats");
         }
+    }
+
+    #[test]
+    fn an_argument_refusal_names_the_argument_and_its_code_does_not() {
+        let refusal = ToolRefusal::Argument("to_folder");
+        assert_eq!(
+            refusal.message(),
+            "The argument `to_folder` is missing or not valid. Check the schema and call again."
+        );
+        assert_eq!(refusal.reason_code(), "argument");
     }
 
     #[test]

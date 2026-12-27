@@ -3156,6 +3156,7 @@ async fn a_chat_that_called_a_mail_tool_is_saved_without_the_mail_text() {
                         }],
                         body: Some("SECRET-BODY".into()),
                         state: PageAssistToolStateV1::Done,
+                        reason: None,
                     },
                 },
             },
@@ -3821,6 +3822,7 @@ fn mail_tool_reply(id: u32) -> PageAssistMessageV1 {
                 rows: Vec::new(),
                 body: None,
                 state: PageAssistToolStateV1::Done,
+                reason: None,
             },
         }],
         cost: None,
@@ -4639,11 +4641,33 @@ async fn a_preview_refusal_runs_nothing_and_gives_the_model_a_closed_sentence() 
     h.settle().await;
     assert!(tools.runs().is_empty());
     let card = card_at(&h, 0).await;
-    assert_eq!(card.state, PageAssistToolStateV1::Refused);
+    assert_eq!(card.state, PageAssistToolStateV1::Failed);
+    assert_eq!(card.reason.as_deref(), Some("private_window"));
     assert!(card.rows.is_empty() && card.body.is_none());
     let (content, is_error) = h.tool_result(1);
     assert!(is_error);
     assert_eq!(content, app_tools::ToolRefusal::Private.message());
+}
+
+#[tokio::test]
+async fn a_wrong_argument_is_named_to_the_model_and_logged_without_a_value() {
+    let h = harness(vec![
+        tool("notes_read", json!({"title": "SECRET-ARGUMENT"})),
+        say("Done."),
+    ]);
+    let tools = fake_tools(&h);
+    *tools.preview_refusal.lock().unwrap() = Some(app_tools::ToolRefusal::Argument("title"));
+    ask_in(&h, SPACE, TAB, "Read notes").await.unwrap();
+    h.settle().await;
+    assert_eq!(card_at(&h, 0).await.reason.as_deref(), Some("argument"));
+    assert!(h.tool_result(1).0.contains("`title`"));
+    let log = h.notes.0.lock().unwrap().join("\n");
+    assert!(
+        log.contains("app_tool name=notes_read verdict=refused ok=false reason=argument"),
+        "{log}"
+    );
+    assert!(!log.contains("SECRET-ARGUMENT"));
+    assert!(log.contains("tool name=notes_read ok=false"), "{log}");
 }
 
 #[tokio::test]

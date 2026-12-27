@@ -318,7 +318,7 @@ pub(super) mod calls {
         match refusal {
             ToolRefusal::Private => "private_window",
             ToolRefusal::Disabled => "disabled",
-            ToolRefusal::Invalid => "invalid",
+            ToolRefusal::Invalid | ToolRefusal::Argument(_) => "invalid",
             ToolRefusal::NotFound => "not_found",
             ToolRefusal::Unavailable => "unavailable",
             ToolRefusal::TooLarge => "too_large",
@@ -459,7 +459,7 @@ pub(super) mod calls {
         let args = Value::Object(arguments.unwrap_or_default());
         let fits = serde_json::to_vec(&args).is_ok_and(|bytes| bytes.len() <= MAX_MESSAGE_BYTES);
         if !fits {
-            return Outcome::refused("invalid", ToolRefusal::Invalid.message());
+            return Outcome::refused("invalid", &ToolRefusal::Invalid.message());
         }
         if !gate.rate.try_take(caller.app_id, Instant::now()) {
             return Outcome::refused("rate_limited", RATE_LIMITED);
@@ -470,7 +470,7 @@ pub(super) mod calls {
         let app = match gate.records.find_app(caller.app_id) {
             Some(Some(app)) => app,
             Some(None) => return Outcome::refused("unknown_app", UNKNOWN_APP),
-            None => return Outcome::refused("unavailable", ToolRefusal::Unavailable.message()),
+            None => return Outcome::refused("unavailable", &ToolRefusal::Unavailable.message()),
         };
         let request = ToolRequest {
             profile: app.profile,
@@ -532,7 +532,7 @@ pub(super) mod calls {
             Ok(Err(refusal)) => Outcome::failed(
                 verdict,
                 &format!("refused:{}", tool_code(refusal)),
-                refusal.message(),
+                &refusal.message(),
             ),
             Err(_) => Outcome::failed(verdict, "timeout", TOO_SLOW),
         }
@@ -599,7 +599,7 @@ pub(super) mod calls {
                 Ok(Ok(preview)) => (preview, None),
                 Ok(Err(refusal)) => {
                     let result = format!("refused:{}", tool_code(refusal));
-                    return Outcome::failed("ask", &result, refusal.message());
+                    return Outcome::failed("ask", &result, &refusal.message());
                 }
                 Err(_) => return Outcome::failed("ask", "timeout", TOO_SLOW),
             },

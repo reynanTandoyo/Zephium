@@ -4568,6 +4568,8 @@ export type PageAssistToolV1 = {
 	rows: PageAssistPreviewRowV1[],
 	body: string | null,
 	state: PageAssistToolStateV1,
+	/**  Why a `Failed` call did not work: a closed code, never text or a value. */
+	reason?: string | null,
 };
 
 export type PageMenuAnswerInput =

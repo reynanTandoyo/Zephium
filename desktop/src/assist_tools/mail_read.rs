@@ -57,17 +57,17 @@ pub(super) fn parse_ref(value: &Value) -> Result<MailRefV1, ToolRefusal> {
         .get("account")
         .and_then(Value::as_str)
         .filter(|account| id_text_ok(account, MAX_ACCOUNT))
-        .ok_or(ToolRefusal::Invalid)?;
+        .ok_or(ToolRefusal::Argument("account"))?;
     let folder = value
         .get("folder")
         .and_then(Value::as_str)
         .filter(|folder| id_text_ok(folder, MAX_FOLDER))
-        .ok_or(ToolRefusal::Invalid)?;
-    let uid = uint_arg(value, "uid", 1, u64::from(u32::MAX)).ok_or(ToolRefusal::Invalid)?;
+        .ok_or(ToolRefusal::Argument("folder"))?;
+    let uid = uint_arg(value, "uid", 1, u64::from(u32::MAX)).ok_or(ToolRefusal::Argument("uid"))?;
     let reference = MailRefV1 {
         account: account.to_owned(),
         folder: folder.to_owned(),
-        uid: u32::try_from(uid).map_err(|_| ToolRefusal::Invalid)?,
+        uid: u32::try_from(uid).map_err(|_| ToolRefusal::Argument("uid"))?,
     };
     zephium_ipc::page_assist::mail_refs_ok(
         zephium_ipc::page_assist::MailScopeV1::Message,
@@ -100,10 +100,10 @@ struct SearchArgs {
     limit: usize,
 }
 
-fn id_arg(args: &Value, key: &str, max: usize) -> Result<Option<String>, ToolRefusal> {
-    let text = opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Invalid)?;
+fn id_arg(args: &Value, key: &'static str, max: usize) -> Result<Option<String>, ToolRefusal> {
+    let text = opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Argument(key))?;
     match text {
-        Some(text) if !id_text_ok(&text, max) => Err(ToolRefusal::Invalid),
+        Some(text) if !id_text_ok(&text, max) => Err(ToolRefusal::Argument(key)),
         other => Ok(other),
     }
 }
@@ -118,18 +118,18 @@ fn parse_search(args: &Value) -> Result<SearchArgs, ToolRefusal> {
     let unread_only = match args.get("unread_only") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(flag)) => *flag,
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument("unread_only")),
     };
     let limit = match args.get("limit") {
         None | Some(Value::Null) => 10,
-        Some(_) => uint_arg(args, "limit", 1, 20).ok_or(ToolRefusal::Invalid)?,
+        Some(_) => uint_arg(args, "limit", 1, 20).ok_or(ToolRefusal::Argument("limit"))?,
     };
     Ok(SearchArgs {
-        query: str_arg(args, "query", MAX_QUERY).ok_or(ToolRefusal::Invalid)?,
+        query: str_arg(args, "query", MAX_QUERY).ok_or(ToolRefusal::Argument("query"))?,
         account: id_arg(args, "account", MAX_ACCOUNT)?,
         folder: id_arg(args, "folder", MAX_FOLDER)?,
         unread_only,
-        limit: usize::try_from(limit).map_err(|_| ToolRefusal::Invalid)?,
+        limit: usize::try_from(limit).map_err(|_| ToolRefusal::Argument("limit"))?,
     })
 }
 
@@ -359,19 +359,47 @@ mod tests {
         let ok = json!({"account": "m1", "folder": "INBOX", "uid": 7});
         let reference = parse_ref(&ok).unwrap();
         assert_eq!((reference.account.as_str(), reference.uid), ("m1", 7));
+        for (bad, name) in [
+            (
+                json!({"account": "", "folder": "INBOX", "uid": 1}),
+                "account",
+            ),
+            (
+                json!({"account": "a".repeat(65), "folder": "INBOX", "uid": 1}),
+                "account",
+            ),
+            (
+                json!({"account": "a".repeat(64), "folder": "f".repeat(257), "uid": 1}),
+                "folder",
+            ),
+            (json!({"account": "m1", "folder": "", "uid": 1}), "folder"),
+            (json!({"account": "m1", "folder": "INBOX", "uid": 0}), "uid"),
+            (
+                json!({"account": "m1", "folder": "INBOX", "uid": -1}),
+                "uid",
+            ),
+            (
+                json!({"account": "m1", "folder": "INBOX", "uid": 4_294_967_296_u64}),
+                "uid",
+            ),
+            (
+                json!({"account": "m1", "folder": "INBOX", "uid": "7"}),
+                "uid",
+            ),
+            (
+                json!({"account": "m\u{7}1", "folder": "INBOX", "uid": 1}),
+                "account",
+            ),
+            (
+                json!({"account": "m1", "folder": "IN\nBOX", "uid": 1}),
+                "folder",
+            ),
+            (json!({"account": "m1", "folder": "INBOX"}), "uid"),
+        ] {
+            assert_eq!(parse_ref(&bad), Err(ToolRefusal::Argument(name)), "{bad}");
+        }
         for bad in [
-            json!({"account": "", "folder": "INBOX", "uid": 1}),
-            json!({"account": "a".repeat(65), "folder": "INBOX", "uid": 1}),
-            json!({"account": "a".repeat(64), "folder": "f".repeat(257), "uid": 1}),
-            json!({"account": "m1", "folder": "", "uid": 1}),
-            json!({"account": "m1", "folder": "INBOX", "uid": 0}),
-            json!({"account": "m1", "folder": "INBOX", "uid": -1}),
-            json!({"account": "m1", "folder": "INBOX", "uid": 4_294_967_296_u64}),
-            json!({"account": "m1", "folder": "INBOX", "uid": "7"}),
-            json!({"account": "m\u{7}1", "folder": "INBOX", "uid": 1}),
-            json!({"account": "m1", "folder": "IN\nBOX", "uid": 1}),
             json!({"account": "m1", "folder": "INBOX", "uid": 1, "bcc": true}),
-            json!({"account": "m1", "folder": "INBOX"}),
             json!([1, 2]),
         ] {
             assert_eq!(parse_ref(&bad), Err(ToolRefusal::Invalid), "{bad}");
@@ -400,20 +428,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!((args.unread_only, args.limit), (true, 20));
-        for bad in [
-            json!({}),
-            json!({"query": ""}),
-            json!({"query": "q".repeat(201)}),
-            json!({"query": "x", "limit": 0}),
-            json!({"query": "x", "limit": 21}),
-            json!({"query": "x", "unread_only": "yes"}),
-            json!({"query": "x", "account": "a".repeat(65)}),
-            json!({"query": "x", "folder": "f".repeat(257)}),
-            json!({"query": "x", "account": "m\n1"}),
-            json!({"query": "x", "bcc": "a@b.c"}),
+        for (bad, name) in [
+            (json!({}), "query"),
+            (json!({"query": ""}), "query"),
+            (json!({"query": "q".repeat(201)}), "query"),
+            (json!({"query": "x", "limit": 0}), "limit"),
+            (json!({"query": "x", "limit": 21}), "limit"),
+            (json!({"query": "x", "unread_only": "yes"}), "unread_only"),
+            (json!({"query": "x", "account": "a".repeat(65)}), "account"),
+            (json!({"query": "x", "folder": "f".repeat(257)}), "folder"),
+            (json!({"query": "x", "account": "m\n1"}), "account"),
         ] {
-            assert_eq!(parse_search(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(
+                parse_search(&bad),
+                Err(ToolRefusal::Argument(name)),
+                "{bad}"
+            );
         }
+        assert_eq!(
+            parse_search(&json!({"query": "x", "bcc": "a@b.c"})),
+            Err(ToolRefusal::Invalid)
+        );
     }
 
     #[test]

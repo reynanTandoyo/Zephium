@@ -554,6 +554,9 @@ pub struct PageAssistToolV1 {
     pub rows: Vec<PageAssistPreviewRowV1>,
     pub body: Option<String>,
     pub state: PageAssistToolStateV1,
+    /// Why a `Failed` call did not work: a closed code, never text or a value.
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 impl PageAssistToolV1 {
@@ -562,13 +565,20 @@ impl PageAssistToolV1 {
     /// with no control characters; at most 12 rows, each with a label of at
     /// most 40 characters and a value of at most 2,000 characters; and a body
     /// of at most 24 KiB. Line breaks and tabs are allowed in row values and
-    /// the body, and no other control character is.
+    /// the body, and no other control character is. A reason is 1 to 32 bytes
+    /// of lowercase letters and `_`.
     pub fn is_valid(&self) -> bool {
         let name_ok = (1..=64).contains(&self.name.len())
             && self
                 .name
                 .bytes()
                 .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+        let reason_ok = self.reason.as_ref().is_none_or(|reason| {
+            (1..=32).contains(&reason.len())
+                && reason
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+        });
         let label_ok = self.label.chars().count() <= PAGE_ASSIST_MAX_TOOL_LABEL_CHARS
             && !self.label.chars().any(char::is_control);
         let rows_ok = self.rows.len() <= PAGE_ASSIST_MAX_TOOL_ROWS
@@ -587,7 +597,7 @@ impl PageAssistToolV1 {
                     .chars()
                     .any(|c| c.is_control() && c != '\n' && c != '\t')
         });
-        name_ok && label_ok && rows_ok && body_ok
+        reason_ok && name_ok && label_ok && rows_ok && body_ok
     }
 }
 
@@ -1045,6 +1055,7 @@ mod tests {
             }],
             body: Some("Hello,\nsee you\tsoon".into()),
             state: PageAssistToolStateV1::Asking,
+            reason: None,
         }
     }
 
