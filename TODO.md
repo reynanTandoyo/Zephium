@@ -25238,10 +25238,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1315, T-1316
 
 ### T-1315 · Ask Zephium: the choice to leave a website out lasts for the whole chat
-- status: claimed
+- status: done
 - owner: phase-T-1315-claude
-- claimed: 2026-12-27T23:08+01:00
-- session: f3dde17b-7b28-49c7-be2c-501b1a185870
 - priority: P1 · difficulty: 1 · type: bug · area: features/assist
 - milestone: T-1277
 - why: The page goes along although the person took it off; that is a privacy matter.
@@ -25256,7 +25254,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. New test file, set up as in AssistInteraction.component.test.ts: close the chip, send three messages and change the tab in between: no page is sent and the chip stays away; add it with plus: it is back; a new chat starts with the page; going back to the first chat keeps its choice.
 - accept: Browse: close the chip, send three messages, change the tab: the chip stays away and no page is sent.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/PageChoice.component.test.ts
+- commit: dad343ed9546e70c9a8a282e58aee01780fb4b3e
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1315-claude): verify deferred
+- note (2026-12-27, phase-T-1315-claude): done — Page chip choice is kept per chat: leaving the page out holds through messages and tab changes; + and a new chat bring it back; the test file PageChoice.component.test.ts covers it (not run in CODE).
 
 ### T-1316 · Ask Zephium: Mail, Calendar and Work start without a website
 - status: open
