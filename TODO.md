@@ -27282,10 +27282,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase): done — verify passed again after give-back
 
 ### T-1402 · AI tools: a list that ends at its limit says that there is more
-- status: claimed
+- status: done
 - owner: phase-T-1402-claude
-- claimed: 2026-12-28T00:01+01:00
-- session: 021f39ec-91c4-49d0-86ba-aa903e5dec9f
 - priority: P1 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1276
 - why: Found in T-1318: 20 mails of 900 look like all of them, so the AI answers wrongly.
@@ -27300,8 +27298,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in each file: fewer rows than the limit, exactly the limit, one more; the byte limit is kept.
 - accept: The AI can tell a complete list from a cut one.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 2806c670c57da1ad8077495fd80cff192f451e30
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1402-claude): verify deferred
+- note (2026-12-28, phase-T-1402-claude): done — Lists that end at their limit say so: one row more is asked, the limit is shown. mail_list closes with (there are more; ask for the next ones with before_uid N) where N is the last row shown, and (there may be more) when the 50-row source cap is hit; mail_search and tasks_list close with (there are more; ask for the next ones). Tests in each file: fewer, exact, one more, cap and the byte bound. Three files only. cargo fmt --check and cargo check -p zephium-desktop --lib --tests --locked passed; cargo test not run here (TEST phase).
 
 ### T-1403 · Copy to the clipboard has a command
 - status: open
