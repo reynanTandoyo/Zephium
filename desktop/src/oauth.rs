@@ -863,6 +863,13 @@ pub(crate) async fn oauth_sign_out(caller: WebviewWindow, account: String) -> Re
 mod tests {
     use super::*;
 
+    /// The tests of one program share the few places for kept sign-ins, and one of
+    /// them fills all of them. Each test that keeps one takes its turn.
+    fn grants_turn() -> std::sync::MutexGuard<'static, ()> {
+        static TURN: Mutex<()> = Mutex::new(());
+        TURN.lock().unwrap_or_else(|broken| broken.into_inner())
+    }
+
     #[test]
     fn a_refused_token_request_names_its_cause_without_the_address() {
         // A closed local port: the request never leaves (T-971).
@@ -905,6 +912,7 @@ mod tests {
 
     #[test]
     fn a_grants_identity_is_read_without_taking_it() {
+        let _turn = grants_turn();
         let mut signed_in = grant_for(3600, vec![Purpose::Mail, Purpose::Calendar]);
         signed_in.account_email = Some("me@example.com".into());
         let handle = keep_grant(signed_in).unwrap();
@@ -940,6 +948,7 @@ mod tests {
 
     #[test]
     fn grant_handles_are_single_use_and_bounded() {
+        let _turn = grants_turn();
         let handle = keep_grant(grant(3600)).unwrap();
         assert!(peek_grant(&handle, Purpose::Mail).is_some());
         assert!(take_grant(&handle).is_some());
@@ -957,6 +966,7 @@ mod tests {
 
     #[test]
     fn one_sign_in_serves_a_mail_and_a_calendar_account_once_each() {
+        let _turn = grants_turn();
         let handle = keep_grant(grant_for(3600, vec![Purpose::Mail, Purpose::Calendar])).unwrap();
         // Mail first: its token was issued for mail and is kept.
         let mail = take_grant_for(&handle, Purpose::Mail).unwrap();
@@ -980,6 +990,7 @@ mod tests {
 
     #[test]
     fn a_purpose_the_sign_in_did_not_ask_for_takes_nothing() {
+        let _turn = grants_turn();
         let handle = keep_grant(grant(3600)).unwrap();
         assert!(take_grant_for(&handle, Purpose::Calendar).is_none());
         assert!(grant_config(&handle, Purpose::Calendar).is_none());
@@ -990,6 +1001,7 @@ mod tests {
 
     #[test]
     fn calendar_can_go_first_and_the_second_take_gets_an_expired_token() {
+        let _turn = grants_turn();
         let handle = keep_grant(grant_for(3600, vec![Purpose::Calendar, Purpose::Mail])).unwrap();
         // The access token belongs to calendar, so it cannot test a mail login.
         assert!(peek_grant(&handle, Purpose::Mail).is_none());
@@ -1003,6 +1015,7 @@ mod tests {
 
     #[test]
     fn an_expiring_access_token_is_not_offered_for_testing() {
+        let _turn = grants_turn();
         let handle = keep_grant(grant(30)).unwrap();
         assert!(peek_grant(&handle, Purpose::Mail).is_none());
         drop(take_grant(&handle));
