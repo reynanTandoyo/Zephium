@@ -200,8 +200,34 @@ impl TabPreferences {
 struct KeptSlot {
     placement: Placement,
     url: url::Url,
+    /// The own name the person gave the Essential, kept with its start page.
+    name: Option<String>,
     title: String,
     before: Option<ItemId>,
+}
+
+/// The title a closed Essential is kept under: the name the person gave it;
+/// else the title of its tab while the tab is on its start page; else the
+/// catalog title of that address; else its host.
+fn kept_title(
+    name: Option<&str>,
+    start: &url::Url,
+    shown: Option<&url::Url>,
+    tab_title: &str,
+) -> String {
+    if let Some(name) = name {
+        return name.to_owned();
+    }
+    if shown == Some(start) && !tab_title.is_empty() {
+        return tab_title.to_owned();
+    }
+    if let Some(site) = kept_sites::KEPT_SITES
+        .iter()
+        .find(|site| url::Url::parse(site.url).ok().as_ref() == Some(start))
+    {
+        return site.title.to_owned();
+    }
+    start.host_str().unwrap_or(start.as_str()).to_owned()
 }
 
 impl Shell {
@@ -404,6 +430,10 @@ impl Shell {
             .iter()
             .position(|x| *x == id);
         let mut fx = self.items.remove(id);
+        if kept.is_some() {
+            // The ended id leaves the list; the restored tab is remembered below.
+            self.forget_essential(id);
+        }
         if let Some(closed) = closed {
             self.remember_closed(closed);
         }
@@ -422,7 +452,8 @@ impl Shell {
         native
     }
 
-    /// Where an Essential sits, so closing it can leave it there unloaded.
+    /// Where an Essential sits, so closing it can leave it there unloaded: at
+    /// its start page, not at the address its tab was last on.
     fn kept_slot(&self, id: ItemId) -> Option<KeptSlot> {
         let item = self.items.get(id)?;
         let tab = item.tab()?;
@@ -434,16 +465,24 @@ impl Shell {
         }
         let roots = self.items.roots(item.placement);
         let at = roots.iter().position(|candidate| *candidate == id)?;
+        let url = self.start_page_of(id)?;
+        let name = self
+            .essential_pages
+            .get(id)
+            .and_then(|page| page.name.clone());
+        let title = kept_title(name.as_deref(), &url, tab.url.as_ref(), &tab.title);
         Some(KeptSlot {
             placement: item.placement,
-            url: tab.url.clone()?,
-            title: tab.title.clone(),
+            url,
+            name,
+            title,
             before: roots.get(at + 1).copied(),
         })
     }
 
     /// A new id, not the closed one: the closed view's native teardown may
-    /// still be in flight, and an id is never reused across views.
+    /// still be in flight, and an id is never reused across views. The new id
+    /// is remembered as the Essential's start page, with the same own name.
     fn restore_kept_slot(&mut self, kept: KeptSlot) {
         for _ in 0..8 {
             let id = ItemId::generate();
@@ -451,6 +490,7 @@ impl Shell {
                 .items
                 .insert_unloaded_tab(id, kept.placement, kept.url.clone(), &kept.title)
             {
+                self.remember_essential(id, &kept.url, kept.name.clone());
                 if let Some(before) = kept.before {
                     self.items
                         .move_tab_to_root(id, kept.placement, Some(before));

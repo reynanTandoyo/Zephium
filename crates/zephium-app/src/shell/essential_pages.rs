@@ -200,7 +200,6 @@ impl Shell {
 
     /// Fork: the start page of Essential `id`: the address it was made with,
     /// else the address of its tab.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by T-1310"))]
     pub(super) fn start_page_of(&self, id: ItemId) -> Option<url::Url> {
         self.essential_pages
             .get(id)
