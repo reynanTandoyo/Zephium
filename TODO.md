@@ -24602,12 +24602,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): done — Written directly in main by the orchestrator
 
 ### T-1265 · Milestone: Essentials open their own start page and can be edited
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: milestone · area: essentials
 - goal: Clicking a closed Essential opens the start page the person chose (YouTube opens youtube.com, not the last video), and each Essential's name and address can be changed by right click and in Settings.
 - summary: reynan found on 2026-12-26 that the YouTube Essential opens a random video. Essentials get a fixed start page plus an Edit window and a list in Settings.
+- commit: 58b06984e
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): done — Checked in the installed app: all 7 Essentials repaired on the first start; YouTube on another page, closed and clicked opens youtube.com; add, edit, remove in Settings and by right click; start page and name survive a restart; no message moves the list.
 
 ### T-1266 · Essentials 1: each Essential keeps a fixed start page and opens it
 - status: done

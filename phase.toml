@@ -33,6 +33,11 @@ max_build_cache_gb = 40
 # crates stay, so the next cycle does not compile from zero (T-1274).
 clean_cmd = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fork/phase-clean.ps1"
 
+# The one test target that may run in CODE: it writes the TypeScript interface file from
+# the Rust types, so interface tasks can use new commands at once (T-1265 had to wait).
+# The orchestrator runs it in the main checkout; same settings as rust_args, same cache.
+allowed_in_code = ["""cargo test --config "env.AWS_LC_SYS_PREBUILT_NASM='1'" --config "profile.dev.debug='line-tables-only'" --config "profile.dev.package.'*'.debug=false" -p zephium-desktop --locked export_typescript_bindings"""]
+
 # Quick checks, one after another before the tests; the first that fails stops the run.
 # clippy has the same settings as rust_args below, so both share one compile cache: the
 # ready assembler output of aws-lc (T-1195, no NASM needed), and only file and line as debug
