@@ -25323,14 +25323,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1317-claude): done — Ask Zephium offers mail_accounts, mail_folders, mail_list, mail_label, calendar_calendars and mail_invitation once each; the prompt names mail_accounts and mail_folders for moves; outside names unchanged (pinned by a test). Clippy -D warnings on zephium-desktop and the land check pass; cargo test not run here (TEST phase).
 
 ### T-1318 · A shortened list of folders or mails says that it is shortened
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1318-claude
+- claimed: 2026-12-27T23:25+01:00
+- session: ddaf216c-cbe6-4a8c-84f5-500da64a4f13
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1278
 - why: The AI believes a cut list is complete.
 - summary: When a result does not fit, its last line says how many entries are missing.
 - depends: T-1317
-- files: desktop/src/assist_tools/common.rs,desktop/src/mcp_server/tools/mail.rs
+- files: desktop/src/assist_tools/common.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/assist_tools/mod.rs
 - steps:
   1. common.rs, join_bounded: when lines are left out, end with the line "(<n> more not shown)", inside MAX_RESULT_BYTES.
   2. mcp_server/tools/mail.rs has its own copies of one_line and join_bounded: delete them and use the ones of assist_tools::common (make both pub(crate)).
@@ -25338,10 +25340,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A list that is cut names how many entries are missing.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): forced set (owner was phase-T-1318-claude)
 
 ### T-1319 · A move to a folder that does not exist names the folders there are
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1319-claude
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1278
 - why: The AI can then correct itself in one step.
@@ -25356,7 +25359,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Put the matching into a pure function (name, folders) and test it: exact, capital letters, last part, two candidates, none.
 - accept: mail_move with a wrong name moves nothing and lists the folders.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 8aabb9427e48945546a7746d0bd0db3c0d8da796
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1319-claude): verify deferred
+- note (2026-12-27, phase-T-1319-claude): done — Move with a missing folder: the folders of each account are asked once before anything moves; exact path, capital-letter twin or unique last part is used, otherwise nothing moves and the answer lists up to 60 folder paths. Archive and Trash unchanged. Pure resolve_folder with tests for exact, capital letters, last part, two candidates and none; cargo test not run in CODE (TEST phase).
 
 ### T-1279 · Milestone: the AI can do what matters in Mail, Calendar and the browser, with few tools
 - status: open
