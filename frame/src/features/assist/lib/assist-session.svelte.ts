@@ -121,6 +121,8 @@ export class AssistSession {
   picking = $state<string | null>(null);
   /** The page chip's choice per chat, by conversation id: "off" once the person took the page off, "on" once they added it back. A chat with no entry takes its page. */
   private pageChoice = $state.raw<Readonly<Record<string, "on" | "off">>>({});
+  /** The shown chat's Space is in Work, Mail or Calendar, which has no website in front of it. The panel keeps it in step with the page. */
+  inMode = $state(false);
   /** Other tabs of the Space the person attached to the next message. */
   others = $state.raw<string[]>([]);
   selectionOn = $state(false);
@@ -180,9 +182,13 @@ export class AssistSession {
     return this.status?.availability === "ready" && !!this.status.page;
   }
 
-  /** The person took the page off this chat; it stays off for the whole chat until they add it back. */
+  /**
+   * The person took the page off this chat; it stays off for the whole chat until they add it back.
+   * A chat with no choice starts without the page in Work, Mail or Calendar.
+   */
   get pageOff(): boolean {
-    return this.pageChoice[this.conversation.id] === "off";
+    const choice = this.pageChoice[this.conversation.id];
+    return choice === "off" || (choice === undefined && this.inMode);
   }
 
   get pageAttached(): boolean {

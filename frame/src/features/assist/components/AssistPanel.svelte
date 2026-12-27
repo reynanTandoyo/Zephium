@@ -98,6 +98,11 @@
     const urls = new Map(tabs.tabs().map((tab) => [tab.id, tab.url]));
     session?.forget((tab) => urls.get(tab));
   });
+  // Work, Mail and Calendar have no website in front of them, so a chat there
+  // sends no page until the person adds one (T-1316).
+  $effect(() => {
+    if (session) session.inMode = surface.isModePage(surface.currentPage());
+  });
 
   let view = $state<"thread" | "history" | "styles">("thread");
   /** A Mail ask Rust refused until the person answers the notice for its AI app. */

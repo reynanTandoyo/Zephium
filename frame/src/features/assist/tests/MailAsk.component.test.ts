@@ -25,7 +25,9 @@ const native = vi.hoisted(() => ({
 }));
 
 vi.mock("$domain/tabs", async () => ({ tabs: (await import("./tabs-stub.svelte")).tabs }));
-vi.mock("$domain/surface", () => ({ surface: { open: async () => true } }));
+vi.mock("$domain/surface", () => ({
+  surface: { open: async () => true, currentPage: () => null, isModePage: () => false },
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   const { models } = await import("$shared/testing/work-models");

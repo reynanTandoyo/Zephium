@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
+import { SvelteMap } from "svelte/reactivity";
 import "$styles/global.css";
 import type { PageAssistStatusV1 } from "$shared/ipc/bindings";
 import { PROFILE } from "$shared/testing/work-models";
@@ -11,6 +12,8 @@ import { SPACE, TAB, person, reply, status, text } from "./fixtures";
 const OTHER = "tab-2";
 const OTHER_CHAT = "c2";
 const GITHUB = { tab: OTHER, host: "github.com", title: "Zephium · GitHub" };
+/** The browser page in front, read reactively so the panel follows a change of mode. */
+const shown = new SvelteMap<string, string | null>([["page", null]]);
 
 const native = vi.hoisted(() => ({
   status: null as PageAssistStatusV1 | null,
@@ -37,7 +40,14 @@ const native = vi.hoisted(() => ({
 }));
 
 vi.mock("$domain/tabs", async () => ({ tabs: (await import("./tabs-stub.svelte")).tabs }));
-vi.mock("$domain/surface", () => ({ surface: { open: native.surface } }));
+vi.mock("$domain/surface", () => ({
+  surface: {
+    open: native.surface,
+    currentPage: () => shown.get("page") ?? null,
+    isModePage: (current: string | null) =>
+      current === "work" || current === "mail" || current === "calendar",
+  },
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   const { models } = await import("$shared/testing/work-models");
@@ -71,6 +81,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   native.statusCalls = 0;
+  shown.set("page", null);
   setTabs({
     tabs: [tab(TAB, "https://news.ycombinator.com/", "Hacker News")],
     active: TAB,
@@ -179,4 +190,58 @@ test("a new chat starts with the page; the first chat keeps its choice when it i
     .element(screen.getByRole("button", { name: "Remove news.ycombinator.com" }))
     .not.toBeInTheDocument();
   await say("Back again", []);
+});
+
+/** A message the field sends, with the attachments Rust is asked to take along. */
+async function say(
+  field: Awaited<ReturnType<typeof open>>["field"],
+  words: string,
+  attachments: unknown[],
+) {
+  const sent = native.ask.mock.calls.length + 1;
+  await field.fill(words);
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => native.ask.mock.calls.length).toBe(sent);
+  await expect.element(field).toHaveValue("");
+  expect(native.ask).toHaveBeenLastCalledWith(
+    expect.objectContaining({ text: words, attachments }),
+  );
+}
+
+test("Mail starts without the page: no chip and nothing sent; + brings it back and it stays in Calendar", async () => {
+  shown.set("page", "mail");
+  const { screen, field } = await open(
+    status([], { conversation: { id: "c-mail", title: null, messages: [], seq: 0 } }),
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "Remove news.ycombinator.com" }))
+    .not.toBeInTheDocument();
+  await say(field, "Read my mail", []);
+
+  await screen.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("menuitem", { name: "Attach this page" }).click();
+  const chip = screen.getByRole("button", { name: "Remove news.ycombinator.com" });
+  await expect.element(chip).toBeVisible();
+
+  shown.set("page", "calendar");
+  await new Promise(requestAnimationFrame);
+  await expect.element(chip).toBeVisible();
+  await say(field, "Add it to my calendar", [{ kind: "page", tab: TAB }]);
+});
+
+test("Work starts without the page, and Browse brings it back to a chat that never took it off", async () => {
+  shown.set("page", "work");
+  const { screen, field } = await open(
+    status([], { conversation: { id: "c-work", title: null, messages: [], seq: 0 } }),
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "Remove news.ycombinator.com" }))
+    .not.toBeInTheDocument();
+
+  shown.set("page", null);
+  await new Promise(requestAnimationFrame);
+  await expect
+    .element(screen.getByRole("button", { name: "Remove news.ycombinator.com" }))
+    .toBeVisible();
+  await say(field, "Back in Browse", [{ kind: "page", tab: TAB }]);
 });
