@@ -6,11 +6,17 @@
 
 use serde_json::{json, Map, Value};
 use zephium_calendar::jiff::tz::TimeZone;
+use zephium_work_composition::page_assist::app_groups::{kinds_ok, GROUPS};
 use zephium_work_composition::page_assist::app_tools::ToolSpec;
 
 use super::{
     browser, calendar_read, calendar_write, data, mail_org, mail_read, mail_send, notes, pdf,
     sandbox, settings, tasks,
+};
+
+use crate::mcp_server::tools::{
+    calendar as mcp_calendar, invitation as mcp_invitation, mail as mcp_mail,
+    mail_write as mcp_write,
 };
 
 /// A pure check of a call: whether the tool accepts these arguments.
@@ -218,4 +224,59 @@ fn every_check_refuses_an_open_or_empty_call() {
             );
         }
     }
+}
+
+/// Tools that stay single: no group takes them.
+const UNGROUPED: &[&str] = &["pdf_list_open", "pdf_read", "run_sandbox_script"];
+
+/// The specs of every tool a row may name: Ask's adapters and the ones written
+/// for outside AI apps, each name once.
+fn grouped_specs() -> Vec<ToolSpec> {
+    let mut specs: Vec<ToolSpec> = adapters()
+        .into_iter()
+        .flat_map(|adapter| adapter.specs)
+        .collect();
+    let outside = [
+        mcp_mail::tool_specs(),
+        mcp_mail::label_specs(),
+        mcp_calendar::tool_specs(),
+        mcp_invitation::tool_specs(),
+        mcp_write::tool_specs(),
+    ];
+    for spec in outside.into_iter().flatten() {
+        if specs.iter().all(|known| known.def.name != spec.def.name) {
+            specs.push(spec);
+        }
+    }
+    specs
+}
+
+#[test]
+fn every_row_and_every_tool_fit_together() {
+    let specs = grouped_specs();
+    let rows = super::rows();
+    for row in rows {
+        assert!(
+            specs.iter().any(|spec| spec.def.name == row.inner),
+            "{}: a row without a tool",
+            row.inner
+        );
+        assert!(
+            GROUPS.iter().any(|group| group.name == row.group),
+            "{}: no such group",
+            row.group
+        );
+        let same = rows
+            .iter()
+            .filter(|other| other.group == row.group && other.action == row.action)
+            .count();
+        assert_eq!(same, 1, "{} {}: an action twice", row.group, row.action);
+    }
+    for spec in &specs {
+        let name = spec.def.name.as_str();
+        let count = rows.iter().filter(|row| row.inner == name).count();
+        let expected = usize::from(!UNGROUPED.contains(&name));
+        assert_eq!(count, expected, "{name}: rows");
+    }
+    assert_eq!(kinds_ok(rows, &specs), Ok(()));
 }

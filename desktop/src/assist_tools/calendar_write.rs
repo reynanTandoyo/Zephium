@@ -17,6 +17,7 @@ use zephium_calendar::jiff::tz::TimeZone;
 use zephium_calendar::jiff::{Span, Timestamp};
 use zephium_calendar::model::{Event, EventTime, TimeKind};
 use zephium_calendar::CalendarError;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, opt_str_arg, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
     ToolRefusal, ToolRequest, ToolSpec,
@@ -40,6 +41,33 @@ const MAX_DAYS: i64 = 14;
 /// `[calendar, uid]`. The MCP server cuts it off and keeps it for Undo.
 const CREATED_REF: &str = "event-ref: ";
 const REMINDERS: [u32; 6] = [0, 5, 10, 15, 30, 60];
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "calendar_change",
+        action: "create",
+        inner: "calendar_create",
+        outside: true,
+    },
+    Row {
+        group: "calendar_change",
+        action: "update",
+        inner: "calendar_update",
+        outside: true,
+    },
+    Row {
+        group: "calendar_delete",
+        action: "event",
+        inner: "calendar_delete",
+        outside: true,
+    },
+    Row {
+        group: "calendar_invite",
+        action: "respond",
+        inner: "calendar_respond",
+        outside: true,
+    },
+];
 
 pub(crate) struct CalendarWriteTools {
     app: tauri::AppHandle,

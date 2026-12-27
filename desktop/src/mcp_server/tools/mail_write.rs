@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use zephium_core::work::model::WorkModelTool;
 use zephium_ipc::page_assist::{MailRefV1, MailScopeV1};
 use zephium_mail::model::{Address, Draft};
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
 };
@@ -34,6 +35,27 @@ const MAX_REF_ACCOUNT: usize = 64;
 const MAX_REF_FOLDER: usize = 256;
 /// Most characters of the original subject on the card.
 const ORIGINAL_SUBJECT_CHARS: usize = 120;
+
+pub(crate) const ROWS: &[Row] = &[
+    Row {
+        group: "mail_write",
+        action: "draft",
+        inner: "mail_draft",
+        outside: true,
+    },
+    Row {
+        group: "mail_write",
+        action: "reply",
+        inner: "mail_reply",
+        outside: true,
+    },
+    Row {
+        group: "mail_write",
+        action: "forward",
+        inner: "mail_forward",
+        outside: true,
+    },
+];
 
 /// The mail writing tools of the AI apps server, registered in the catalog.
 pub(crate) struct McpMailWriteTools;
@@ -405,7 +427,7 @@ fn spec(
     }
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(crate) fn tool_specs() -> Vec<ToolSpec> {
     let account = json!({"type": "string", "maxLength": MAX_REF_ACCOUNT});
     let to = json!({
         "type": "array", "minItems": 1, "maxItems": MAX_RECIPIENTS,

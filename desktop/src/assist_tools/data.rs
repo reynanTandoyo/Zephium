@@ -14,6 +14,7 @@ use zephium_core::bookmarks::{BookmarkEntry, BookmarkReply, BookmarkRequest};
 use zephium_core::downloads::{DownloadCall, DownloadCompletion, DownloadResponse};
 use zephium_core::ids::ProfileId;
 use zephium_core::ports::store::Store as _;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
     ToolRequest, ToolSpec,
@@ -35,6 +36,39 @@ const MAX_TITLE: usize = 200;
 const TITLE_CHARS: usize = 100;
 /// Longest wait for the shell to answer a download list.
 const DOWNLOAD_WAIT: Duration = Duration::from_secs(8);
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "saved_find",
+        action: "bookmarks",
+        inner: "bookmarks_search",
+        outside: true,
+    },
+    Row {
+        group: "saved_change",
+        action: "add_bookmark",
+        inner: "bookmark_add",
+        outside: true,
+    },
+    Row {
+        group: "browser_delete",
+        action: "bookmark",
+        inner: "bookmark_remove",
+        outside: true,
+    },
+    Row {
+        group: "saved_find",
+        action: "history",
+        inner: "history_search",
+        outside: false,
+    },
+    Row {
+        group: "saved_find",
+        action: "downloads",
+        inner: "downloads_list",
+        outside: false,
+    },
+];
 
 pub(crate) struct DataTools {
     app: tauri::AppHandle,

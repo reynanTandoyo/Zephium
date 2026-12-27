@@ -7,4 +7,4 @@ pub(super) mod browse_classify;
 pub(crate) mod calendar;
 pub(crate) mod invitation;
 pub(crate) mod mail;
-pub(super) mod mail_write;
+pub(crate) mod mail_write;

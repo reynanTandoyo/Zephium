@@ -13,6 +13,7 @@ use zephium_calendar::api::CalendarOccurrenceV1;
 use zephium_calendar::jiff::civil::{Date, DateTime, Weekday};
 use zephium_calendar::jiff::{Span, Timestamp, Zoned};
 use zephium_core::ports::store::Store as _;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, opt_str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
     ToolRequest, ToolSpec,
@@ -29,6 +30,21 @@ const LIST_DAYS: i64 = 62;
 /// Most days `calendar_free_slots` covers, counting both ends.
 const FREE_DAYS: i64 = 14;
 const TITLE_CHARS: usize = 100;
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "calendar_find",
+        action: "list",
+        inner: "calendar_list",
+        outside: true,
+    },
+    Row {
+        group: "calendar_find",
+        action: "free_slots",
+        inner: "calendar_free_slots",
+        outside: true,
+    },
+];
 
 pub(crate) struct CalendarReadTools {
     app: tauri::AppHandle,

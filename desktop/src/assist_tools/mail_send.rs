@@ -9,6 +9,7 @@
 //! are decided by the service's permission rules before `run` is called.
 
 use serde_json::{json, Value};
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
     MAX_RESULT_BYTES,
@@ -25,6 +26,21 @@ const MAX_RECIPIENTS: usize = 20;
 const MAX_ADDRESS: usize = 254;
 const MAX_SUBJECT: usize = 200;
 const MAX_BODY_BYTES: usize = 24 * 1024;
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "mail_write",
+        action: "compose",
+        inner: "mail_compose",
+        outside: false,
+    },
+    Row {
+        group: "mail_send",
+        action: "send",
+        inner: "mail_send",
+        outside: true,
+    },
+];
 
 pub(crate) struct MailSendTools {
     app: tauri::AppHandle,

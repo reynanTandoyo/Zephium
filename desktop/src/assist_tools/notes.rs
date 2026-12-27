@@ -14,6 +14,7 @@ use tauri::Manager as _;
 use zephium_core::ids::ProfileId;
 use zephium_core::notes::{valid_revision, NoteCall, NoteError, NoteQuery, NoteResponse};
 use zephium_core::ports::store::Store as _;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     cut, only_keys, opt_str_arg, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput,
     ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
@@ -36,6 +37,39 @@ const WAIT: Duration = Duration::from_secs(8);
 /// What the model reads when the note changed under it.
 const CONFLICT: &str = "The note changed since you read it. Read it again before editing.";
 const TOO_LONG: &str = "This note is too long to edit here.";
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "personal_find",
+        action: "notes",
+        inner: "notes_search",
+        outside: false,
+    },
+    Row {
+        group: "personal_find",
+        action: "note",
+        inner: "note_read",
+        outside: false,
+    },
+    Row {
+        group: "personal_change",
+        action: "create_note",
+        inner: "note_create",
+        outside: false,
+    },
+    Row {
+        group: "personal_change",
+        action: "edit_note",
+        inner: "note_edit",
+        outside: false,
+    },
+    Row {
+        group: "personal_change",
+        action: "delete_note",
+        inner: "note_delete",
+        outside: false,
+    },
+];
 
 pub(crate) struct NotesTools {
     app: tauri::AppHandle,

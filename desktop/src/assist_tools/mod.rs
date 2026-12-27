@@ -7,8 +7,9 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     AppTools, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
 };
@@ -18,20 +19,37 @@ use crate::mcp_server::tools::calendar::McpCalendarTools;
 use crate::mcp_server::tools::invitation::McpInvitationTools;
 use crate::mcp_server::tools::mail::{McpLabelTools, McpMailTools};
 
+mod app_views;
 mod browser;
+mod calendar_files;
+mod calendar_guests;
+mod calendar_more;
 mod calendar_read;
+mod calendar_series;
 mod calendar_write;
 pub(crate) mod common;
 #[cfg(test)]
 mod contract_tests;
 mod data;
+mod downloads;
+mod mail_drafts;
+mod mail_files;
+mod mail_folders;
+mod mail_later;
+mod mail_more;
 mod mail_org;
+mod mail_people;
 mod mail_read;
+mod mail_rules;
 mod mail_send;
 mod notes;
+mod page_tools;
 mod pdf;
 mod sandbox;
+mod saved;
 mod settings;
+mod spaces;
+mod tabs;
 mod tasks;
 
 /// Every adapter, in the order they were registered. A tool name offered twice
@@ -99,6 +117,48 @@ impl AppTools for Composite {
     }
 }
 
+/// The group rows of every adapter, in a fixed order. A row whose tool the
+/// caller does not offer is skipped by `app_groups::offered`.
+pub(crate) fn rows() -> &'static [Row] {
+    static ROWS: LazyLock<Vec<Row>> = LazyLock::new(|| {
+        [
+            browser::ROWS,
+            mail_read::ROWS,
+            mail_org::ROWS,
+            mail_send::ROWS,
+            calendar_read::ROWS,
+            calendar_write::ROWS,
+            crate::mcp_server::tools::mail::ROWS,
+            crate::mcp_server::tools::calendar::ROWS,
+            crate::mcp_server::tools::invitation::ROWS,
+            crate::mcp_server::tools::mail_write::ROWS,
+            notes::ROWS,
+            tasks::ROWS,
+            settings::ROWS,
+            data::ROWS,
+            mail_folders::ROWS,
+            mail_more::ROWS,
+            mail_later::ROWS,
+            mail_drafts::ROWS,
+            mail_files::ROWS,
+            mail_people::ROWS,
+            mail_rules::ROWS,
+            calendar_more::ROWS,
+            calendar_series::ROWS,
+            calendar_guests::ROWS,
+            calendar_files::ROWS,
+            tabs::ROWS,
+            spaces::ROWS,
+            saved::ROWS,
+            downloads::ROWS,
+            page_tools::ROWS,
+            app_views::ROWS,
+        ]
+        .concat()
+    });
+    &ROWS
+}
+
 /// The adapters registered so far. Each adapter task adds one `mod x;` line
 /// above and one `members.push(Arc::new(x::XTools::new(..)))` line here.
 pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStore>) -> Composite {
@@ -123,6 +183,23 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(tasks::TasksTools::new(app.clone(), store.clone())),
         Arc::new(settings::SettingsTools::new(app.clone(), store.clone())),
         Arc::new(data::DataTools::new(app.clone(), store.clone())),
+        Arc::new(mail_folders::MailFoldersTools::new(app.clone())),
+        Arc::new(mail_more::MailMoreTools::new(app.clone())),
+        Arc::new(mail_later::MailLaterTools::new(app.clone())),
+        Arc::new(mail_drafts::MailDraftsTools::new(app.clone())),
+        Arc::new(mail_files::MailFilesTools::new(app.clone())),
+        Arc::new(mail_people::MailPeopleTools::new(app.clone())),
+        Arc::new(mail_rules::MailRulesTools::new(app.clone())),
+        Arc::new(calendar_more::CalendarMoreTools::new(app.clone())),
+        Arc::new(calendar_series::CalendarSeriesTools::new(app.clone())),
+        Arc::new(calendar_guests::CalendarGuestsTools::new(app.clone())),
+        Arc::new(calendar_files::CalendarFilesTools::new(app.clone())),
+        Arc::new(tabs::TabsTools::new(app.clone())),
+        Arc::new(spaces::SpacesTools::new(app.clone())),
+        Arc::new(saved::SavedTools::new(app.clone(), store.clone())),
+        Arc::new(downloads::DownloadsTools::new(app.clone(), store.clone())),
+        Arc::new(page_tools::PageTools::new(app.clone())),
+        Arc::new(app_views::AppViewsTools::new(app.clone())),
         Arc::new(sandbox::SandboxTools::new(store)),
     ];
     Composite::new(members)

@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 use zephium_core::ports::store::Store as _;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
     ToolSpec,
@@ -185,6 +186,21 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
     ]
 }
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "personal_find",
+        action: "settings",
+        inner: "settings_read",
+        outside: false,
+    },
+    Row {
+        group: "app_control",
+        action: "change_setting",
+        inner: "settings_change",
+        outside: false,
+    },
+];
 
 pub(crate) struct SettingsTools {
     app: tauri::AppHandle,

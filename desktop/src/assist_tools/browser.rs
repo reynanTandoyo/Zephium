@@ -8,6 +8,7 @@
 use serde_json::{json, Value};
 use tauri::Manager as _;
 use zephium_core::ids::{ItemId, SpaceId};
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
     ToolSpec,
@@ -27,6 +28,27 @@ const MAX_LINES: usize = 120;
 const TITLE_CHARS: usize = 80;
 /// Longest tab id the tools accept, in bytes.
 const MAX_TAB_ID: usize = 64;
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "tabs_find",
+        action: "list",
+        inner: "list_all_tabs",
+        outside: true,
+    },
+    Row {
+        group: "tabs_change",
+        action: "focus",
+        inner: "focus_tab",
+        outside: true,
+    },
+    Row {
+        group: "tabs_change",
+        action: "close",
+        inner: "close_tab",
+        outside: true,
+    },
+];
 
 pub(crate) struct BrowserTools {
     app: tauri::AppHandle,

@@ -10,6 +10,7 @@
 use serde_json::{json, Value};
 use zephium_calendar::api::CalendarV1;
 use zephium_core::work::model::WorkModelTool;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
     MAX_RESULT_BYTES,
@@ -23,6 +24,13 @@ const NAME_CHARS: usize = 80;
 const ID_CHARS: usize = 64;
 /// Most lines the answer holds.
 const MAX_LINES: usize = 100;
+
+pub(crate) const ROWS: &[Row] = &[Row {
+    group: "calendar_find",
+    action: "calendars",
+    inner: "calendar_calendars",
+    outside: true,
+}];
 
 /// The calendar tools an outside AI app may call.
 pub(crate) struct McpCalendarTools {
@@ -158,7 +166,7 @@ fn calendar_lines(calendars: &[CalendarV1], signed_out: &[String]) -> String {
     }
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(crate) fn tool_specs() -> Vec<ToolSpec> {
     vec![ToolSpec {
         def: WorkModelTool {
             name: CALENDARS.to_owned(),

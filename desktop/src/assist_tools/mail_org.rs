@@ -12,6 +12,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Value};
 use zephium_ipc::page_assist::MailRefV1;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
     ToolSpec,
@@ -38,6 +39,45 @@ const MAX_FOLDER: usize = 256;
 const MAX_LISTED: usize = 60;
 /// The start of the answer when a move names no folder of an account.
 const NO_FOLDER: &str = "There is no folder with this name. Folders: ";
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "mail_sort",
+        action: "mark_read",
+        inner: "mail_mark_read",
+        outside: true,
+    },
+    Row {
+        group: "mail_sort",
+        action: "flag",
+        inner: "mail_flag",
+        outside: true,
+    },
+    Row {
+        group: "mail_sort",
+        action: "move",
+        inner: "mail_move",
+        outside: true,
+    },
+    Row {
+        group: "mail_sort",
+        action: "archive",
+        inner: "mail_archive",
+        outside: true,
+    },
+    Row {
+        group: "mail_sort",
+        action: "trash",
+        inner: "mail_trash",
+        outside: true,
+    },
+    Row {
+        group: "mail_delete",
+        action: "mail",
+        inner: "mail_delete",
+        outside: true,
+    },
+];
 
 pub(crate) struct MailOrgTools {
     app: tauri::AppHandle,

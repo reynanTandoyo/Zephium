@@ -10,6 +10,7 @@
 
 use serde_json::{json, Value};
 use zephium_ipc::page_assist::MailRefV1;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     cut, only_keys, opt_str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
     ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
@@ -32,6 +33,21 @@ const FROM_CHARS: usize = 100;
 const SOURCE_MAX_RECENT: usize = 50;
 const MORE_LINE: &str = "(there are more; ask for the next ones)";
 const MAY_BE_MORE_LINE: &str = "(there may be more)";
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "mail_find",
+        action: "search",
+        inner: "mail_search",
+        outside: true,
+    },
+    Row {
+        group: "mail_find",
+        action: "read",
+        inner: "mail_read",
+        outside: true,
+    },
+];
 
 pub(crate) struct MailReadTools;
 

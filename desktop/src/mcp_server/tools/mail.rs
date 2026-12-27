@@ -19,6 +19,7 @@
 use serde_json::{json, Value};
 use zephium_core::work::model::WorkModelTool;
 use zephium_ipc::page_assist::{MailRefV1, MailScopeV1};
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, opt_str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
     ToolRequest, ToolSpec, MAX_RESULT_BYTES,
@@ -47,6 +48,33 @@ const MAX_REF_ACCOUNT: usize = 64;
 const MAX_REF_FOLDER: usize = 256;
 /// Most headers one `ask_recent` call gives (`MAX_ASK_RECENT` in desktop/src/mail.rs).
 const SOURCE_MAX_RECENT: usize = 50;
+
+pub(crate) const ROWS: &[Row] = &[
+    Row {
+        group: "mail_find",
+        action: "accounts",
+        inner: "mail_accounts",
+        outside: true,
+    },
+    Row {
+        group: "mail_find",
+        action: "folders",
+        inner: "mail_folders",
+        outside: true,
+    },
+    Row {
+        group: "mail_find",
+        action: "list",
+        inner: "mail_list",
+        outside: true,
+    },
+    Row {
+        group: "mail_sort",
+        action: "label",
+        inner: "mail_label",
+        outside: true,
+    },
+];
 
 /// The mail list tools of the AI apps server, registered in the catalog.
 pub(crate) struct McpMailTools;
@@ -296,7 +324,7 @@ fn spec(name: &str, description: &str, properties: Value, required: &[&str]) -> 
     }
 }
 
-fn tool_specs() -> Vec<ToolSpec> {
+pub(crate) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             ACCOUNTS,

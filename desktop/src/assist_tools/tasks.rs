@@ -18,6 +18,7 @@ use zephium_core::resources::{
     ResourceResponse, ResourceSummary, TaskActor, TaskDetails, TaskField, TaskQuery, TaskStatus,
     TaskView,
 };
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, opt_str_arg, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
     ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
@@ -46,6 +47,39 @@ const MORE_LINE: &str = "(there are more; ask for the next ones)";
 const MAY_BE_MORE_LINE: &str = "(there may be more)";
 /// What the model reads when the task changed under it.
 const CONFLICT: &str = "The task changed since you listed it. List it again.";
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "personal_find",
+        action: "tasks",
+        inner: "tasks_list",
+        outside: false,
+    },
+    Row {
+        group: "personal_change",
+        action: "create_task",
+        inner: "task_create",
+        outside: false,
+    },
+    Row {
+        group: "personal_change",
+        action: "edit_task",
+        inner: "task_edit",
+        outside: false,
+    },
+    Row {
+        group: "personal_change",
+        action: "complete_task",
+        inner: "task_complete",
+        outside: false,
+    },
+    Row {
+        group: "personal_change",
+        action: "delete_task",
+        inner: "task_delete",
+        outside: false,
+    },
+];
 
 pub(crate) struct TasksTools {
     app: tauri::AppHandle,

@@ -32,6 +32,16 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::oauth::{self, OAuthProviderV1};
 
+#[path = "mail_ask_drafts.rs"]
+mod ask_drafts;
+#[path = "mail_ask_files.rs"]
+mod ask_files;
+#[path = "mail_ask_folders.rs"]
+mod ask_folders;
+#[path = "mail_ask_later.rs"]
+mod ask_later;
+#[path = "mail_ask_people.rs"]
+mod ask_people;
 #[path = "mail_crypto.rs"]
 pub(crate) mod crypto;
 #[path = "mail_dkim.rs"]

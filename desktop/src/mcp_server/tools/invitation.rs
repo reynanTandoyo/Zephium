@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use zephium_calendar::service::CalendarInvitationV1;
 use zephium_core::work::model::WorkModelTool;
 use zephium_ipc::page_assist::{MailRefV1, MailScopeV1};
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
 };
@@ -27,6 +28,13 @@ const TEXT_CHARS: usize = 200;
 const TIME_CHARS: usize = 40;
 /// Most characters of the organizer's name and address together.
 const ORGANIZER_CHARS: usize = 300;
+
+pub(crate) const ROWS: &[Row] = &[Row {
+    group: "mail_find",
+    action: "invitation",
+    inner: "mail_invitation",
+    outside: true,
+}];
 
 /// The invitation reader of the AI apps server, registered in the catalog.
 pub(crate) struct McpInvitationTools {
