@@ -35,7 +35,7 @@ export const occurrence = (patch: Partial<CalendarOccurrenceV1>): CalendarOccurr
   ...patch,
 });
 
-export function freshServer(): Server {
+function freshServer(): Server {
   return {
     accounts: [
       {

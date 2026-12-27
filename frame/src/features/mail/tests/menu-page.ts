@@ -33,7 +33,7 @@ export function withMail(...messages: ReturnType<typeof message>[]) {
   native.del.mockResolvedValue(ok(null));
 }
 
-export const rows = () => [...document.querySelectorAll<HTMLElement>("button.row")];
+const rows = () => [...document.querySelectorAll<HTMLElement>("button.row")];
 /** The row of message `uid`, found by its subject: rows leave the list when they are moved. */
 export const rowEl = (uid: number) =>
   rows().find((row) => row.querySelector(".subject")?.textContent?.trim() === `Subject ${uid}`)!;
