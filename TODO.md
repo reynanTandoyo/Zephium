@@ -25151,6 +25151,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: phase test-changed --all passes and a second run selects almost nothing; no test is weakened
 - verify: phase test-changed --dry-run
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Measured with phase 2.1.1 (2026-12-27): 14331 tests in 2170 groups, full run 30.1 min (73 before), 1 failed (SettingsNewTab: 1 s wait too short). Next run picks 17 of 2170. Phase issues 68 (853 groups marked one at a time) and 69. Plan shown to reynan, waiting for the yes.
 
 ## Done
 
