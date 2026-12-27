@@ -2,7 +2,11 @@
 //!
 //! The table is the approved list of `docs/fork-ai-coverage.md`, row by row. The
 //! tests fail when the table and the document differ in a section, a bullet point
-//! or a count.
+//! or a count. The last tests tie the tool names of the table to the code: every
+//! tool the code declares is named by a row or listed in `EXTRA` with a reason,
+//! and every name a row gives is a tool the code declares.
+
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sorted {
@@ -14,12 +18,22 @@ enum Sorted {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum By {
-    /// The inner tool that does the action today.
-    Tool(&'static str),
+    /// The tools that do the action today: Ask Zephium names or outside names.
+    Tool(&'static [&'static str]),
     /// The todo task that will add the action.
     Open(&'static str),
     /// Nothing: a command only, or blocked for the AI.
     Nothing,
+}
+
+impl By {
+    /// The tool names a row names: none for a task or for nothing.
+    fn names(self) -> &'static [&'static str] {
+        match self {
+            By::Tool(names) => names,
+            By::Open(_) | By::Nothing => &[],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,19 +50,19 @@ const ROWS: &[Row] = &[
         part: "Mail",
         action: "List accounts and folders",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_accounts"),
+        by: By::Tool(&["mail_accounts", "mail_folders"]),
     },
     Row {
         part: "Mail",
         action: "Search and filter mail",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_search"),
+        by: By::Tool(&["mail_search", "mail_list"]),
     },
     Row {
         part: "Mail",
         action: "Read a mail or a whole conversation",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_read"),
+        by: By::Tool(&["mail_read"]),
     },
     Row {
         part: "Mail",
@@ -60,19 +74,19 @@ const ROWS: &[Row] = &[
         part: "Mail",
         action: "Mark read / unread",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_mark_read"),
+        by: By::Tool(&["mail_mark_read"]),
     },
     Row {
         part: "Mail",
         action: "Star / unstar",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_flag"),
+        by: By::Tool(&["mail_flag"]),
     },
     Row {
         part: "Mail",
         action: "Move to folder",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_move"),
+        by: By::Tool(&["mail_move"]),
     },
     Row {
         part: "Mail",
@@ -84,13 +98,13 @@ const ROWS: &[Row] = &[
         part: "Mail",
         action: "Add / remove label",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_label"),
+        by: By::Tool(&["mail_label"]),
     },
     Row {
         part: "Mail",
         action: "Archive",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_archive"),
+        by: By::Tool(&["mail_archive"]),
     },
     Row {
         part: "Mail",
@@ -102,7 +116,7 @@ const ROWS: &[Row] = &[
         part: "Mail",
         action: "Move to Trash",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_trash"),
+        by: By::Tool(&["mail_trash"]),
     },
     Row {
         part: "Mail",
@@ -120,19 +134,19 @@ const ROWS: &[Row] = &[
         part: "Mail",
         action: "Write a draft",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_draft"),
+        by: By::Tool(&["mail_draft", "mail_compose"]),
     },
     Row {
         part: "Mail",
         action: "Reply / reply all / forward",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_reply"),
+        by: By::Tool(&["mail_reply", "mail_forward"]),
     },
     Row {
         part: "Mail",
         action: "Send (asks first)",
         sorted: Sorted::Needed,
-        by: By::Tool("mail_send"),
+        by: By::Tool(&["mail_send"]),
     },
     Row {
         part: "Mail",
@@ -187,7 +201,7 @@ const ROWS: &[Row] = &[
         part: "Mail",
         action: "Delete for good (always asks)",
         sorted: Sorted::Rare,
-        by: By::Tool("mail_delete"),
+        by: By::Open("T-1406"),
     },
     Row {
         part: "Mail",
@@ -274,31 +288,31 @@ const ROWS: &[Row] = &[
         part: "Calendar",
         action: "List calendars",
         sorted: Sorted::Needed,
-        by: By::Tool("calendar_calendars"),
+        by: By::Tool(&["calendar_calendars"]),
     },
     Row {
         part: "Calendar",
         action: "Show and search events",
         sorted: Sorted::Needed,
-        by: By::Tool("calendar_list"),
+        by: By::Tool(&["calendar_list"]),
     },
     Row {
         part: "Calendar",
         action: "Find free time",
         sorted: Sorted::Needed,
-        by: By::Tool("calendar_free_slots"),
+        by: By::Tool(&["calendar_free_slots"]),
     },
     Row {
         part: "Calendar",
         action: "Create event",
         sorted: Sorted::Needed,
-        by: By::Tool("calendar_create"),
+        by: By::Tool(&["calendar_create"]),
     },
     Row {
         part: "Calendar",
         action: "Change event",
         sorted: Sorted::Needed,
-        by: By::Tool("calendar_update"),
+        by: By::Tool(&["calendar_update"]),
     },
     Row {
         part: "Calendar",
@@ -322,7 +336,7 @@ const ROWS: &[Row] = &[
         part: "Calendar",
         action: "Reminders",
         sorted: Sorted::Needed,
-        by: By::Tool("calendar_update"),
+        by: By::Tool(&["calendar_update"]),
     },
     Row {
         part: "Calendar",
@@ -334,13 +348,13 @@ const ROWS: &[Row] = &[
         part: "Calendar",
         action: "Answer invitations (asks first)",
         sorted: Sorted::Needed,
-        by: By::Tool("calendar_respond"),
+        by: By::Tool(&["calendar_respond", "mail_invitation"]),
     },
     Row {
         part: "Calendar",
         action: "Delete event (always asks)",
         sorted: Sorted::Needed,
-        by: By::Tool("calendar_delete"),
+        by: By::Tool(&["calendar_delete"]),
     },
     // Calendar: useful, but rare
     Row {
@@ -416,25 +430,30 @@ const ROWS: &[Row] = &[
         part: "Browser",
         action: "List tabs",
         sorted: Sorted::Needed,
-        by: By::Tool("tabs_list"),
+        by: By::Tool(&["list_all_tabs", "tabs_list"]),
     },
     Row {
         part: "Browser",
         action: "Open, show, close tabs",
         sorted: Sorted::Needed,
-        by: By::Tool("open_tab"),
+        by: By::Tool(&["browse_open", "focus_tab", "close_tab"]),
     },
     Row {
         part: "Browser",
         action: "Read a page",
         sorted: Sorted::Needed,
-        by: By::Tool("page_read"),
+        by: By::Tool(&["page_read", "browse_read"]),
     },
     Row {
         part: "Browser",
         action: "Click, type, choose, scroll on a page",
         sorted: Sorted::Needed,
-        by: By::Tool("browse_click"),
+        by: By::Tool(&[
+            "browse_click",
+            "browse_type",
+            "browse_select",
+            "browse_scroll",
+        ]),
     },
     Row {
         part: "Browser",
@@ -464,13 +483,13 @@ const ROWS: &[Row] = &[
         part: "Browser",
         action: "Search bookmarks and history",
         sorted: Sorted::Needed,
-        by: By::Tool("bookmarks_search"),
+        by: By::Tool(&["bookmarks_search", "history_search"]),
     },
     Row {
         part: "Browser",
         action: "Add bookmark",
         sorted: Sorted::Needed,
-        by: By::Tool("bookmark_add"),
+        by: By::Tool(&["bookmark_add"]),
     },
     Row {
         part: "Browser",
@@ -624,20 +643,20 @@ const ROWS: &[Row] = &[
         part: "Notes, tasks and the rest",
         action: "Notes: search, read, create, edit",
         sorted: Sorted::Needed,
-        by: By::Tool("notes_search"),
+        by: By::Tool(&["notes_search", "note_read", "note_create", "note_edit"]),
     },
     Row {
         part: "Notes, tasks and the rest",
         action: "Tasks: list, create, edit, complete",
         sorted: Sorted::Needed,
-        by: By::Tool("tasks_list"),
+        by: By::Tool(&["tasks_list", "task_create", "task_edit", "task_complete"]),
     },
     // Notes, tasks and the rest: useful, but rare
     Row {
         part: "Notes, tasks and the rest",
         action: "Delete note or task (with undo)",
         sorted: Sorted::Rare,
-        by: By::Tool("note_delete"),
+        by: By::Open("T-1406"),
     },
     Row {
         part: "Notes, tasks and the rest",
@@ -655,7 +674,7 @@ const ROWS: &[Row] = &[
         part: "Notes, tasks and the rest",
         action: "Theme and text size",
         sorted: Sorted::Rare,
-        by: By::Tool("settings_change"),
+        by: By::Tool(&["settings_change", "settings_read"]),
     },
     // Notes, tasks and the rest: command only
     Row {
@@ -821,9 +840,9 @@ fn counts_are_44_27_24_and_15() {
 fn only_needed_and_rare_actions_name_a_tool_or_a_task() {
     for row in ROWS {
         match (row.sorted, row.by) {
-            (Sorted::Needed | Sorted::Rare, By::Tool(name)) => {
+            (Sorted::Needed | Sorted::Rare, By::Tool(names)) => {
                 assert!(
-                    !name.is_empty(),
+                    !names.is_empty() && names.iter().all(|name| !name.is_empty()),
                     "{}: {} names no tool",
                     row.part,
                     row.action
@@ -842,6 +861,171 @@ fn only_needed_and_rare_actions_name_a_tool_or_a_task() {
                 "{}: {} is {:?} but has {:?}",
                 row.part, row.action, row.sorted, row.by
             ),
+        }
+    }
+}
+
+/// The Ask adapter files that `contract_tests` runs, and the outside list. Their
+/// specs are private to their modules, so the names are read as source, the way
+/// `catalog.rs` reads its adapters: `const X: &str = "name";` lines and the
+/// `name: "name",` rows of the outside list.
+const SOURCES: &[&str] = &[
+    include_str!("assist_tools/browser.rs"),
+    include_str!("assist_tools/calendar_read.rs"),
+    include_str!("assist_tools/calendar_write.rs"),
+    include_str!("assist_tools/data.rs"),
+    include_str!("assist_tools/mail_org.rs"),
+    include_str!("assist_tools/mail_read.rs"),
+    include_str!("assist_tools/mail_send.rs"),
+    include_str!("assist_tools/notes.rs"),
+    include_str!("assist_tools/pdf.rs"),
+    include_str!("assist_tools/sandbox.rs"),
+    include_str!("assist_tools/settings.rs"),
+    include_str!("assist_tools/tasks.rs"),
+    include_str!("mcp_server/catalog.rs"),
+];
+
+/// Tools no row names, each with the reason it has no row.
+const EXTRA: &[(&str, &str)] = &[
+    (
+        "run_sandbox_script",
+        "runs a Python script in the sandbox; no approved row covers scripts",
+    ),
+    (
+        "pdf_list_open",
+        "lists the PDFs open in the viewer; no approved row covers reading PDFs",
+    ),
+    (
+        "pdf_read",
+        "reads an open PDF; no approved row covers reading PDFs",
+    ),
+    (
+        "downloads_list",
+        "lists downloads; the Downloads row is about pausing, resuming and opening the folder (T-1288)",
+    ),
+    (
+        "bookmark_remove",
+        "removes a bookmark; the Add bookmark row covers only adding",
+    ),
+];
+
+/// Words no tool name may contain: a tool with one is blocked for the AI, as a
+/// Never row says.
+const NEVER_WORDS: &[&str] = &[
+    "account_add",
+    "account_remove",
+    "password",
+    "passkey",
+    "permission",
+    "extension",
+    "clear_",
+    "empty_",
+];
+
+/// The text between the quotes at the start of `text`.
+fn quoted(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix('"')?;
+    rest.find('"').map(|end| &rest[..end])
+}
+
+/// Whether `name` has the shape of a tool name: 3 to 40 of a to z and underscore.
+fn well_formed(name: &str) -> bool {
+    (3..=40).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+}
+
+/// Every tool name the sources declare, sorted, without repeats.
+fn tool_names() -> BTreeSet<&'static str> {
+    let mut names = BTreeSet::new();
+    for source in SOURCES.iter().copied() {
+        // The tests come last in each file; their constants are not tools.
+        let code = source.split("#[cfg(test)]").next().unwrap_or(source);
+        for line in code.lines().map(str::trim) {
+            let declared = match line.strip_prefix("const ") {
+                Some(rest) => rest
+                    .split_once(": &str = ")
+                    .and_then(|(_, literal)| quoted(literal)),
+                None => line.strip_prefix("name: ").and_then(quoted),
+            };
+            if let Some(name) = declared.filter(|name| well_formed(name)) {
+                names.insert(name);
+            }
+        }
+    }
+    names
+}
+
+/// The tool names the rows name, sorted, without repeats.
+fn named_by_rows() -> BTreeSet<&'static str> {
+    ROWS.iter()
+        .flat_map(|row| row.by.names().iter().copied())
+        .collect()
+}
+
+#[test]
+fn the_sources_declare_the_tools_the_table_is_about() {
+    let tools = tool_names();
+    for tool in ["browse_click", "mail_send", "run_sandbox_script"] {
+        assert!(
+            tools.contains(tool),
+            "the sources declare no {tool}: the scan found too few tools"
+        );
+    }
+}
+
+#[test]
+fn every_tool_is_named_by_a_row_or_listed_in_extra() {
+    let named = named_by_rows();
+    for tool in tool_names() {
+        assert!(
+            named.contains(tool) || EXTRA.iter().any(|(extra, _)| *extra == tool),
+            "tool {tool} is named by no row and is not in EXTRA"
+        );
+    }
+}
+
+#[test]
+fn every_tool_a_row_names_exists() {
+    let tools = tool_names();
+    for row in ROWS {
+        for tool in row.by.names() {
+            assert!(
+                tools.contains(tool),
+                "{}: {} names tool {tool}, which no source declares",
+                row.part,
+                row.action
+            );
+        }
+    }
+}
+
+#[test]
+fn extra_lists_only_real_tools_that_no_row_names() {
+    let tools = tool_names();
+    let named = named_by_rows();
+    for (tool, reason) in EXTRA {
+        assert!(
+            tools.contains(tool),
+            "EXTRA names tool {tool}, which no source declares"
+        );
+        assert!(
+            !named.contains(tool),
+            "EXTRA names tool {tool}, which a row already names"
+        );
+        assert!(!reason.is_empty(), "EXTRA gives no reason for tool {tool}");
+    }
+}
+
+#[test]
+fn no_tool_has_a_word_a_never_row_blocks() {
+    for tool in tool_names() {
+        for word in NEVER_WORDS {
+            assert!(
+                !tool.contains(*word),
+                "tool {tool} contains `{word}`, which a Never row blocks for the AI"
+            );
         }
     }
 }
