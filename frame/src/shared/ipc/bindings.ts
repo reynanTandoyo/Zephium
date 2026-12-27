@@ -1076,6 +1076,8 @@ export const commands = {
 	/**  The switcher at rail width, where the column has no room for its own. */
 	spacesMenuPopup: (x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("spaces_menu_popup", { x, y }),
 	tabGroupsRun: (request: TabGroupInputV1) => __TAURI_INVOKE<OperationAdmission>("tab_groups_run", { request }),
+	essentialEdit: (id: string, name: string, url: string) => __TAURI_INVOKE<OperationAdmission>("essential_edit", { id, name, url }),
+	essentialAdd: (url: string) => __TAURI_INVOKE<OperationAdmission>("essential_add", { url }),
 	operationStatus: (operationId: string) => __TAURI_INVOKE<OperationStatus>("operation_status", { operationId }),
 	operationsReconcile: () => __TAURI_INVOKE<OperationDisposition[]>("operations_reconcile"),
 	operationAcknowledge: (operationId: string) => __TAURI_INVOKE<boolean>("operation_acknowledge", { operationId }),
@@ -2476,6 +2478,15 @@ export type DownloadView = {
 
 export type DownloadsChanged = {
 	profile: string,
+};
+
+/**
+ *  Fork: an Essential's start page, the address a closed Essential opens, and
+ *  the name the person gave it, if any. The tile and the Edit window show both.
+ */
+export type EssentialView = {
+	start_url: string,
+	name: string | null,
 };
 
 export type ExportKindView = "bookmarks" | "history";
@@ -5813,6 +5824,8 @@ export type TabView = {
 	 *  a reload of the same address brings a fresh one.
 	 */
 	pdf?: number | null,
+	/**  Fork: the start page and own name of an Essential; absent for every other tab. */
+	essential?: EssentialView | null,
 };
 
 /**
