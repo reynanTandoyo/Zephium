@@ -15,6 +15,8 @@ export const searchWords: Readonly<Record<string, string>> = {
   "general.startup": "restore session reopen tabs launch sitzung wiederherstellen tabs öffnen",
   "general.time-format": "24-hour 24h 12-hour am pm clock 24-stunden uhrzeit uhr",
   "general.home": "homepage start page startseite",
+  "tabs.essentials":
+    "essentials shortcuts start page pinned sites favorites startseite verknüpfungen angeheftet",
   "general.import":
     "bookmarks favorites favourites chrome edge firefox migrate passwords lesezeichen favoriten importieren",
   "general.export": "bookmarks backup save lesezeichen sichern exportieren",

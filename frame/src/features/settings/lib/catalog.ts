@@ -405,6 +405,12 @@ export const fields = {
       { value: "30d", label: m.pref_tabs_archive_option_30d },
     ],
   },
+  "tabs.essentials": {
+    section: "tabs",
+    label: m.essential_list_title,
+    description: m.essential_list_help,
+    initial: "",
+  },
   "search.provider": {
     section: "search",
     label: m.pref_search_provider,

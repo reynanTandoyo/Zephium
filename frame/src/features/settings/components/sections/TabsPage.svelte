@@ -3,6 +3,7 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
+  import EssentialsList from "../EssentialsList.svelte";
 </script>
 
 <SettingsGroup title={m.tabs_group_opening()}
@@ -23,3 +24,4 @@
 <SettingsGroup title={m.tabs_group_archive()}
   ><PreferenceSelect id="tabs.archive" preference="tabs.archive" /></SettingsGroup
 >
+<SettingsGroup title={m.essential_list_title()}><EssentialsList /></SettingsGroup>
