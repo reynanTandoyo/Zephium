@@ -25288,8 +25288,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1316-claude): done — Mail, Calendar and Work chats start without the website chip; + brings it back and it stays on in every mode; Browse brings it back when a chat has no choice. Tests added in PageChoice.component.test.ts (not run in CODE); 11 sibling assist test mocks of $domain/surface gained currentPage and isModePage, one line each.
 
 ### T-1278 · Ask Zephium cannot list mail folders and accounts
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: desktop/assist_tools
 - milestone: T-1276
 - goal: Asked to list all folders of the Gmail account, the AI names as many as the Mail sidebar shows, also nested ones. Live check by count only, no names in the log.
@@ -25297,8 +25297,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Asked for the folders of a Gmail account, the AI in the side panel cannot name them all. It has no tool for it: it only sees folders that turn up in search results.
 - problem: mail_accounts, mail_folders and mail_list exist only for outside AI apps (mcp_server/tools/mail.rs). Ask Zephium has mail_search (needs search words, at most 20 results) and mail_read, yet mail_move asks for a folder name it cannot look up.
 - accept: Asked to list all folders of the Gmail account, the AI names as many as the Mail sidebar shows, also nested ones. Live check by count only, no names in the log.
+- commit: 7ac80f60c
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1317, T-1318, T-1319
+- note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1317 · Ask Zephium gets the tools to list mail accounts, folders and messages
 - status: done
@@ -25323,10 +25326,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1317-claude): done — Ask Zephium offers mail_accounts, mail_folders, mail_list, mail_label, calendar_calendars and mail_invitation once each; the prompt names mail_accounts and mail_folders for moves; outside names unchanged (pinned by a test). Clippy -D warnings on zephium-desktop and the land check pass; cargo test not run here (TEST phase).
 
 ### T-1318 · A shortened list of folders or mails says that it is shortened
-- status: claimed
+- status: done
 - owner: phase-T-1318-claude
-- claimed: 2026-12-27T23:25+01:00
-- session: ddaf216c-cbe6-4a8c-84f5-500da64a4f13
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1278
 - why: The AI believes a cut list is complete.
@@ -25339,8 +25340,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: a list that fits has no extra line; a long one ends with the right number and stays within the limit; folders with nested paths are all there.
 - accept: A list that is cut names how many entries are missing.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 7ac80f60ce8955a0d16f06e1954304da81cd0e0a
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1318-claude)
+- note (2026-12-27, phase-T-1318-claude): verify deferred
+- note (2026-12-27, phase-T-1318-claude): done — Steps 1 to 3 done: join_bounded adds the (n more not shown) line inside the bound; mail.rs copies removed; common helpers pub(crate); nested-path, notice-count and cache-line tests added. rustfmt check passes on changed files; cargo test not run here (TEST phase).
 
 ### T-1319 · A move to a folder that does not exist names the folders there are
 - status: done
@@ -25744,6 +25749,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The AI makes a folder in a test account, renames it and marks it as read.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): From T-1319: mail_move looks the folder up in the saved folder list (ask_folders). After create, rename and move, refresh the saved list before the tool answers, so that the next mail_move finds the new folder. Test: create, then resolve_folder finds it.
 
 ### T-1351 · AI in Mail: delete a folder, always with a question
 - status: open
