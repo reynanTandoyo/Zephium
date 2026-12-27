@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.12.0 -->
+<!-- todo-tool: 1.12.1 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -24675,13 +24675,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 
 ### T-1270 · Test script 2: after a fix run only what the fix can change
-- status: open
+- status: dropped
 - owner: —
 - priority: P0 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: Repeated runs were 109 of 331 minutes of test script time in the last 7 cycles.
 - summary: One changed line in a mail test repeated all Rust checks (6.7 minutes); one changed screen test repeated all frame checks (8 minutes).
-- depends: T-1271
+- depends: 
 - files: scripts/fork/phase-test.ps1,scripts/fork/step-inputs.mjs,scripts/fork/step-inputs.test.mjs
 - steps:
   1. New helper step-inputs.mjs gives the input files of each step; its own test holds the real fixes of batches 46, 48 and 49 as examples.
@@ -24691,9 +24691,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With -List after a change to one file in crates/zephium-mail/tests only the mail steps are listed. After a change to one component test there is no frame-build step and no Rust step.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): dropped — Replaced by T-1295: phase picks the tests by what each one read, so the own list of inputs is gone.
 
 ### T-1271 · Test script 1: report covered task checks and failed steps after a failed run too
-- status: open
+- status: dropped
 - owner: —
 - priority: P0 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
@@ -24707,15 +24708,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: After a run with one failed step, phase runs none of the task checks whose tests passed in that run, and phase history names the failed step.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): dropped — Replaced by T-1295: scripts/fork/phase-test.mjs reports the covered checks also after a failed run, and phase prints the steps.
 
 ### T-1272 · Test script 4: run the frame checks together and split the main window tests in four
-- status: open
+- status: dropped
 - owner: —
 - priority: P0 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: Measured 2026-12-26 with other projects running beside it.
 - summary: The five code checks take 186 seconds one after another and 122 together. The main window tests take 304 seconds in two parts and 199 in four.
-- depends: T-1273
+- depends: 
 - files: scripts/fork/phase-test.ps1
 - steps:
   1. Run the i18n step first, then typecheck, lint, stylelint, format and knip at the same time.
@@ -24725,15 +24727,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Same number of tests passed as before and no new failure in three runs in a row; the time of both steps is written down.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): dropped — Replaced by T-1295: the frame checks run side by side (81 s instead of 186 s), and each test file runs on its own, six at a time.
 
 ### T-1273 · Test script 3: one Rust call for all changed crates, if it measures faster
-- status: open
+- status: dropped
 - owner: —
 - priority: P0 · difficulty: 2 · type: infra · area: tooling
 - milestone: T-1269
 - why: The main app crate alone spends 3 of its 4 minutes compiling.
 - summary: Rust steps run one crate at a time, up to 16 calls after each other, and most of that time is compiling.
-- depends: T-1270
+- depends: 
 - files: scripts/fork/phase-test.ps1
 - steps:
   1. Measure before phase start with the five crates of batch 49 (desktop, engine, mail, oauth, core): clippy and tests, one call per crate against one call for all, each from the same cache state.
@@ -24743,6 +24746,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): Measured 2026-12-26 before the cycle, four crates changed (desktop, engine, mail, oauth), other projects beside it: clippy 66 s one by one, 29 s in one call; compiling the tests 340 s and 252 s. Together 406 s against 281 s, 31 percent less, so one call is used. One round only; stopped early because of disk space.
+- note (2026-12-27, reynan-claude): dropped — Replaced by T-1295: phase builds and starts the Rust tests itself, one call per crate; clippy runs once for all crates.
 
 ### T-1274 · Keep the compile cache between cycles: size limit for Zephium
 - status: open
@@ -24759,15 +24763,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: phase finish says the cache was kept and it is at most 40 GB, or the task says why that is not worth it.
 - verify: pwsh -NoProfile -File scripts/fork/phase-test.ps1 -List
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): Measured 2026-12-27: only file and line as debug information, none for packages: 31 GB after all tests, clippy and incremental data, before 72 GB. Below the 40 GB limit, so the cache stays. Settings are in phase.toml.
 
 ### T-1275 · Repeat failed steps once, alone, before calling them failed
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 1 · type: infra · area: tooling
 - milestone: T-1269
 - why: The first test run failed in 6 of 7 cycles, some of them only under load, and more parallel tests make that more likely.
 - summary: phase can run the failed steps once more, alone. A test that failed only because the laptop was busy then no longer costs a whole round.
-- depends: T-1271,T-1272
+- depends: 
 - files: phase.toml
 - steps:
   1. Needs reynan's yes, because it loosens a rule: a test that passes only when alone counts as passed, and phase asks for a task about it.
@@ -24775,6 +24780,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A test made to fail only under load passes in the second run and phase names it; a real failure still fails.
 - verify: phase config diff
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): dropped — Not needed as a task any more: retry_failed_alone = true is in phase.toml and accepted (reynan, 2026-12-26).
 
 ### T-1276 · Milestone: what reynan found by hand after batch 49
 - status: open
@@ -25128,6 +25134,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: phase test-changed finds every test project; --all is green; --audit shows no MISSED; a changed file picks the right tests
 - verify: phase test-changed --dry-run
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Done: switch, scripts, quick checks; every Rust test (6843) and every frame test file ran and passed at least once after the fixes. Open: one uninterrupted --all and one --audit through phase, both wait for phase 1.14.0 (phase issue 51: the 1.24 GB record makes each test wait 17 s). Then reynan accepts the config and one phase run test follows.
 
 ## Done
 
@@ -25567,9 +25574,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - difficulty: 5
-- type: idea · area: browser
+- type: idea
+- area: browser
 - why: reynan 2026-12-14: for the future, not now. Brave bundles a Tor daemon and routes Tor windows through its SOCKS proxy. Zephium: ship/start tor.exe (Tor Expert Bundle), give that window its own WebView2 environment with --proxy-server=socks5://127.0.0.1:<port>, DNS through the proxy (--host-resolver-rules), WebRTC limited (--force-webrtc-ip-handling-policy=disable_non_proxied_udp), extensions off, no history/storage kept. Limit: hides the IP and reaches .onion, but WebView2 looks like Edge, so it is not Tor Browser-grade anonymity (Brave says the same). Size medium-large. Not part of rounds 1-2.
 - summary: A private window that sends its traffic through Tor, like Brave does. Kept for the future.
-- final: Future idea (reynan 2026-12-14: for the future, not now); not planned
 - note (2026-12-14, reynan-claude): added
 - note (2026-12-15, reynan-claude): Kept for the future (reynan 2026-12-14: 'for the future, not now'); not split in the 2026-12-15 planning.
+- note (2026-12-27, claude-opus): Future idea (reynan 2026-12-14: for the future, not now); not planned. Moved here from the field final, which an idea cannot have.

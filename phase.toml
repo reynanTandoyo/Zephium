@@ -27,19 +27,21 @@ live_check_cmd = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/fork/pha
 retry_failed_alone = true
 
 # `phase finish` deletes the compile cache only above this size (reynan, T-1274).
-# 90 was too much for the disk (reynan, 2026-12-26). T-1274 makes the cache smaller first.
+# 90 was too much for the disk (reynan, 2026-12-26); T-1274 made the cache smaller.
 max_build_cache_gb = 40
 
 # Quick checks, one after another before the tests; the first that fails stops the run.
-# The clippy command names the same NASM switch as rust_args below, so both share one
-# compile cache.
+# clippy has the same settings as rust_args below, so both share one compile cache: the
+# ready assembler output of aws-lc (T-1195, no NASM needed), and only file and line as debug
+# information (T-1274: the cache was 72 GB with all of it). They stay on the command line,
+# because phase also runs cargo inside zephium-windows-log-tests, a workspace of its own.
 [[test_stages]]
 name = "fmt"
 cmd = "cargo fmt --all -- --check"
 
 [[test_stages]]
 name = "clippy"
-cmd = """cargo clippy --config "env.AWS_LC_SYS_PREBUILT_NASM='1'" --workspace --all-targets --locked -- -D warnings"""
+cmd = """cargo clippy --config "env.AWS_LC_SYS_PREBUILT_NASM='1'" --config "profile.dev.debug='line-tables-only'" --config "profile.dev.package.'*'.debug=false" --workspace --all-targets --locked -- -D warnings"""
 
 [[test_stages]]
 name = "frame-check"
@@ -50,11 +52,10 @@ cmd = "node scripts/fork/frame-check.mjs"
 name = "frame-build"
 cmd = "pnpm --dir frame run build && pnpm --dir frame run check:styles"
 
-# How `phase test-changed` starts the tests. The update crate's tests build aws-lc,
-# which needs NASM or its own ready objects (T-1195). phase-js.mjs runs one test file
+# How `phase test-changed` starts the tests. phase-js.mjs runs one test file, lists them all,
 # and reads pnpm-lock.yaml, which stands for everything in node_modules.
 [test_select]
-rust_args = ["--locked", "--config", "env.AWS_LC_SYS_PREBUILT_NASM='1'"]
+rust_args = ["--locked", "--config", "env.AWS_LC_SYS_PREBUILT_NASM='1'", "--config", "profile.dev.debug='line-tables-only'", "--config", "profile.dev.package.'*'.debug=false"]
 js_runner = "pnpm --silent -w exec node scripts/fork/phase-js.mjs vitest"
 ignore = ["node_modules"]
 jobs = 6

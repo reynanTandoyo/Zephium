@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parse, report } from "./phase-js.mjs";
-import { covered, readSteps } from "./phase-test.mjs";
+import { nodeTests, parse, report } from "./phase-js.mjs";
+import { covered, hidden, readSteps } from "./phase-test.mjs";
 
 const steps = readSteps(
   [
@@ -55,4 +55,16 @@ test("tells Vitest files from files for Node's own test runner", () => {
 test("a failed file is reported as failed", () => {
   assert.equal(report("x", false, 1, 2).testResults[0].status, "failed");
   assert.equal(report("x", true, 1, 2).testResults[0].status, "passed");
+});
+
+test("finds the files that node --test takes, outside frame and vendor", () => {
+  const files = ["scripts/ci/a.test.mjs", "scripts/test-b.mjs", "scripts/fork/phase-test.mjs", "frame/src/c.test.js", "vendor/d.test.js", "scripts/latest.mjs"];
+  assert.deepEqual(nodeTests(files), ["scripts/ci/a.test.mjs", "scripts/test-b.mjs"]);
+});
+
+test("hides lines that may show a secret, not tests named after one", () => {
+  assert.equal(hidden("ZEPHIUM_GOOGLE_CLIENT_SECRET=value"), true);
+  assert.equal(hidden("   test_secret = value"), true);
+  assert.equal(hidden("test vault::a_secret_is_never_printed ... ok"), false);
+  assert.equal(hidden("PHASE-STEP rust:zephium-agentic:lib:secret_shapes::tests ok 0.1"), false);
 });

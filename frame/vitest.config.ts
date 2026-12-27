@@ -10,6 +10,7 @@ import { bundledMessages } from "./vitest-messages.ts";
 import {
   CACHE,
   QUIET_BROWSER,
+  byName,
   one,
   preparedOnce,
   provided,
@@ -39,7 +40,7 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias },
-        plugins: [sharedCache(svelte()), bundledMessages(), i18nLocales({ byName: one !== null })],
+        plugins: [sharedCache(svelte()), bundledMessages(), i18nLocales({ byName })],
         test: {
           name: "unit",
           environment: "node",
@@ -59,7 +60,7 @@ export default defineConfig({
           ...reachedClasses(),
           tailwindcss(),
           bundledMessages(),
-          i18nLocales({ byName: one !== null }),
+          i18nLocales({ byName }),
         ],
         ...(one ? { cacheDir: CACHE } : {}),
         optimizeDeps: {

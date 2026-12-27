@@ -46,15 +46,15 @@ security-framework-sys = { version = "=2.17.0", optional = true }
 [dev-dependencies]
 # Fork (T-1295): phase tests each crate on its own, so the tests turn on what
 # the desktop turns on; without it these tests would be left out.
-zephium-mcp = { path = ".", features = ["server"] }
+zephium-mcp = { path = ".", features = ["server", "http", "fixture"] }
 http = "=1.5.0"
 rmcp = { version = "=3.11.0", default-features = false, features = ["client", "server", "transport-async-rw", "transport-io"] }
 tokio = { workspace = true, features = ["process", "io-util", "time", "sync", "net", "rt-multi-thread", "macros", "io-std"] }
 
+# Fork (T-1295): no required-features, because the self dependency above always
+# turns them on and phase would leave the test out.
 [[test]]
 name = "stdio"
-required-features = ["fixture"]
 
 [[test]]
 name = "http"
-required-features = ["http"]

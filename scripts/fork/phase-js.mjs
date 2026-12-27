@@ -1,6 +1,7 @@
 // Fork-owned (T-1295): [test_select] js_runner of phase.toml. phase starts this
 // once per test file, from frame/ or from the repository root, in place of
 // "vitest":  phase-js.mjs vitest run <file> --reporter=json --outputFile=<report>
+// and once with "list --filesOnly --json", to learn every test file there is.
 //
 // A file under frame/ runs in Vitest with ZEPHIUM_TEST_FILE set, so the setup
 // reads only what that file uses (frame/vitest-one.ts). Every other test file is
@@ -20,10 +21,30 @@ const SILENT_MS = 6 * 60_000;
 /** The one test file of phase's command line, its report, and who runs it. */
 export function parse(args, root = ROOT) {
   const report = args.find((arg) => arg.startsWith("--outputFile="))?.slice("--outputFile=".length);
-  const files = args.filter((arg) => /\.(?:test|spec)\.\w+$/.test(arg) && !arg.startsWith("-"));
+  const files = args.filter((arg) => /\.\w+$/.test(arg) && !arg.startsWith("-"));
   if (!report || files.length !== 1) throw new Error("phase-js: expected one test file and --outputFile");
   const file = files[0].replaceAll("\\", "/");
   return { file, report, vitest: existsSync(join(root, "frame", file)) };
+}
+
+/** The files of `tracked` that `node --test` takes for tests, by its own name rule. */
+export function nodeTests(tracked) {
+  const name = /(?:^|\/)(?:test|test-[^/]+|[^/]+[._-]test)\.[cm]?js$/;
+  return tracked.filter((file) => name.test(file) && !/^(?:frame|vendor)\//.test(file) && file !== "scripts/fork/phase-test.mjs");
+}
+
+/** Prints every test file of the repository in the form of `vitest list`. */
+function list() {
+  const options = { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] };
+  const vitest = join(FRAME, "node_modules", "vitest", "vitest.mjs");
+  const frame = spawnSync(process.execPath, [vitest, "list", "--filesOnly", "--json"], { ...options, cwd: FRAME });
+  const git = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { ...options, cwd: ROOT });
+  if (frame.status !== 0 || git.status !== 0) return 1;
+  // Vitest's config may print lines of its own before the list.
+  const files = JSON.parse(frame.stdout.slice(frame.stdout.search(/^\[\s*$/m)));
+  const own = nodeTests(git.stdout.split("\n")).map((file) => ({ file: join(ROOT, file) }));
+  console.log(JSON.stringify([...files, ...own]));
+  return 0;
 }
 
 /** Vitest's JSON report for one file, as phase reads it. */
@@ -62,6 +83,10 @@ function runVitest(file, out) {
 }
 
 async function main() {
+  if (process.argv.includes("--filesOnly")) {
+    process.exitCode = list();
+    return;
+  }
   const { file, report: out, vitest } = parse(process.argv.slice(2));
   // phase.toml leaves node_modules out of what a test depends on. The lock file
   // says exactly what is in there, so reading it makes it an input of the test.

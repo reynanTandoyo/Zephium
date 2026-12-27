@@ -31,6 +31,8 @@ export interface OneTest {
   files: string[];
   /** The interface messages those files use (`m.<name>`). */
   messages: string[];
+  /** Whether one of those files asks for all messages (`Object.keys(m)`). */
+  everyMessage: boolean;
   /** Whether one of those files names `word`. */
   names(word: string): boolean;
 }
@@ -86,6 +88,7 @@ export function reach(test: string): OneTest {
     file: test,
     files: [...seen.keys()].sort(),
     messages: [...messages].sort(),
+    everyMessage: /\bObject\.\w+\(\s*m\s*\)/u.test(text),
     names: (word) => new RegExp(`\\b${word}\\b`, "u").test(text),
   };
 }
@@ -94,6 +97,9 @@ export function reach(test: string): OneTest {
 export const one: OneTest | null = process.env["ZEPHIUM_TEST_FILE"]
   ? reach(process.env["ZEPHIUM_TEST_FILE"])
   : null;
+
+/** Whether the messages are loaded by name, only those the test's files use. */
+export const byName = one !== null && !one.everyMessage;
 
 /** The package cache of tests that run alone; it holds packages only, no source. */
 export const CACHE = "node_modules/.vite-one";
@@ -154,6 +160,8 @@ export function reachedClasses(): Plugin[] {
       name: "zephium-test-classes",
       enforce: "pre",
       transform(code, id) {
+        // `?raw` is the file as text inside a script, so nothing may be added to it.
+        if (/[?&]raw\b/u.test(id)) return null;
         if (!/[\\/]src[\\/]styles[\\/]global\.css$/u.test(id.replace(/\?.*$/u, ""))) return null;
         const not = [...code.matchAll(/^@source not "\.\.\/([^"]+)";/gmu)].map(
           ([, path]) => `src/${path}`,

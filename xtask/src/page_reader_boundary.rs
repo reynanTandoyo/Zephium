@@ -443,8 +443,10 @@ fn check_host(host: &str, construction: &str) -> Result<(), String> {
     let host = compact(production(host));
     for required in [
         "policy().is_some_and(|policy|!(policy.sensitive)(target))",
-        "if!admits(&url){returnErr(PageReadFailure::Unavailable);}",
-        "ifcommitted.presentation_id().into_raw()!=epoch{returnErr(PageReadFailure::PageChanged);}",
+        // Fork: `refused` notes the reason and hands the same failure back.
+        "PageReadFailure{crate::page_reader::note(format_args!(\"page_readrefusedtab={id}reason={reason}switched={}\",enabled()));failure}",
+        "if!admits(&url){returnErr(refused(id,PageReadFailure::Unavailable,\"not-admitted\"));}",
+        "ifcommitted.presentation_id().into_raw()!=epoch{returnErr(refused(id,PageReadFailure::PageChanged,\"epoch\"));}",
     ] {
         if !host.contains(required) {
             return Err(format!("the reader host lost {required}"));

@@ -42,8 +42,11 @@ test("jumping from settings search keeps the sidebar header visible", async () =
   const screen = await render(Shell);
   emitNativeEvent("uiCommand", "browser.settings");
 
+  // The settings load on demand, which takes seconds when this test runs alone.
   const header = await expect
-    .poll(() => screen.container.querySelector<HTMLElement>(".settings-panel-header"))
+    .poll(() => screen.container.querySelector<HTMLElement>(".settings-panel-header"), {
+      timeout: 15_000,
+    })
     .not.toBeNull()
     .then(() => screen.container.querySelector<HTMLElement>(".settings-panel-header")!);
 

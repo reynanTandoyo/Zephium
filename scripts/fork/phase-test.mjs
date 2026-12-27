@@ -46,7 +46,12 @@ export function covered(verify, steps) {
   return files.trim().split(" ").every((file) => steps.get(`js:frame/${file}`) === "ok");
 }
 
-/** Runs a command, passing its output on without lines that name a secret. */
+/** Whether a line may show a build secret; a test whose name has the word is fine. */
+export function hidden(line) {
+  return /SECRET/i.test(line) && !/^(?:test [\w:]+(?: - should panic)? \.\.\.|PHASE-STEP )/.test(line);
+}
+
+/** Runs a command, passing its output on without lines that may show a secret. */
 function run(command, env = {}) {
   return new Promise((done) => {
     const child = spawn(command, { cwd: ROOT, shell: true, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
@@ -54,7 +59,7 @@ function run(command, env = {}) {
     for (const stream of [child.stdout, child.stderr]) {
       let rest = "";
       const pass = (line) => {
-        if (/SECRET/i.test(line)) return;
+        if (hidden(line)) return;
         output += `${line}\n`;
         console.log(line);
       };
