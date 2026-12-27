@@ -201,7 +201,7 @@ const ROWS: &[Row] = &[
         part: "Mail",
         action: "Delete for good (always asks)",
         sorted: Sorted::Rare,
-        by: By::Open("T-1406"),
+        by: By::Tool(&["mail_delete"]),
     },
     Row {
         part: "Mail",
@@ -656,7 +656,7 @@ const ROWS: &[Row] = &[
         part: "Notes, tasks and the rest",
         action: "Delete note or task (with undo)",
         sorted: Sorted::Rare,
-        by: By::Open("T-1406"),
+        by: By::Tool(&["note_delete", "task_delete"]),
     },
     Row {
         part: "Notes, tasks and the rest",
