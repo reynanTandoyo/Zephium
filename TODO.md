@@ -25612,8 +25612,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1333-claude): done — more_tools loads an area's on-demand groups into the chat (memory only), no card, counts toward the tool limit; prompt line added. Test written, not compiled or run (CODE).
 
 ### T-1334 · AI groups 5: a test keeps the tool list small
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1334-claude
+- claimed: 2026-12-28T00:49+01:00
+- session: dfa678cb-8b7f-4691-ab01-8c3f21ca4e9a
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Otherwise it grows again with every new tool.
@@ -25666,7 +25668,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: The Ask one is the poorer: no reply, no Cc row on the card (FND-257).
 - summary: Ask Zephium uses the tools for draft, reply, forward and send that outside apps have.
 - depends: T-1331
-- files: desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/tools/mail_write.rs
+- files: desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mail.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. assist_tools/mod.rs, build(): add McpMailWriteTools before MailSendTools; catalog.rs: remove it from `own`.
@@ -25680,10 +25682,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1337 · Three connections 1: the bridge says which area it wants
-- status: claimed
+- status: done
 - owner: phase-T-1337-claude
-- claimed: 2026-12-28T00:45+01:00
-- session: ab8bb488-5ccc-454f-8678-63400184e7cb
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: A connection for mail only must not be able to open websites.
@@ -25700,8 +25700,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: each area sees only its tools, a call to another area is unknown_tool, a changed area fails the proof, no area works as before.
 - accept: A mail connection sees no calendar or browser tool.
 - verify: cargo test -p zephium-mcp --lib --locked && cargo test -p zephium-desktop --lib --locked
+- commit: 7c98b12536a5506d3f6e1caf3eb94c86a2fe31f4
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1337-claude): verify deferred
+- note (2026-12-28, phase-T-1337-claude): done — Hello has an optional area (mail, calendar, browser), covered by the proof; bridge takes --area; tools/list and tools/call know only that area; server name zephium-<area>. Without an area as before. Not compiled or tested yet (deferred to TEST).
 
 ### T-1338 · Three connections 2: setup text for each area
 - status: open
