@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import { flushSync, tick } from "svelte";
@@ -10,6 +10,13 @@ import { surface } from "$domain/surface";
 import { uiCommands } from "$domain/ui-commands";
 import { preferences } from "$domain/preferences";
 import * as toolHost from "$session/tools.svelte";
+import { loadCalendarPage } from "$features/calendar";
+import { loadHistoryPage } from "$features/history";
+import { loadMailPage } from "$features/mail";
+import { loadResourcesPage } from "$features/resources";
+import { loadSettings, loadSettingsNavigation } from "$features/settings";
+import { loadTasksPage } from "$features/tasks";
+import { loadTimePage } from "$features/time";
 import Shell from "../Shell.svelte";
 import { preloadWorkStage } from "./work-stage";
 
@@ -81,6 +88,22 @@ vi.mock("$shared/ipc/bindings", async (original) => {
   return { ...real, commands, __setItems: (v: unknown) => (currentItems = v) };
 });
 
+// The test server compiles a page when it is first asked for, which takes seconds on a
+// busy PC and never happens in the browser itself. The time limits below are for opening.
+beforeAll(async () => {
+  await Promise.all(
+    [
+      loadCalendarPage,
+      loadHistoryPage,
+      loadMailPage,
+      loadResourcesPage,
+      loadSettings,
+      loadSettingsNavigation,
+      loadTasksPage,
+      loadTimePage,
+    ].map((load) => load()),
+  );
+}, 60_000);
 afterEach(async () => {
   toolHost.close();
   toolHost.dispose();
