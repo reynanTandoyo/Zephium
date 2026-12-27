@@ -59,7 +59,9 @@
     const { outcome } = await essentials.edit(id, name, sent);
     saving = false;
     if (!alive) return;
-    if (outcome === "applied" || outcome === "no_op") essentials.closeEdit();
+    // Deferred is saved as well: only the redraw is still on its way.
+    if (outcome === "applied" || outcome === "no_op" || outcome === "deferred")
+      essentials.closeEdit();
     else
       error =
         outcome === "rejected" && !isWebAddress(sent)

@@ -5,6 +5,7 @@ import "$styles/global.css";
 import { revision, spaceFixture, tabFixture } from "$shared/testing/fixtures";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import type { SidebarNodeView } from "$shared/ipc/bindings";
+import { operations } from "$domain/operations";
 import { essentials, tabs } from "$domain/tabs";
 import EssentialEdit from "../components/EssentialEdit.svelte";
 import { native } from "./essentials-native";
@@ -45,7 +46,9 @@ afterEach(async () => {
   await cleanup();
   essentials.closeEdit();
   tabs.dispose();
+  operations.dispose();
   native.accept = true;
+  native.operationId = null;
   native.edit.mockClear();
 });
 
@@ -65,6 +68,21 @@ test("the fields are filled and Save sends exactly what was typed", async () => 
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
   expect(native.edit).toHaveBeenCalledExactlyOnceWith("yt", "Tube", "https://youtube.com/feed");
+  await expect.poll(() => essentials.editing()).toBeNull();
+});
+
+test("a saved change that is still being drawn closes the window", async () => {
+  await operations.init();
+  native.operationId = "0000000000000e01";
+  const { screen } = await open();
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  emitNativeEvent("operationProcessed", {
+    operation_id: native.operationId,
+    outcome: "deferred",
+    reason: "native_work_pending",
+  });
+
   await expect.poll(() => essentials.editing()).toBeNull();
 });
 

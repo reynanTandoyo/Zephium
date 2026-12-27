@@ -5,9 +5,10 @@ import { mockBindings } from "$shared/testing/bindings";
 
 export const native = {
   accept: true,
+  operationId: null as string | null,
   edit: vi.fn(async (_id: string, _name: string, _url: string) => ({
     accepted: native.accept,
-    operation_id: null,
+    operation_id: native.operationId,
   })),
 };
 
@@ -16,4 +17,7 @@ export const bindings = () =>
     tabsBootstrap: async () => {},
     chromeModal: async () => null as never,
     essentialEdit: native.edit,
+    operationsReconcile: async () => [],
+    operationStatus: async (operation_id: string) => ({ state: "pending" as const, operation_id }),
+    operationAcknowledge: async () => true,
   });

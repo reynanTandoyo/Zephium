@@ -600,10 +600,8 @@ fn closing_an_essential_ends_its_page_and_keeps_it_in_place() {
     assert_ne!(reopened, mail, "a closed view's id is never reused");
     let tab = shell.items.tab(reopened).unwrap();
     assert!(!tab.has_view());
-    assert_eq!(
-        tab.url.as_ref().unwrap().as_str(),
-        "https://mail.example/inbox"
-    );
+    // Fork (T-1265): it goes back to its start page, not to the last page.
+    assert_eq!(tab.url.as_ref().unwrap().as_str(), "https://mail.example/");
     assert!(shell.recently_closed.is_empty());
     // Focus moves on by the usual close policy, never back onto the ended page.
     assert_ne!(active_id(&screen), reopened);

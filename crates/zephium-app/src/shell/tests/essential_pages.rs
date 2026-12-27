@@ -396,6 +396,9 @@ fn an_old_essential_from_no_catalog_keeps_its_address() {
 #[test]
 fn an_entry_whose_tab_is_gone_is_dropped() {
     let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    shell.persist();
     let gone = ItemId::generate();
     let text = format!("{{\"{gone}\": {{\"url\": \"https://claude.ai/\", \"name\": null}}}}");
     store
@@ -404,11 +407,11 @@ fn an_entry_whose_tab_is_gone_is_dropped() {
         .unwrap()
         .insert(ESSENTIAL_PAGES_SETTING.into(), text);
 
-    let (mut shell, _engine, _screen) = setup_with(store.clone());
-    shell.handle(Command::Bootstrap);
+    let (mut restarted, _engine, _screen) = setup_with(store.clone());
+    restarted.handle(Command::Bootstrap);
 
     assert_eq!(saved_pages(&store), serde_json::json!({}));
-    assert!(shell.essential_pages.get(gone).is_none());
+    assert!(restarted.essential_pages.get(gone).is_none());
 }
 
 #[test]
@@ -597,6 +600,18 @@ fn the_teams_essential_on_a_sign_in_page_still_takes_the_meeting() {
         .any(|call| call == &format!("navigate {teams} {MEETING_LINK}")));
 }
 
+/// The edit is saved. `Deferred` is saved too: only the redraw of the window
+/// is still on its way to the engine.
+fn assert_saved(edited: &OperationDisposition) {
+    assert!(
+        matches!(
+            edited.outcome,
+            OperationOutcome::Applied | OperationOutcome::Deferred
+        ),
+        "{edited:?}"
+    );
+}
+
 /// Edits the own name and start page of `id` as the Edit window does.
 fn edit(shell: &mut Shell, id: ItemId, name: &str, url: &str) -> OperationDisposition {
     shell.handle_operation(Command::EditEssential {
@@ -617,8 +632,7 @@ fn editing_a_closed_essential_opens_the_new_address() {
 
     let edited = edit(&mut shell, closed, "Claude", "https://claude.ai/");
 
-    assert_eq!(edited.outcome, OperationOutcome::Applied);
-    assert_eq!(edited.reason, OperationReason::MutationApplied);
+    assert_saved(&edited);
     assert_eq!(
         restored_url(&shell, closed).as_deref(),
         Some("https://claude.ai/")
@@ -646,7 +660,7 @@ fn editing_a_running_essential_does_not_navigate_and_counts_after_it_closes() {
 
     let edited = edit(&mut shell, id, "", "https://claude.ai/");
 
-    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_saved(&edited);
     assert!(engine
         .calls()
         .iter()
@@ -823,7 +837,7 @@ fn an_essential_projects_its_start_page_and_own_name() {
 
     let edited = edit(&mut shell, id, "Clips", "https://www.youtube.com/");
 
-    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_saved(&edited);
     assert_eq!(
         projected_essential(&screen, id),
         Some(essential_view("https://www.youtube.com/", Some("Clips")))
@@ -855,7 +869,7 @@ fn an_edit_is_projected_at_once_and_follows_the_closed_essential() {
 
     let edited = edit(&mut shell, id, "Claude", "https://claude.ai/");
 
-    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_saved(&edited);
     assert_eq!(
         projected_essential(&screen, id),
         Some(essential_view("https://claude.ai/", Some("Claude")))
@@ -875,13 +889,14 @@ fn a_closed_essential_takes_the_title_of_its_new_page() {
     let (mut shell, _engine, screen) = setup_with(store.clone());
     shell.handle(Command::Bootstrap);
     let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    assert!(shell.items.set_title(id, "YouTube".into()));
     shell.handle(Command::Close(id));
     let closed = sole_essential(&shell);
     assert_eq!(shell.items.tab(closed).unwrap().title, "YouTube");
 
     let edited = edit(&mut shell, closed, "", "https://example.org/");
 
-    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_saved(&edited);
     assert_eq!(
         restored_url(&shell, closed).as_deref(),
         Some("https://example.org/")
@@ -900,7 +915,7 @@ fn a_closed_essential_with_a_name_takes_the_name_not_the_new_page() {
 
     let edited = edit(&mut shell, closed, "Docs", "https://example.org/");
 
-    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_saved(&edited);
     assert_eq!(shell.items.tab(closed).unwrap().title, "Docs");
 }
 
@@ -914,7 +929,7 @@ fn a_running_essential_keeps_its_title_when_its_address_changes() {
 
     let edited = edit(&mut shell, id, "", "https://example.org/");
 
-    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_saved(&edited);
     assert_eq!(shell.items.tab(id).unwrap().title, title);
 }
 
@@ -931,7 +946,7 @@ fn a_removed_own_name_is_not_kept_as_the_title_of_a_closed_essential() {
 
     let edited = edit(&mut shell, closed, "", "https://www.youtube.com/");
 
-    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_saved(&edited);
     assert_eq!(shell.items.tab(closed).unwrap().title, "YouTube");
 }
 
@@ -941,6 +956,7 @@ fn an_essential_without_an_entry_is_refused_when_the_list_is_full() {
     let (mut shell, _engine, screen) = setup_with(store.clone());
     shell.handle(Command::Bootstrap);
     let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    assert!(shell.items.set_title(id, "YouTube".into()));
     shell.handle(Command::Close(id));
     let closed = sole_essential(&shell);
     shell.essential_pages.remove(closed);

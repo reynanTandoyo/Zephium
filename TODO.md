@@ -24647,8 +24647,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1297-claude): done — Added set_unloaded_url to zephium-core items.rs with one unit test; fmt check passes, tests not run in CODE
 
 ### T-1298 · Essentials 1b: the list of start pages and own names as a data type
-- status: done
-- owner: phase-T-1298-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1266
 - why: Essentials keep start pages in the app setting fork.essential_pages, not in the saved session, so the session format stays as upstream has it.
@@ -24666,11 +24666,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Unit tests in the same file: round trip, broken text, foreign entries left out, javascript:, file: and user:password@ addresses refused, the limit of 256 entries, the size limit, an empty name becomes None.
 - accept: The file compiles without warnings and its tests pass; no other behaviour changes.
 - verify: cargo test -p zephium-app --lib --locked
+- attempts: 1
 - commit: dac38baab38bb2c144b1bdd5214f1aa29ae2a960
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1298-claude): verify deferred
 - note (2026-12-27, phase-T-1298-claude): done — Essentials 1b: start-page and own-name list as a data type in shell/essential_pages.rs (setting fork.essential_pages, limits, refusals, unit tests); module registered in shell/mod.rs. Compiled and tested by the land check.
+- note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 
 ### T-1299 · Essentials 1c: closed and restarted Essentials open their start page
 - status: done
@@ -24689,8 +24690,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1309 · Essentials 1c-1: the shell remembers a start page when an Essential is made
-- status: done
-- owner: phase-T-1309-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1299
 - why: A start page has to exist before anything can open it.
@@ -24706,15 +24707,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Add `mod essential_pages;` to shell/tests/mod.rs. Tests with setup_with and FakeStore as in keep_alive.rs: adding writes the setting with the page address, adding again (a reorder) keeps the first address, removing deletes the entry, a kept catalog site gets the catalog address, a private window writes nothing.
 - accept: The app setting fork.essential_pages follows every add and remove. Nothing else changes yet.
 - verify: cargo test -p zephium-app --lib --locked
+- attempts: 1
 - commit: 11cfb4a080b92b1f2c6cb1724976dad9d53f2cd8
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1309-claude): verify deferred
 - note (2026-12-27, phase-T-1309-claude): done — Shell remembers the start page of an Essential when it is made (remember, forget, start_page_of). Private windows and non-web addresses remember nothing; reorders keep the first address. Temporary narrow expect(dead_code) on start_page_of (used by T-1310), from_setting and retain (used by T-1311): T-1310 and T-1311 must delete their lines. Tests in shell/tests/essential_pages.rs, not run in CODE.
+- note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 
 ### T-1310 · Essentials 1c-2: a closed Essential goes back to its start page
-- status: done
-- owner: phase-T-1310-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: bug · area: essentials
 - milestone: T-1299
 - why: This is the bug reynan reported: YouTube opens the last video.
@@ -24730,16 +24732,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: navigate an Essential elsewhere, close it, the tile has the start page and a fitting title; close it twice; the setting has exactly one entry; an ordinary tab still closes as before.
 - accept: Watch a video in the YouTube Essential, close it, click it: youtube.com opens.
 - verify: cargo test -p zephium-app --lib --locked
+- attempts: 1
 - commit: 8e9ef797a6c966a5f62c8b274b9e4b5223225be8
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): T-1309 leaves an expect(dead_code) line on start_page_of: delete it here, because the function is used now.
 - note (2026-12-27, phase-T-1310-claude): verify deferred
 - note (2026-12-27, phase-T-1310-claude): done — Closed Essentials reopen at their start page (start_page_of as the address, own name kept, title from name, tab on page, catalog title or host). Old id forgotten on close; restored id remembered. Expect(dead_code) on start_page_of removed. Tests added in shell/tests/essential_pages.rs; not run in CODE.
+- note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 
 ### T-1311 · Essentials 1c-3: Essentials start at their start page and old ones are repaired
-- status: done
-- owner: phase-T-1311-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: bug · area: essentials
 - milestone: T-1299
 - why: After a restart the last video must not come back, and the person should not have to repair anything.
@@ -24757,17 +24760,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests: a session with a YouTube Essential on a video starts at youtube.com and has an entry; one from no catalog keeps its address; an entry of a tab that is gone is dropped; an Essential that was in front starts at its start page; a second start changes nothing.
 - accept: After a restart every Essential opens its start page. An existing YouTube Essential is repaired without any action.
 - verify: cargo test -p zephium-app --lib --locked
+- attempts: 1
 - commit: b209479d0fc49ecd00972c489438f4ed0f7c2242
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): T-1309 leaves expect(dead_code) lines on from_setting and retain: delete them here. No expect(dead_code) may be left in essential_pages.rs afterwards.
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1311-claude)
 - note (2026-12-27, phase-T-1311-claude): verify deferred
 - note (2026-12-27, phase-T-1311-claude): done — Essentials start at their start page: apply_essential_pages at bootstrap repairs old Essentials (entry from catalog or present address), drops gone entries, sets start pages unloaded, titles via shared kept_title moved from tabs.rs; diagnostic line; 8 tests added; code not run in CODE
+- note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 
 ### T-1312 · Essentials 1c-4: duplicate checks and background running use the start page
-- status: done
-- owner: phase-T-1312-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1299
 - why: Otherwise a site is kept twice as soon as its page moved on.
@@ -24782,11 +24786,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: a YouTube Essential on a video is not kept a second time; an Essential marked as running in the background stays marked after it moved to another host (a sign-in page) and after closing; the Teams Essential on a sign-in page is still found.
 - accept: No site is kept twice, and background running stays on when the page moves to a sign-in address.
 - verify: cargo test -p zephium-app --lib --locked
+- attempts: 1
 - commit: cbd6ed14b47fe33a33cfb8b3034b496387afaef1
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1312-claude): verify deferred
 - note (2026-12-27, phase-T-1312-claude): done — Essentials 1c-4: duplicate checks (keep site, release site, keep imported sites) compare the start page; keep-running host follows the start page; Teams Essential found by start page first; 4 tests added, not run in CODE
+- note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 
 ### T-1267 · Essentials 2: right click, Edit changes the name and address
 - status: done
@@ -24805,8 +24810,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1300 · Essentials 2a: shell commands to edit and to add an Essential
-- status: done
-- owner: phase-T-1300-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: The Edit window and the Settings list need one checked way to change an Essential.
@@ -24823,15 +24828,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: edit while closed opens the new address, edit while running does not navigate and counts after closing, javascript: is refused and changes nothing, a normal tab is refused, a private window is refused, add twice adds once.
 - accept: Both commands work through handle_operation and refuse everything else with a reason.
 - verify: cargo test -p zephium-app --lib --locked
+- attempts: 1
 - commit: 75c2e123ba3e7bec5be8c2b06f729eb518108af2
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1300-claude): verify deferred
 - note (2026-12-27, phase-T-1300-claude): done — Fork: EditEssential and AddEssential shell commands with the keep-alive checks, edit of closed and running Essentials, and add refusal for private windows and non-web addresses; 9 new tests in shell/tests/essential_pages.rs; fmt checked by hand, tests run by phase in TEST.
+- note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 
 ### T-1301 · Essentials 2b: the interface learns the start page and own name
-- status: done
-- owner: phase-T-1301-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: The tile, the Edit window and the Settings list show them.
@@ -24846,11 +24852,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test in shell/tests/essential_pages.rs: an Essential shows start page and name in the projection, a normal tab shows None, and an edit is projected at once.
 - accept: The projection carries the field for Essentials only.
 - verify: cargo test -p zephium-app --lib --locked
+- attempts: 1
 - commit: f6e24f8f2fba7304c1003122f30b8cfb44141869
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1301-claude): verify deferred
 - note (2026-12-27, phase-T-1301-claude): done — Fork: TabView gets an optional essential field (start page and own name) from a new EssentialView type; the projection fills it for Essentials in Favorites; 3 new tests in shell/tests/essential_pages.rs (Essential projects start page and name, ordinary tab projects none, edit projected at once and kept after close). rustfmt --check passes on the three files; tests and clippy run by phase in TEST.
+- note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 
 ### T-1302 · Essentials 2c: desktop commands and the generated interface contract
 - status: done
@@ -24895,6 +24902,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Keep the placeholder {name} unchanged in every language. Run `pnpm --dir frame run i18n`.
 - accept: All 13 catalogs have the same 17 new keys and the typecheck passes.
 - verify: pnpm --dir frame run check
+- verified: 2026-12-27
 - commit: 484c79be559f6d00247e7915269713a75151228e
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -24984,6 +24992,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: the entry exists for an Essential, not for a normal tab and not in a private window; choosing it opens the edit request and sends nothing to tabMenuRun; the tile shows the own name.
 - accept: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabMenu.component.test.ts src/features/essentials/tests/EssentialTile.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/tab-menu.test.ts
+- verified: 2026-12-27
 - commit: 42cb3591c346301ae412b68fa070de1fb40185fb
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -25050,6 +25059,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. If a test counts the entries of the catalog, correct the number.
 - accept: Settings, Tabs shows all Essentials of the current space. Searching the settings for essentials, shortcuts or start page leads there.
 - verify: pnpm --dir frame run check
+- verified: 2026-12-27
 - commit: 82267a5b4bac8d64148d2166d6ee2bb746609e97
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -27124,8 +27134,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 
 ### T-1401 · Essentials 2a-2: a closed Essential gets a fitting title when its start page changes
-- status: done
-- owner: phase-T-1401-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: bug · area: essentials
 - milestone: T-1267
 - why: Found while merging T-1300: after an edit, a closed Essential without an own name keeps the title of the old page.
@@ -27139,11 +27149,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Test for the full list: with MAX_PAGES entries, editing an Essential without an entry gives Rejected with ItemLimitReached and changes nothing.
 - accept: The tile of an edited closed Essential never shows the title of the old page.
 - verify: cargo test -p zephium-app --lib --locked
+- attempts: 1
 - commit: 4ceeed26e2e23a6fc2dc549364a3b28c5a0f6002
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1401-claude): verify deferred
 - note (2026-12-27, phase-T-1401-claude): done — Closed Essential's title follows its new start page (kept_title, same rule as bootstrap); own name removed with the same address no longer stays as title; 4 tests added + full-list refusal test; MAX_PAGES made pub(super) for the test; rustfmt --check passes on both files; tests not run in CODE (phase run test in TEST)
+- note (2026-12-27, phase): stuck — verify failed after done: shell::tests::tabs::closing_an_essential_ends_its_page_and_keeps_it_in_place | test result: FAILED. 1138 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.25s | error: test failed, to rerun pass `-p zephium-app --lib`
 
 ## Done
 
