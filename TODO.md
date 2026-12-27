@@ -25655,8 +25655,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1335-claude): done — tools/list shows group tools (only actions the right allows) plus page_read and browse_*; tools/call resolves a group to its inner tool before all checks; old single names still run. mail_delete added to the catalog (Destructive, always asks). app_groups::resolve: a group called without action whose row has the same inner name is that tool (added app_groups.rs to files). focus_tab, close_tab and bookmark rows are outside=true but have no catalog row, so outside apps do not get them. Not compiled or tested yet (deferred to TEST).
 
 ### T-1336 · One mail_send for Ask Zephium and outside apps
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1336-claude
+- claimed: 2026-12-28T00:44+01:00
+- session: 16259fa3-4dc1-496d-8292-cc5d0e2f68bb
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The Ask one is the poorer: no reply, no Cc row on the card (FND-257).
