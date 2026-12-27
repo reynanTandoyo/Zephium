@@ -10,6 +10,7 @@
     PageAssistToolStateV1,
   } from "$shared/ipc/bindings";
   import type { AssistSession } from "../../lib/assist-session.svelte";
+  import { reasonText, toolName } from "../../lib/tool-names";
   import "../assist.css";
 
   let {
@@ -53,7 +54,7 @@
     done: m.ask2_tool_done,
     declined: m.ask2_tool_declined,
     refused: m.ask2_tool_refused,
-    failed: m.ask2_tool_failed,
+    failed: m.ask_tool_failed,
   };
   /** The rows of an email preview, by the English keys Rust sends. */
   const SEND_ROWS: Record<string, () => string> = {
@@ -70,9 +71,11 @@
   const undoId = $derived(block.tool.rows.find((row) => row.label === "undo_id")?.value);
   const rows = $derived(block.tool.rows.filter((row) => row.label !== "undo_id"));
   const canUndo = $derived(block.tool.state === "done" && undoId !== undefined);
-  const heading = $derived(sendCard ? m.ask2_send_title() : block.tool.label);
+  const heading = $derived(sendCard ? m.ask2_send_title() : toolName(block.tool.name));
   const tag = $derived(RISK[block.tool.risk]?.() ?? null);
   const word = $derived(STATE[block.tool.state]?.() ?? null);
+  /** Why a failed call did not work; only a failed card says so. */
+  const reason = $derived(block.tool.state === "failed" ? reasonText(block.tool.reason) : null);
 
   function rowLabel(label: string): string {
     const word = sendCard && Object.hasOwn(SEND_ROWS, label) ? SEND_ROWS[label] : undefined;
@@ -168,7 +171,10 @@
         >
       </div>
     {:else}
-      <p class="word" data-state={block.tool.state}>{word}</p>
+      <div class="outcome">
+        <p class="word" data-state={block.tool.state}>{word}</p>
+        {#if reason}<p class="reason" title={reason}>{reason}</p>{/if}
+      </div>
       {#if canUndo}
         <Button
           variant="ghost"
@@ -304,13 +310,20 @@
   }
 
   /* A fixed row: the buttons, the word and the rest share one height, so a
-     state change never moves what is below the card. */
+     state change never moves what is below the card. The height holds the word
+     and, after a failed call, its reason on the line under it. */
   .state {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-block-size: 32px;
+    min-block-size: 36px;
+    min-inline-size: 0;
+  }
+
+  .outcome {
+    display: flex;
+    flex-direction: column;
     min-inline-size: 0;
   }
 
@@ -344,6 +357,18 @@
   .word[data-state="failed"],
   .word[data-state="refused"] {
     color: var(--color-warning);
+  }
+
+  /* One line, cut with an ellipsis: the full reason is in the title. */
+  .reason {
+    overflow: hidden;
+    margin: 0;
+    min-inline-size: 0;
+    color: var(--color-muted);
+    font-size: 12px;
+    line-height: 17px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Zero height: a failed delivery floats over the block below and never grows the card. */

@@ -11,6 +11,7 @@
   import { replyText, type Reply } from "../lib/conversation";
   import { costLine } from "../lib/format";
   import { Copy01Icon, HandIcon, InformationCircleIcon, Tick02Icon } from "../lib/icons";
+  import { retriedFailure } from "../lib/tool-names";
   import FaultNote from "./FaultNote.svelte";
   import WorkingLine from "./WorkingLine.svelte";
   import HandoffCard from "./blocks/HandoffCard.svelte";
@@ -49,6 +50,12 @@
     reply.state === "done" || reply.state === "failed" || reply.state === "cancelled",
   );
   const words = $derived(replyText(reply.blocks));
+  /** The blocks drawn, with their place in the reply. A failed call that the next block retries is not. */
+  const shown = $derived(
+    reply.blocks
+      .map((block, index) => ({ block, index }))
+      .filter(({ index }) => !retriedFailure(reply.blocks, index)),
+  );
   const site = $derived(session.status?.page?.host ?? null);
   // A conversation started from Mail's "Draft reply" offers its replies for Mail (T-469).
   const draftReply = $derived(session.mailPresets[session.conversation.id] === "draft_reply");
@@ -90,7 +97,7 @@
 </script>
 
 <article class="reply" aria-label={m.assist_reply_label()} aria-busy={reply.state === "working"}>
-  {#each reply.blocks as block, index (index)}
+  {#each shown as { block, index } (index)}
     <div class="block" class:assist-rise={block.kind !== "text"}>
       {#if block.kind === "text"}
         <TextBlock

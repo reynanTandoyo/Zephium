@@ -216,7 +216,7 @@ test("only a mail_send card uses the email words, in every language", async () =
   });
   expect(labels(cardOf(screen.container))).toEqual(["From"]);
   await expect
-    .element(page.getByRole("heading", { name: "Read a message", exact: true }))
+    .element(page.getByRole("heading", { name: "E-Mail lesen", exact: true }))
     .toBeVisible();
   await expect.element(button("Erlauben")).toBeEnabled();
   await expect.element(button("Nicht erlauben")).toBeEnabled();
