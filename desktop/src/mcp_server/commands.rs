@@ -332,6 +332,7 @@ fn connect_now(
         &state.identity,
         &app_id,
         exe,
+        &[],
     ))
 }
 
@@ -472,6 +473,7 @@ pub(crate) async fn mcp_server_snippet(
             &admitted.state.identity,
             &row.id,
             &exe,
+            &[],
         ))
     })
     .await?
@@ -854,6 +856,7 @@ mod tests {
             "app.zephium.custom",
             &row.id,
             Path::new(r"C:\Program Files\Zephium\zephium.exe"),
+            &[],
         );
         let event = McpServerChanged(state.clone());
         let json = serde_json::to_string(&(&state, &snippet)).expect("json");
