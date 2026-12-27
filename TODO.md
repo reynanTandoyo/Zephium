@@ -25659,10 +25659,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1335-claude): done — tools/list shows group tools (only actions the right allows) plus page_read and browse_*; tools/call resolves a group to its inner tool before all checks; old single names still run. mail_delete added to the catalog (Destructive, always asks). app_groups::resolve: a group called without action whose row has the same inner name is that tool (added app_groups.rs to files). focus_tab, close_tab and bookmark rows are outside=true but have no catalog row, so outside apps do not get them. Not compiled or tested yet (deferred to TEST).
 
 ### T-1336 · One mail_send for Ask Zephium and outside apps
-- status: claimed
+- status: done
 - owner: phase-T-1336-claude
-- claimed: 2026-12-28T00:44+01:00
-- session: 16259fa3-4dc1-496d-8292-cc5d0e2f68bb
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The Ask one is the poorer: no reply, no Cc row on the card (FND-257).
@@ -25678,8 +25676,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: mail_send is offered once; its card shows Cc, and for a reply the subject of the original.
 - accept: Ask Zephium can reply and forward; the card shows sender, recipients, Cc and subject.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 983085af377f6f3b8fb60f4da06a7948a3979201
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1336-claude): verify deferred
+- note (2026-12-28, phase-T-1336-claude): done — One mail_send: Ask Zephium and outside apps share McpMailWriteTools (mail_draft, mail_reply, mail_forward, mail_send); mail_compose stays in mail_send.rs; card rows From, To, Cc, Subject, Attachments (+ In reply to). Not run: cargo test (CODE phase; verify runs in TEST). Files beyond the brief: desktop/src/mail.rs (removed dead ask_send and its re-export); catalog.rs test list updated for the 17 empty adapters.
 
 ### T-1337 · Three connections 1: the bridge says which area it wants
 - status: done
@@ -25708,14 +25710,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1337-claude): done — Hello has an optional area (mail, calendar, browser), covered by the proof; bridge takes --area; tools/list and tools/call know only that area; server name zephium-<area>. Without an area as before. Not compiled or tested yet (deferred to TEST).
 
 ### T-1338 · Three connections 2: setup text for each area
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1338-claude
+- claimed: 2026-12-28T00:52+01:00
+- session: f3c66d09-688d-44f0-ab96-4597def7ac46
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The person copies it into the AI app.
 - summary: The setup text can name one, two or three areas.
 - depends: T-1337
-- files: desktop/src/mcp_server/snippets.rs
+- files: desktop/src/mcp_server/snippets.rs,desktop/src/mcp_server/commands.rs
 - read: desktop/src/mcp_server/bridge.rs
 - steps:
   1. snippet() takes a list of areas. Empty: exactly today's output with the name zephium.
