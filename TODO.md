@@ -26666,10 +26666,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1321-claude): done — Wrong arguments are named to the model, preview refusals show Failed with a closed reason, and both log lines name the tool. Extra files: tests.rs, conversation.rs, agent.rs (allowed by coordinator).
 
 ### T-1322 · Ask Zephium: all other tools name the wrong argument too
-- status: claimed
+- status: done
 - owner: phase-T-1322-claude
-- claimed: 2026-12-27T23:47+01:00
-- session: 1e722766-3e83-4cc7-a38e-6aced02112a4
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1291
 - why: Same answer from every tool.
@@ -26683,8 +26681,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Adapt the tests of these files that compare with Invalid. Change no limit and no check.
 - accept: A wrong argument is named by every tool.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 473ee82498553999bec471d1e58305a58d1b8f8b
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1322-claude): verify deferred
+- note (2026-12-28, phase-T-1322-claude): done — Argument refusals for the remaining Ask Zephium tools and the MCP mail tools; Invalid kept for unknown keys, unknown tools and checks over several arguments. Extra file: desktop/src/mcp_server/tests.rs (one test with four cases, mechanical). mcp_server/tools/calendar.rs unchanged: its only check is the no-argument rule. Not run in CODE; the verify check runs in TEST.
 
 ### T-1323 · mail_search works without search words
 - status: done
