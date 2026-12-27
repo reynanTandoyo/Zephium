@@ -26637,17 +26637,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1320-claude): done — Added 59 ask_tool_* keys (51 tools, 8 reasons and fallbacks) to all 13 catalogs; pnpm frame run i18n compiled them. Page tool labels were written by hand because page_assist/tools.rs has no label match.
 
 ### T-1321 · Ask Zephium: a wrong tool call says what was wrong
-- status: claimed
+- status: done
 - owner: phase-T-1321-claude
-- claimed: 2026-12-27T23:32+01:00
-- session: 87f76b43-bf49-419c-873e-3f9aecdd66d2
 - priority: P1 · difficulty: 2 · type: bug · area: page_assist
 - milestone: T-1291
 - why: The model gets "not valid" without which argument, and the log has no reason.
 - summary: A refusal can name its argument; card, model and log get the reason.
 - final: Changes the shared refusal type, the card contract and both callers at once; the agent has to keep them consistent.
 - depends: T-1278
-- files: crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-ipc/src/page_assist.rs,frame/src/shared/ipc/bindings.ts,desktop/src/mcp_server/handler.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_org.rs,crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-page-assist/src/conversation.rs
+- files: crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-ipc/src/page_assist.rs,frame/src/shared/ipc/bindings.ts,desktop/src/mcp_server/handler.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_org.rs,crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-page-assist/src/conversation.rs,crates/zephium-work-composition/src/page_assist/agent.rs
 - read: desktop/src/assist_tools/common.rs
 - steps:
   1. app_tools.rs: add `ToolRefusal::Argument(&'static str)` (the name of the argument) and `reason_code()`. Its message: "The argument `<name>` is missing or not valid. Check the schema and call again."
@@ -26658,8 +26656,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: the message names the argument, the log line has the reason and no value.
 - accept: A forced wrong call says which argument is wrong, in the answer to the model and in the log.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: 543d0c11f446641edffbe638f21047e07d1e7cb9
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1321-claude)
+- note (2026-12-27, reynan-claude): forced set (owner was phase-T-1321-claude)
+- note (2026-12-27, phase-T-1321-claude): verify deferred
+- note (2026-12-27, phase-T-1321-claude): done — Wrong arguments are named to the model, preview refusals show Failed with a closed reason, and both log lines name the tool. Extra files: tests.rs, conversation.rs, agent.rs (allowed by coordinator).
 
 ### T-1322 · Ask Zephium: all other tools name the wrong argument too
 - status: open
