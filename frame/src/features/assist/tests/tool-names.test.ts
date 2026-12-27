@@ -78,9 +78,7 @@ test("a failed call followed by the same tool failing again is not drawn either"
 
 test("a failed call stays when the next block is another tool, text or nothing", () => {
   const text: PageAssistBlockV1 = { kind: "text", text: "Done.", cites: [] };
-  expect(retriedFailure([tool("mail_read", "failed"), tool("mail_search", "done")], 0)).toBe(
-    false,
-  );
+  expect(retriedFailure([tool("mail_read", "failed"), tool("mail_search", "done")], 0)).toBe(false);
   expect(retriedFailure([tool("mail_read", "failed"), text], 0)).toBe(false);
   expect(retriedFailure([tool("mail_read", "failed")], 0)).toBe(false);
   expect(retriedFailure([tool("mail_read", "failed")], 5)).toBe(false);

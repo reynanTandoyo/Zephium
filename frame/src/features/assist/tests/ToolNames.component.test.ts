@@ -149,7 +149,10 @@ test("a failed call with its reason keeps the card and the block below in place"
 });
 
 test("a failed call followed by the same tool shows one card, the good one", async () => {
-  const screen = listed([card({ state: "failed", reason: "not_found" }), card({ state: "done" })]);
+  const screen = await listed([
+    card({ state: "failed", reason: "not_found" }),
+    card({ state: "done" }),
+  ]);
   const cards = screen.container.querySelectorAll("section.tool");
   expect(cards).toHaveLength(1);
   expect(cards[0]?.getAttribute("data-state")).toBe("done");
@@ -158,7 +161,7 @@ test("a failed call followed by the same tool shows one card, the good one", asy
 });
 
 test("a failed call followed by another tool keeps both cards", async () => {
-  const screen = listed([
+  const screen = await listed([
     card({ state: "failed", reason: "not_found" }),
     card({ name: "mail_search", state: "done" }),
   ]);
@@ -168,9 +171,7 @@ test("a failed call followed by another tool keeps both cards", async () => {
 });
 
 test("a failed call with nothing after it is still shown, with its reason", async () => {
-  const screen = listed([card({ state: "failed", reason: "unavailable" })]);
+  const screen = await listed([card({ state: "failed", reason: "unavailable" })]);
   expect(screen.container.querySelectorAll("section.tool")).toHaveLength(1);
-  await expect
-    .element(page.getByText("Not available right now.", { exact: true }))
-    .toBeVisible();
+  await expect.element(page.getByText("Not available right now.", { exact: true })).toBeVisible();
 });
