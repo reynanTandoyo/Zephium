@@ -25135,6 +25135,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: phase test-changed --dry-run
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Done: switch, scripts, quick checks; every Rust test (6843) and every frame test file ran and passed at least once after the fixes. Open: one uninterrupted --all and one --audit through phase, both wait for phase 1.14.0 (phase issue 51: the 1.24 GB record makes each test wait 17 s). Then reynan accepts the config and one phase run test follows.
+- note (2026-12-27, reynan-claude): Full run with phase 2.2.0 done and all groups green. Still open: phase test-changed --audit, then reynan accepts the config, then one phase run test.
 
 ### T-1296 · Refactor the tests so they fit phase (phase help tests)
 - status: claimed
