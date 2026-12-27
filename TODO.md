@@ -25587,10 +25587,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1332-claude): done — Ask Zephium offers the group tools (on-demand ones held back until T-1333); calls resolve to the inner tool before card, permission, approval and log; inner names still work. Tests written, not run (CODE); not compiled.
 
 ### T-1333 · AI groups 4: rare tools are loaded when a chat needs them
-- status: claimed
+- status: done
 - owner: phase-T-1333-claude
-- claimed: 2026-12-28T00:43+01:00
-- session: fbc24a78-4c5b-4ca0-b46b-6661129c78ce
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: 27 of the actions are rare and should cost nothing until used.
@@ -25606,8 +25604,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: loading adds exactly the groups of the area once; a second chat is not affected.
 - accept: Asked to create a mail folder, the AI loads the mail tools and does it.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: 00812672abfab75cc8c43592916d93d7b7643b6b
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1333-claude): verify deferred
+- note (2026-12-28, phase-T-1333-claude): done — more_tools loads an area's on-demand groups into the chat (memory only), no card, counts toward the tool limit; prompt line added. Test written, not compiled or run (CODE).
 
 ### T-1334 · AI groups 5: a test keeps the tool list small
 - status: open
