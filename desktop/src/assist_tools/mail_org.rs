@@ -17,8 +17,9 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
-use super::common::{one_line, spec};
+use super::common::{join_bounded, one_line, spec};
 use super::mail_read::{id_text_ok, mail_gate, parse_ref, refusal_of};
+use crate::mail::ask_tools::ask_folders;
 use crate::mail::AskOrg;
 
 const MARK_READ: &str = "mail_mark_read";
@@ -29,6 +30,10 @@ const TRASH: &str = "mail_trash";
 /// Most messages one call names.
 const MAX_REFS: usize = 50;
 const MAX_FOLDER: usize = 256;
+/// Most folder paths a "no such folder" answer lists.
+const MAX_LISTED: usize = 60;
+/// The start of the answer when a move names no folder of an account.
+const NO_FOLDER: &str = "There is no folder with this name. Folders: ";
 
 pub(crate) struct MailOrgTools {
     app: tauri::AppHandle,
@@ -148,6 +153,80 @@ fn groups(refs: &[MailRefV1]) -> Vec<(String, String, Vec<u32>)> {
     groups
 }
 
+/// The path `name` means in one account's folders, or `None` when no folder or
+/// more than one could be meant. A folder with exactly this path wins. Otherwise
+/// the one folder that differs from `name` only in capital letters, or whose
+/// last part is `name`, is the one.
+fn resolve_folder(name: &str, folders: &[String]) -> Option<String> {
+    if let Some(exact) = folders.iter().find(|path| path.as_str() == name) {
+        return Some(exact.clone());
+    }
+    let lower = name.to_lowercase();
+    let mut candidates = folders
+        .iter()
+        .filter(|path| path.to_lowercase() == lower || path.rsplit('/').next() == Some(name));
+    let only = candidates.next()?;
+    if candidates.next().is_some() {
+        None
+    } else {
+        Some(only.clone())
+    }
+}
+
+/// The folder of each account, in the order the accounts were named. `Err` is
+/// the folder list of the first account without such a folder: then nothing is
+/// moved in any account.
+fn move_targets(
+    name: &str,
+    accounts: &[(String, Vec<String>)],
+) -> Result<Vec<(String, String)>, Vec<String>> {
+    accounts
+        .iter()
+        .map(|(account, folders)| {
+            resolve_folder(name, folders)
+                .map(|path| (account.clone(), path))
+                .ok_or_else(|| folders.clone())
+        })
+        .collect()
+}
+
+/// The folder a move puts one account's messages in.
+fn target_of(targets: &[(String, String)], account: &str) -> Result<String, ToolRefusal> {
+    targets
+        .iter()
+        .find(|(known, _)| known == account)
+        .map(|(_, path)| path.clone())
+        .ok_or(ToolRefusal::Invalid)
+}
+
+/// The answer when a move names no folder: up to [`MAX_LISTED`] folder paths,
+/// one per line, so that the next call can name one of them.
+fn no_folder_text(folders: &[String]) -> String {
+    let lines: Vec<String> = folders
+        .iter()
+        .take(MAX_LISTED)
+        .map(|path| one_line(path, MAX_FOLDER))
+        .collect();
+    format!("{NO_FOLDER}{}", join_bounded(&lines))
+}
+
+/// The folder paths of each account the groups name, each account asked once.
+async fn folders_of_accounts(
+    groups: &[(String, String, Vec<u32>)],
+) -> Result<Vec<(String, Vec<String>)>, ToolRefusal> {
+    let mut accounts: Vec<(String, Vec<String>)> = Vec::new();
+    for (account, _, _) in groups {
+        if accounts.iter().all(|(known, _)| known != account) {
+            let folders = ask_folders(account).await.map_err(organize_refusal)?;
+            accounts.push((
+                account.clone(),
+                folders.into_iter().map(|folder| folder.path).collect(),
+            ));
+        }
+    }
+    Ok(accounts)
+}
+
 fn done_text(done: usize) -> String {
     format!("Done: {done} message(s)")
 }
@@ -250,10 +329,30 @@ impl AppTools for MailOrgTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             let plan = live_check(&request.name, &request.args)?;
+            let jobs = groups(&plan.refs);
+            // A move finds its folder in every account before anything moves.
+            let targets = match &plan.action {
+                AskOrg::Move(name) => {
+                    let accounts = folders_of_accounts(&jobs).await?;
+                    match move_targets(name, &accounts) {
+                        Ok(targets) => targets,
+                        Err(listed) => {
+                            return Ok(ToolOutput {
+                                content: no_folder_text(&listed),
+                                undo: None,
+                            })
+                        }
+                    }
+                }
+                _ => Vec::new(),
+            };
             let mut done = 0_usize;
-            for (account, folder, uids) in groups(&plan.refs) {
-                match crate::mail::ask_organize(&self.app, &account, &folder, &uids, &plan.action)
-                    .await
+            for (account, folder, uids) in jobs {
+                let action = match &plan.action {
+                    AskOrg::Move(_) => AskOrg::Move(target_of(&targets, &account)?),
+                    other => other.clone(),
+                };
+                match crate::mail::ask_organize(&self.app, &account, &folder, &uids, &action).await
                 {
                     Ok(()) => done += uids.len(),
                     // Nothing was done: the refusal itself. Some was done: say
@@ -509,6 +608,95 @@ mod tests {
         assert!(!wrapper.contains(".delete("), "no engine delete");
         assert!(!wrapper.contains("expunge"), "no expunge");
         assert!(!wrapper.contains("permanent: true"), "no permanent delete");
+    }
+
+    fn paths(list: &[&str]) -> Vec<String> {
+        list.iter().map(|path| (*path).to_owned()).collect()
+    }
+
+    #[test]
+    fn an_exact_folder_path_wins_over_the_others() {
+        let folders = paths(&["receipts", "Receipts", "Work/Receipts"]);
+        assert_eq!(
+            resolve_folder("Receipts", &folders),
+            Some("Receipts".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_folder_that_differs_only_in_capital_letters_is_the_one_meant() {
+        let folders = paths(&["INBOX", "Receipts/2026"]);
+        assert_eq!(
+            resolve_folder("receipts/2026", &folders),
+            Some("Receipts/2026".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_folder_whose_last_part_is_the_name_is_the_one_meant() {
+        let folders = paths(&["INBOX", "Projects/Q1 plans"]);
+        assert_eq!(
+            resolve_folder("Q1 plans", &folders),
+            Some("Projects/Q1 plans".to_owned())
+        );
+        // The last part is compared as it is, not in lower case.
+        assert_eq!(resolve_folder("q1 plans", &folders), None);
+    }
+
+    #[test]
+    fn two_folders_that_could_be_meant_resolve_to_none() {
+        let folders = paths(&["Work/Receipts", "Home/Receipts", "INBOX"]);
+        assert_eq!(resolve_folder("Receipts", &folders), None);
+        // A capital-letter twin and a last-part match are two candidates too.
+        let twins = paths(&["receipts", "Work/Receipts"]);
+        assert_eq!(resolve_folder("Receipts", &twins), None);
+    }
+
+    #[test]
+    fn no_folder_that_fits_resolves_to_none() {
+        let folders = paths(&["INBOX", "Receipts", "Work/Invoices"]);
+        assert_eq!(resolve_folder("Invoices/2026", &folders), None);
+        assert_eq!(resolve_folder("Archive", &[]), None);
+    }
+
+    #[test]
+    fn a_move_needs_the_folder_in_every_account_or_nothing_moves() {
+        let both = vec![
+            ("m1".to_owned(), paths(&["INBOX", "Receipts"])),
+            ("m2".to_owned(), paths(&["receipts"])),
+        ];
+        assert_eq!(
+            move_targets("Receipts", &both),
+            Ok(vec![
+                ("m1".to_owned(), "Receipts".to_owned()),
+                ("m2".to_owned(), "receipts".to_owned()),
+            ])
+        );
+        let one_missing = vec![
+            ("m1".to_owned(), paths(&["Receipts"])),
+            ("m2".to_owned(), paths(&["INBOX", "Sent"])),
+            ("m3".to_owned(), paths(&["Nope"])),
+        ];
+        assert_eq!(
+            move_targets("Receipts", &one_missing),
+            Err(paths(&["INBOX", "Sent"]))
+        );
+    }
+
+    #[test]
+    fn the_no_folder_answer_lists_at_most_sixty_paths_one_per_line() {
+        let folders: Vec<String> = (0..70).map(|index| format!("F{index}")).collect();
+        let text = no_folder_text(&folders);
+        assert!(text.starts_with("There is no folder with this name. Folders: F0\nF1\n"));
+        assert_eq!(text.lines().count(), 60);
+        assert_eq!(
+            no_folder_text(&[]),
+            "There is no folder with this name. Folders: "
+        );
+        assert_eq!(
+            no_folder_text(&paths(&["Work\nSecret"])),
+            "There is no folder with this name. Folders: Work Secret"
+        );
     }
 
     #[test]
