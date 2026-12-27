@@ -25394,10 +25394,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1326, T-1327, T-1328, T-1329
 
 ### T-1326 · AI coverage 1a: the approved list as a table in Rust
-- status: claimed
+- status: done
 - owner: phase-T-1326-claude
-- claimed: 2026-12-28T00:10+01:00
-- session: 70ea7895-a16e-42f3-9027-ae052fbdf1b7
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: Gaps are found only when the person hits them.
@@ -25412,8 +25410,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Test 3: Needed and Rare have Tool or Open, the others Nothing.
 - accept: Document and table say the same, or the test names the difference.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 9d188ab9c38f872990b658fe0b7f06ede517f206
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1326-claude): verify deferred
+- note (2026-12-28, phase-T-1326-claude): done — Added desktop/src/ai_coverage.rs: the 110 rows of docs/fork-ai-coverage.md as a table (44/27/24/15), three tests (sections and bullets both ways, counts, tool or task per row). lib.rs gets one cfg(test) mod line. Transcription checked against the document; rustfmt clean; cargo tests not run in CODE.
 
 ### T-1327 · AI coverage 1b: a test ties the list to the real tools
 - status: open
@@ -25956,6 +25958,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The AI finds an old mail that is not stored on this computer.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-28, reynan-claude): From T-1402: mail_search has no argument for the next page, so its last line must not say 'ask for the next ones'. Make it say: there are more; use more words, a folder or dates. Same for tasks_list in tasks.rs (filter by due date).
 
 ### T-1359 · AI in Mail: list, read and save attachments
 - status: open
