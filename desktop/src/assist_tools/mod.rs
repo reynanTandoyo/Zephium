@@ -22,6 +22,8 @@ mod browser;
 mod calendar_read;
 mod calendar_write;
 pub(crate) mod common;
+#[cfg(test)]
+mod contract_tests;
 mod data;
 mod mail_org;
 mod mail_read;
@@ -31,8 +33,6 @@ mod pdf;
 mod sandbox;
 mod settings;
 mod tasks;
-#[cfg(test)]
-mod contract_tests;
 
 /// Every adapter, in the order they were registered. A tool name offered twice
 /// belongs to the first adapter that offers it.

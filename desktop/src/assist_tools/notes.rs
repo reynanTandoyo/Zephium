@@ -1,8 +1,9 @@
-//! Notes for Ask Zephium (T-564): `notes_search`, `note_read`, `note_create`
-//! and `note_edit`. Every call goes through the shell's note command queue, the
+//! Notes for Ask Zephium (T-564): `notes_search`, `note_read`, `note_create`,
+//! `note_edit` and `note_delete` (T-1406). Every call goes through the shell's note command queue, the
 //! one the Notes page uses, so the notes service keeps its own rules. An edit
 //! carries the revision the model read and is refused by the service when the
-//! note changed since. There is no delete and no trash tool, and a note that is
+//! note changed since. A delete only moves the note to the trash, so it can be
+//! undone; nothing here removes a note for good. A note that is
 //! too long to be read whole is never edited from a partial view.
 
 use std::sync::Arc;
@@ -26,6 +27,7 @@ const SEARCH: &str = "notes_search";
 const READ: &str = "note_read";
 const CREATE: &str = "note_create";
 const EDIT: &str = "note_edit";
+const DELETE: &str = "note_delete";
 const MAX_QUERY: usize = 200;
 /// Largest note text a call reads or writes, in bytes.
 const MAX_MARKDOWN: usize = 24 * 1024;
@@ -218,11 +220,19 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             EDIT,
             "Replace the text of a note. base_revision must be the revision note_read printed; the edit is refused if the note changed since.",
             json!({
-                "id": id,
+                "id": id.clone(),
                 "base_revision": {"type": "string", "maxLength": 64, "description": "The revision note_read printed."},
                 "markdown": markdown
             }),
             &["id", "base_revision", "markdown"],
+            Source::Notes,
+            Risk::Change,
+        ),
+        spec(
+            DELETE,
+            "Delete a note. It goes to the trash, and the person can undo it.",
+            json!({"id": id}),
+            &["id"],
             Source::Notes,
             Risk::Change,
         ),
@@ -252,6 +262,10 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
             preview.label = "Edit a note".to_owned();
             preview.rows = vec![("Title".to_owned(), title_of(&edit.markdown))];
             preview.body = Some(edit.markdown);
+        }
+        DELETE => {
+            parse_read(args)?;
+            preview.label = "Delete a note".to_owned();
         }
         _ => return Err(ToolRefusal::Invalid),
     }
@@ -317,7 +331,14 @@ impl AppTools for NotesTools {
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
             self.gate()?;
-            check(&request.name, &request.args)
+            let mut preview = check(&request.name, &request.args)?;
+            if request.name == DELETE {
+                let record = self
+                    .get(request.profile, &parse_read(&request.args)?)
+                    .await?;
+                preview.rows = vec![("Title".to_owned(), title_of(&record.markdown))];
+            }
+            Ok(preview)
         })
     }
 
@@ -390,6 +411,19 @@ impl AppTools for NotesTools {
                         }
                         NoteResponse::Error { error } => error_outcome(error)?,
                         _ => return Err(ToolRefusal::Unavailable),
+                    }
+                }
+                DELETE => {
+                    let id = parse_read(&request.args)?;
+                    let response = self
+                        .call(profile, NoteCall::Trash { id: id.clone() })
+                        .await?;
+                    match response {
+                        NoteResponse::Error { error } => error_outcome(error)?,
+                        _ => {
+                            undo = Some(UndoAction::NoteDelete { id });
+                            "Note moved to the trash.".to_owned()
+                        }
                     }
                 }
                 EDIT => {
@@ -602,8 +636,8 @@ mod tests {
             "Read a note"
         );
         assert_eq!(
-            check("note_delete", &json!({"id": ID})),
-            Err(ToolRefusal::Invalid)
+            check(DELETE, &json!({"id": ID})).unwrap().label,
+            "Delete a note"
         );
         assert_eq!(
             check("note_trash", &json!({"id": ID})),
@@ -632,6 +666,7 @@ mod tests {
                 (READ.to_owned(), Source::Notes, Risk::ReadPrivate),
                 (CREATE.to_owned(), Source::Notes, Risk::Change),
                 (EDIT.to_owned(), Source::Notes, Risk::Change),
+                (DELETE.to_owned(), Source::Notes, Risk::Change),
             ]
         );
     }

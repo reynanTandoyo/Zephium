@@ -1,9 +1,10 @@
 //! Mail organizing for Ask Zephium (T-584): `mail_mark_read`, `mail_flag`,
-//! `mail_move`, `mail_archive` and `mail_trash`, up to 50 messages per call.
-//! Everything here can be undone: nothing is ever deleted for good. Trash moves
-//! to the account's Trash folder and refuses when there is none (the Mail
-//! module's own delete is never called, since it expunges from Trash), Archive
-//! needs an Archive folder, and no request carries a "permanent" flag at all.
+//! `mail_move`, `mail_archive`, `mail_trash` and `mail_delete` (T-1406), up to
+//! 50 messages per call. Only `mail_delete` cannot be undone: it is
+//! `Destructive`, so the person is always asked, and it removes only messages
+//! that are already in Trash (or of an account without a Trash folder). Trash
+//! moves to the account's Trash folder and refuses when there is none, Archive
+//! needs an Archive folder, and no request carries a "permanent" flag.
 //! The Mail gates (private window, `mail.enabled`) come first, in the preview
 //! and in the run (`docs/fork-mail-ai.md`).
 
@@ -27,6 +28,9 @@ const FLAG: &str = "mail_flag";
 const MOVE: &str = "mail_move";
 const ARCHIVE: &str = "mail_archive";
 const TRASH: &str = "mail_trash";
+const DELETE: &str = "mail_delete";
+/// The answer when a message to delete for good is not in Trash yet.
+const NOT_IN_TRASH: &str = "Only mail in Trash can be deleted for good, so nothing was deleted. Move it with mail_trash first, then list the Trash folder.";
 /// Most messages one call names.
 const MAX_REFS: usize = 50;
 const MAX_FOLDER: usize = 256;
@@ -87,7 +91,7 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
         MARK_READ => &["refs", "read"],
         FLAG => &["refs", "flagged"],
         MOVE => &["refs", "to_folder"],
-        ARCHIVE | TRASH => &["refs"],
+        ARCHIVE | TRASH | DELETE => &["refs"],
         _ => return Err(ToolRefusal::Invalid),
     };
     if !only_keys(args, allowed) {
@@ -103,6 +107,7 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
             AskOrg::Move(folder)
         }
         ARCHIVE => AskOrg::Archive,
+        DELETE => AskOrg::DeleteForGood,
         _ => AskOrg::Trash,
     };
     Ok(Plan {
@@ -117,6 +122,7 @@ fn label(tool: &str) -> &'static str {
         FLAG => "Flag mail",
         MOVE => "Move mail",
         ARCHIVE => "Archive mail",
+        DELETE => "Delete mail for good",
         _ => "Move mail to Trash",
     }
 }
@@ -284,10 +290,18 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         spec(
             TRASH,
             "Move up to 50 emails to the account's Trash folder. Nothing is deleted for good.",
-            json!({"refs": refs}),
+            json!({"refs": refs.clone()}),
             &["refs"],
             Source::Mail,
             Risk::Change,
+        ),
+        spec(
+            DELETE,
+            "Delete up to 50 emails in the Trash folder for good. This cannot be undone.",
+            json!({"refs": refs}),
+            &["refs"],
+            Source::Mail,
+            Risk::Destructive,
         ),
     ]
 }
@@ -351,6 +365,20 @@ impl AppTools for MailOrgTools {
                 }
                 _ => Vec::new(),
             };
+            // Every folder is checked before anything is deleted.
+            if plan.action == AskOrg::DeleteForGood {
+                for (account, folder, _) in &jobs {
+                    if !crate::mail::ask_tools::ask_may_delete(account, folder)
+                        .await
+                        .map_err(organize_refusal)?
+                    {
+                        return Ok(ToolOutput {
+                            content: NOT_IN_TRASH.to_owned(),
+                            undo: None,
+                        });
+                    }
+                }
+            }
             let mut done = 0_usize;
             for (account, folder, uids) in jobs {
                 let action = match &plan.action {
@@ -509,7 +537,11 @@ mod tests {
             assert_eq!(plan(ARCHIVE, &permanent), Err(ToolRefusal::Invalid));
         }
         assert_eq!(
-            plan("mail_delete", &json!({"refs": refs(1)})),
+            plan(DELETE, &json!({"refs": refs(1)})).unwrap().action,
+            AskOrg::DeleteForGood
+        );
+        assert_eq!(
+            plan(DELETE, &json!({"refs": refs(1), "permanent": true})),
             Err(ToolRefusal::Invalid)
         );
         assert_eq!(
@@ -553,7 +585,7 @@ mod tests {
 
     #[test]
     fn the_gates_come_before_the_arguments_in_the_preview_and_the_run() {
-        for tool in [MARK_READ, FLAG, MOVE, ARCHIVE, TRASH] {
+        for tool in [MARK_READ, FLAG, MOVE, ARCHIVE, TRASH, DELETE] {
             assert_eq!(
                 check(true, true, tool, &json!({"junk": 1})).map(|_| ()),
                 Err(ToolRefusal::Private),
@@ -604,8 +636,8 @@ mod tests {
         assert_eq!(organize_refusal(E::NoTrash), ToolRefusal::Unavailable);
         assert_eq!(organize_refusal(E::Private), ToolRefusal::Private);
         assert_eq!(organize_refusal(E::NotFound), ToolRefusal::NotFound);
-        // The Mail wrapper behind these tools never calls the module's delete,
-        // which expunges from Trash, and has no permanent option.
+        // The Mail wrapper behind these tools calls the module's delete, which
+        // expunges, in one place only: `mail_delete`'s.
         let source = include_str!("../mail.rs");
         let wrapper = source
             .split("mod ask_tools")
@@ -616,7 +648,7 @@ mod tests {
             .split("// ask_tools ends here")
             .next()
             .expect("the module has an end marker");
-        assert!(!wrapper.contains(".delete("), "no engine delete");
+        assert_eq!(wrapper.matches(".delete(").count(), 1, "one engine delete");
         assert!(!wrapper.contains("expunge"), "no expunge");
         assert!(!wrapper.contains("permanent: true"), "no permanent delete");
     }
@@ -711,12 +743,17 @@ mod tests {
     }
 
     #[test]
-    fn all_five_tools_are_closed_changes_of_mail() {
+    fn the_tools_are_closed_and_only_delete_is_destructive() {
         let specs = tool_specs();
-        assert_eq!(specs.len(), 5);
+        assert_eq!(specs.len(), 6);
         for tool in &specs {
             assert_eq!(tool.source, Source::Mail);
-            assert_eq!(tool.risk, Risk::Change);
+            let risk = if tool.def.name == DELETE {
+                Risk::Destructive
+            } else {
+                Risk::Change
+            };
+            assert_eq!(tool.risk, risk);
             assert_eq!(tool.def.schema["additionalProperties"], json!(false));
         }
     }

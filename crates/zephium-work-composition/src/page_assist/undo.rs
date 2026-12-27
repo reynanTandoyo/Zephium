@@ -28,6 +28,12 @@ pub enum UndoAction {
     FocusTab {
         previous_tab: String,
     },
+    NoteDelete {
+        id: String,
+    },
+    TaskDelete {
+        id: String,
+    },
 }
 
 impl UndoAction {
@@ -38,6 +44,8 @@ impl UndoAction {
             Self::NoteCreate { .. } => "note_create",
             Self::TaskCreate { .. } => "task_create",
             Self::FocusTab { .. } => "focus_tab",
+            Self::NoteDelete { .. } => "note_delete",
+            Self::TaskDelete { .. } => "task_delete",
         }
     }
 }
@@ -64,6 +72,10 @@ pub trait UndoExecutor: Send + Sync {
     fn delete_note(&self, id: &str) -> bool;
     fn delete_task(&self, id: &str) -> bool;
     fn focus_tab(&self, tab_id: &str) -> bool;
+    /// Takes a deleted note back out of the trash.
+    fn restore_note(&self, id: &str) -> bool;
+    /// Takes a deleted task back out of the trash.
+    fn restore_task(&self, id: &str) -> bool;
 }
 
 /// Bounded in-memory undo stack for a single Ask conversation.
@@ -122,6 +134,8 @@ pub fn apply_undo(action: &UndoAction, executor: &dyn UndoExecutor) -> Result<()
         UndoAction::NoteCreate { id } => executor.delete_note(id),
         UndoAction::TaskCreate { id } => executor.delete_task(id),
         UndoAction::FocusTab { previous_tab } => executor.focus_tab(previous_tab),
+        UndoAction::NoteDelete { id } => executor.restore_note(id),
+        UndoAction::TaskDelete { id } => executor.restore_task(id),
     };
     if ok {
         Ok(())
@@ -164,6 +178,31 @@ mod tests {
             self.calls.lock().unwrap().push(format!("tab:{tab_id}"));
             true
         }
+        fn restore_note(&self, id: &str) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("restore-note:{id}"));
+            true
+        }
+        fn restore_task(&self, id: &str) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("restore-task:{id}"));
+            true
+        }
+    }
+
+    #[test]
+    fn undoing_a_delete_restores_the_note_or_task() {
+        let exec = FakeExecutor::default();
+        apply_undo(&UndoAction::NoteDelete { id: "n".into() }, &exec).unwrap();
+        apply_undo(&UndoAction::TaskDelete { id: "t".into() }, &exec).unwrap();
+        assert_eq!(
+            *exec.calls.lock().unwrap(),
+            ["restore-note:n", "restore-task:t"]
+        );
     }
 
     #[test]

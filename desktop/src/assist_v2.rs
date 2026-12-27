@@ -291,6 +291,43 @@ mod undo {
             )
         }
 
+        fn restore_note(&self, id: &str) -> bool {
+            let call = NoteCall::Restore { id: id.to_owned() };
+            if !call.validate() {
+                return false;
+            }
+            self.shell()
+                .note_call(self.profile, call)
+                .recv_timeout(WAIT)
+                .is_ok_and(|reply| {
+                    reply.profile == Some(self.profile.to_string())
+                        && !matches!(reply.response, NoteResponse::Error { .. })
+                })
+        }
+
+        fn restore_task(&self, id: &str) -> bool {
+            let Some(ResourceResponse::Record { record }) =
+                self.resource(ResourceCall::Get { id: id.to_owned() })
+            else {
+                return false;
+            };
+            let Some(request_id) = request_id() else {
+                return false;
+            };
+            let command = Box::new(ResourceCommand {
+                version: 1,
+                request_id,
+                intent: ResourceIntent::Restore {
+                    id: id.to_owned(),
+                    expected_revision: record.revision,
+                },
+            });
+            matches!(
+                self.resource(ResourceCall::Mutate { command }),
+                Some(ResourceResponse::Applied { .. })
+            )
+        }
+
         fn focus_tab(&self, tab_id: &str) -> bool {
             let Some(row) = crate::page_assist::all_tabs(&self.profile)
                 .into_iter()

@@ -1,8 +1,9 @@
-//! Tasks for Ask Zephium (T-587): `tasks_list`, `task_create`, `task_edit` and
-//! `task_complete`. Every call goes through the shell's resource queue, the
+//! Tasks for Ask Zephium (T-587): `tasks_list`, `task_create`, `task_edit`,
+//! `task_complete` and `task_delete` (T-1406). Every call goes through the shell's resource queue, the
 //! one the Tasks page uses. An edit or a completion names the revision the
 //! task had when it was listed and is refused, as a result line the model can
-//! act on, when the task changed since. There is no delete tool.
+//! act on, when the task changed since. A delete only moves the task to the
+//! trash, so it can be undone.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,6 +33,7 @@ const LIST: &str = "tasks_list";
 const CREATE: &str = "task_create";
 const EDIT: &str = "task_edit";
 const COMPLETE: &str = "task_complete";
+const DELETE: &str = "task_delete";
 const MAX_TITLE: usize = 256;
 const MAX_NOTES: usize = 2_000;
 const TITLE_CHARS: usize = 100;
@@ -365,6 +367,14 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         spec(
             COMPLETE,
             "Mark a task done. Give the revision tasks_list printed.",
+            json!({"id": id.clone(), "expected_revision": revision.clone()}),
+            &["id", "expected_revision"],
+            Source::Tasks,
+            Risk::Change,
+        ),
+        spec(
+            DELETE,
+            "Delete a task. It goes to the trash, and the person can undo it. Give the revision tasks_list printed.",
             json!({"id": id, "expected_revision": revision}),
             &["id", "expected_revision"],
             Source::Tasks,
@@ -405,6 +415,10 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
         COMPLETE => {
             parse_complete(args)?;
             preview.label = "Mark a task done".to_owned();
+        }
+        DELETE => {
+            parse_complete(args)?;
+            preview.label = "Delete a task".to_owned();
         }
         _ => return Err(ToolRefusal::Invalid),
     }
@@ -913,7 +927,7 @@ mod tests {
     }
 
     #[test]
-    fn previews_show_title_and_due_and_there_is_no_delete_tool() {
+    fn previews_show_title_and_due_and_nothing_clears_all_tasks() {
         let create = check(CREATE, &json!({"title": "Pay", "due": "2026-12-24"})).unwrap();
         assert_eq!(create.label, "Add a task");
         assert_eq!(
@@ -939,12 +953,15 @@ mod tests {
             .label,
             "Change a task"
         );
-        for name in ["task_delete", "task_trash", "tasks_clear"] {
+        assert_eq!(
+            check(DELETE, &json!({"id": ID, "expected_revision": "2"}))
+                .unwrap()
+                .label,
+            "Delete a task"
+        );
+        for name in ["task_trash", "tasks_clear"] {
             assert_eq!(check(name, &json!({})), Err(ToolRefusal::Invalid));
         }
-        assert!(tool_specs()
-            .iter()
-            .all(|tool| !tool.def.name.contains("delete")));
     }
 
     #[test]
@@ -960,6 +977,7 @@ mod tests {
                 (CREATE.to_owned(), Source::Tasks, Risk::Change),
                 (EDIT.to_owned(), Source::Tasks, Risk::Change),
                 (COMPLETE.to_owned(), Source::Tasks, Risk::Change),
+                (DELETE.to_owned(), Source::Tasks, Risk::Change),
             ]
         );
     }

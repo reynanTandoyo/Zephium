@@ -3827,8 +3827,8 @@ pub(crate) use ask_tools::{
 /// Mail commands: `Private` while a private window is in front (DEC-008),
 /// `Disabled` while Mail is off, and the same in-flight limit. Nothing here
 /// returns a password, Bcc, raw source or attachment, and nothing logs an
-/// address, folder, subject or text. Messages only move, never leave the
-/// account: no wrapper removes a message for good.
+/// address, folder, subject or text. Messages only move, except
+/// `AskOrg::DeleteForGood`, which removes messages already in Trash.
 #[cfg(feature = "work-product")]
 pub(crate) mod ask_tools {
     use super::*;
@@ -3858,6 +3858,8 @@ pub(crate) mod ask_tools {
         Move(String),
         Archive,
         Trash,
+        /// Removes messages that are in Trash for good (T-1406).
+        DeleteForGood,
     }
 
     /// Mail is on (the `mail.enabled` setting is not an explicit off).
@@ -4290,6 +4292,24 @@ pub(crate) mod ask_tools {
             .map(|folder| folder.path))
     }
 
+    /// Whether a delete in `folder` removes for good: it is the Trash folder, or
+    /// the account has none.
+    async fn may_delete(account: &Account, folder: &str) -> Result<bool, MailError> {
+        let trash = role_folder(account, FolderRole::Trash).await?;
+        Ok(trash.is_none_or(|trash| trash == folder))
+    }
+
+    /// [`may_delete`] behind the admission of the other wrappers.
+    pub(crate) async fn ask_may_delete(account: &str, folder: &str) -> Result<bool, MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            let account = load_account(account).await?;
+            may_delete(&account, folder).await
+        }
+        .await;
+        outcome.map_err(Into::into)
+    }
+
     /// Marks, flags, moves, archives or trashes messages of one folder. Trash
     /// and Archive are moves into the account's own role folder; a missing
     /// Trash answers `NoTrash` and a missing Archive `Unsupported`. A message
@@ -4346,6 +4366,20 @@ pub(crate) mod ask_tools {
                         .await?
                         .ok_or(MailError::NoTrash)?;
                     move_to(app, &account, folder, uids, &target).await
+                }
+                AskOrg::DeleteForGood => {
+                    // The engine would move a message outside Trash instead.
+                    if !may_delete(&account, folder).await? {
+                        return Err(MailError::Unsupported);
+                    }
+                    runtime()
+                        .engine
+                        .delete(&account, folder, uids, true)
+                        .await?;
+                    let (id, path, gone) = (account.id.clone(), folder.to_owned(), uids.to_vec());
+                    let _ = db(move |cache| cache.remove_messages(&id, &path, &gone)).await;
+                    announce_removed(app, &account.id, folder);
+                    Ok(())
                 }
             }
         }
