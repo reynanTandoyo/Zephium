@@ -24899,8 +24899,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1303-claude): done — Added the 17 Essentials keys (Edit window and Settings list) to all 13 catalogs with the same {name} placeholders; the i18n step regenerated the output; no tests run in CODE.
 
 ### T-1304 · Essentials 2e: the Edit window
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: essentials
 - milestone: T-1267
 - goal: The window edits name and start page, explains a wrong address at the field, and nothing jumps when a message appears.
@@ -24908,8 +24908,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: A small window with name and start page, Use current page, Save and Cancel, opened by one request that the menu and Settings share.
 - depends: T-1302, T-1303
 - accept: The window edits name and start page, explains a wrong address at the field, and nothing jumps when a message appears.
+- commit: 946f0a3c9
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1313, T-1314
+- note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1313 · Essentials 2e-1: the frame knows the Essentials and the edit request
 - status: done
@@ -24936,8 +24939,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1313-claude): done — Essentials 2e-1: essentials.svelte.ts gives the frame list(), openEdit/closeEdit/editing(), edit() and add() over the settled commands; index exports essentials; unit test covers order, own name and the edit request. Verify check runs in TEST.
 
 ### T-1314 · Essentials 2e-2: the Edit window
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1314-claude
 - priority: P1 · difficulty: 2 · type: feature · area: essentials
 - milestone: T-1304
 - why: reynan asked for it, so a wrong start page can be corrected on the spot.
@@ -24954,8 +24957,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Component test with vi.mock that delegates to essentials-native.ts: fields are filled, Save sends exactly the typed values, a refused address keeps the window open, Use current page, Escape changes nothing.
 - accept: The window edits name and start page, explains a wrong address at the field, and nothing jumps when a message appears.
 - verify: pnpm --dir frame exec vitest run --project component src/features/essentials/tests/EssentialEdit.component.test.ts
+- commit: 946f0a3c98a80385c97be88bf739dd6733fb8a89
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
+- note (2026-12-27, phase-T-1314-claude): verify deferred
+- note (2026-12-27, phase-T-1314-claude): done — Edit window: lazy dialog in Shell with name and start page, Use current page, refused address explained at the field with space reserved; component test with essentials-native.ts. Name field holds only the own name (empty = page name). Lint/format clean; typecheck shows only the 9 expected errors about not-yet-generated binding names; test runs in TEST.
 
 ### T-1305 · Essentials 2f: Edit in the right-click menu and the own name on the tile
 - status: open
