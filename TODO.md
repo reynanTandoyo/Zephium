@@ -25560,8 +25560,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1331-claude): done — Rows for all present tools (incl. outside-app mail/calendar adapters), rows(), 17 empty adapters, 5 empty mail_ask_* modules, contract test. Also edited: existing adapters, mcp_server/tools (mail, calendar, invitation, mail_write, mod). history/downloads rows are outside=false until the permission task; bookmark_remove is in browser_delete (Destructive). Dead-code warnings until T-1332 uses rows().
 
 ### T-1332 · AI groups 3: Ask Zephium uses the groups
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1332-claude
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: A chat should start with fewer tokens of tools than today (about 3,900).
@@ -25579,8 +25579,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: a group call runs the inner tool with the right card and risk; an unknown action; the inner name.
 - accept: Everything Ask could do before still works through the groups.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: d67751c4e5361b1286ad02a57e3481916dfeecca
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1332-claude): verify deferred
+- note (2026-12-28, phase-T-1332-claude): done — Ask Zephium offers the group tools (on-demand ones held back until T-1333); calls resolve to the inner tool before card, permission, approval and log; inner names still work. Tests written, not run (CODE); not compiled.
 
 ### T-1333 · AI groups 4: rare tools are loaded when a chat needs them
 - status: open
@@ -25623,15 +25627,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1335 · AI groups 6: outside AI apps get the groups
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1335-claude
+- claimed: 2026-12-28T00:38+01:00
+- session: eaa463bf-c4c2-4b32-9372-d3f7d94a222a
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Too many tools fill the context of the app (DEC-136).
 - summary: The server lists group tools and accepts the old single names too.
 - final: This is the access check for outside programs; every path has to be thought through.
 - depends: T-1331
-- files: desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,docs/fork-mcp-server.md
+- files: desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,docs/fork-mcp-server.md,crates/zephium-work-composition/src/page_assist/app_groups.rs
 - read: docs/fork-ai-tools.md,crates/zephium-work-composition/src/page_assist/app_groups.rs
 - steps:
   1. tools/list: offered() with the rows whose `outside` is true and whose inner tool the right of the app allows, plus browse_* unchanged. A group without an allowed action is not listed.
