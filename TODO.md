@@ -24683,8 +24683,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1309, T-1310, T-1311, T-1312
 
 ### T-1309 · Essentials 1c-1: the shell remembers a start page when an Essential is made
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1309-claude
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1299
 - why: A start page has to exist before anything can open it.
@@ -24700,7 +24700,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Add `mod essential_pages;` to shell/tests/mod.rs. Tests with setup_with and FakeStore as in keep_alive.rs: adding writes the setting with the page address, adding again (a reorder) keeps the first address, removing deletes the entry, a kept catalog site gets the catalog address, a private window writes nothing.
 - accept: The app setting fork.essential_pages follows every add and remove. Nothing else changes yet.
 - verify: cargo test -p zephium-app --lib --locked
+- commit: 11cfb4a080b92b1f2c6cb1724976dad9d53f2cd8
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1309-claude): verify deferred
+- note (2026-12-27, phase-T-1309-claude): done — Shell remembers the start page of an Essential when it is made (remember, forget, start_page_of). Private windows and non-web addresses remember nothing; reorders keep the first address. Temporary narrow expect(dead_code) on start_page_of (used by T-1310), from_setting and retain (used by T-1311): T-1310 and T-1311 must delete their lines. Tests in shell/tests/essential_pages.rs, not run in CODE.
 
 ### T-1310 · Essentials 1c-2: a closed Essential goes back to its start page
 - status: open
@@ -24721,6 +24725,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Watch a video in the YouTube Essential, close it, click it: youtube.com opens.
 - verify: cargo test -p zephium-app --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): T-1309 leaves an expect(dead_code) line on start_page_of: delete it here, because the function is used now.
 
 ### T-1311 · Essentials 1c-3: Essentials start at their start page and old ones are repaired
 - status: open
@@ -24743,6 +24748,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: After a restart every Essential opens its start page. An existing YouTube Essential is repaired without any action.
 - verify: cargo test -p zephium-app --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): T-1309 leaves expect(dead_code) lines on from_setting and retain: delete them here. No expect(dead_code) may be left in essential_pages.rs afterwards.
 
 ### T-1312 · Essentials 1c-4: duplicate checks and background running use the start page
 - status: open
