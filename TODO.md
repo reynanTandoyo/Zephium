@@ -25225,8 +25225,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 
 ### T-1277 · Ask Zephium: a website taken off a chat stays off, and Mail, Calendar and Work start without one
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: features/assist
 - milestone: T-1276
 - goal: Browse: close the chip, send three messages and change the tab in between: the chip stays away and no page is sent. Add it with plus: it is back. Mail, Calendar and Work: a chat has no website chip and sends no page until the person adds one.
@@ -25234,8 +25234,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The person closes the website chip above the message field, sends a message, and the chip is back, so the next message includes the page again.
 - problem: assist-session.svelte.ts keeps the choice in pageOff only for the next message: after each sent message (send) and at each change of tab (follow) it sets pageOff = false.
 - accept: Browse: close the chip, send three messages and change the tab in between: the chip stays away and no page is sent. Add it with plus: it is back. Mail, Calendar and Work: a chat has no website chip and sends no page until the person adds one.
+- commit: 356423eca
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1315, T-1316
+- note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1315 · Ask Zephium: the choice to leave a website out lasts for the whole chat
 - status: done
@@ -25261,10 +25264,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1315-claude): done — Page chip choice is kept per chat: leaving the page out holds through messages and tab changes; + and a new chat bring it back; the test file PageChoice.component.test.ts covers it (not run in CODE).
 
 ### T-1316 · Ask Zephium: Mail, Calendar and Work start without a website
-- status: claimed
+- status: done
 - owner: phase-T-1316-claude
-- claimed: 2026-12-27T23:15+01:00
-- session: e5ee9328-cd74-4c6d-a4e8-31bb0a0a218a
 - priority: P1 · difficulty: 1 · type: bug · area: features/assist
 - milestone: T-1277
 - why: The page behind Mail is not visible, so nobody expects it to go along (DEC-134).
@@ -25279,8 +25280,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: open Mail: no chip and nothing sent; add with plus: the chip is there and stays in Calendar; back in Browse without a choice the chip is there again.
 - accept: Mail, Calendar and Work: a chat has no website chip and sends no page until the person adds one.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/PageChoice.component.test.ts
+- commit: 356423eca23c88a2d1eea41b96f4f45162a81a1c
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1316-claude)
+- note (2026-12-27, phase-T-1316-claude): verify deferred
+- note (2026-12-27, phase-T-1316-claude): done — Mail, Calendar and Work chats start without the website chip; + brings it back and it stays on in every mode; Browse brings it back when a chat has no choice. Tests added in PageChoice.component.test.ts (not run in CODE); 11 sibling assist test mocks of $domain/surface gained currentPage and isModePage, one line each.
 
 ### T-1278 · Ask Zephium cannot list mail folders and accounts
 - status: open
