@@ -90,21 +90,21 @@ fn parse_read(args: &Value) -> Result<Vec<&'static str>, ToolRefusal> {
         None | Some(Value::Null) => Ok(all()),
         Some(Value::Array(asked)) => {
             if asked.is_empty() || asked.len() > MAX_KEYS {
-                return Err(ToolRefusal::Invalid);
+                return Err(ToolRefusal::Argument("keys"));
             }
             let mut keys: Vec<&'static str> = Vec::new();
             for key in asked {
                 let key = key
                     .as_str()
                     .and_then(allowed_key)
-                    .ok_or(ToolRefusal::Invalid)?;
+                    .ok_or(ToolRefusal::Argument("keys"))?;
                 if !keys.contains(&key) {
                     keys.push(key);
                 }
             }
             Ok(keys)
         }
-        Some(_) => Err(ToolRefusal::Invalid),
+        Some(_) => Err(ToolRefusal::Argument("keys")),
     }
 }
 
@@ -128,13 +128,13 @@ fn parse_change(args: &Value) -> Result<(&'static str, String), ToolRefusal> {
     let key = str_arg(args, "key", 64)
         .as_deref()
         .and_then(allowed_key)
-        .ok_or(ToolRefusal::Invalid)?;
+        .ok_or(ToolRefusal::Argument("key"))?;
     let value = args
         .get("value")
         .and_then(value_text)
-        .ok_or(ToolRefusal::Invalid)?;
+        .ok_or(ToolRefusal::Argument("value"))?;
     if !zephium_core::preferences::value_allowed(key, &value) {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("value"));
     }
     Ok((key, value))
 }
@@ -332,20 +332,22 @@ mod tests {
             "ui.theme ",
             "UI.THEME",
         ] {
+            // `ui.theme ` is trimmed to an allowed key, so its refusal is the value.
+            let named = if key == "ui.theme " { "value" } else { "key" };
             assert_eq!(
                 parse_change(&json!({"key": key, "value": "true"})),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument(named)),
                 "change {key:?}"
             );
             assert_eq!(
                 parse_read(&json!({"keys": [key]})),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument("keys")),
                 "read {key:?}"
             );
             // A forbidden key hidden among allowed ones refuses the whole call.
             assert_eq!(
                 parse_read(&json!({"keys": ["appearance", key]})),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument("keys")),
                 "read mixed {key:?}"
             );
         }
@@ -371,17 +373,23 @@ mod tests {
             parse_read(&json!({"keys": ["appearance", "appearance"]})),
             Ok(vec!["appearance"])
         );
-        assert_eq!(parse_read(&json!({"keys": []})), Err(ToolRefusal::Invalid));
+        assert_eq!(
+            parse_read(&json!({"keys": []})),
+            Err(ToolRefusal::Argument("keys"))
+        );
         let twenty_one: Vec<&str> = ASK_MAY_USE.iter().copied().take(21).collect();
         assert_eq!(
             parse_read(&json!({"keys": twenty_one})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("keys"))
         );
         assert_eq!(
             parse_read(&json!({"keys": "appearance"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("keys"))
         );
-        assert_eq!(parse_read(&json!({"keys": [5]})), Err(ToolRefusal::Invalid));
+        assert_eq!(
+            parse_read(&json!({"keys": [5]})),
+            Err(ToolRefusal::Argument("keys"))
+        );
         assert_eq!(
             parse_read(&json!({"keys": ["appearance"], "extra": 1})),
             Err(ToolRefusal::Invalid)
@@ -398,20 +406,47 @@ mod tests {
             parse_change(&json!({"key": "ui.reduce-motion", "value": true})),
             Ok(("ui.reduce-motion", "true".to_owned()))
         );
-        for bad in [
-            json!({"key": "appearance", "value": "purple"}),
-            json!({"key": "appearance", "value": ""}),
-            json!({"key": "appearance", "value": "dark\n"}),
-            json!({"key": "appearance"}),
-            json!({"key": "appearance", "value": ["dark"]}),
-            json!({"key": "appearance", "value": null}),
-            json!({"key": "appearance", "value": 1.5}),
-            json!({"key": "appearance", "value": "x".repeat(300)}),
-            json!({"key": "ui.reduce-motion", "value": "yes"}),
-            json!({"value": "dark"}),
-            json!({"key": "appearance", "value": "dark", "also": "ai.enabled"}),
+        for (bad, refusal) in [
+            (
+                json!({"key": "appearance", "value": "purple"}),
+                ToolRefusal::Argument("value"),
+            ),
+            (
+                json!({"key": "appearance", "value": ""}),
+                ToolRefusal::Argument("value"),
+            ),
+            (
+                json!({"key": "appearance", "value": "dark\n"}),
+                ToolRefusal::Argument("value"),
+            ),
+            (json!({"key": "appearance"}), ToolRefusal::Argument("value")),
+            (
+                json!({"key": "appearance", "value": ["dark"]}),
+                ToolRefusal::Argument("value"),
+            ),
+            (
+                json!({"key": "appearance", "value": null}),
+                ToolRefusal::Argument("value"),
+            ),
+            (
+                json!({"key": "appearance", "value": 1.5}),
+                ToolRefusal::Argument("value"),
+            ),
+            (
+                json!({"key": "appearance", "value": "x".repeat(300)}),
+                ToolRefusal::Argument("value"),
+            ),
+            (
+                json!({"key": "ui.reduce-motion", "value": "yes"}),
+                ToolRefusal::Argument("value"),
+            ),
+            (json!({"value": "dark"}), ToolRefusal::Argument("key")),
+            (
+                json!({"key": "appearance", "value": "dark", "also": "ai.enabled"}),
+                ToolRefusal::Invalid,
+            ),
         ] {
-            assert_eq!(parse_change(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_change(&bad), Err(refusal), "{bad}");
         }
     }
 

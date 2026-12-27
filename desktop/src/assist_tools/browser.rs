@@ -44,8 +44,8 @@ fn parse_tab(args: &Value) -> Result<ItemId, ToolRefusal> {
     if !only_keys(args, &["tab"]) {
         return Err(ToolRefusal::Invalid);
     }
-    let tab = str_arg(args, "tab", MAX_TAB_ID).ok_or(ToolRefusal::Invalid)?;
-    ItemId::parse(&tab).ok_or(ToolRefusal::Invalid)
+    let tab = str_arg(args, "tab", MAX_TAB_ID).ok_or(ToolRefusal::Argument("tab"))?;
+    ItemId::parse(&tab).ok_or(ToolRefusal::Argument("tab"))
 }
 
 /// The listed tab named `tab`, or `NotFound`.
@@ -312,18 +312,30 @@ mod tests {
         let id = tab_id();
         let good = json!({ "tab": id.to_string() });
         assert_eq!(parse_tab(&good), Ok(id));
-        for bad in [
-            json!({}),
-            json!({ "tab": "" }),
-            json!({ "tab": "not-a-tab-id" }),
-            json!({ "tab": "x".repeat(300) }),
-            json!({ "tab": 5 }),
-            json!({ "tab": id.to_string(), "extra": 1 }),
-            json!({ "tab": format!("{}\n", "x".repeat(8)) }),
-            json!([id.to_string()]),
-            Value::Null,
+        for (bad, refusal) in [
+            (json!({}), ToolRefusal::Argument("tab")),
+            (json!({ "tab": "" }), ToolRefusal::Argument("tab")),
+            (
+                json!({ "tab": "not-a-tab-id" }),
+                ToolRefusal::Argument("tab"),
+            ),
+            (
+                json!({ "tab": "x".repeat(300) }),
+                ToolRefusal::Argument("tab"),
+            ),
+            (json!({ "tab": 5 }), ToolRefusal::Argument("tab")),
+            (
+                json!({ "tab": id.to_string(), "extra": 1 }),
+                ToolRefusal::Invalid,
+            ),
+            (
+                json!({ "tab": format!("{}\n", "x".repeat(8)) }),
+                ToolRefusal::Argument("tab"),
+            ),
+            (json!([id.to_string()]), ToolRefusal::Invalid),
+            (Value::Null, ToolRefusal::Invalid),
         ] {
-            assert_eq!(parse_tab(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_tab(&bad), Err(refusal), "{bad}");
         }
     }
 

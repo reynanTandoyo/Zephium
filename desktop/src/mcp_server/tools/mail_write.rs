@@ -60,13 +60,13 @@ enum Kind {
 
 // -- arguments ---------------------------------------------------------------
 
-fn id_text(value: Option<&Value>, max: usize) -> Result<String, ToolRefusal> {
+fn id_text(value: Option<&Value>, key: &'static str, max: usize) -> Result<String, ToolRefusal> {
     value
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty() && text.len() <= max)
         .filter(|text| !text.chars().any(char::is_control))
         .map(str::to_owned)
-        .ok_or(ToolRefusal::Invalid)
+        .ok_or(ToolRefusal::Argument(key))
 }
 
 fn reference(value: &Value) -> Result<MailRefV1, ToolRefusal> {
@@ -78,10 +78,10 @@ fn reference(value: &Value) -> Result<MailRefV1, ToolRefusal> {
         .and_then(Value::as_u64)
         .and_then(|uid| u32::try_from(uid).ok())
         .filter(|uid| *uid != 0)
-        .ok_or(ToolRefusal::Invalid)?;
+        .ok_or(ToolRefusal::Argument("uid"))?;
     let reference = MailRefV1 {
-        account: id_text(value.get("account"), MAX_REF_ACCOUNT)?,
-        folder: id_text(value.get("folder"), MAX_REF_FOLDER)?,
+        account: id_text(value.get("account"), "account", MAX_REF_ACCOUNT)?,
+        folder: id_text(value.get("folder"), "folder", MAX_REF_FOLDER)?,
         uid,
     };
     zephium_ipc::page_assist::mail_refs_ok(MailScopeV1::Message, std::slice::from_ref(&reference))
@@ -104,11 +104,11 @@ fn address_ok(address: &str) -> bool {
         && zephium_mail::model::email_ok(address)
 }
 
-fn addresses(args: &Value, key: &str) -> Result<Vec<String>, ToolRefusal> {
+fn addresses(args: &Value, key: &'static str) -> Result<Vec<String>, ToolRefusal> {
     let list = match args.get(key) {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(list)) if list.len() <= MAX_RECIPIENTS => list,
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument(key)),
     };
     list.iter()
         .map(|value| {
@@ -117,7 +117,7 @@ fn addresses(args: &Value, key: &str) -> Result<Vec<String>, ToolRefusal> {
                 .map(str::trim)
                 .filter(|address| address_ok(address))
                 .map(str::to_owned)
-                .ok_or(ToolRefusal::Invalid)
+                .ok_or(ToolRefusal::Argument(key))
         })
         .collect()
 }
@@ -126,11 +126,11 @@ fn present<'a>(args: &'a Value, key: &str) -> Option<&'a Value> {
     args.get(key).filter(|value| !value.is_null())
 }
 
-fn flag(args: &Value, key: &str) -> Result<bool, ToolRefusal> {
+fn flag(args: &Value, key: &'static str) -> Result<bool, ToolRefusal> {
     match present(args, key) {
         None => Ok(false),
         Some(Value::Bool(flag)) => Ok(*flag),
-        Some(_) => Err(ToolRefusal::Invalid),
+        Some(_) => Err(ToolRefusal::Argument(key)),
     }
 }
 
@@ -162,11 +162,15 @@ fn parse(tool: &str, args: &Value) -> Result<Call, ToolRefusal> {
     }
     let kind = match tool {
         REPLY => Kind::Reply {
-            reference: reference(present(args, "reference").ok_or(ToolRefusal::Invalid)?)?,
+            reference: reference(
+                present(args, "reference").ok_or(ToolRefusal::Argument("reference"))?,
+            )?,
             all: flag(args, "all")?,
         },
         FORWARD => Kind::Forward {
-            reference: reference(present(args, "reference").ok_or(ToolRefusal::Invalid)?)?,
+            reference: reference(
+                present(args, "reference").ok_or(ToolRefusal::Argument("reference"))?,
+            )?,
         },
         SEND => {
             let all = flag(args, "reply_all")?;
@@ -187,7 +191,7 @@ fn parse(tool: &str, args: &Value) -> Result<Call, ToolRefusal> {
     let account = match &kind {
         Kind::New => match present(args, "account") {
             None => None,
-            value => Some(id_text(value, MAX_REF_ACCOUNT)?),
+            value => Some(id_text(value, "account", MAX_REF_ACCOUNT)?),
         },
         Kind::Reply { reference, .. } | Kind::Forward { reference } => {
             if present(args, "account")
@@ -205,17 +209,17 @@ fn parse(tool: &str, args: &Value) -> Result<Call, ToolRefusal> {
     }
     // A reply may take its recipients from the original; the rest name them.
     if to.is_empty() && !matches!(kind, Kind::Reply { .. }) {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("to"));
     }
     let subject = match present(args, "subject") {
-        None if kind == Kind::New => return Err(ToolRefusal::Invalid),
+        None if kind == Kind::New => return Err(ToolRefusal::Argument("subject")),
         None => None,
         Some(Value::String(text))
             if text.chars().count() <= MAX_SUBJECT && !text.chars().any(char::is_control) =>
         {
             Some(text.trim().to_owned())
         }
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument("subject")),
     };
     let body = args
         .get("body")
@@ -226,7 +230,7 @@ fn parse(tool: &str, args: &Value) -> Result<Call, ToolRefusal> {
                 .chars()
                 .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\r' | '\t'))
         })
-        .ok_or(ToolRefusal::Invalid)?
+        .ok_or(ToolRefusal::Argument("body"))?
         .to_owned();
     Ok(Call {
         account,
@@ -568,21 +572,42 @@ mod tests {
             args[key] = value;
             args
         };
-        for args in [
-            with("bcc", json!(["b@x.org"])),
-            with("attachments", json!([])),
-            with("to", json!([])),
-            with("to", json!(["Ann <a@x.org>"])),
-            with("to", json!(["a@x.org,b@x.org"])),
-            with("cc", json!(vec!["a@x.org"; 20])),
-            with("subject", json!("a\nBcc: b@x.org")),
-            with("body", json!("a".repeat(MAX_BODY_CHARS + 1))),
-            with("reply_all", json!(true)),
-            json!({"to": ["a@x.org"], "body": "b"}),
-            json!({"reply_to": original(), "forward_of": original(), "body": "b"}),
-            json!({"reply_to": original(), "account": "m2", "body": "b"}),
+        for (args, refusal) in [
+            (with("bcc", json!(["b@x.org"])), ToolRefusal::Invalid),
+            (with("attachments", json!([])), ToolRefusal::Invalid),
+            (with("to", json!([])), ToolRefusal::Argument("to")),
+            (
+                with("to", json!(["Ann <a@x.org>"])),
+                ToolRefusal::Argument("to"),
+            ),
+            (
+                with("to", json!(["a@x.org,b@x.org"])),
+                ToolRefusal::Argument("to"),
+            ),
+            (with("cc", json!(vec!["a@x.org"; 20])), ToolRefusal::Invalid),
+            (
+                with("subject", json!("a\nBcc: b@x.org")),
+                ToolRefusal::Argument("subject"),
+            ),
+            (
+                with("body", json!("a".repeat(MAX_BODY_CHARS + 1))),
+                ToolRefusal::Argument("body"),
+            ),
+            (with("reply_all", json!(true)), ToolRefusal::Invalid),
+            (
+                json!({"to": ["a@x.org"], "body": "b"}),
+                ToolRefusal::Argument("subject"),
+            ),
+            (
+                json!({"reply_to": original(), "forward_of": original(), "body": "b"}),
+                ToolRefusal::Invalid,
+            ),
+            (
+                json!({"reply_to": original(), "account": "m2", "body": "b"}),
+                ToolRefusal::Invalid,
+            ),
         ] {
-            assert_eq!(parse(SEND, &args), Err(ToolRefusal::Invalid), "{args}");
+            assert_eq!(parse(SEND, &args), Err(refusal), "{args}");
         }
     }
 

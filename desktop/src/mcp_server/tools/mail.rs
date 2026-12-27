@@ -63,13 +63,15 @@ struct ListArgs {
 /// A required id of an account or folder: 1 to `max` characters, no control
 /// character at all (a line break and a tab included), so it can be echoed on
 /// one line and handed back unchanged.
-fn id_arg(args: &Value, key: &str, max: usize) -> Result<String, ToolRefusal> {
+fn id_arg(args: &Value, key: &'static str, max: usize) -> Result<String, ToolRefusal> {
     let text = match args.get(key) {
-        Some(Value::String(_)) => opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Invalid)?,
+        Some(Value::String(_)) => {
+            opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Argument(key))?
+        }
         _ => None,
     };
     text.filter(|text| !text.chars().any(char::is_control))
-        .ok_or(ToolRefusal::Invalid)
+        .ok_or(ToolRefusal::Argument(key))
 }
 
 fn parse_accounts(args: &Value) -> Result<(), ToolRefusal> {
@@ -98,22 +100,22 @@ fn parse_list(args: &Value) -> Result<ListArgs, ToolRefusal> {
     let before_uid = match args.get("before_uid") {
         None | Some(Value::Null) => None,
         Some(_) => {
-            let uid =
-                uint_arg(args, "before_uid", 1, u64::from(u32::MAX)).ok_or(ToolRefusal::Invalid)?;
-            Some(u32::try_from(uid).map_err(|_| ToolRefusal::Invalid)?)
+            let uid = uint_arg(args, "before_uid", 1, u64::from(u32::MAX))
+                .ok_or(ToolRefusal::Argument("before_uid"))?;
+            Some(u32::try_from(uid).map_err(|_| ToolRefusal::Argument("before_uid"))?)
         }
     };
     let limit = match args.get("limit") {
         None | Some(Value::Null) => DEFAULT_LIMIT,
-        Some(_) => {
-            usize::try_from(uint_arg(args, "limit", 1, MAX_LIMIT).ok_or(ToolRefusal::Invalid)?)
-                .map_err(|_| ToolRefusal::Invalid)?
-        }
+        Some(_) => usize::try_from(
+            uint_arg(args, "limit", 1, MAX_LIMIT).ok_or(ToolRefusal::Argument("limit"))?,
+        )
+        .map_err(|_| ToolRefusal::Argument("limit"))?,
     };
     let unread_only = match args.get("unread_only") {
         None | Some(Value::Null) => false,
         Some(Value::Bool(flag)) => *flag,
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument("unread_only")),
     };
     Ok(ListArgs {
         account: id_arg(args, "account", MAX_ACCOUNT)?,
@@ -394,11 +396,11 @@ fn parse_ref(value: &Value) -> Result<MailRefV1, ToolRefusal> {
     if !only_keys(value, &["account", "folder", "uid"]) {
         return Err(ToolRefusal::Invalid);
     }
-    let uid = uint_arg(value, "uid", 1, u64::from(u32::MAX)).ok_or(ToolRefusal::Invalid)?;
+    let uid = uint_arg(value, "uid", 1, u64::from(u32::MAX)).ok_or(ToolRefusal::Argument("uid"))?;
     let reference = MailRefV1 {
         account: id_arg(value, "account", MAX_REF_ACCOUNT)?,
         folder: id_arg(value, "folder", MAX_REF_FOLDER)?,
-        uid: u32::try_from(uid).map_err(|_| ToolRefusal::Invalid)?,
+        uid: u32::try_from(uid).map_err(|_| ToolRefusal::Argument("uid"))?,
     };
     zephium_ipc::page_assist::mail_refs_ok(MailScopeV1::Message, std::slice::from_ref(&reference))
         .then_some(reference)
@@ -416,7 +418,7 @@ fn parse_label(args: &Value) -> Result<LabelArgs, ToolRefusal> {
         .get("refs")
         .and_then(Value::as_array)
         .filter(|list| (1..=MAX_REFS).contains(&list.len()))
-        .ok_or(ToolRefusal::Invalid)?;
+        .ok_or(ToolRefusal::Argument("refs"))?;
     let mut refs: Vec<MailRefV1> = Vec::with_capacity(list.len());
     for value in list {
         let reference = parse_ref(value)?;
@@ -688,66 +690,142 @@ mod tests {
     fn malformed_arguments_are_invalid_in_the_preview() {
         let ok = json!({"account": "m1", "folder": "INBOX"});
         let bad = vec![
-            (LIST, json!({"account": "m1", "folder": "INBOX", "bcc": 1})),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "INBOX", "bcc": 1}),
+                ToolRefusal::Invalid,
+            ),
             (
                 LIST,
                 json!({"account": "m1", "folder": "INBOX", "limit": 0}),
+                ToolRefusal::Argument("limit"),
             ),
             (
                 LIST,
                 json!({"account": "m1", "folder": "INBOX", "limit": 51}),
+                ToolRefusal::Argument("limit"),
             ),
             (
                 LIST,
                 json!({"account": "m1", "folder": "INBOX", "limit": "5"}),
+                ToolRefusal::Argument("limit"),
             ),
             (
                 LIST,
                 json!({"account": "m1", "folder": "INBOX", "limit": -1}),
+                ToolRefusal::Argument("limit"),
             ),
             (
                 LIST,
                 json!({"account": "m1", "folder": "INBOX", "before_uid": 0}),
+                ToolRefusal::Argument("before_uid"),
             ),
             (
                 LIST,
                 json!({"account": "m1", "folder": "INBOX", "before_uid": 4_294_967_296_u64}),
+                ToolRefusal::Argument("before_uid"),
             ),
             (
                 LIST,
                 json!({"account": "m1", "folder": "INBOX", "before_uid": "7"}),
+                ToolRefusal::Argument("before_uid"),
             ),
             (
                 LIST,
                 json!({"account": "m1", "folder": "INBOX", "unread_only": "yes"}),
+                ToolRefusal::Argument("unread_only"),
             ),
-            (LIST, json!({"account": "m1", "folder": "IN\nBOX"})),
-            (LIST, json!({"account": "m1", "folder": "IN\tBOX"})),
-            (LIST, json!({"account": "m1", "folder": ""})),
-            (LIST, json!({"account": "m1", "folder": "f".repeat(513)})),
-            (LIST, json!({"account": 7, "folder": "INBOX"})),
-            (LIST, json!({"account": ["m1"], "folder": "INBOX"})),
-            (LIST, json!({"account": "", "folder": "INBOX"})),
-            (LIST, json!({"account": "a".repeat(129), "folder": "INBOX"})),
-            (LIST, json!({"account": "m\n1", "folder": "INBOX"})),
-            (LIST, json!({"account": null, "folder": "INBOX"})),
-            (LIST, json!({"account": "m1"})),
-            (LIST, json!({"folder": "INBOX"})),
-            (LIST, json!([1, 2])),
-            (LIST, Value::Null),
-            (FOLDERS, json!({})),
-            (FOLDERS, json!({"account": 7})),
-            (FOLDERS, json!({"account": "m1", "folder": "INBOX"})),
-            (FOLDERS, json!({"account": "m\r1"})),
-            (FOLDERS, json!({"account": "a".repeat(129)})),
-            (ACCOUNTS, json!({"account": "m1"})),
-            (ACCOUNTS, json!([])),
-            (ACCOUNTS, json!("x")),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "IN\nBOX"}),
+                ToolRefusal::Argument("folder"),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "IN\tBOX"}),
+                ToolRefusal::Argument("folder"),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": ""}),
+                ToolRefusal::Argument("folder"),
+            ),
+            (
+                LIST,
+                json!({"account": "m1", "folder": "f".repeat(513)}),
+                ToolRefusal::Argument("folder"),
+            ),
+            (
+                LIST,
+                json!({"account": 7, "folder": "INBOX"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                LIST,
+                json!({"account": ["m1"], "folder": "INBOX"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                LIST,
+                json!({"account": "", "folder": "INBOX"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                LIST,
+                json!({"account": "a".repeat(129), "folder": "INBOX"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                LIST,
+                json!({"account": "m\n1", "folder": "INBOX"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                LIST,
+                json!({"account": null, "folder": "INBOX"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                LIST,
+                json!({"account": "m1"}),
+                ToolRefusal::Argument("folder"),
+            ),
+            (
+                LIST,
+                json!({"folder": "INBOX"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (LIST, json!([1, 2]), ToolRefusal::Invalid),
+            (LIST, Value::Null, ToolRefusal::Invalid),
+            (FOLDERS, json!({}), ToolRefusal::Argument("account")),
+            (
+                FOLDERS,
+                json!({"account": 7}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                FOLDERS,
+                json!({"account": "m1", "folder": "INBOX"}),
+                ToolRefusal::Invalid,
+            ),
+            (
+                FOLDERS,
+                json!({"account": "m\r1"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                FOLDERS,
+                json!({"account": "a".repeat(129)}),
+                ToolRefusal::Argument("account"),
+            ),
+            (ACCOUNTS, json!({"account": "m1"}), ToolRefusal::Invalid),
+            (ACCOUNTS, json!([]), ToolRefusal::Invalid),
+            (ACCOUNTS, json!("x"), ToolRefusal::Invalid),
         ];
-        for (tool, args) in bad {
+        for (tool, args, refusal) in bad {
             assert_eq!(
                 preview(tool, &args).map(|_| ()),
-                Err(ToolRefusal::Invalid),
+                Err(refusal),
                 "{tool} {args}"
             );
         }
@@ -786,18 +864,39 @@ mod tests {
             label_check(false, false, LABEL, &args).map(|_| ()),
             Err(ToolRefusal::Disabled)
         );
-        for bad in [
-            json!({"refs": [], "label": "Taxes"}),
-            json!({"refs": vec![one("INBOX", 1); 51], "label": "Taxes"}),
-            json!({"refs": [one("Taxes", 1)], "label": "Taxes"}),
-            json!({"refs": [one("INBOX", 0)], "label": "Taxes"}),
-            json!({"refs": [one("INBOX", 1)], "label": "a".repeat(513)}),
-            json!({"refs": [one("INBOX", 1)]}),
-            json!({"refs": [one("INBOX", 1)], "label": "Taxes", "move": true}),
+        for (bad, refusal) in [
+            (
+                json!({"refs": [], "label": "Taxes"}),
+                ToolRefusal::Argument("refs"),
+            ),
+            (
+                json!({"refs": vec![one("INBOX", 1); 51], "label": "Taxes"}),
+                ToolRefusal::Argument("refs"),
+            ),
+            (
+                json!({"refs": [one("Taxes", 1)], "label": "Taxes"}),
+                ToolRefusal::Invalid,
+            ),
+            (
+                json!({"refs": [one("INBOX", 0)], "label": "Taxes"}),
+                ToolRefusal::Argument("uid"),
+            ),
+            (
+                json!({"refs": [one("INBOX", 1)], "label": "a".repeat(513)}),
+                ToolRefusal::Argument("label"),
+            ),
+            (
+                json!({"refs": [one("INBOX", 1)]}),
+                ToolRefusal::Argument("label"),
+            ),
+            (
+                json!({"refs": [one("INBOX", 1)], "label": "Taxes", "move": true}),
+                ToolRefusal::Invalid,
+            ),
         ] {
             assert_eq!(
                 label_check(false, true, LABEL, &bad).map(|_| ()),
-                Err(ToolRefusal::Invalid),
+                Err(refusal),
                 "{bad}"
             );
         }

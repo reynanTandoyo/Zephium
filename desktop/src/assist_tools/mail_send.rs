@@ -86,21 +86,25 @@ fn address_ok(address: &str) -> bool {
     zephium_mail::model::email_ok(address)
 }
 
-fn address_list(args: &Value, key: &str, required: bool) -> Result<Vec<String>, ToolRefusal> {
+fn address_list(
+    args: &Value,
+    key: &'static str,
+    required: bool,
+) -> Result<Vec<String>, ToolRefusal> {
     let list = match args.get(key) {
         None | Some(Value::Null) if !required => return Ok(Vec::new()),
         Some(Value::Array(list)) => list,
-        _ => return Err(ToolRefusal::Invalid),
+        _ => return Err(ToolRefusal::Argument(key)),
     };
     if list.len() > MAX_RECIPIENTS || (required && list.is_empty()) {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument(key));
     }
     list.iter()
         .map(|value| {
-            let address = value.as_str().ok_or(ToolRefusal::Invalid)?.trim();
+            let address = value.as_str().ok_or(ToolRefusal::Argument(key))?.trim();
             address_ok(address)
                 .then(|| address.to_owned())
-                .ok_or(ToolRefusal::Invalid)
+                .ok_or(ToolRefusal::Argument(key))
         })
         .collect()
 }
@@ -119,7 +123,7 @@ fn validate(tool: &str, args: &Value) -> Result<Message, ToolRefusal> {
     let account = match args.get("account") {
         None | Some(Value::Null) => None,
         Some(Value::String(id)) if id_text_ok(id, 64) => Some(id.clone()),
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument("account")),
     };
     let to = address_list(args, "to", true)?;
     let cc = address_list(args, "cc", false)?;
@@ -129,22 +133,22 @@ fn validate(tool: &str, args: &Value) -> Result<Message, ToolRefusal> {
     let subject = match args.get("subject") {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(text)) => text.trim().to_owned(),
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument("subject")),
     };
     if subject.chars().count() > MAX_SUBJECT || subject.chars().any(char::is_control) {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("subject"));
     }
     let body = match args.get("body") {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(text)) => text.clone(),
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument("body")),
     };
     if body.len() > MAX_BODY_BYTES
         || body
             .chars()
             .any(|ch| ch.is_control() && ch != '\n' && ch != '\t')
     {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("body"));
     }
     if subject.is_empty() && body.trim().is_empty() {
         return Err(ToolRefusal::Invalid);
@@ -378,7 +382,7 @@ mod tests {
         ] {
             assert_eq!(
                 validate(SEND, &send(json!({"to": [bad]}))),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument("to")),
                 "{bad:?}"
             );
         }
@@ -401,7 +405,7 @@ mod tests {
         let twenty_one: Vec<String> = (0..21).map(|n| format!("u{n}@example.com")).collect();
         assert_eq!(
             validate(SEND, &send(json!({"to": twenty_one}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("to"))
         );
         let split_to: Vec<String> = (0..11).map(|n| format!("t{n}@example.com")).collect();
         let split_cc: Vec<String> = (0..10).map(|n| format!("c{n}@example.com")).collect();
@@ -419,19 +423,19 @@ mod tests {
         assert_eq!(merged.cc, ["c@example.com"]);
         assert_eq!(
             validate(SEND, &send(json!({"to": []}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("to"))
         );
         assert_eq!(
             validate(SEND, &json!({"subject": "x"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("to"))
         );
         assert_eq!(
             validate(SEND, &send(json!({"to": "ann@example.com"}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("to"))
         );
         assert_eq!(
             validate(SEND, &send(json!({"cc": "x@y.zz"}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("cc"))
         );
     }
 
@@ -439,30 +443,30 @@ mod tests {
     fn subject_and_body_are_bounded_and_clean() {
         assert_eq!(
             validate(SEND, &send(json!({"subject": "a\rb"}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("subject"))
         );
         assert_eq!(
             validate(SEND, &send(json!({"subject": "a\nb"}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("subject"))
         );
         assert_eq!(
             validate(SEND, &send(json!({"subject": "a\tb"}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("subject"))
         );
         assert_eq!(
             validate(SEND, &send(json!({"subject": "s".repeat(201)}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("subject"))
         );
         assert!(validate(SEND, &send(json!({"subject": "s".repeat(200)}))).is_ok());
         assert!(validate(SEND, &send(json!({"body": "x".repeat(MAX_BODY_BYTES)}))).is_ok());
         assert_eq!(
             validate(SEND, &send(json!({"body": "x".repeat(MAX_BODY_BYTES + 1)}))),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("body"))
         );
         for bad in ["a\rb", "a\u{7}b", "a\u{0}b", "a\u{1b}[31m"] {
             assert_eq!(
                 validate(SEND, &send(json!({"body": bad}))),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument("body")),
                 "{bad:?}"
             );
         }

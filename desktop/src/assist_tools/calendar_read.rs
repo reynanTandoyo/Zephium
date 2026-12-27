@@ -62,11 +62,11 @@ fn parse_date(text: &str) -> Option<Date> {
 /// Both ends of a range of dates, `to` not before `from` and at most `max_days`
 /// days counting both ends.
 fn parse_range(args: &Value, max_days: i64) -> Result<(Date, Date), ToolRefusal> {
-    let date = |key: &str| {
+    let date = |key: &'static str| {
         args.get(key)
             .and_then(Value::as_str)
             .and_then(parse_date)
-            .ok_or(ToolRefusal::Invalid)
+            .ok_or(ToolRefusal::Argument(key))
     };
     let (from, to) = (date("from")?, date("to")?);
     let days = i64::from((to - from).get_days()) + 1;
@@ -89,22 +89,23 @@ fn parse_list(args: &Value) -> Result<ListArgs, ToolRefusal> {
         return Err(ToolRefusal::Invalid);
     }
     let (from, to) = parse_range(args, LIST_DAYS)?;
-    let calendar = opt_str_arg(args, "calendar", 64).map_err(|_| ToolRefusal::Invalid)?;
+    let calendar =
+        opt_str_arg(args, "calendar", 64).map_err(|_| ToolRefusal::Argument("calendar"))?;
     if calendar
         .as_deref()
         .is_some_and(|id| id.chars().any(char::is_control))
     {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("calendar"));
     }
     let limit = match args.get("limit") {
         None | Some(Value::Null) => 25,
-        Some(_) => uint_arg(args, "limit", 1, 50).ok_or(ToolRefusal::Invalid)?,
+        Some(_) => uint_arg(args, "limit", 1, 50).ok_or(ToolRefusal::Argument("limit"))?,
     };
     Ok(ListArgs {
         from,
         to,
         calendar,
-        limit: usize::try_from(limit).map_err(|_| ToolRefusal::Invalid)?,
+        limit: usize::try_from(limit).map_err(|_| ToolRefusal::Argument("limit"))?,
     })
 }
 
@@ -125,21 +126,21 @@ fn parse_free(args: &Value) -> Result<FreeArgs, ToolRefusal> {
         return Err(ToolRefusal::Invalid);
     }
     let (from, to) = parse_range(args, FREE_DAYS)?;
-    let minutes = uint_arg(args, "minutes", 5, 480).ok_or(ToolRefusal::Invalid)?;
+    let minutes = uint_arg(args, "minutes", 5, 480).ok_or(ToolRefusal::Argument("minutes"))?;
     let limit = match args.get("limit") {
         None | Some(Value::Null) => 5,
-        Some(_) => uint_arg(args, "limit", 1, 10).ok_or(ToolRefusal::Invalid)?,
+        Some(_) => uint_arg(args, "limit", 1, 10).ok_or(ToolRefusal::Argument("limit"))?,
     };
     let working_hours_only = match args.get("working_hours_only") {
         None | Some(Value::Null) => true,
         Some(Value::Bool(flag)) => *flag,
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument("working_hours_only")),
     };
     Ok(FreeArgs {
         from,
         to,
-        minutes: u32::try_from(minutes).map_err(|_| ToolRefusal::Invalid)?,
-        limit: usize::try_from(limit).map_err(|_| ToolRefusal::Invalid)?,
+        minutes: u32::try_from(minutes).map_err(|_| ToolRefusal::Argument("minutes"))?,
+        limit: usize::try_from(limit).map_err(|_| ToolRefusal::Argument("limit"))?,
         working_hours_only,
     })
 }
@@ -793,11 +794,15 @@ mod tests {
             "tomorrow",
             "20261201",
         ] {
-            assert_eq!(ok(bad, "2026-12-31"), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(
+                ok(bad, "2026-12-31"),
+                Err(ToolRefusal::Argument("from")),
+                "{bad}"
+            );
         }
         assert_eq!(
             parse_list(&json!({"from": "2026-12-01"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("to"))
         );
         assert_eq!(
             parse_list(&json!({"from": "2026-12-01", "to": "2026-12-02", "extra": 1})),
@@ -824,16 +829,19 @@ mod tests {
         let free = parse_free(&args).unwrap();
         assert_eq!((free.limit, free.working_hours_only), (5, true));
         args["limit"] = json!(11);
-        assert_eq!(parse_free(&args), Err(ToolRefusal::Invalid));
+        assert_eq!(parse_free(&args), Err(ToolRefusal::Argument("limit")));
         args["limit"] = json!(10);
         args["working_hours_only"] = json!("no");
-        assert_eq!(parse_free(&args), Err(ToolRefusal::Invalid));
+        assert_eq!(
+            parse_free(&args),
+            Err(ToolRefusal::Argument("working_hours_only"))
+        );
         let long = json!({"from": MON, "to": "2026-12-21", "minutes": 30});
         assert_eq!(parse_free(&long), Err(ToolRefusal::Invalid), "15 days");
         assert!(parse_free(&json!({"from": MON, "to": "2026-12-20", "minutes": 30})).is_ok());
         assert_eq!(
             parse_free(&json!({"from": MON, "to": MON})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("minutes"))
         );
     }
 

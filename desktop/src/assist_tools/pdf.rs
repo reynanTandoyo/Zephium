@@ -42,14 +42,14 @@ fn id_ok(id: &str) -> bool {
 
 fn optional_uint(
     args: &Value,
-    key: &str,
+    key: &'static str,
     min: u64,
     max: u64,
     default: u64,
 ) -> Result<u64, ToolRefusal> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(default),
-        Some(_) => uint_arg(args, key, min, max).ok_or(ToolRefusal::Invalid),
+        Some(_) => uint_arg(args, key, min, max).ok_or(ToolRefusal::Argument(key)),
     }
 }
 
@@ -57,16 +57,17 @@ fn parse_read(args: &Value) -> Result<ReadArgs, ToolRefusal> {
     if !only_keys(args, &["document_id", "from_char", "max_chars"]) {
         return Err(ToolRefusal::Invalid);
     }
-    let document_id = str_arg(args, "document_id", 64).ok_or(ToolRefusal::Invalid)?;
+    let document_id =
+        str_arg(args, "document_id", 64).ok_or(ToolRefusal::Argument("document_id"))?;
     if !id_ok(&document_id) {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("document_id"));
     }
     let from_char = optional_uint(args, "from_char", 0, MAX_FROM_CHAR, 0)?;
     let max_chars = optional_uint(args, "max_chars", 1, MAX_READ_CHARS, DEFAULT_READ_CHARS)?;
     Ok(ReadArgs {
         document_id,
-        from_char: usize::try_from(from_char).map_err(|_| ToolRefusal::Invalid)?,
-        max_chars: usize::try_from(max_chars).map_err(|_| ToolRefusal::Invalid)?,
+        from_char: usize::try_from(from_char).map_err(|_| ToolRefusal::Argument("from_char"))?,
+        max_chars: usize::try_from(max_chars).map_err(|_| ToolRefusal::Argument("max_chars"))?,
     })
 }
 
@@ -225,24 +226,63 @@ mod tests {
 
     #[test]
     fn read_arguments_refuse_everything_else() {
-        for bad in [
-            json!({}),
-            json!({"document_id": ""}),
-            json!({"document_id": "pdf-"}),
-            json!({"document_id": "pdf-x"}),
-            json!({"document_id": "../etc"}),
-            json!({"document_id": "C:\\a.pdf"}),
-            json!({"document_id": "pdf-12345678901"}),
-            json!({"document_id": "x".repeat(300)}),
-            json!({"document_id": "pdf-1", "from_char": 5_000_001}),
-            json!({"document_id": "pdf-1", "from_char": -1}),
-            json!({"document_id": "pdf-1", "max_chars": 0}),
-            json!({"document_id": "pdf-1", "max_chars": 24_001}),
-            json!({"document_id": "pdf-1", "max_chars": "5"}),
-            json!({"document_id": "pdf-1", "path": "C:\\a.pdf"}),
-            json!(["pdf-1"]),
+        for (bad, refusal) in [
+            (json!({}), ToolRefusal::Argument("document_id")),
+            (
+                json!({"document_id": ""}),
+                ToolRefusal::Argument("document_id"),
+            ),
+            (
+                json!({"document_id": "pdf-"}),
+                ToolRefusal::Argument("document_id"),
+            ),
+            (
+                json!({"document_id": "pdf-x"}),
+                ToolRefusal::Argument("document_id"),
+            ),
+            (
+                json!({"document_id": "../etc"}),
+                ToolRefusal::Argument("document_id"),
+            ),
+            (
+                json!({"document_id": "C:\\a.pdf"}),
+                ToolRefusal::Argument("document_id"),
+            ),
+            (
+                json!({"document_id": "pdf-12345678901"}),
+                ToolRefusal::Argument("document_id"),
+            ),
+            (
+                json!({"document_id": "x".repeat(300)}),
+                ToolRefusal::Argument("document_id"),
+            ),
+            (
+                json!({"document_id": "pdf-1", "from_char": 5_000_001}),
+                ToolRefusal::Argument("from_char"),
+            ),
+            (
+                json!({"document_id": "pdf-1", "from_char": -1}),
+                ToolRefusal::Argument("from_char"),
+            ),
+            (
+                json!({"document_id": "pdf-1", "max_chars": 0}),
+                ToolRefusal::Argument("max_chars"),
+            ),
+            (
+                json!({"document_id": "pdf-1", "max_chars": 24_001}),
+                ToolRefusal::Argument("max_chars"),
+            ),
+            (
+                json!({"document_id": "pdf-1", "max_chars": "5"}),
+                ToolRefusal::Argument("max_chars"),
+            ),
+            (
+                json!({"document_id": "pdf-1", "path": "C:\\a.pdf"}),
+                ToolRefusal::Invalid,
+            ),
+            (json!(["pdf-1"]), ToolRefusal::Invalid),
         ] {
-            assert_eq!(parse_read(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_read(&bad), Err(refusal), "{bad}");
         }
     }
 

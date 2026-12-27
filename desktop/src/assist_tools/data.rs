@@ -88,13 +88,13 @@ fn bookmark_address(raw: &str) -> Option<String> {
 fn limit_arg(args: &Value, max: u64, default: u64) -> Result<usize, ToolRefusal> {
     let value = match args.get("limit") {
         None | Some(Value::Null) => default,
-        Some(_) => uint_arg(args, "limit", 1, max).ok_or(ToolRefusal::Invalid)?,
+        Some(_) => uint_arg(args, "limit", 1, max).ok_or(ToolRefusal::Argument("limit"))?,
     };
-    usize::try_from(value).map_err(|_| ToolRefusal::Invalid)
+    usize::try_from(value).map_err(|_| ToolRefusal::Argument("limit"))
 }
 
 fn query_arg(args: &Value) -> Result<String, ToolRefusal> {
-    str_arg(args, "query", MAX_QUERY).ok_or(ToolRefusal::Invalid)
+    str_arg(args, "query", MAX_QUERY).ok_or(ToolRefusal::Argument("query"))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -126,7 +126,7 @@ fn parse_history(args: &Value) -> Result<HistoryArgs, ToolRefusal> {
     }
     let days = match args.get("days") {
         None | Some(Value::Null) => 30,
-        Some(_) => uint_arg(args, "days", 1, 90).ok_or(ToolRefusal::Invalid)?,
+        Some(_) => uint_arg(args, "days", 1, 90).ok_or(ToolRefusal::Argument("days"))?,
     };
     Ok(HistoryArgs {
         query: query_arg(args)?,
@@ -145,12 +145,12 @@ fn parse_add(args: &Value) -> Result<AddArgs, ToolRefusal> {
     if !only_keys(args, &["url", "title"]) {
         return Err(ToolRefusal::Invalid);
     }
-    let raw = str_arg(args, "url", MAX_URL).ok_or(ToolRefusal::Invalid)?;
-    let url = bookmark_address(&raw).ok_or(ToolRefusal::Invalid)?;
+    let raw = str_arg(args, "url", MAX_URL).ok_or(ToolRefusal::Argument("url"))?;
+    let url = bookmark_address(&raw).ok_or(ToolRefusal::Argument("url"))?;
     let title = match args.get("title") {
         None | Some(Value::Null) => None,
         Some(_) => Some(one_line(
-            &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Invalid)?,
+            &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Argument("title"))?,
             MAX_TITLE,
         )),
     };
@@ -161,8 +161,8 @@ fn parse_remove(args: &Value) -> Result<i64, ToolRefusal> {
     if !only_keys(args, &["id"]) {
         return Err(ToolRefusal::Invalid);
     }
-    let id = uint_arg(args, "id", 1, i64::MAX as u64).ok_or(ToolRefusal::Invalid)?;
-    i64::try_from(id).map_err(|_| ToolRefusal::Invalid)
+    let id = uint_arg(args, "id", 1, i64::MAX as u64).ok_or(ToolRefusal::Argument("id"))?;
+    i64::try_from(id).map_err(|_| ToolRefusal::Argument("id"))
 }
 
 fn bookmark_line(id: i64, title: &str, url: &str) -> String {
@@ -583,18 +583,36 @@ mod tests {
                 .as_deref(),
             Some("Docs")
         );
-        for bad in [
-            json!({"url": "javascript:alert(1)"}),
-            json!({"url": "file:///C:/secret.txt"}),
-            json!({"url": "ftp://example.com/x"}),
-            json!({"url": "about:blank"}),
-            json!({"url": ""}),
-            json!({"url": format!("https://example.com/{}", "a".repeat(2_100))}),
-            json!({"url": "https://example.com", "title": "x".repeat(201)}),
-            json!({"url": "https://example.com", "folder": 1}),
-            json!({}),
+        for (bad, refusal) in [
+            (
+                json!({"url": "javascript:alert(1)"}),
+                ToolRefusal::Argument("url"),
+            ),
+            (
+                json!({"url": "file:///C:/secret.txt"}),
+                ToolRefusal::Argument("url"),
+            ),
+            (
+                json!({"url": "ftp://example.com/x"}),
+                ToolRefusal::Argument("url"),
+            ),
+            (json!({"url": "about:blank"}), ToolRefusal::Argument("url")),
+            (json!({"url": ""}), ToolRefusal::Argument("url")),
+            (
+                json!({"url": format!("https://example.com/{}", "a".repeat(2_100))}),
+                ToolRefusal::Argument("url"),
+            ),
+            (
+                json!({"url": "https://example.com", "title": "x".repeat(201)}),
+                ToolRefusal::Argument("title"),
+            ),
+            (
+                json!({"url": "https://example.com", "folder": 1}),
+                ToolRefusal::Invalid,
+            ),
+            (json!({}), ToolRefusal::Argument("url")),
         ] {
-            assert_eq!(parse_add(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_add(&bad), Err(refusal), "{bad}");
         }
     }
 
@@ -633,28 +651,33 @@ mod tests {
                 .limit,
             20
         );
-        for bad in [
-            json!({}),
-            json!({"query": ""}),
-            json!({"query": "   "}),
-            json!({"query": "q".repeat(201)}),
-            json!({"query": "x", "limit": 0}),
-            json!({"query": "x", "limit": 21}),
-            json!({"query": "x", "extra": true}),
+        for (bad, refusal) in [
+            (json!({}), ToolRefusal::Argument("query")),
+            (json!({"query": ""}), ToolRefusal::Argument("query")),
+            (json!({"query": "   "}), ToolRefusal::Argument("query")),
+            (
+                json!({"query": "q".repeat(201)}),
+                ToolRefusal::Argument("query"),
+            ),
+            (
+                json!({"query": "x", "limit": 0}),
+                ToolRefusal::Argument("limit"),
+            ),
+            (
+                json!({"query": "x", "limit": 21}),
+                ToolRefusal::Argument("limit"),
+            ),
+            (json!({"query": "x", "extra": true}), ToolRefusal::Invalid),
         ] {
-            assert_eq!(
-                parse_bookmarks_search(&bad),
-                Err(ToolRefusal::Invalid),
-                "{bad}"
-            );
-            assert_eq!(parse_history(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_bookmarks_search(&bad), Err(refusal), "{bad}");
+            assert_eq!(parse_history(&bad), Err(refusal), "{bad}");
         }
         let history = parse_history(&json!({"query": "x"})).unwrap();
         assert_eq!((history.days, history.limit), (30, 10));
         for days in [0, 91] {
             assert_eq!(
                 parse_history(&json!({"query": "x", "days": days})),
-                Err(ToolRefusal::Invalid)
+                Err(ToolRefusal::Argument("days"))
             );
         }
         assert_eq!(
@@ -668,14 +691,14 @@ mod tests {
     #[test]
     fn remove_takes_a_positive_id_only() {
         assert_eq!(parse_remove(&json!({"id": 5})), Ok(5));
-        for bad in [
-            json!({}),
-            json!({"id": 0}),
-            json!({"id": -1}),
-            json!({"id": "5"}),
-            json!({"id": 5, "x": 1}),
+        for (bad, refusal) in [
+            (json!({}), ToolRefusal::Argument("id")),
+            (json!({"id": 0}), ToolRefusal::Argument("id")),
+            (json!({"id": -1}), ToolRefusal::Argument("id")),
+            (json!({"id": "5"}), ToolRefusal::Argument("id")),
+            (json!({"id": 5, "x": 1}), ToolRefusal::Invalid),
         ] {
-            assert_eq!(parse_remove(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_remove(&bad), Err(refusal), "{bad}");
         }
     }
 
@@ -702,7 +725,7 @@ mod tests {
         assert!(check(DOWNLOADS_LIST, &json!({"limit": 20})).is_ok());
         assert_eq!(
             check(DOWNLOADS_LIST, &json!({"limit": 21})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("limit"))
         );
         assert_eq!(
             check(DOWNLOADS_LIST, &json!({"path": "C:\\"})),

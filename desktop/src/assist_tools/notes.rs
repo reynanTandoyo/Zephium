@@ -49,18 +49,18 @@ impl NotesTools {
 // -- pure parts --------------------------------------------------------------
 
 fn id_arg(args: &Value) -> Result<String, ToolRefusal> {
-    let id = str_arg(args, "id", 64).ok_or(ToolRefusal::Invalid)?;
+    let id = str_arg(args, "id", 64).ok_or(ToolRefusal::Argument("id"))?;
     zephium_core::resources::valid_id(&id)
         .then_some(id)
-        .ok_or(ToolRefusal::Invalid)
+        .ok_or(ToolRefusal::Argument("id"))
 }
 
 /// The note text: 1 byte to 24 KiB, no NUL.
 fn markdown_arg(args: &Value) -> Result<String, ToolRefusal> {
-    let text = str_arg(args, "markdown", MAX_MARKDOWN).ok_or(ToolRefusal::Invalid)?;
+    let text = str_arg(args, "markdown", MAX_MARKDOWN).ok_or(ToolRefusal::Argument("markdown"))?;
     (text.len() <= MAX_MARKDOWN && !text.contains('\0'))
         .then_some(text)
-        .ok_or(ToolRefusal::Invalid)
+        .ok_or(ToolRefusal::Argument("markdown"))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -74,15 +74,15 @@ fn parse_search(args: &Value) -> Result<SearchArgs, ToolRefusal> {
         return Err(ToolRefusal::Invalid);
     }
     let query = opt_str_arg(args, "query", MAX_QUERY)
-        .map_err(|_| ToolRefusal::Invalid)?
+        .map_err(|_| ToolRefusal::Argument("query"))?
         .unwrap_or_default();
     let limit = match args.get("limit") {
         None | Some(Value::Null) => 8,
-        Some(_) => uint_arg(args, "limit", 1, 10).ok_or(ToolRefusal::Invalid)?,
+        Some(_) => uint_arg(args, "limit", 1, 10).ok_or(ToolRefusal::Argument("limit"))?,
     };
     Ok(SearchArgs {
         query,
-        limit: u16::try_from(limit).map_err(|_| ToolRefusal::Invalid)?,
+        limit: u16::try_from(limit).map_err(|_| ToolRefusal::Argument("limit"))?,
     })
 }
 
@@ -111,9 +111,10 @@ fn parse_edit(args: &Value) -> Result<EditArgs, ToolRefusal> {
     if !only_keys(args, &["id", "base_revision", "markdown"]) {
         return Err(ToolRefusal::Invalid);
     }
-    let base_revision = str_arg(args, "base_revision", 64).ok_or(ToolRefusal::Invalid)?;
+    let base_revision =
+        str_arg(args, "base_revision", 64).ok_or(ToolRefusal::Argument("base_revision"))?;
     if !valid_revision(&base_revision) {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("base_revision"));
     }
     Ok(EditArgs {
         id: id_arg(args)?,
@@ -439,15 +440,18 @@ mod tests {
     #[test]
     fn ids_and_revisions_are_checked() {
         assert_eq!(parse_read(&json!({"id": ID})), Ok(ID.to_owned()));
-        for bad in [
-            json!({}),
-            json!({"id": ""}),
-            json!({"id": "x".repeat(65)}),
-            json!({"id": "not-a-ulid"}),
-            json!({"id": format!("{ID}\u{7}")}),
-            json!({"id": ID, "extra": 1}),
+        for (bad, refusal) in [
+            (json!({}), ToolRefusal::Argument("id")),
+            (json!({"id": ""}), ToolRefusal::Argument("id")),
+            (json!({"id": "x".repeat(65)}), ToolRefusal::Argument("id")),
+            (json!({"id": "not-a-ulid"}), ToolRefusal::Argument("id")),
+            (
+                json!({"id": format!("{ID}\u{7}")}),
+                ToolRefusal::Argument("id"),
+            ),
+            (json!({"id": ID, "extra": 1}), ToolRefusal::Invalid),
         ] {
-            assert_eq!(parse_read(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_read(&bad), Err(refusal), "{bad}");
         }
         for revision in [
             "",
@@ -458,7 +462,7 @@ mod tests {
         ] {
             assert_eq!(
                 parse_edit(&json!({"id": ID, "base_revision": revision, "markdown": "x"})),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument("base_revision")),
                 "{revision:?}"
             );
         }
@@ -468,7 +472,7 @@ mod tests {
     fn an_edit_needs_the_revision_the_note_was_read_at() {
         assert_eq!(
             parse_edit(&json!({"id": ID, "markdown": "# T"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("base_revision"))
         );
         let edit =
             parse_edit(&json!({"id": ID, "base_revision": REVISION, "markdown": "# T\nbody"}))
@@ -482,13 +486,13 @@ mod tests {
         assert!(parse_create(&json!({"markdown": exactly})).is_ok());
         assert_eq!(
             parse_create(&json!({"markdown": "a".repeat(MAX_MARKDOWN + 1)})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("markdown"))
         );
         // Bytes count, not characters: 12,289 two-byte characters pass the
         // character bound and fail the byte bound.
         assert_eq!(
             parse_create(&json!({"markdown": "é".repeat(MAX_MARKDOWN / 2 + 1)})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("markdown"))
         );
         for bad in [
             json!({"markdown": ""}),
@@ -496,7 +500,11 @@ mod tests {
             json!({}),
             json!({"markdown": 5}),
         ] {
-            assert_eq!(parse_create(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(
+                parse_create(&bad),
+                Err(ToolRefusal::Argument("markdown")),
+                "{bad}"
+            );
         }
     }
 
@@ -557,14 +565,17 @@ mod tests {
                 .limit,
             10
         );
-        for bad in [
-            json!({"query": "q".repeat(201)}),
-            json!({"limit": 0}),
-            json!({"limit": 11}),
-            json!({"query": 5}),
-            json!({"extra": 1}),
+        for (bad, refusal) in [
+            (
+                json!({"query": "q".repeat(201)}),
+                ToolRefusal::Argument("query"),
+            ),
+            (json!({"limit": 0}), ToolRefusal::Argument("limit")),
+            (json!({"limit": 11}), ToolRefusal::Argument("limit")),
+            (json!({"query": 5}), ToolRefusal::Argument("query")),
+            (json!({"extra": 1}), ToolRefusal::Invalid),
         ] {
-            assert_eq!(parse_search(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_search(&bad), Err(refusal), "{bad}");
         }
     }
 

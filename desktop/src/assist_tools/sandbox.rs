@@ -108,13 +108,13 @@ fn parse(args: &Value) -> Result<Call, ToolRefusal> {
         .get("code")
         .and_then(Value::as_str)
         .filter(|code| valid_code(code))
-        .ok_or(ToolRefusal::Invalid)?;
+        .ok_or(ToolRefusal::Argument("code"))?;
     let seconds = match args.get("seconds") {
         None | Some(Value::Null) => DEFAULT_SECONDS,
         Some(value) => value
             .as_u64()
             .filter(|seconds| (1..=MAX_SECONDS).contains(seconds))
-            .ok_or(ToolRefusal::Invalid)?,
+            .ok_or(ToolRefusal::Argument("seconds"))?,
     };
     Ok(Call {
         code: code.to_owned(),
@@ -474,32 +474,42 @@ mod tests {
         let fake = Fake::new(Ok(output()));
         let adapter = tools(Some("true"), &fake);
         let cases = [
-            json!({"code": "x".repeat(16 * 1024 + 1)}),
-            json!({"code": ""}),
-            json!({}),
-            json!({"code": 5}),
-            json!({"code": "print(1)", "seconds": 0}),
-            json!({"code": "print(1)", "seconds": 31}),
-            json!({"code": "print(1)", "seconds": "5"}),
-            json!({"code": "print(1)", "seconds": 1.5}),
-            json!({"code": "a\u{0}b"}),
-            json!({"code": "a\rb"}),
-            json!({"code": "a\u{7}b"}),
-            json!({"code": "print(1)", "extra": 1}),
-            json!([1]),
+            (
+                json!({"code": "x".repeat(16 * 1024 + 1)}),
+                ToolRefusal::Argument("code"),
+            ),
+            (json!({"code": ""}), ToolRefusal::Argument("code")),
+            (json!({}), ToolRefusal::Argument("code")),
+            (json!({"code": 5}), ToolRefusal::Argument("code")),
+            (
+                json!({"code": "print(1)", "seconds": 0}),
+                ToolRefusal::Argument("seconds"),
+            ),
+            (
+                json!({"code": "print(1)", "seconds": 31}),
+                ToolRefusal::Argument("seconds"),
+            ),
+            (
+                json!({"code": "print(1)", "seconds": "5"}),
+                ToolRefusal::Argument("seconds"),
+            ),
+            (
+                json!({"code": "print(1)", "seconds": 1.5}),
+                ToolRefusal::Argument("seconds"),
+            ),
+            (json!({"code": "a\u{0}b"}), ToolRefusal::Argument("code")),
+            (json!({"code": "a\rb"}), ToolRefusal::Argument("code")),
+            (json!({"code": "a\u{7}b"}), ToolRefusal::Argument("code")),
+            (
+                json!({"code": "print(1)", "extra": 1}),
+                ToolRefusal::Invalid,
+            ),
+            (json!([1]), ToolRefusal::Invalid),
         ];
-        for args in cases {
+        for (args, refusal) in cases {
             let request = request(args.clone());
-            assert_eq!(
-                adapter.preview(&request).await,
-                Err(ToolRefusal::Invalid),
-                "{args}"
-            );
-            assert_eq!(
-                adapter.run(&request).await,
-                Err(ToolRefusal::Invalid),
-                "{args}"
-            );
+            assert_eq!(adapter.preview(&request).await, Err(refusal), "{args}");
+            assert_eq!(adapter.run(&request).await, Err(refusal), "{args}");
         }
         assert_eq!(fake.count(), 0);
     }

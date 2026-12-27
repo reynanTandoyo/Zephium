@@ -104,14 +104,14 @@ fn span_ok(start: DateTime, end: DateTime, zone: &TimeZone) -> bool {
     seconds > 0 && seconds <= MAX_DAYS * 86_400
 }
 
-fn text_arg(args: &Value, key: &str, max: usize) -> Result<Option<String>, ToolRefusal> {
-    opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Invalid)
+fn text_arg(args: &Value, key: &'static str, max: usize) -> Result<Option<String>, ToolRefusal> {
+    opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Argument(key))
 }
 
-fn id_arg(args: &Value, key: &str, max: usize) -> Result<Option<String>, ToolRefusal> {
+fn id_arg(args: &Value, key: &'static str, max: usize) -> Result<Option<String>, ToolRefusal> {
     let id = text_arg(args, key, max)?;
     match id {
-        Some(id) if id.chars().any(char::is_control) => Err(ToolRefusal::Invalid),
+        Some(id) if id.chars().any(char::is_control) => Err(ToolRefusal::Argument(key)),
         other => Ok(other),
     }
 }
@@ -151,11 +151,11 @@ fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal
         return Err(ToolRefusal::Invalid);
     }
     let title = one_line(
-        &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Invalid)?,
+        &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Argument("title"))?,
         MAX_TITLE,
     );
     if title.is_empty() {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("title"));
     }
     let has = |key: &str| !matches!(args.get(key), None | Some(Value::Null));
     let when = match (has("date"), has("start"), has("end")) {
@@ -163,14 +163,14 @@ fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal
             args.get("date")
                 .and_then(Value::as_str)
                 .and_then(parse_day)
-                .ok_or(ToolRefusal::Invalid)?,
+                .ok_or(ToolRefusal::Argument("date"))?,
         ),
         (false, true, true) => {
-            let at = |key: &str| {
+            let at = |key: &'static str| {
                 args.get(key)
                     .and_then(Value::as_str)
                     .and_then(parse_local)
-                    .ok_or(ToolRefusal::Invalid)
+                    .ok_or(ToolRefusal::Argument(key))
             };
             let (start, end) = (at("start")?, at("end")?);
             if !span_ok(start, end, zone) {
@@ -183,10 +183,12 @@ fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal
     let reminder = match args.get("reminder_minutes") {
         None | Some(Value::Null) => None,
         Some(_) => {
-            let minutes = uint_arg(args, "reminder_minutes", 0, 60).ok_or(ToolRefusal::Invalid)?;
-            let minutes = u32::try_from(minutes).map_err(|_| ToolRefusal::Invalid)?;
+            let minutes = uint_arg(args, "reminder_minutes", 0, 60)
+                .ok_or(ToolRefusal::Argument("reminder_minutes"))?;
+            let minutes =
+                u32::try_from(minutes).map_err(|_| ToolRefusal::Argument("reminder_minutes"))?;
             if !REMINDERS.contains(&minutes) {
-                return Err(ToolRefusal::Invalid);
+                return Err(ToolRefusal::Argument("reminder_minutes"));
             }
             Some(minutes)
         }
@@ -256,10 +258,13 @@ struct UpdateArgs {
 }
 
 fn parse_target(args: &Value) -> Result<(String, String), ToolRefusal> {
-    let uid = str_arg(args, "uid", MAX_UID).ok_or(ToolRefusal::Invalid)?;
-    let calendar = str_arg(args, "calendar", MAX_ID).ok_or(ToolRefusal::Invalid)?;
-    if uid.chars().chain(calendar.chars()).any(char::is_control) {
-        return Err(ToolRefusal::Invalid);
+    let uid = str_arg(args, "uid", MAX_UID).ok_or(ToolRefusal::Argument("uid"))?;
+    let calendar = str_arg(args, "calendar", MAX_ID).ok_or(ToolRefusal::Argument("calendar"))?;
+    if uid.chars().any(char::is_control) {
+        return Err(ToolRefusal::Argument("uid"));
+    }
+    if calendar.chars().any(char::is_control) {
+        return Err(ToolRefusal::Argument("calendar"));
     }
     Ok((uid, calendar))
 }
@@ -274,26 +279,26 @@ fn parse_update(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
         return Err(ToolRefusal::Invalid);
     }
     let (uid, calendar) = parse_target(args)?;
-    let local = |key: &str| -> Result<Option<DateTime>, ToolRefusal> {
+    let local = |key: &'static str| -> Result<Option<DateTime>, ToolRefusal> {
         match args.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(value) => value
                 .as_str()
                 .and_then(parse_local)
                 .map(Some)
-                .ok_or(ToolRefusal::Invalid),
+                .ok_or(ToolRefusal::Argument(key)),
         }
     };
     let title = match args.get("title") {
         None | Some(Value::Null) => None,
         Some(_) => {
             let title = one_line(
-                &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Invalid)?,
+                &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Argument("title"))?,
                 MAX_TITLE,
             );
             (!title.is_empty())
                 .then_some(Some(title))
-                .ok_or(ToolRefusal::Invalid)?
+                .ok_or(ToolRefusal::Argument("title"))?
         }
     };
     let update = UpdateArgs {
@@ -554,29 +559,32 @@ fn parse_respond(args: &Value) -> Result<RespondArgs, ToolRefusal> {
     if !only_keys(args, &["invitation_id", "response", "calendar", "account"]) {
         return Err(ToolRefusal::Invalid);
     }
-    let invitation_id = str_arg(args, "invitation_id", MAX_ID).ok_or(ToolRefusal::Invalid)?;
+    let invitation_id =
+        str_arg(args, "invitation_id", MAX_ID).ok_or(ToolRefusal::Argument("invitation_id"))?;
     if invitation_id.chars().any(char::is_control) {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("invitation_id"));
     }
     let response = match str_arg(args, "response", 16).as_deref() {
         Some("accept") => zephium_calendar::invite::Response::Accept,
         Some("tentative") => zephium_calendar::invite::Response::Tentative,
         Some("decline") => zephium_calendar::invite::Response::Decline,
-        _ => return Err(ToolRefusal::Invalid),
+        _ => return Err(ToolRefusal::Argument("response")),
     };
-    let calendar = opt_str_arg(args, "calendar", MAX_ID).map_err(|_| ToolRefusal::Invalid)?;
+    let calendar =
+        opt_str_arg(args, "calendar", MAX_ID).map_err(|_| ToolRefusal::Argument("calendar"))?;
     if calendar
         .as_deref()
         .is_some_and(|c| c.chars().any(char::is_control))
     {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("calendar"));
     }
-    let account = opt_str_arg(args, "account", MAX_ID).map_err(|_| ToolRefusal::Invalid)?;
+    let account =
+        opt_str_arg(args, "account", MAX_ID).map_err(|_| ToolRefusal::Argument("account"))?;
     if account
         .as_deref()
         .is_some_and(|a| a.chars().any(char::is_control))
     {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument("account"));
     }
     Ok(RespondArgs {
         invitation_id,
@@ -1009,19 +1017,34 @@ mod tests {
     #[test]
     fn a_timed_event_needs_start_and_end_with_the_end_after_the_start() {
         assert!(parse_create(&create(json!({})), &utc()).is_ok());
-        for bad in [
-            json!({"end": "2026-12-08T09:00"}),
-            json!({"end": "2026-12-08T08:59"}),
-            json!({"end": "2026-12-22T09:01"}),
-            json!({"start": "2026-12-08"}),
-            json!({"start": "2026-12-08 09:00"}),
-            json!({"start": "2026-12-08T25:00"}),
-            json!({"start": "2026-02-30T09:00"}),
-            json!({"start": "2026-12-08T09:00:00"}),
+        for (bad, refusal) in [
+            (json!({"end": "2026-12-08T09:00"}), ToolRefusal::Invalid),
+            (json!({"end": "2026-12-08T08:59"}), ToolRefusal::Invalid),
+            (json!({"end": "2026-12-22T09:01"}), ToolRefusal::Invalid),
+            (
+                json!({"start": "2026-12-08"}),
+                ToolRefusal::Argument("start"),
+            ),
+            (
+                json!({"start": "2026-12-08 09:00"}),
+                ToolRefusal::Argument("start"),
+            ),
+            (
+                json!({"start": "2026-12-08T25:00"}),
+                ToolRefusal::Argument("start"),
+            ),
+            (
+                json!({"start": "2026-02-30T09:00"}),
+                ToolRefusal::Argument("start"),
+            ),
+            (
+                json!({"start": "2026-12-08T09:00:00"}),
+                ToolRefusal::Argument("start"),
+            ),
         ] {
             assert_eq!(
                 parse_create(&create(bad.clone()), &utc()),
-                Err(ToolRefusal::Invalid),
+                Err(refusal),
                 "{bad}"
             );
         }
@@ -1058,17 +1081,22 @@ mod tests {
             ("2026-12-24", "2026-12-25")
         );
         assert!(draft.all_day && draft.tzid.is_none());
-        for bad in [
-            json!({"title": "x", "date": "2026-12-24", "start": "2026-12-24T09:00", "end": "2026-12-24T10:00"}),
-            json!({"title": "x", "date": "2026-13-40"}),
-            json!({"title": "x", "date": "24.12.2026"}),
-            json!({"title": "x"}),
+        for (bad, refusal) in [
+            (
+                json!({"title": "x", "date": "2026-12-24", "start": "2026-12-24T09:00", "end": "2026-12-24T10:00"}),
+                ToolRefusal::Invalid,
+            ),
+            (
+                json!({"title": "x", "date": "2026-13-40"}),
+                ToolRefusal::Argument("date"),
+            ),
+            (
+                json!({"title": "x", "date": "24.12.2026"}),
+                ToolRefusal::Argument("date"),
+            ),
+            (json!({"title": "x"}), ToolRefusal::Invalid),
         ] {
-            assert_eq!(
-                parse_create(&bad, &utc()),
-                Err(ToolRefusal::Invalid),
-                "{bad}"
-            );
+            assert_eq!(parse_create(&bad, &utc()), Err(refusal), "{bad}");
         }
     }
 
@@ -1120,7 +1148,7 @@ mod tests {
         ] {
             assert_eq!(
                 parse_create(&create(json!({"reminder_minutes": bad.clone()})), &utc()),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument("reminder_minutes")),
                 "{bad}"
             );
         }
@@ -1133,17 +1161,17 @@ mod tests {
     #[test]
     fn text_fields_are_bounded() {
         assert!(parse_create(&create(json!({"title": "t".repeat(200)})), &utc()).is_ok());
-        for bad in [
-            json!({"title": "t".repeat(201)}),
-            json!({"title": ""}),
-            json!({"location": "l".repeat(201)}),
-            json!({"notes": "n".repeat(2_001)}),
-            json!({"calendar": "c".repeat(65)}),
-            json!({"calendar": "c\nd"}),
+        for (bad, name) in [
+            (json!({"title": "t".repeat(201)}), "title"),
+            (json!({"title": ""}), "title"),
+            (json!({"location": "l".repeat(201)}), "location"),
+            (json!({"notes": "n".repeat(2_001)}), "notes"),
+            (json!({"calendar": "c".repeat(65)}), "calendar"),
+            (json!({"calendar": "c\nd"}), "calendar"),
         ] {
             assert_eq!(
                 parse_create(&create(bad.clone()), &utc()),
-                Err(ToolRefusal::Invalid),
+                Err(ToolRefusal::Argument(name)),
                 "{bad}"
             );
         }
@@ -1183,14 +1211,29 @@ mod tests {
         let mut with = base.clone();
         with["title"] = json!("New");
         assert!(parse_update(&with).is_ok());
-        for bad in [
-            json!({"calendar": "cal-1", "title": "x"}),
-            json!({"uid": "uid-1", "title": "x"}),
-            json!({"uid": "u".repeat(256), "calendar": "c", "title": "x"}),
-            json!({"uid": "u\nv", "calendar": "c", "title": "x"}),
-            json!({"uid": "u", "calendar": "c", "start": "tomorrow"}),
+        for (bad, refusal) in [
+            (
+                json!({"calendar": "cal-1", "title": "x"}),
+                ToolRefusal::Argument("uid"),
+            ),
+            (
+                json!({"uid": "uid-1", "title": "x"}),
+                ToolRefusal::Argument("calendar"),
+            ),
+            (
+                json!({"uid": "u".repeat(256), "calendar": "c", "title": "x"}),
+                ToolRefusal::Argument("uid"),
+            ),
+            (
+                json!({"uid": "u\nv", "calendar": "c", "title": "x"}),
+                ToolRefusal::Argument("uid"),
+            ),
+            (
+                json!({"uid": "u", "calendar": "c", "start": "tomorrow"}),
+                ToolRefusal::Argument("start"),
+            ),
         ] {
-            assert_eq!(parse_update(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_update(&bad), Err(refusal), "{bad}");
         }
         assert_eq!(
             parse_delete(&base),
@@ -1207,7 +1250,10 @@ mod tests {
         let target = |uid: String| parse_delete(&json!({"uid": uid, "calendar": "cal-1"}));
         assert!(target("u".repeat(140)).is_ok());
         assert!(target("u".repeat(MAX_UID)).is_ok());
-        assert_eq!(target("u".repeat(MAX_UID + 1)), Err(ToolRefusal::Invalid));
+        assert_eq!(
+            target("u".repeat(MAX_UID + 1)),
+            Err(ToolRefusal::Argument("uid"))
+        );
     }
 
     #[test]
@@ -1493,15 +1539,15 @@ mod tests {
 
         assert_eq!(
             parse_respond(&json!({"invitation_id": "", "response": "accept"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("invitation_id"))
         );
         assert_eq!(
             parse_respond(&json!({"invitation_id": "inv-1", "response": "maybe"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("response"))
         );
         assert_eq!(
             parse_respond(&json!({"invitation_id": "inv\n1", "response": "decline"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("invitation_id"))
         );
         assert_eq!(
             parse_respond(&json!({"invitation_id": "inv-1", "response": "tentative", "extra": 1})),

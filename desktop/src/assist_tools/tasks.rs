@@ -64,26 +64,27 @@ fn date_ok(text: &str) -> bool {
 }
 
 fn due_arg(args: &Value) -> Result<Option<String>, ToolRefusal> {
-    let due = opt_str_arg(args, "due", 10).map_err(|_| ToolRefusal::Invalid)?;
+    let due = opt_str_arg(args, "due", 10).map_err(|_| ToolRefusal::Argument("due"))?;
     match due {
-        Some(date) if !date_ok(&date) => Err(ToolRefusal::Invalid),
+        Some(date) if !date_ok(&date) => Err(ToolRefusal::Argument("due")),
         other => Ok(other),
     }
 }
 
-fn id_arg(args: &Value, key: &str) -> Result<String, ToolRefusal> {
-    let id = str_arg(args, key, 64).ok_or(ToolRefusal::Invalid)?;
+fn id_arg(args: &Value, key: &'static str) -> Result<String, ToolRefusal> {
+    let id = str_arg(args, key, 64).ok_or(ToolRefusal::Argument(key))?;
     zephium_core::resources::valid_id(&id)
         .then_some(id)
-        .ok_or(ToolRefusal::Invalid)
+        .ok_or(ToolRefusal::Argument(key))
 }
 
 fn revision_arg(args: &Value) -> Result<String, ToolRefusal> {
-    let revision = str_arg(args, "expected_revision", 32).ok_or(ToolRefusal::Invalid)?;
+    let revision =
+        str_arg(args, "expected_revision", 32).ok_or(ToolRefusal::Argument("expected_revision"))?;
     zephium_core::resources::revision(&revision)
         .is_some()
         .then_some(revision)
-        .ok_or(ToolRefusal::Invalid)
+        .ok_or(ToolRefusal::Argument("expected_revision"))
 }
 
 /// A title on one line, 1 to 256 characters.
@@ -92,12 +93,12 @@ fn title_arg(args: &Value) -> Result<Option<String>, ToolRefusal> {
         None | Some(Value::Null) => Ok(None),
         Some(_) => {
             let title = one_line(
-                &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Invalid)?,
+                &str_arg(args, "title", MAX_TITLE).ok_or(ToolRefusal::Argument("title"))?,
                 MAX_TITLE,
             );
             (!title.is_empty())
                 .then_some(Some(title))
-                .ok_or(ToolRefusal::Invalid)
+                .ok_or(ToolRefusal::Argument("title"))
         }
     }
 }
@@ -119,21 +120,21 @@ fn parse_list(args: &Value) -> Result<ListArgs, ToolRefusal> {
             "all" => TaskView::All,
             "today" => TaskView::Today,
             "upcoming" => TaskView::Upcoming,
-            _ => return Err(ToolRefusal::Invalid),
+            _ => return Err(ToolRefusal::Argument("view")),
         },
-        Some(_) => return Err(ToolRefusal::Invalid),
+        Some(_) => return Err(ToolRefusal::Argument("view")),
     };
     let search = opt_str_arg(args, "search", 200)
-        .map_err(|_| ToolRefusal::Invalid)?
+        .map_err(|_| ToolRefusal::Argument("search"))?
         .unwrap_or_default();
     let limit = match args.get("limit") {
         None | Some(Value::Null) => 15,
-        Some(_) => uint_arg(args, "limit", 1, 30).ok_or(ToolRefusal::Invalid)?,
+        Some(_) => uint_arg(args, "limit", 1, 30).ok_or(ToolRefusal::Argument("limit"))?,
     };
     Ok(ListArgs {
         view,
         search,
-        limit: u16::try_from(limit).map_err(|_| ToolRefusal::Invalid)?,
+        limit: u16::try_from(limit).map_err(|_| ToolRefusal::Argument("limit"))?,
     })
 }
 
@@ -153,7 +154,7 @@ fn parse_create(args: &Value) -> Result<CreateArgs, ToolRefusal> {
         Some(_) => Some(id_arg(args, "list")?),
     };
     Ok(CreateArgs {
-        title: title_arg(args)?.ok_or(ToolRefusal::Invalid)?,
+        title: title_arg(args)?.ok_or(ToolRefusal::Argument("title"))?,
         due: due_arg(args)?,
         list,
     })
@@ -177,7 +178,7 @@ fn parse_edit(args: &Value) -> Result<EditArgs, ToolRefusal> {
         revision: revision_arg(args)?,
         title: title_arg(args)?,
         due: due_arg(args)?,
-        notes: opt_str_arg(args, "notes", MAX_NOTES).map_err(|_| ToolRefusal::Invalid)?,
+        notes: opt_str_arg(args, "notes", MAX_NOTES).map_err(|_| ToolRefusal::Argument("notes"))?,
     };
     // At least one change.
     if edit.title.is_none() && edit.due.is_none() && edit.notes.is_none() {
@@ -590,22 +591,25 @@ mod tests {
         }
         assert_eq!(
             parse_create(&json!({"title": "x", "due": "2026-02-30"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument("due"))
         );
     }
 
     #[test]
     fn titles_are_bounded_to_256_characters_and_one_line() {
         assert!(parse_create(&json!({"title": "t".repeat(256)})).is_ok());
-        for bad in [
-            json!({"title": "t".repeat(257)}),
-            json!({"title": ""}),
-            json!({"title": "   "}),
-            json!({}),
-            json!({"title": 5}),
-            json!({"title": "x", "extra": 1}),
+        for (bad, refusal) in [
+            (
+                json!({"title": "t".repeat(257)}),
+                ToolRefusal::Argument("title"),
+            ),
+            (json!({"title": ""}), ToolRefusal::Argument("title")),
+            (json!({"title": "   "}), ToolRefusal::Argument("title")),
+            (json!({}), ToolRefusal::Argument("title")),
+            (json!({"title": 5}), ToolRefusal::Argument("title")),
+            (json!({"title": "x", "extra": 1}), ToolRefusal::Invalid),
         ] {
-            assert_eq!(parse_create(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_create(&bad), Err(refusal), "{bad}");
         }
         assert_eq!(
             parse_create(&json!({"title": "a\nb"})).unwrap().title,
@@ -626,16 +630,37 @@ mod tests {
                 change.as_object().unwrap().values().next().unwrap().clone();
             assert!(parse_edit(&args).is_ok(), "{args}");
         }
-        for bad in [
-            json!({"id": "nope", "expected_revision": "7", "title": "x"}),
-            json!({"id": ID, "title": "x"}),
-            json!({"id": ID, "expected_revision": "0", "title": "x"}),
-            json!({"id": ID, "expected_revision": "07", "title": "x"}),
-            json!({"id": ID, "expected_revision": "-1", "title": "x"}),
-            json!({"id": ID, "expected_revision": "7", "notes": "n".repeat(2_001)}),
-            json!({"id": ID, "expected_revision": "7", "title": "x", "completed": true}),
+        for (bad, refusal) in [
+            (
+                json!({"id": "nope", "expected_revision": "7", "title": "x"}),
+                ToolRefusal::Argument("id"),
+            ),
+            (
+                json!({"id": ID, "title": "x"}),
+                ToolRefusal::Argument("expected_revision"),
+            ),
+            (
+                json!({"id": ID, "expected_revision": "0", "title": "x"}),
+                ToolRefusal::Argument("expected_revision"),
+            ),
+            (
+                json!({"id": ID, "expected_revision": "07", "title": "x"}),
+                ToolRefusal::Argument("expected_revision"),
+            ),
+            (
+                json!({"id": ID, "expected_revision": "-1", "title": "x"}),
+                ToolRefusal::Argument("expected_revision"),
+            ),
+            (
+                json!({"id": ID, "expected_revision": "7", "notes": "n".repeat(2_001)}),
+                ToolRefusal::Argument("notes"),
+            ),
+            (
+                json!({"id": ID, "expected_revision": "7", "title": "x", "completed": true}),
+                ToolRefusal::Invalid,
+            ),
         ] {
-            assert_eq!(parse_edit(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_edit(&bad), Err(refusal), "{bad}");
         }
     }
 
@@ -655,15 +680,18 @@ mod tests {
                 .limit,
             30
         );
-        for bad in [
-            json!({"limit": 0}),
-            json!({"limit": 31}),
-            json!({"view": "trash"}),
-            json!({"view": "completed"}),
-            json!({"search": "s".repeat(201)}),
-            json!({"extra": 1}),
+        for (bad, refusal) in [
+            (json!({"limit": 0}), ToolRefusal::Argument("limit")),
+            (json!({"limit": 31}), ToolRefusal::Argument("limit")),
+            (json!({"view": "trash"}), ToolRefusal::Argument("view")),
+            (json!({"view": "completed"}), ToolRefusal::Argument("view")),
+            (
+                json!({"search": "s".repeat(201)}),
+                ToolRefusal::Argument("search"),
+            ),
+            (json!({"extra": 1}), ToolRefusal::Invalid),
         ] {
-            assert_eq!(parse_list(&bad), Err(ToolRefusal::Invalid), "{bad}");
+            assert_eq!(parse_list(&bad), Err(refusal), "{bad}");
         }
     }
 

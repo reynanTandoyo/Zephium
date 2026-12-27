@@ -1845,13 +1845,16 @@ mod refusals {
         };
         let many: Vec<String> = (0..21).map(|n| format!("a{n}@example.org")).collect();
         let cases = [
-            with("to", json!(many)),
-            with("bcc", json!(["b@example.org"])),
-            with("attachments", json!([])),
-            with("subject", json!("s".repeat(201))),
+            (with("to", json!(many)), ToolRefusal::Argument("to")),
+            (with("bcc", json!(["b@example.org"])), ToolRefusal::Invalid),
+            (with("attachments", json!([])), ToolRefusal::Invalid),
+            (
+                with("subject", json!("s".repeat(201))),
+                ToolRefusal::Argument("subject"),
+            ),
         ];
         // The real adapter: it refuses before it reads any account.
-        for case in &cases {
+        for (case, refusal) in &cases {
             let result = within(server.shared.call_with(
                 &McpMailWriteTools,
                 APP,
@@ -1860,7 +1863,7 @@ mod refusals {
                 args(case.clone()),
             ))
             .await;
-            assert_eq!(text_of(&result), ToolRefusal::Invalid.message(), "{case}");
+            assert_eq!(text_of(&result), refusal.message(), "{case}");
         }
         assert_eq!(server.results(), vec!["refused:invalid"; cases.len()]);
         nothing_was_asked(&server);
