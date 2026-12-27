@@ -970,10 +970,8 @@ mod tests {
     /// must find the same fetchable `http:`/`https:` image addresses.
     #[test]
     fn the_scanner_agrees_with_the_frames_sanitiser_on_shared_fixtures() {
-        const FIXTURE: &str = include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../frame/src/domain/mail/tests/image-url-parity.json"
-        ));
+        const FIXTURE: &str =
+            include_str!("../../../frame/src/domain/mail/tests/image-url-parity.json");
         let cases: Vec<serde_json::Value> = serde_json::from_str(FIXTURE).unwrap();
         assert!(cases.len() >= 10);
         for case in cases {

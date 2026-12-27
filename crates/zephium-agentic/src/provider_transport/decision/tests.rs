@@ -1673,17 +1673,11 @@ fn read_completion_evals_match_the_production_questions_for_optional_columns() {
     for (required, fixture) in [
         (
             true,
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../zephium-decision/evals/yc_read_01.json"
-            )),
+            include_str!("../../../../zephium-decision/evals/yc_read_01.json"),
         ),
         (
             false,
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../zephium-decision/evals/yc_read_optional_01.json"
-            )),
+            include_str!("../../../../zephium-decision/evals/yc_read_optional_01.json"),
         ),
     ] {
         let schema = SemanticExtractionSchema::try_new(
