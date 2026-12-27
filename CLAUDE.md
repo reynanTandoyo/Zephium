@@ -219,9 +219,15 @@ reynan's time is the cost that matters. Every agent follows these steps:
   batch checklist is then done by hand in LIVE_TEST, where bugs are only
   filed (`todo add` + `dossier found --task`), never fixed.
 - Task workers start only through `phase dispatch <id>`; level 5 tasks are
-  split first. Owner-only commands (`phase off`, `phase set --force`,
-  `phase repair`, `phase config accept`, `phase hooks uninstall`) are run
-  by reynan: print the command, do not run it.
+  split first.
+- The orchestrator runs every `phase` command itself (reynan, 2026-12-27, phase
+  2.3.0); a dispatched worker never runs one that loosens a rule. When
+  `phase.toml` has to change, change it between cycles, run
+  `phase config accept --reason "<why>"` and tell reynan which keys changed. A
+  `[[test_select.exception]]` or `enforce = false` still needs reynan's yes
+  first. `phase off`, `phase set --force`, `phase repair`,
+  `phase hooks uninstall` and `phase run test --all` in a cycle only when
+  reynan asked or the normal way cannot work, never to get past a failing check.
 
 ## 7. Safety
 
