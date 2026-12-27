@@ -1029,3 +1029,105 @@ fn no_tool_has_a_word_a_never_row_blocks() {
         }
     }
 }
+
+/// Every command of the generated bindings, sorted (T-1328).
+const COMMANDS: &str = include_str!("ai_coverage_commands.txt");
+
+/// The TypeScript bindings generated from the Rust commands.
+const BINDINGS: &str = include_str!("../../frame/src/shared/ipc/bindings.ts");
+
+/// The command names the bindings invoke. A call may span lines, so this reads
+/// the first quoted argument after each call.
+fn bound_commands() -> BTreeSet<&'static str> {
+    let (_, rest) = BINDINGS
+        .split_once("export const commands = {")
+        .expect("the bindings have no commands");
+    // A checkout may use CRLF, so the end is found without the line ending.
+    let block = rest.split("\n};").next().unwrap_or(rest);
+    block
+        .split("__TAURI_INVOKE")
+        .skip(1)
+        .filter_map(|call| {
+            let (_, name) = call.split_once("(\"")?;
+            name.split_once('"').map(|(name, _)| name)
+        })
+        .collect()
+}
+
+/// The lines of the command list, without comments and blank lines.
+fn command_list() -> impl Iterator<Item = Vec<&'static str>> {
+    COMMANDS
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| line.split(" | ").collect())
+}
+
+/// The `Part: Action` names of the rows.
+fn row_keys() -> BTreeSet<String> {
+    ROWS.iter()
+        .map(|row| format!("{}: {}", row.part, row.action))
+        .collect()
+}
+
+#[test]
+fn every_command_is_sorted_and_every_sorted_command_exists() {
+    let bound = bound_commands();
+    assert!(bound.contains("mail_send") && bound.contains("about_info"));
+    let mut listed = BTreeSet::new();
+    for fields in command_list() {
+        if let [command, _] = fields[..] {
+            assert!(listed.insert(command), "{command} is listed twice");
+        }
+    }
+    let unsorted: Vec<_> = bound.difference(&listed).collect();
+    let gone: Vec<_> = listed.difference(&bound).collect();
+    assert!(
+        unsorted.is_empty() && gone.is_empty(),
+        "commands without a line: {unsorted:?}; lines without a command: {gone:?}"
+    );
+}
+
+#[test]
+fn every_command_has_an_action_or_a_reason_and_every_action_is_covered() {
+    let keys = row_keys();
+    let commands = bound_commands();
+    let mut named = BTreeSet::new();
+    let mut elsewhere = BTreeSet::new();
+    for fields in command_list() {
+        match fields[..] {
+            [command, target] => match target.strip_prefix("internal: ") {
+                Some(reason) => assert_eq!(
+                    reason.split_whitespace().count(),
+                    3,
+                    "{command}: the reason `{reason}` is not three words"
+                ),
+                None => {
+                    assert!(keys.contains(target), "{command}: no action `{target}`");
+                    named.insert(target.to_string());
+                }
+            },
+            [kind, action, by] => {
+                assert!(keys.contains(action), "no action `{action}`");
+                match kind {
+                    "shared command" => {
+                        assert!(commands.contains(by), "{action}: no command `{by}`");
+                    }
+                    "no command" => assert!(is_task_id(by), "{action}: `{by}` is no task"),
+                    other => panic!("{action}: unknown kind `{other}`"),
+                }
+                assert!(
+                    elsewhere.insert(action.to_string()),
+                    "{action} is listed twice"
+                );
+            }
+            _ => panic!("malformed line: {fields:?}"),
+        }
+    }
+    let both: Vec<_> = named.intersection(&elsewhere).collect();
+    assert!(both.is_empty(), "actions listed twice over: {both:?}");
+    let uncovered: Vec<_> = keys
+        .iter()
+        .filter(|key| !named.contains(*key) && !elsewhere.contains(*key))
+        .collect();
+    assert!(uncovered.is_empty(), "actions not covered: {uncovered:?}");
+}

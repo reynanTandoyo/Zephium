@@ -1,0 +1,472 @@
+# Fork: every command of the generated bindings, one per line (T-1328).
+# `command | Part: Action` of docs/fork-ai-coverage.md, or
+# `command | internal: <reason in three words>`.
+
+about_info | internal: interface state plumbing
+add_menu_popup | internal: opens native menu
+app_relaunch | Notes, tasks and the rest: Updates
+archive_call | Browser: Reopen closed tab
+assist_global_stop | Notes, tasks and the rest: Ask Zephium's own buttons
+assist_sandbox_status | Notes, tasks and the rest: Ask Zephium's own buttons
+assist_undo_change | Notes, tasks and the rest: Ask Zephium's own buttons
+blocker_picker | Browser: Ad blocker and security warnings
+blocker_protection_summary | Browser: Ad blocker and security warnings
+blocker_refresh_sources | Browser: Ad blocker and security warnings
+blocker_retry | Browser: Ad blocker and security warnings
+blocker_set_enabled | Browser: Ad blocker and security warnings
+blocker_site_change | Browser: Ad blocker and security warnings
+blocker_stats | Browser: Ad blocker and security warnings
+blocker_status | Browser: Ad blocker and security warnings
+blocker_unused_lists | Browser: Ad blocker and security warnings
+bookmark_call | Browser: Add bookmark
+bookmark_menu_popup | internal: opens native menu
+browser_credential_capability | Browser: Passwords and passkeys
+browser_open_meeting_url | Calendar: Add Google Meet or meeting room
+browser_open_url | Browser: Open, show, close tabs
+browser_passkey_authorization_request | Browser: Passwords and passkeys
+browsing_data_call | Browser: Clear browsing data
+calendar_accounts | Calendar: List calendars
+calendar_add_account | Calendar: Add or remove an account
+calendar_add_oauth_account | Calendar: Add or remove an account
+calendar_add_subscription | Calendar: Add or remove an account
+calendar_calendars | Calendar: List calendars
+calendar_create_event | Calendar: Create event
+calendar_delete_event | Calendar: Delete event (always asks)
+calendar_delete_occurrence | Calendar: Repeating events (one or all)
+calendar_discover | Calendar: Add or remove an account
+calendar_events | Calendar: Show and search events
+calendar_export_ics | Calendar: Import / export .ics
+calendar_import_dropped | Calendar: Import / export .ics
+calendar_import_ics | Calendar: Import / export .ics
+calendar_invitation_apply_cancel | Calendar: Answer invitations (asks first)
+calendar_invitation_apply_reply | Calendar: Answer invitations (asks first)
+calendar_invitation_parse | Calendar: Answer invitations (asks first)
+calendar_invitation_respond | Calendar: Answer invitations (asks first)
+calendar_public_holidays | Calendar: Add or remove an account
+calendar_remove_account | Calendar: Add or remove an account
+calendar_search | Calendar: Show and search events
+calendar_search_locations | Calendar: Add Google Meet or meeting room
+calendar_set_display | Calendar: Calendar colours and names
+calendar_set_visible | Calendar: Show or hide calendars
+calendar_sign_in_again | Calendar: Passwords and sign-in
+calendar_sign_in_failed | Calendar: Passwords and sign-in
+calendar_sync | Calendar: Sync now
+calendar_take_open_request | Calendar: Import / export .ics
+calendar_update_caldav_password | Calendar: Passwords and sign-in
+calendar_update_event | Calendar: Change event
+calendar_update_occurrence | Calendar: Repeating events (one or all)
+caption_replay | internal: interface state plumbing
+chrome_menu_float | internal: opens native menu
+chrome_menu_popup | internal: opens native menu
+chrome_modal | internal: window layout plumbing
+default_browser_request | Notes, tasks and the rest: All other settings
+default_browser_status | Notes, tasks and the rest: All other settings
+diagnostics_report | Notes, tasks and the rest: All other settings
+diagnostics_show_logs | Notes, tasks and the rest: All other settings
+divider_drag | internal: window layout plumbing
+divider_grab | internal: window layout plumbing
+divider_release | internal: window layout plumbing
+download_call | Browser: Downloads: pause, resume, open folder
+download_open_access_settings | Browser: Downloads: pause, resume, open folder
+essential_add | Browser: Pin, add to Essentials
+essential_edit | Browser: Pin, add to Essentials
+essentials_keep | Browser: Pin, add to Essentials
+essentials_release | Browser: Pin, add to Essentials
+export_browser_data | Notes, tasks and the rest: All other settings
+extension_action_invoke | Browser: Install or remove extensions
+extension_action_menu | Browser: Install or remove extensions
+extension_button_menu_popup | internal: opens native menu
+favicon_probe | internal: page content plumbing
+float_card_close | internal: window layout plumbing
+float_card_layout | internal: window layout plumbing
+float_card_open | internal: window layout plumbing
+float_card_state | internal: window layout plumbing
+focus_control | internal: window layout plumbing
+frame_print | Mail: Print, open in new window
+glance_action | Browser: Mini and private windows (open)
+haptic | internal: interface state plumbing
+history_call | Browser: Search bookmarks and history
+history_menu_popup | Browser: Go to a page, back, reload
+import_cancel | Notes, tasks and the rest: All other settings
+import_open_permission | Notes, tasks and the rest: All other settings
+import_sources | Notes, tasks and the rest: All other settings
+import_start | Notes, tasks and the rest: All other settings
+keymap_bind | Notes, tasks and the rest: All other settings
+keymap_entries | Notes, tasks and the rest: All other settings
+keymap_record | Notes, tasks and the rest: All other settings
+keymap_reset | Notes, tasks and the rest: All other settings
+launcher_edit | internal: launcher and newtab
+launcher_open_accessibility | Notes, tasks and the rest: All other settings
+launcher_record_shortcut | Notes, tasks and the rest: All other settings
+launcher_run | internal: launcher and newtab
+launcher_search | Browser: Search bookmarks and history
+launcher_set_double_tap | Notes, tasks and the rest: All other settings
+launcher_set_shortcut | Notes, tasks and the rest: All other settings
+launcher_trigger | internal: launcher and newtab
+link_describe | internal: page content plumbing
+login_item_open_settings | Notes, tasks and the rest: All other settings
+login_item_set | Notes, tasks and the rest: All other settings
+login_item_status | Notes, tasks and the rest: All other settings
+mail_accounts | Mail: List accounts and folders
+mail_add_account | Mail: Add or remove an account
+mail_attach_dropped | Mail: Attach files
+mail_attachment | Mail: Read attachments
+mail_attachment_preview | Mail: Read attachments
+mail_autoconfig | Mail: Add or remove an account
+mail_cached_messages | Mail: Search and filter mail
+mail_cancel_scheduled | Mail: Send later
+mail_clear_cache | Mail: Empty a whole mailbox
+mail_contacts | Mail: Contacts
+mail_copy | Mail: Copy to folder
+mail_create_folder | Mail: Create / rename folder
+mail_crypto_accept | Mail: Encryption keys
+mail_crypto_delete | Mail: Encryption keys
+mail_crypto_export | Mail: Encryption keys
+mail_crypto_import_file | Mail: Encryption keys
+mail_crypto_import_text | Mail: Encryption keys
+mail_crypto_key_status | Mail: Encryption keys
+mail_crypto_keys | Mail: Encryption keys
+mail_crypto_set_search | Mail: Encryption keys
+mail_crypto_tools | Mail: Encryption keys
+mail_delete | Mail: Move to Trash
+mail_delete_draft | Mail: Write a draft
+mail_delete_folder | Mail: Delete a folder (always asks)
+mail_draft_attachment | Mail: Read attachments
+mail_empty_folder | Mail: Empty a whole mailbox
+mail_export_eml | Mail: Save attachments
+mail_fetch_remote_images | Mail: Load images
+mail_folder_delete_impact | Mail: Delete a folder (always asks)
+mail_folders | Mail: List accounts and folders
+mail_invitation_bytes | Calendar: Answer invitations (asks first)
+mail_invitation_parse | Calendar: Answer invitations (asks first)
+mail_mark_folder_read | Mail: Mark whole folder as read
+mail_message | Mail: Read a mail or a whole conversation
+mail_messages | Mail: Search and filter mail
+mail_move | Mail: Move to folder
+mail_notify_new | Mail: Check for new mail
+mail_parse_mailto | Mail: Write a draft
+mail_pop_out | Mail: Print, open in new window
+mail_remove_account | Mail: Add or remove an account
+mail_rename_folder | Mail: Create / rename folder
+mail_reschedule | Mail: Send later
+mail_rules | Mail: Filter rules
+mail_save_attachments | Mail: Save attachments
+mail_save_draft | Mail: Write a draft
+mail_save_draft_staged | Mail: Write a draft
+mail_saved_contacts | Mail: Contacts
+mail_saved_searches | Mail: Saved searches
+mail_schedule_send | Mail: Send later
+mail_schedule_send_staged | Mail: Send later
+mail_scheduled | Mail: Send later
+mail_scheduled_draft | Mail: Send later
+mail_search | Mail: Search and filter mail
+mail_search_cached | Mail: Search and filter mail
+mail_search_stop | Mail: Search and filter mail
+mail_send | Mail: Send (asks first)
+mail_send_staged | Mail: Send (asks first)
+mail_set_account_order | Mail: Account order and colours
+mail_set_flags | Mail: Star / unstar
+mail_set_rules | Mail: Filter rules
+mail_set_saved_contacts | Mail: Contacts
+mail_set_saved_searches | Mail: Saved searches
+mail_snooze | Mail: Snooze
+mail_snoozed | Mail: Snooze
+mail_source | Mail: Read a mail or a whole conversation
+mail_sync | Mail: Check for new mail
+mail_test_account | Mail: Add or remove an account
+mail_unsnooze | Mail: Snooze
+mail_update_account | Mail: Add or remove an account
+mail_upload_begin | Mail: Attach files
+mail_upload_cancel | Mail: Attach files
+mail_upload_piece | Mail: Attach files
+mail_watch | Mail: Check for new mail
+mail_watch_folder | Mail: Check for new mail
+mail_window_ready | Mail: Print, open in new window
+mail_window_request | Mail: Print, open in new window
+mcp_server_activity | Notes, tasks and the rest: The AI's own rights
+mcp_server_agent_tabs | Notes, tasks and the rest: The AI's own rights
+mcp_server_approvals | Notes, tasks and the rest: The AI's own rights
+mcp_server_clear_activity | Notes, tasks and the rest: The AI's own rights
+mcp_server_connect | Notes, tasks and the rest: The AI's own rights
+mcp_server_decide | Notes, tasks and the rest: The AI's own rights
+mcp_server_disconnect | Notes, tasks and the rest: The AI's own rights
+mcp_server_set_enabled | Notes, tasks and the rest: The AI's own rights
+mcp_server_set_rights | Notes, tasks and the rest: The AI's own rights
+mcp_server_set_up | Notes, tasks and the rest: The AI's own rights
+mcp_server_snippet | Notes, tasks and the rest: The AI's own rights
+mcp_server_state | Notes, tasks and the rest: The AI's own rights
+mcp_server_stop_agent_tab | Notes, tasks and the rest: The AI's own rights
+mcp_server_stop_all | Notes, tasks and the rest: The AI's own rights
+mcp_server_undo | Notes, tasks and the rest: The AI's own rights
+media_admit_remote | internal: page content plumbing
+media_import | internal: media library plumbing
+media_open | internal: media library plumbing
+media_player | Browser: Media player buttons
+menu_popup | internal: opens native menu
+mini_action | Browser: Mini and private windows (open)
+mini_ready | internal: window layout plumbing
+mini_space_menu | Browser: Mini and private windows (open)
+newtab_cancel | internal: launcher and newtab
+newtab_run | internal: launcher and newtab
+newtab_search | Browser: Search bookmarks and history
+newtab_search_context | internal: launcher and newtab
+note_call | Notes, tasks and the rest: Notes: search, read, create, edit
+oauth_builtin_providers | Mail: Passwords and sign-in
+oauth_cancel_sign_in | Mail: Passwords and sign-in
+oauth_discard_grant | Mail: Passwords and sign-in
+oauth_sign_in | Mail: Passwords and sign-in
+oauth_sign_in_again | Mail: Passwords and sign-in
+oauth_sign_out | Mail: Passwords and sign-in
+onboarding_finish | Notes, tasks and the rest: Onboarding
+onboarding_play_intro | Notes, tasks and the rest: Onboarding
+open_software_update | Notes, tasks and the rest: Updates
+operation_acknowledge | internal: operation status tracking
+operation_status | internal: operation status tracking
+operations_reconcile | internal: operation status tracking
+page_assist_archive | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_ask | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_chats | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_cite | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_close | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_compact | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_continue | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_decide | Notes, tasks and the rest: The AI's own rights
+page_assist_delete | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_detach | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_focus | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_history | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_mail_notice_accept | Notes, tasks and the rest: The AI's own rights
+page_assist_new | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_open | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_permission | Notes, tasks and the rest: The AI's own rights
+page_assist_pick | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_pick_cancel | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_pin | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_rename | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_resume | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_status | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_stop | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_tab_close | Notes, tasks and the rest: Ask Zephium's own buttons
+page_assist_tab_select | Notes, tasks and the rest: Ask Zephium's own buttons
+page_find | Browser: Zoom, find on page
+page_menu_answer | internal: opens native menu
+page_permission_card_host | internal: window layout plumbing
+page_permission_respond | Browser: Site permissions
+page_reader_cover | Browser: Reader look
+page_reader_extract | Browser: Read a page
+page_source | Browser: Read a page
+page_style_remove | internal: user page styles
+page_style_remove_for | internal: user page styles
+page_style_toggle | internal: user page styles
+page_style_toggle_for | internal: user page styles
+page_styles | internal: user page styles
+page_styles_all | internal: user page styles
+page_translate_close | Browser: Reader text, translate
+page_translate_run | Browser: Reader text, translate
+page_translate_show | Browser: Reader text, translate
+panel_hide | internal: window layout plumbing
+panel_intent | internal: window layout plumbing
+panel_layout | internal: window layout plumbing
+panel_ready | internal: window layout plumbing
+pdf_close | Browser: PDF viewer buttons
+pdf_extract_text | Browser: Read a page
+pdf_open_file | Browser: PDF viewer buttons
+pdf_read_chunk | internal: page content plumbing
+pdf_save | Browser: PDF viewer buttons
+pdf_save_as | Browser: PDF viewer buttons
+pdf_tab_document | internal: page content plumbing
+profile_avatar_pick | Notes, tasks and the rest: Profile look
+profile_menu_popup | Notes, tasks and the rest: Profile look
+profile_rename | Notes, tasks and the rest: Profile look
+profiles_create | Notes, tasks and the rest: Accounts
+profiles_delete | Notes, tasks and the rest: Accounts
+profiles_get | Notes, tasks and the rest: Accounts
+profiles_rename | Notes, tasks and the rest: Profile look
+profiles_set_avatar | Notes, tasks and the rest: Profile look
+profiles_switch | Notes, tasks and the rest: Accounts
+reading_list_call | Browser: Reading list
+resource_call | Notes, tasks and the rest: Tasks: list, create, edit, complete
+resource_close_ready | internal: operation status tracking
+resources_sample | internal: resource usage view
+resources_stop | Notes, tasks and the rest: Security and privacy settings
+run_command | Browser: Sidebar and toolbar buttons
+save_screenshot | Browser: Screenshot
+search_shortcut_defaults | Notes, tasks and the rest: All other settings
+setting_get | Notes, tasks and the rest: Theme and text size
+setting_set | Notes, tasks and the rest: Theme and text size
+sidebar_menu_popup | internal: opens native menu
+sidebar_peek | Browser: Sidebar and toolbar buttons
+sidebar_resize | Browser: Sidebar and toolbar buttons
+sidebar_resize_guide | Browser: Sidebar and toolbar buttons
+sidebar_set_hidden | Browser: Sidebar and toolbar buttons
+sidebar_set_width | Browser: Sidebar and toolbar buttons
+site_boost_get | Browser: Reader look
+site_boost_set | Browser: Reader look
+site_media_device_set | Browser: Site permissions
+site_media_devices | Browser: Site permissions
+site_permission_set | Browser: Site permissions
+site_permissions | Browser: Site permissions
+spaces_create | Browser: Create / rename Space
+spaces_delete | Browser: Create / rename Space
+spaces_menu_popup | internal: opens native menu
+spaces_move_tab | Browser: Move tabs to a Space
+spaces_reorder | Browser: Create / rename Space
+spaces_step | Browser: Create / rename Space
+spaces_switch | Browser: Create / rename Space
+spaces_update | Browser: Create / rename Space
+swipe_region | internal: window layout plumbing
+system_clock_24h | internal: interface state plumbing
+tab_drag_over | internal: window layout plumbing
+tab_drop | Browser: Move tabs to a Space
+tab_groups_run | Browser: Tab groups: create, name, add, remove
+tab_menu_popup | internal: opens native menu
+tab_menu_run | Browser: Duplicate, mute, put to sleep
+tab_set_muted | Browser: Duplicate, mute, put to sleep
+tab_switcher_action | Browser: Open, show, close tabs
+tab_switcher_open | Browser: List tabs
+tabs_activate | Browser: Open, show, close tabs
+tabs_answer_page_request | Browser: Upload a file, date pickers, drag
+tabs_answer_sign_in | Browser: Passwords and passkeys
+tabs_back | Browser: Go to a page, back, reload
+tabs_bootstrap | Browser: List tabs
+tabs_close | Browser: Open, show, close tabs
+tabs_continue_past_block | Browser: Ad blocker and security warnings
+tabs_continue_past_certificate | Browser: Ad blocker and security warnings
+tabs_forward | Browser: Go to a page, back, reload
+tabs_leave_blocked_page | Browser: Ad blocker and security warnings
+tabs_leave_split | Browser: Split view
+tabs_navigate | Browser: Go to a page, back, reload
+tabs_open | Browser: Open, show, close tabs
+tabs_reload | Browser: Go to a page, back, reload
+tabs_set_essential | Browser: Pin, add to Essentials
+tabs_set_keep_alive | Browser: Duplicate, mute, put to sleep
+tabs_split | Browser: Split view
+tabs_unsplit | Browser: Split view
+time_call | Notes, tasks and the rest: Focus timer
+tools_menu_popup | internal: opens native menu
+ui_info | internal: interface state plumbing
+ui_ready | internal: interface state plumbing
+update_check | Notes, tasks and the rest: Updates
+update_highlights | Notes, tasks and the rest: Updates
+update_relaunch | Notes, tasks and the rest: Updates
+update_status | Notes, tasks and the rest: Updates
+userscripts_delete | Browser: Install or remove extensions
+userscripts_enable | Browser: Install or remove extensions
+userscripts_import | Browser: Install or remove extensions
+userscripts_list | Browser: Install or remove extensions
+userscripts_save | Browser: Install or remove extensions
+userscripts_source | Browser: Install or remove extensions
+voice_cancel | Notes, tasks and the rest: Ask Zephium's own buttons
+voice_choose_engine | Notes, tasks and the rest: All other settings
+voice_choose_language | Notes, tasks and the rest: All other settings
+voice_open_privacy | Notes, tasks and the rest: All other settings
+voice_start | Notes, tasks and the rest: Ask Zephium's own buttons
+voice_status | Notes, tasks and the rest: Ask Zephium's own buttons
+voice_stop | Notes, tasks and the rest: Ask Zephium's own buttons
+web_extension_answer_access | Browser: Install or remove extensions
+web_extension_cancel | Browser: Install or remove extensions
+web_extension_choose_file | Browser: Install or remove extensions
+web_extension_confirm | Browser: Install or remove extensions
+web_extension_list | Browser: Install or remove extensions
+web_extension_manager_prefs | Browser: Install or remove extensions
+web_extension_open_options | Browser: Install or remove extensions
+web_extension_prepare | Browser: Install or remove extensions
+web_extension_prepare_file | Browser: Install or remove extensions
+web_extension_retry | Browser: Install or remove extensions
+web_extension_review_update | Browser: Install or remove extensions
+web_extension_set_access | Browser: Install or remove extensions
+web_extension_set_enabled | Browser: Install or remove extensions
+web_extension_set_manager_prefs | Browser: Install or remove extensions
+web_extension_set_pinned | Browser: Install or remove extensions
+web_extension_store_button | Browser: Install or remove extensions
+web_extension_uninstall | Browser: Install or remove extensions
+windows_diagnostics_settings | Notes, tasks and the rest: All other settings
+windows_reputation_managed | Notes, tasks and the rest: All other settings
+work_activity | internal: Work comes later
+work_admit_folder | internal: Work comes later
+work_ai_app_install | internal: Work comes later
+work_ai_app_sign_in | internal: Work comes later
+work_ai_apps | internal: Work comes later
+work_call | internal: Work comes later
+work_cancel_connection_sign_in | internal: Work comes later
+work_change_memory | internal: Work comes later
+work_change_skill | internal: Work comes later
+work_check_connection | internal: Work comes later
+work_choose_folder | internal: Work comes later
+work_choose_model | internal: Work comes later
+work_clear_decision_key | internal: Work comes later
+work_clear_provider_key | internal: Work comes later
+work_clear_website_data | internal: Work comes later
+work_connections | internal: Work comes later
+work_context_preview | internal: Work comes later
+work_decision_preference | internal: Work comes later
+work_edit_draft | internal: Work comes later
+work_human_check | internal: Work comes later
+work_human_continue | internal: Work comes later
+work_human_extend | internal: Work comes later
+work_human_pages | internal: Work comes later
+work_human_present | internal: Work comes later
+work_human_release | internal: Work comes later
+work_local_servers | internal: Work comes later
+work_memories | internal: Work comes later
+work_models | internal: Work comes later
+work_models_ready | internal: Work comes later
+work_more_models | internal: Work comes later
+work_operation | internal: Work comes later
+work_operation_status | internal: Work comes later
+work_pane_hide | internal: Work comes later
+work_pane_set_rect | internal: Work comes later
+work_pane_show | internal: Work comes later
+work_pick_folder | internal: Work comes later
+work_preview_connection | internal: Work comes later
+work_release_memory | internal: Work comes later
+work_remove_connection | internal: Work comes later
+work_reveal_path | internal: Work comes later
+work_running | internal: Work comes later
+work_save_calendar | internal: Work comes later
+work_save_connection | internal: Work comes later
+work_screenshot_sites | internal: Work comes later
+work_set_decision_key | internal: Work comes later
+work_set_decision_preference | internal: Work comes later
+work_set_model_effort | internal: Work comes later
+work_set_model_endpoint | internal: Work comes later
+work_set_provider_key | internal: Work comes later
+work_set_screenshot_site | internal: Work comes later
+work_set_site | internal: Work comes later
+work_sign_in_connection | internal: Work comes later
+work_sites | internal: Work comes later
+work_skill_text | internal: Work comes later
+work_skills | internal: Work comes later
+work_test_provider_key | internal: Work comes later
+zoom_call | Browser: Zoom, find on page
+
+# Actions of the list that no command line above names.
+# `shared command | Part: Action | command` it runs through, or
+# `no command | Part: Action | todo task`.
+shared command | Mail: Mark read / unread | mail_set_flags
+shared command | Mail: Add / remove label | mail_copy
+shared command | Mail: Archive | mail_move
+shared command | Mail: Mark as junk | mail_move
+shared command | Mail: Reply / reply all / forward | mail_send
+shared command | Mail: Undo | mail_move
+shared command | Mail: Delete for good (always asks) | mail_delete
+no command | Mail: Text formatting buttons | T-1407
+no command | Mail: Fold and expand folders | T-1408
+shared command | Mail: Signatures | mail_update_account
+shared command | Mail: Settings of the mail view | setting_set
+shared command | Calendar: Find free time | calendar_events
+shared command | Calendar: Move / copy to another calendar | calendar_create_event
+shared command | Calendar: Duplicate | calendar_create_event
+shared command | Calendar: Reminders | calendar_update_event
+shared command | Calendar: Invite guests (asks first) | calendar_update_event
+shared command | Calendar: Create task from event | resource_call
+no command | Calendar: Day, week, month, year view | T-1409
+no command | Calendar: Previous, next, today | T-1410
+no command | Calendar: Fold account list | T-1411
+no command | Browser: Click, type, choose, scroll on a page | T-1412
+shared command | Browser: Bookmark folders | bookmark_call
+no command | Browser: QR code, copy link | T-1403
+no command | Browser: Screenshot drawing tools | T-1413
+no command | Browser: Anything in a private window | T-1414
+shared command | Notes, tasks and the rest: Delete note or task (with undo) | note_call
+shared command | Notes, tasks and the rest: Task lists and priorities | resource_call
