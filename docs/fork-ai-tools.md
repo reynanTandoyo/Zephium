@@ -48,8 +48,11 @@ so each tool can be added alone. If the two differ, the coverage list wins.
 - One group has one `Source`, except `saved_*` and `personal_*`, because the permission
   is taken from the inner tool.
 - Outside AI apps get the areas mail, calendar and browser, one connection each.
-  History, downloads, notes, tasks, settings, PDFs and the sandbox stay with Ask
-  Zephium; the steps in an outside app's own tab (`browse_*`) stay as they are.
+  Notes, tasks, settings, PDFs and the sandbox stay with Ask Zephium; the steps in an
+  outside app's own tab (`browse_*`) stay as they are.
+- Outside AI apps may search the history and list the downloads only with the person's
+  permission: one choice for each app, Off, Ask me (the default) or Allowed. They only look;
+  pausing or cancelling a download stays with Ask Zephium.
 - `run_sandbox_script`, `pdf_*` and the page tools of Ask (`read_page`, `act` and so on)
   are not grouped.
 - "On demand": Ask starts without the group. The tool `more_tools` with an area adds that

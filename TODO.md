@@ -26961,6 +26961,84 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - note (2026-12-27, reynan-claude): added
 
+### T-1397 · History for outside AI apps 1: store the permission for each app
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: ai-apps
+- milestone: T-1288
+- why: reynan allows history and downloads for outside AI apps only with permission.
+- summary: Every connected app gets one more setting with three values: off, ask (the default) and allowed.
+- files: crates/zephium-core/src/mcp_server.rs,crates/zephium-core/src/ports/store.rs,crates/zephium-store/src/mcp_server_past.sql,crates/zephium-store/src/fork_migrations.rs,crates/zephium-store/src/hub/mcp_server.rs,crates/zephium-store/src/actor/mcp_server.rs,crates/zephium-store/src/actor.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs
+- read: crates/zephium-store/src/mcp_server_v16.sql
+- steps:
+  1. core/mcp_server.rs: `pub enum McpPast { Off, Ask, Allowed }` with as_str (off, ask, allowed) and parse, in the shape of McpRight. McpApp gets the field `past: McpPast` after browse.
+  2. New mcp_server_past.sql: ALTER TABLE mcp_server_apps ADD COLUMN past TEXT NOT NULL DEFAULT 'ask' CHECK (past IN ('off', 'ask', 'allowed')); add it as the next free version at the end of FORK_META in fork_migrations.rs. Change no older migration.
+  3. hub/mcp_server.rs: past in APP_COLUMNS, AppRow, read_app_row, parse_app and in the INSERT and UPDATE of put_mcp_app. New set_mcp_app_past(profile, id, past) in the shape of set_mcp_app_rights; pass it through actor/mcp_server.rs, actor.rs and ports/store.rs.
+  4. Everywhere an McpApp is built (commands.rs, handler.rs tests, tests.rs, hub tests) set past to McpPast::Ask.
+  5. Tests: a row written before the migration reads as Ask; set_mcp_app_past changes only its own app; a wrong text is refused by parse.
+- accept: Apps that are already connected have the value ask; nothing else changes.
+- verify: cargo test -p zephium-store --lib --locked && cargo test -p zephium-desktop --lib --locked
+- note (2026-12-27, reynan-claude): added
+
+### T-1398 · History for outside AI apps 2: search history and list downloads with permission
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1288
+- why: Outside AI apps may look at history and downloads, but only when the person allows it.
+- summary: Two actions that only look. With ask, Zephium shows its card for every request; with allowed they run; with off the app does not see them.
+- final: This is the access check for private data to outside programs.
+- depends: T-1397, T-1335, T-1337, T-1380
+- files: crates/zephium-mcp/src/server/policy.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/downloads.rs,docs/fork-mcp-server.md
+- read: docs/fork-ai-tools.md,crates/zephium-core/src/mcp_server.rs
+- steps:
+  1. policy.rs: enum Past { Off, Ask, Allowed }; Inputs gets `past: Option<Past>`, None for every other tool. New rule after rule 3: Some(Off) is refused as not_allowed, Some(Ask) asks, Some(Allowed) goes on with the rules below. The right of the area still comes first, so Tabs and pages = Off refuses all. visible() hides the tool with Off. Update the table in the module comment and the test for every combination.
+  2. catalog.rs: rows history_search and downloads_list, area Browse, ReadPrivate, marked as past; their ROWS in the group saved_find get outside true. Pausing, cancelling and showing downloads stays outside false.
+  3. handler.rs: fill past from the app for these rows and use the ask path that exists. The card names the app, the words searched for and the number of days, or the number of downloads. One yes counts for one request.
+  4. The answer stays as it is for Ask Zephium: title and address without the part after the question mark, at most 20 lines, no local folder of a file.
+  5. Tests: each value of past with each right; Deny and no answer return no line of history; the activity list and the log contain no search words; a private window refuses; a connection for mail only does not know the two tools.
+  6. docs/fork-mcp-server.md: move history and downloads from 'Never offered' into the table.
+- accept: With ask, Claude Code gets history only after a yes on the card; with off it does not see the action.
+- verify: cargo test -p zephium-mcp --lib --locked && cargo test -p zephium-desktop --lib --locked
+- note (2026-12-27, reynan-claude): added
+
+### T-1399 · History for outside AI apps 3: the choice in Settings > AI access
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: ai-apps
+- milestone: T-1288
+- why: The person must be able to see and change it.
+- summary: One more line for each connected app: History and downloads, with Off, Ask me and Allowed.
+- depends: T-1398, T-1339
+- files: crates/zephium-ipc/src/mcp_server.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,frame/src/shared/ipc/bindings.ts,frame/src/features/settings/components/sections/McpServerPage.svelte,frame/src/features/settings/tests/McpServerPage.component.test.ts,frame/messages/en.json
+- read: docs/fork-ui-rules.md,crates/zephium-core/src/mcp_server.rs
+- steps:
+  1. ipc: enum McpServerPastV1 { Off, Ask, Allowed } (snake_case); field past in McpServerAppV1 and in McpServerRightsV1.
+  2. commands.rs: app_view fills past; set_rights_now also calls set_mcp_app_past before notify_rights_changed. Create the bindings with `cargo test -p zephium-desktop --locked export_typescript_bindings`, never by hand.
+  3. McpServerPage.svelte: a fourth row below Tabs and pages with the same select as the others. While Tabs and pages is Off, the row stays in its place and is disabled. setRight sends past unchanged.
+  4. en.json, next to settings_mcp_server_right_change: settings_mcp_server_past = History and downloads; settings_mcp_server_past_ask = Ask me; settings_mcp_server_past_allowed = Allowed. Off uses settings_mcp_server_right_off.
+  5. Component test: the row shows the value, a change sends it, it is disabled while Tabs and pages is Off.
+- accept: The choice is kept after a restart and works for the next request of the app.
+- verify: cargo test -p zephium-desktop --lib --locked && pnpm --dir frame run check
+- note (2026-12-27, reynan-claude): added
+
+### T-1400 · History for outside AI apps 4: texts in 12 more languages
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: ai-apps
+- milestone: T-1288
+- why: The page must not show English in other languages.
+- summary: Translate the three new texts.
+- depends: T-1399, T-1340
+- files: frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/messages/en.json
+- steps:
+  1. Add settings_mcp_server_past, settings_mcp_server_past_ask and settings_mcp_server_past_allowed with translations, at the same place as in en.json. German: Verlauf und Downloads; Mich fragen; Erlaubt.
+  2. Run `pnpm --dir frame run i18n`.
+- accept: All 13 catalogs have the three keys.
+- verify: pnpm --dir frame run check
+- note (2026-12-27, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)

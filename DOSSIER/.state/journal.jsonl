@@ -967,3 +967,5 @@
 {"time":"2026-12-27T19:27:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"retire","id":"FND-333","event":"retired","detail":"Fixed in later phase versions: with 2.3.0 the full audit of all 2177 groups finished in 66 minutes on 2026-12-27."}
 {"time":"2026-12-27T19:37:16+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-337","event":"created","detail":"approved"}
 {"time":"2026-12-27T19:37:16+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-338","event":"created","detail":"approved"}
+{"time":"2026-12-27T19:56:11+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-143","event":"created","detail":"approved"}
+{"time":"2026-12-27T19:56:18+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"assume","id":"ASM-024","event":"created","detail":"approved"}
