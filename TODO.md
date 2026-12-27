@@ -24622,10 +24622,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1297, T-1298, T-1299
 
 ### T-1297 · Essentials 1a: change the address of a tab that has no page open
-- status: claimed
+- status: done
 - owner: phase-T-1297-claude
-- claimed: 2026-12-27T19:58+01:00
-- session: 27ebc3c8-1dc9-43b3-9017-e50819a321c1
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1266
 - why: A closed Essential must be able to point back to its start page.
@@ -24639,7 +24637,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Add one unit test in the test module of the file: an unloaded tab takes the new address, a tab after ensure_view refuses it, an unknown id refuses it, and an address that is_allowed refuses is refused.
 - accept: The function exists, is documented in one line starting with Fork:, and its test covers the four cases.
 - verify: cargo test -p zephium-core --lib --locked
+- commit: 174d6eae397f208844ed943095bb0ae2e44e0515
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1297-claude): verify deferred
+- note (2026-12-27, phase-T-1297-claude): done — Added set_unloaded_url to zephium-core items.rs with one unit test; fmt check passes, tests not run in CODE
 
 ### T-1298 · Essentials 1b: the list of start pages and own names as a data type
 - status: done
@@ -24836,10 +24838,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 
 ### T-1303 · Essentials 2d: texts of the Edit window and the Settings list in 13 languages
-- status: claimed
+- status: done
 - owner: phase-T-1303-claude
-- claimed: 2026-12-27T19:59+01:00
-- session: a3186b76-d932-4974-aeab-1e5c0720a756
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: Every text exists in all languages before the interface uses it.
@@ -24854,7 +24854,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Keep the placeholder {name} unchanged in every language. Run `pnpm --dir frame run i18n`.
 - accept: All 13 catalogs have the same 17 new keys and the typecheck passes.
 - verify: pnpm --dir frame run check
+- commit: 484c79be559f6d00247e7915269713a75151228e
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1303-claude): verify deferred
+- note (2026-12-27, phase-T-1303-claude): done — Added the 17 Essentials keys (Edit window and Settings list) to all 13 catalogs with the same {name} placeholders; the i18n step regenerated the output; no tests run in CODE.
 
 ### T-1304 · Essentials 2e: the Edit window
 - status: open
