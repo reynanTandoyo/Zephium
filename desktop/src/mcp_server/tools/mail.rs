@@ -45,6 +45,8 @@ const MAX_REFS: usize = 50;
 /// The id bounds of a message reference, as the Ask Mail tools have them.
 const MAX_REF_ACCOUNT: usize = 64;
 const MAX_REF_FOLDER: usize = 256;
+/// Most headers one `ask_recent` call gives (`MAX_ASK_RECENT` in desktop/src/mail.rs).
+const SOURCE_MAX_RECENT: usize = 50;
 
 /// The mail list tools of the AI apps server, registered in the catalog.
 pub(crate) struct McpMailTools;
@@ -151,31 +153,92 @@ fn header_row(header: &AskHeader) -> String {
     )
 }
 
-fn list_text(headers: &[AskHeader], limit: usize) -> String {
-    list_text_within(headers, limit, MAX_RESULT_BYTES)
+/// The rows to ask the source for: one more than the limit, but never more than
+/// `ask_recent` gives in one call.
+fn rows_asked(limit: usize) -> usize {
+    (limit + 1).min(SOURCE_MAX_RECENT)
 }
 
-/// [`list_text`] within `bound` bytes. The notice for left-out rows is the last
-/// line, so it stays with the rows.
-fn list_text_within(headers: &[AskHeader], limit: usize, bound: usize) -> String {
+/// What follows the rows shown, when rows are left out of the list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Ending {
+    /// One row more than the limit came.
+    More,
+    /// The source could not be asked for one row more and gave all it could.
+    MayBeMore,
+}
+
+/// `rows` came for `asked` rows; `limit` of them are shown. `None` when the list
+/// is complete.
+fn ending(rows: usize, limit: usize, asked: usize) -> Option<Ending> {
+    if rows > limit {
+        Some(Ending::More)
+    } else if asked <= limit && rows == asked {
+        Some(Ending::MayBeMore)
+    } else {
+        None
+    }
+}
+
+/// The last line of a list with rows after it. `before_uid` is the uid of the
+/// last row shown, which is what the next page takes.
+fn more_line(last_shown: u32) -> String {
+    format!("(there are more; ask for the next ones with before_uid {last_shown})")
+}
+
+const MAY_BE_MORE: &str = "(there may be more)";
+
+/// The newest `limit` rows within `bound` bytes, and the line that ends them when
+/// rows follow. The room for that line is kept back before the rows are joined.
+/// The notice for rows cut by the bound counts inside `bound` too.
+fn list_text_within(headers: &[AskHeader], limit: usize, asked: usize, bound: usize) -> String {
     if headers.is_empty() {
         return "No messages.".to_owned();
     }
+    let closing = ending(headers.len(), limit, asked);
+    let reserve = match closing {
+        Some(Ending::More) => more_line(u32::MAX).len() + 1,
+        Some(Ending::MayBeMore) => MAY_BE_MORE.len() + 1,
+        None => 0,
+    };
     let lines: Vec<String> = headers.iter().take(limit).map(header_row).collect();
-    join_bounded_within(&lines, bound)
+    let rows = join_bounded_within(&lines, bound - reserve);
+    match closing {
+        None => rows,
+        Some(Ending::MayBeMore) => format!("{rows}\n{MAY_BE_MORE}"),
+        Some(Ending::More) => {
+            // The rows that were joined whole, in order. A row the bound cut is
+            // not among them, so the next page must start from it.
+            let shown = lines
+                .iter()
+                .zip(rows.split('\n'))
+                .take_while(|(line, part)| line.as_str() == *part)
+                .count();
+            let last = match shown {
+                // Nothing fit: the next page starts at the first row, whose uid
+                // is excluded, so one more than that uid includes it.
+                0 => headers[0].uid.saturating_add(1),
+                n => headers[n - 1].uid,
+            };
+            format!("{rows}\n{}", more_line(last))
+        }
+    }
 }
 
 const STALE_LINE: &str = "These messages are from saved mail and may be out of date.";
 
-/// [`list_text`], with one last line when the server was not read. The room for
-/// that line is kept back before the rows are joined, so the rows, their notice
-/// and the cache line together stay within the byte bound.
-fn recent_text(headers: &[AskHeader], limit: usize, from_cache: bool) -> String {
+/// [`list_text_within`] for the result bound, with one last line when the server
+/// was not read. The room for that line is kept back before the rows are joined,
+/// so the rows and the cache line together stay within the result bound.
+fn recent_text(headers: &[AskHeader], limit: usize, asked: usize, from_cache: bool) -> String {
     if !from_cache {
-        return list_text(headers, limit);
+        return list_text_within(headers, limit, asked, MAX_RESULT_BYTES);
     }
     let room = MAX_RESULT_BYTES - (STALE_LINE.len() + 1);
-    format!("{}\n{STALE_LINE}", list_text_within(headers, limit, room))
+    format!(
+        "{}\n{STALE_LINE}",
+        list_text_within(headers, limit, asked, room)
+    )
 }
 
 /// `account_id | address`, one line per account.
@@ -350,16 +413,17 @@ impl AppTools for McpMailTools {
                 }
                 LIST => {
                     let args = parse_list(&request.args)?;
+                    let asked = rows_asked(args.limit);
                     let recent = ask_recent(
                         &args.account,
                         &args.folder,
                         args.before_uid,
-                        args.limit,
+                        asked,
                         args.unread_only,
                     )
                     .await
                     .map_err(refusal_of)?;
-                    recent_text(&recent.headers, args.limit, recent.from_cache)
+                    recent_text(&recent.headers, args.limit, asked, recent.from_cache)
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
@@ -923,81 +987,134 @@ mod tests {
         assert_eq!(long.split(" | ").nth(2).unwrap().chars().count(), 100);
     }
 
+    /// `count` headers, newest first, the first one with uid `top`.
+    fn rows_from(top: u32, count: u32) -> Vec<AskHeader> {
+        (0..count).map(|n| header(top - n, "s", "a@b.c")).collect()
+    }
+
     #[test]
-    fn the_list_text_is_one_line_per_message_and_cut_at_the_limits() {
-        let headers = [header(3, "c", "x@y.z"), header(2, "b", "x@y.z")];
-        let text = list_text(&headers, 20);
+    fn the_rows_to_ask_are_one_more_than_the_limit_and_never_more_than_the_source_gives() {
+        assert_eq!(rows_asked(1), 2);
+        assert_eq!(rows_asked(20), 21);
+        assert_eq!(rows_asked(50), 50);
+        assert_eq!(rows_asked(50), SOURCE_MAX_RECENT);
+    }
+
+    #[test]
+    fn a_list_with_fewer_rows_than_the_limit_has_no_closing_line() {
+        let headers = rows_from(9, 2);
+        let rows: Vec<String> = headers.iter().map(header_row).collect();
+        assert_eq!(recent_text(&headers, 5, 6, false), rows.join("\n"));
+        assert_eq!(recent_text(&[], 5, 6, false), "No messages.");
+    }
+
+    #[test]
+    fn a_list_of_exactly_the_limit_has_no_closing_line() {
+        let headers = rows_from(9, 3);
+        let rows: Vec<String> = headers.iter().map(header_row).collect();
+        assert_eq!(recent_text(&headers, 3, 4, false), rows.join("\n"));
+    }
+
+    #[test]
+    fn one_row_more_than_the_limit_shows_the_limit_and_names_the_next_page() {
+        // uids 9, 8, 7 are shown; 6 is the one more, so the next page starts
+        // before 7.
+        let headers = rows_from(9, 4);
+        let shown: Vec<String> = headers[..3].iter().map(header_row).collect();
         assert_eq!(
-            text.lines().map(str::to_owned).collect::<Vec<_>>(),
-            headers.iter().map(header_row).collect::<Vec<_>>()
+            recent_text(&headers, 3, 4, false),
+            format!(
+                "{}\n{}\n{}\n(there are more; ask for the next ones with before_uid 7)",
+                shown[0], shown[1], shown[2]
+            )
         );
-        assert_eq!(list_text(&headers, 1).lines().count(), 1);
-        assert_eq!(list_text(&[], 5), "No messages.");
+    }
 
-        let many: Vec<AskHeader> = (1..=50)
-            .map(|uid| header(uid, &"s".repeat(100), &"f".repeat(100)))
-            .collect();
-        let text = list_text(&many, 50);
-        assert!(text.len() <= MAX_RESULT_BYTES);
-        assert!(text.lines().count() >= 20);
-        // A whole line is left out, never cut.
-        assert!(text.lines().all(|line| line.ends_with("| unread")));
+    #[test]
+    fn a_source_that_cannot_give_one_more_and_gave_all_it_could_says_there_may_be_more() {
+        // The source gives at most 50, so a limit of 50 asks for 50 and gets 50.
+        let headers = rows_from(60, 50);
+        let text = recent_text(&headers, 50, rows_asked(50), false);
+        assert_eq!(text.lines().count(), 51);
+        assert!(text.ends_with("\n(there may be more)"));
+    }
 
-        let huge: Vec<AskHeader> = (1..=200)
-            .map(|uid| header(uid, &"s".repeat(100), &"f".repeat(100)))
-            .collect();
-        let text = list_text(&huge, 200);
+    #[test]
+    fn the_closing_line_stays_within_the_bound_and_names_the_last_row_shown() {
+        // A 480-byte folder makes each row about 530 bytes, so the rows do not
+        // all fit in the result bound and some are cut.
+        let wide = |uid: u32| AskHeader {
+            folder: "f".repeat(480),
+            ..header(uid, "s", "a@b.c")
+        };
+        let headers: Vec<AskHeader> = (0..51_u32).map(|n| wide(60 - n)).collect();
+        let text = recent_text(&headers, 50, 51, false);
         assert!(text.len() <= MAX_RESULT_BYTES);
-        assert!(text.lines().count() < 200);
+        let lines: Vec<&str> = text.lines().collect();
+        let (notice, closing) = (lines[lines.len() - 2], lines[lines.len() - 1]);
+        let left: usize = notice
+            .strip_prefix('(')
+            .and_then(|rest| rest.strip_suffix(" more not shown)"))
+            .and_then(|count| count.parse().ok())
+            .expect("a notice with a count for the rows cut");
+        let shown = 50 - left;
+        assert_eq!(lines.len(), shown + 2);
+        assert_eq!(
+            closing,
+            format!(
+                "(there are more; ask for the next ones with before_uid {})",
+                headers[shown - 1].uid
+            )
+        );
+    }
+
+    #[test]
+    fn when_not_even_one_row_fits_the_next_page_starts_at_the_first_row() {
+        // The closing line takes about 68 bytes of a 200-byte bound, and the
+        // first row is about 250 bytes, so no row is shown.
+        let long = AskHeader {
+            subject: "s".repeat(100),
+            from: "f".repeat(100),
+            ..header(9, "s", "a@b.c")
+        };
+        let headers = [long, header(8, "s", "a@b.c")];
+        let text = list_text_within(&headers, 1, 2, 200);
+        assert!(text.len() <= 200, "{text}");
+        assert!(
+            text.ends_with("\n(there are more; ask for the next ones with before_uid 10)"),
+            "{text}"
+        );
     }
 
     #[test]
     fn only_a_cached_answer_says_it_may_be_out_of_date() {
-        let headers = [header(3, "c", "x@y.z")];
-        assert_eq!(recent_text(&headers, 20, false), list_text(&headers, 20));
+        let headers = rows_from(3, 1);
+        let row = header_row(&headers[0]);
+        assert_eq!(recent_text(&headers, 20, 21, false), row);
         assert_eq!(
-            recent_text(&headers, 20, true),
-            format!("{}\n{STALE_LINE}", list_text(&headers, 20))
+            recent_text(&headers, 20, 21, true),
+            format!("{row}\n{STALE_LINE}")
         );
         assert_eq!(
-            recent_text(&[], 5, true),
+            recent_text(&[], 5, 6, true),
             format!("No messages.\n{STALE_LINE}")
         );
+        // Rows follow and the cache line comes after the closing line.
         let many: Vec<AskHeader> = (1..=200)
             .map(|uid| header(uid, &"s".repeat(100), &"f".repeat(100)))
             .collect();
-        let text = recent_text(&many, 200, true);
+        let text = recent_text(&many, 50, 51, true);
         assert!(text.len() <= MAX_RESULT_BYTES);
         assert!(text.ends_with(STALE_LINE));
-    }
-
-    /// The rows shown and the count the last line names, for a shortened list.
-    fn rows_and_left_out(text: &str) -> (usize, usize) {
-        let (rows, notice) = text.rsplit_once('\n').expect("rows and a notice");
-        let left = notice
-            .strip_prefix('(')
-            .and_then(|rest| rest.strip_suffix(" more not shown)"))
-            .and_then(|count| count.parse().ok())
-            .expect("a notice with a count");
-        (rows.lines().count(), left)
-    }
-
-    #[test]
-    fn a_shortened_mail_list_names_the_count_left_out_even_with_the_cache_line() {
-        let huge: Vec<AskHeader> = (1..=200)
-            .map(|uid| header(uid, &"s".repeat(100), &"f".repeat(100)))
-            .collect();
-        let (rows, left) = rows_and_left_out(&list_text(&huge, 200));
-        assert_eq!(rows + left, 200);
-
-        let cached = recent_text(&huge, 200, true);
-        assert!(cached.len() <= MAX_RESULT_BYTES);
-        let stale = format!("\n{STALE_LINE}");
-        let body = cached
-            .strip_suffix(stale.as_str())
-            .expect("the cache line is last");
-        let (rows, left) = rows_and_left_out(body);
-        assert_eq!(rows + left, 200);
+        let closing = text
+            .strip_suffix(format!("\n{STALE_LINE}").as_str())
+            .and_then(|rest| rest.rsplit_once('\n'))
+            .map(|(_, last)| last)
+            .expect("rows, then the closing line, then the cache line");
+        assert!(
+            closing.starts_with("(there are more; ask for the next ones with before_uid "),
+            "{closing}"
+        );
     }
 
     #[test]

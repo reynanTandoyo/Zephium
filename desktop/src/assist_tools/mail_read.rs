@@ -27,6 +27,11 @@ const MAX_ACCOUNT: usize = 64;
 const MAX_FOLDER: usize = 256;
 const SUBJECT_CHARS: usize = 100;
 const FROM_CHARS: usize = 100;
+/// Most headers one `ask_recent` call gives (`MAX_ASK_RECENT` in desktop/src/mail.rs).
+/// `ask_search` has no such limit of its own.
+const SOURCE_MAX_RECENT: usize = 50;
+const MORE_LINE: &str = "(there are more; ask for the next ones)";
+const MAY_BE_MORE_LINE: &str = "(there may be more)";
 
 pub(crate) struct MailReadTools;
 
@@ -173,10 +178,54 @@ fn header_row(header: &AskHeader) -> String {
 
 const STALE_LINE: &str = "These messages are from saved mail and may be out of date.";
 
-/// The rows, or "No mail matched.". When the server was not read, one last line
-/// says so; the room for it is kept back before the rows are joined, so the rows
-/// and that line stay within the result bound.
-fn search_text(headers: &[AskHeader], limit: usize, from_cache: bool) -> String {
+/// The rows to ask the source for: one more than the limit, but never more than
+/// `ask_recent` gives in one call.
+fn rows_asked(limit: usize) -> usize {
+    (limit + 1).min(SOURCE_MAX_RECENT)
+}
+
+/// What follows the rows shown, when rows are left out of the list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Ending {
+    /// One row more than the limit came.
+    More,
+    /// The source could not be asked for one row more and gave all it could.
+    MayBeMore,
+}
+
+/// `rows` came for `asked` rows; `limit` of them are shown. `None` when the list
+/// is complete.
+fn ending(rows: usize, limit: usize, asked: usize) -> Option<Ending> {
+    if rows > limit {
+        Some(Ending::More)
+    } else if asked <= limit && rows == asked {
+        Some(Ending::MayBeMore)
+    } else {
+        None
+    }
+}
+
+/// The newest `limit` rows within `bound` bytes, and the line that ends them when
+/// rows follow. The room for that line is kept back before the rows are joined.
+fn list_text_within(headers: &[AskHeader], limit: usize, asked: usize, bound: usize) -> String {
+    let closing = ending(headers.len(), limit, asked).map(|ending| match ending {
+        Ending::More => MORE_LINE,
+        Ending::MayBeMore => MAY_BE_MORE_LINE,
+    });
+    let room = bound - closing.map_or(0, |line| line.len() + 1);
+    let lines: Vec<String> = headers.iter().take(limit).map(header_row).collect();
+    let rows = join_bounded_within(&lines, room);
+    match closing {
+        Some(line) => format!("{rows}\n{line}"),
+        None => rows,
+    }
+}
+
+/// The rows, or "No mail matched.". A line says when rows follow the ones shown,
+/// and when the server was not read one more line says so, last. The room for
+/// each line is kept back before the rows are joined, so the whole stays within
+/// the result bound.
+fn search_text(headers: &[AskHeader], limit: usize, asked: usize, from_cache: bool) -> String {
     let room = if from_cache {
         MAX_RESULT_BYTES - (STALE_LINE.len() + 1)
     } else {
@@ -185,8 +234,7 @@ fn search_text(headers: &[AskHeader], limit: usize, from_cache: bool) -> String 
     let text = if headers.is_empty() {
         "No mail matched.".to_owned()
     } else {
-        let lines: Vec<String> = headers.iter().take(limit).map(header_row).collect();
-        join_bounded_within(&lines, room)
+        list_text_within(headers, limit, asked, room)
     };
     if from_cache {
         format!("{text}\n{STALE_LINE}")
@@ -217,7 +265,10 @@ fn newest_first(mut rows: Vec<AskHeader>, limit: usize) -> Vec<AskHeader> {
 /// account. The accounts are read one after the other, because each call takes
 /// the Mail admission in turn. The flag says a server was not read for one of
 /// them.
-async fn recent_headers(args: &SearchArgs) -> Result<(Vec<AskHeader>, bool), ToolRefusal> {
+async fn recent_headers(
+    args: &SearchArgs,
+    asked: usize,
+) -> Result<(Vec<AskHeader>, bool), ToolRefusal> {
     let accounts = match &args.account {
         Some(account) => vec![account.clone()],
         None => ask_accounts()
@@ -237,13 +288,13 @@ async fn recent_headers(args: &SearchArgs) -> Result<(Vec<AskHeader>, bool), Too
                 None => continue,
             },
         };
-        let recent = ask_recent(account, &folder, None, args.limit, args.unread_only)
+        let recent = ask_recent(account, &folder, None, asked, args.unread_only)
             .await
             .map_err(refusal_of)?;
         from_cache |= recent.from_cache;
         rows.extend(recent.headers);
     }
-    Ok((newest_first(rows, args.limit), from_cache))
+    Ok((newest_first(rows, asked), from_cache))
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
@@ -348,6 +399,7 @@ impl AppTools for MailReadTools {
             let content = match request.name.as_str() {
                 SEARCH => {
                     let args = parse_search(&request.args)?;
+                    let asked = rows_asked(args.limit);
                     match args.query.as_deref() {
                         Some(query) => {
                             let headers = crate::mail::ask_search(
@@ -355,15 +407,15 @@ impl AppTools for MailReadTools {
                                 args.account.as_deref(),
                                 args.folder.as_deref(),
                                 args.unread_only,
-                                args.limit,
+                                asked,
                             )
                             .await
                             .map_err(refusal_of)?;
-                            search_text(&headers, args.limit, false)
+                            search_text(&headers, args.limit, asked, false)
                         }
                         None => {
-                            let (headers, from_cache) = recent_headers(&args).await?;
-                            search_text(&headers, args.limit, from_cache)
+                            let (headers, from_cache) = recent_headers(&args, asked).await?;
+                            search_text(&headers, args.limit, asked, from_cache)
                         }
                     }
                 }
@@ -554,9 +606,68 @@ mod tests {
     #[test]
     fn the_result_never_holds_more_than_the_limit_or_the_bound() {
         let headers: Vec<AskHeader> = (0..50).map(|_| header("s", "a@b.c")).collect();
-        assert_eq!(search_text(&headers, 3, false).lines().count(), 3);
-        assert!(search_text(&headers, 50, false).len() <= MAX_RESULT_BYTES);
-        assert_eq!(search_text(&[], 5, false), "No mail matched.");
+        // Three rows and the closing line.
+        assert_eq!(search_text(&headers, 3, 4, false).lines().count(), 4);
+        assert!(search_text(&headers, 50, 51, false).len() <= MAX_RESULT_BYTES);
+        assert_eq!(search_text(&[], 5, 6, false), "No mail matched.");
+    }
+
+    /// `count` rows, newest first, uids from 100 down.
+    fn many_rows(count: u32) -> Vec<AskHeader> {
+        (0..count)
+            .map(|n| dated("m1", 100 - n, Some(1_700_000_000)))
+            .collect()
+    }
+
+    #[test]
+    fn a_search_with_fewer_rows_than_the_limit_has_no_closing_line() {
+        let two = many_rows(2);
+        assert_eq!(
+            search_text(&two, 5, 6, false),
+            format!("{}\n{}", header_row(&two[0]), header_row(&two[1]))
+        );
+    }
+
+    #[test]
+    fn a_search_of_exactly_the_limit_has_no_closing_line() {
+        let three = many_rows(3);
+        let text = search_text(&three, 3, 4, false);
+        assert_eq!(text.lines().count(), 3);
+        assert!(!text.contains("(there"), "{text}");
+    }
+
+    #[test]
+    fn one_row_more_than_the_limit_shows_the_limit_and_says_there_are_more() {
+        let four = many_rows(4);
+        let shown: Vec<String> = four[..3].iter().map(header_row).collect();
+        assert_eq!(
+            search_text(&four, 3, 4, false),
+            format!("{}\n{}\n{}\n{MORE_LINE}", shown[0], shown[1], shown[2])
+        );
+    }
+
+    #[test]
+    fn a_search_the_source_could_not_extend_and_that_gave_all_it_could_says_there_may_be_more() {
+        let three = many_rows(3);
+        assert!(search_text(&three, 3, 3, false).ends_with("\n(there may be more)"));
+        assert_eq!(rows_asked(20), 21);
+        assert_eq!(rows_asked(50), SOURCE_MAX_RECENT);
+    }
+
+    #[test]
+    fn the_closing_line_stays_within_the_bound_when_rows_are_cut() {
+        // A 480-byte folder makes each row about 530 bytes, so 50 rows cannot
+        // all fit in the result bound.
+        let wide: Vec<AskHeader> = (0..51_u32)
+            .map(|n| AskHeader {
+                folder: "f".repeat(480),
+                ..dated("m1", 100 - n, Some(1_700_000_000))
+            })
+            .collect();
+        let text = search_text(&wide, 50, 51, false);
+        assert!(text.len() <= MAX_RESULT_BYTES);
+        assert!(text.contains(" more not shown)"), "{text}");
+        assert!(text.ends_with(MORE_LINE), "{text}");
     }
 
     fn dated(account: &str, uid: u32, date: Option<i64>) -> AskHeader {
@@ -591,15 +702,16 @@ mod tests {
     fn a_list_read_from_the_cache_says_so_on_its_last_line() {
         let headers = [dated("m1", 3, Some(1_700_000_000))];
         let row = header_row(&headers[0]);
-        assert_eq!(search_text(&headers, 5, false), row);
+        assert_eq!(search_text(&headers, 5, 6, false), row);
         assert_eq!(
-            search_text(&headers, 5, true),
+            search_text(&headers, 5, 6, true),
             format!("{row}\n{STALE_LINE}")
         );
         assert_eq!(
-            search_text(&[], 5, true),
+            search_text(&[], 5, 6, true),
             format!("No mail matched.\n{STALE_LINE}")
         );
+        // Rows follow: the closing line comes before the cache line, which stays last.
         let many: Vec<AskHeader> = (1..=200)
             .map(|uid| AskHeader {
                 from: "f".repeat(100),
@@ -607,9 +719,13 @@ mod tests {
                 ..dated("m1", uid, None)
             })
             .collect();
-        let text = search_text(&many, 200, true);
+        let text = search_text(&many, 20, 21, true);
         assert!(text.len() <= MAX_RESULT_BYTES);
         assert!(text.ends_with(STALE_LINE));
+        assert!(
+            text.ends_with(&format!("\n{MORE_LINE}\n{STALE_LINE}")),
+            "{text}"
+        );
     }
 
     #[test]

@@ -19,12 +19,14 @@ use zephium_core::resources::{
 };
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, opt_str_arg, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
-    ToolRefusal, ToolRequest, ToolSpec,
+    ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 use zephium_work_composition::page_assist::undo::UndoAction;
 
-use super::common::{feature_gate, fresh_request_id, join_bounded, one_line, private_now, spec};
+use super::common::{
+    feature_gate, fresh_request_id, join_bounded_within, one_line, private_now, spec,
+};
 
 const LIST: &str = "tasks_list";
 const CREATE: &str = "task_create";
@@ -34,6 +36,12 @@ const MAX_TITLE: usize = 256;
 const MAX_NOTES: usize = 2_000;
 const TITLE_CHARS: usize = 100;
 const WAIT: Duration = Duration::from_secs(8);
+/// Most tasks the store gives in one list call (`ResourceCall::validate` takes 1 to 100).
+const SOURCE_MAX_LIST: u16 = 100;
+/// The line after a list with tasks left out. `tasks_list` has no argument to
+/// page with, so the line names none.
+const MORE_LINE: &str = "(there are more; ask for the next ones)";
+const MAY_BE_MORE_LINE: &str = "(there may be more)";
 /// What the model reads when the task changed under it.
 const CONFLICT: &str = "The task changed since you listed it. List it again.";
 
@@ -254,12 +262,49 @@ fn task_line(task: &ResourceSummary) -> String {
     )
 }
 
-fn list_text(tasks: &[ResourceSummary], limit: usize) -> String {
+/// The rows to ask the store for: one more than the limit, but never more than it takes.
+fn rows_asked(limit: u16) -> u16 {
+    limit.saturating_add(1).min(SOURCE_MAX_LIST)
+}
+
+/// What follows the rows shown, when tasks are left out of the list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Ending {
+    /// One task more than the limit came.
+    More,
+    /// The store could not be asked for one task more and gave all it could.
+    MayBeMore,
+}
+
+/// `rows` came for `asked` rows; `limit` of them are shown. `None` when the list
+/// is complete.
+fn ending(rows: usize, limit: usize, asked: usize) -> Option<Ending> {
+    if rows > limit {
+        Some(Ending::More)
+    } else if asked <= limit && rows == asked {
+        Some(Ending::MayBeMore)
+    } else {
+        None
+    }
+}
+
+/// The tasks shown, then the line that ends them when tasks follow. The room for
+/// that line is kept back before the rows are joined.
+fn list_text(tasks: &[ResourceSummary], limit: usize, asked: usize) -> String {
     if tasks.is_empty() {
         return "No tasks.".to_owned();
     }
+    let closing = ending(tasks.len(), limit, asked).map(|ending| match ending {
+        Ending::More => MORE_LINE,
+        Ending::MayBeMore => MAY_BE_MORE_LINE,
+    });
+    let room = MAX_RESULT_BYTES - closing.map_or(0, |line| line.len() + 1);
     let lines: Vec<String> = tasks.iter().take(limit).map(task_line).collect();
-    join_bounded(&lines)
+    let rows = join_bounded_within(&lines, room);
+    match closing {
+        Some(line) => format!("{rows}\n{line}"),
+        None => rows,
+    }
 }
 
 /// What a resource error means to the model: a refusal of the call, or the
@@ -489,6 +534,7 @@ impl AppTools for TasksTools {
             let content = match request.name.as_str() {
                 LIST => {
                     let args = parse_list(&request.args)?;
+                    let asked = rows_asked(args.limit);
                     let today = zephium_calendar::jiff::Timestamp::now()
                         .to_zoned(zephium_calendar::tz::viewer_zone())
                         .strftime("%Y-%m-%d")
@@ -503,14 +549,14 @@ impl AppTools for TasksTools {
                                     today,
                                     search: args.search,
                                     after: None,
-                                    limit: args.limit,
+                                    limit: asked,
                                 },
                             },
                         )
                         .await?;
                     match response {
                         ResourceResponse::TaskPage { items, .. } => {
-                            list_text(&items, usize::from(args.limit))
+                            list_text(&items, usize::from(args.limit), usize::from(asked))
                         }
                         ResourceResponse::Error { error } => error_outcome(error)?,
                         _ => return Err(ToolRefusal::Unavailable),
@@ -800,8 +846,70 @@ mod tests {
             work: None,
         };
         assert_eq!(task_line(&summary), format!("{ID} | Pay rent | none | 4"));
-        assert_eq!(list_text(&[], 5), "No tasks.");
-        assert_eq!(list_text(&vec![summary; 9], 3).lines().count(), 3);
+        assert_eq!(list_text(&[], 5, 6), "No tasks.");
+        // Three tasks and the closing line.
+        assert_eq!(list_text(&vec![summary; 9], 3, 4).lines().count(), 4);
+    }
+
+    /// A task with the given title, due on no day.
+    fn task(title: &str) -> ResourceSummary {
+        ResourceSummary {
+            id: ID.to_owned(),
+            revision: "4".to_owned(),
+            title: title.to_owned(),
+            pinned: false,
+            updated_at: "0".to_owned(),
+            completed: Some(false),
+            due_date: None,
+            due_time: None,
+            status: None,
+            assignee: None,
+            origin: None,
+            context: None,
+            sort_key: None,
+            work: None,
+        }
+    }
+
+    #[test]
+    fn a_list_of_fewer_tasks_or_exactly_the_limit_has_no_closing_line() {
+        let two = vec![task("a"), task("b")];
+        assert_eq!(
+            list_text(&two, 5, 6),
+            format!("{}\n{}", task_line(&two[0]), task_line(&two[1]))
+        );
+        let three = vec![task("a"), task("b"), task("c")];
+        let text = list_text(&three, 3, 4);
+        assert_eq!(text.lines().count(), 3);
+        assert!(!text.contains("(there"), "{text}");
+    }
+
+    #[test]
+    fn one_task_more_than_the_limit_shows_the_limit_and_says_there_are_more() {
+        let four = vec![task("a"), task("b"), task("c"), task("d")];
+        let shown: Vec<String> = four[..3].iter().map(task_line).collect();
+        assert_eq!(
+            list_text(&four, 3, 4),
+            format!("{}\n{}\n{}\n{MORE_LINE}", shown[0], shown[1], shown[2])
+        );
+    }
+
+    #[test]
+    fn a_store_that_could_not_give_one_more_and_gave_all_it_could_says_there_may_be_more() {
+        let three = vec![task("a"), task("b"), task("c")];
+        assert!(list_text(&three, 3, 3).ends_with("\n(there may be more)"));
+        assert_eq!(rows_asked(30), 31);
+        assert_eq!(rows_asked(100), SOURCE_MAX_LIST);
+    }
+
+    #[test]
+    fn a_full_list_with_the_closing_line_stays_within_the_result_bound() {
+        // Titles are cut to 100 characters; 100 shown plus the closing line fit.
+        let many: Vec<ResourceSummary> = (0..101).map(|_| task(&"t".repeat(300))).collect();
+        let text = list_text(&many, 100, 101);
+        assert!(text.len() <= MAX_RESULT_BYTES);
+        assert_eq!(text.lines().count(), 101);
+        assert!(text.ends_with(MORE_LINE));
     }
 
     #[test]
