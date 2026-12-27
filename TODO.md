@@ -25678,8 +25678,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1337 · Three connections 1: the bridge says which area it wants
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1337-claude
+- claimed: 2026-12-28T00:45+01:00
+- session: ab8bb488-5ccc-454f-8678-63400184e7cb
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: A connection for mail only must not be able to open websites.
@@ -27430,6 +27432,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - owner: —
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
 - note (2026-12-28, phase-T-1328-claude): added
+
+### T-1415 · AI groups 7: a tool marked for outside apps reaches them without a second list
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1281
+- why: Every new tool is marked outside true in its row, but the server also needs an entry in catalog.rs. Without it the tool is silently missing for outside AI apps, as focus_tab, close_tab and the bookmark tools are now.
+- summary: The server builds the entry of a marked tool from its row and its own class, so later tasks need no change in catalog.rs.
+- depends: T-1335
+- files: desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,docs/fork-mcp-server.md
+- read: docs/fork-ai-tools.md,crates/zephium-work-composition/src/page_assist/app_groups.rs,desktop/src/assist_tools/mod.rs
+- steps:
+  1. catalog.rs: keep CATALOG for the present tools. For every row of assist_tools::rows() with outside true whose inner tool has no entry in CATALOG, make an entry: name and inner = the inner tool, area from the area of its group (Mail, Calendar, Browser -> Browse), risk = the class of its spec. A group of the area Personal never gives an entry.
+  2. entry(), entry_for_inner(), the list and the call use both kinds in the same way. Every check stays: the right of the app, the private window, Destructive and Outward always ask.
+  3. history_search and downloads_list stay outside false (T-1398 opens them with permission).
+  4. Tests: every row with outside true has an entry; no row with outside false has one, except the present entries of CATALOG; an app with Read never gets a class above look; an app with "Read and change" is asked for bookmark_remove.
+  5. docs/fork-mcp-server.md: say that the mark in the row is the only place where a tool is opened for outside apps.
+- accept: focus, close and the bookmark actions are listed for an app that may change the browser, and a new row with outside true needs no other change.
+- verify: cargo test -p zephium-desktop --lib --locked
+- final: It decides what programs outside Zephium may reach.
+- note (2026-12-28, reynan-claude): added
 
 ## Done
 
