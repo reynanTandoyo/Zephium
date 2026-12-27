@@ -25098,6 +25098,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: TEST took 71 percent of the last 7 cycles and used 2.3 of 16 threads on average. These tasks remove repeated work and run independent steps together.
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): All tasks are done. Not measured yet: the two times of the goal (first test run, second run after a small fix) in a normal cycle with phase 2.3.0. Read them from the next cycle, then close.
+- note (2026-12-27, reynan-claude): Measured in the cycle for T-1265: first test run 46 min 39 s (1448 of 2183 groups ran, because bindings.ts and zephium-core changed; 6 min more waiting for another project), second run after a small fix 10 min 9 s (293 groups, 213 of them zephium-app). The goal is not met. The group times of the first run add up to 46 min although jobs = 6, so the run is not parallel somewhere. Next cycle: run with time stamps (target/plan33/ts.py), find the part that waits, then file it in phase or fix it here.
 
 ### T-1270 · Test script 2: after a fix run only what the fix can change
 - status: dropped
