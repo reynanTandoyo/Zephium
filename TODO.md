@@ -26675,7 +26675,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Same answer from every tool.
 - summary: Mechanical change of the remaining tool files to ToolRefusal::Argument.
 - depends: T-1321
-- files: desktop/src/assist_tools/browser.rs,desktop/src/assist_tools/calendar_read.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/assist_tools/notes.rs,desktop/src/assist_tools/pdf.rs,desktop/src/assist_tools/sandbox.rs,desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/tasks.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tools/calendar.rs
+- files: desktop/src/assist_tools/browser.rs,desktop/src/assist_tools/calendar_read.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/assist_tools/notes.rs,desktop/src/assist_tools/pdf.rs,desktop/src/assist_tools/sandbox.rs,desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/tasks.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tools/calendar.rs,desktop/src/mcp_server/tests.rs
 - read: desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_org.rs
 - steps:
   1. In every parse_*, *_arg and id_arg function of these files replace `ToolRefusal::Invalid` by `ToolRefusal::Argument("<key>")` where exactly one argument is meant, as mail_read.rs does it.
@@ -26687,10 +26687,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1323 · mail_search works without search words
-- status: claimed
+- status: done
 - owner: phase-T-1323-claude
-- claimed: 2026-12-27T23:47+01:00
-- session: ebb39985-5ecf-458a-ac1e-a847502743fd
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1291
 - why: "All unread mails" cannot be asked today.
@@ -26704,8 +26702,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests for parse_search: words only, folder only, unread only, nothing.
 - accept: Ask for all unread mails: the first call works.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: b87c0582aaed5b9a68f29191bfd326d223eec6c5
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-27, phase-T-1323-claude): verify deferred
+- note (2026-12-27, phase-T-1323-claude): done — mail_search works without words: with no query, a folder or unread_only lists the newest mail (the folder in the account named, or in every account; else the Inbox of the account named or of every account), newest first, at most limit rows, with the stale line when the server was not read. parse_search tests cover words only, folder only, unread only and nothing. cargo check --all-targets passed; cargo test not run here (TEST phase).
 
 ### T-1324 · Ask Zephium: the card shows the fixed name and "Did not work" with a reason
 - status: done
