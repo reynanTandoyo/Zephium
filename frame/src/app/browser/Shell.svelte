@@ -22,7 +22,7 @@
   import { loadMediaPlayer } from "$features/media";
   import { mediaPlayer } from "$domain/media-player";
   import { UpdateNotice } from "$features/updates";
-  import { EssentialsRail } from "$features/essentials";
+  import { EssentialsRail, loadEssentialEdit } from "$features/essentials";
   import { chooseFromButtonMenu, ExtensionsSection, PinnedExtensions } from "$features/extensions";
   import { loadWebExtensionManager, StoreInstallRail } from "$features/webext";
   import { createScreenshotStore, loadScreenshotOverlay } from "$features/screenshot";
@@ -103,7 +103,7 @@
   import { CAPTION_HEIGHT } from "$shared/lib/caption";
   import { installChromeMenu } from "$shared/lib/chrome-menu";
   import { installMenuFloat } from "./menu-float";
-  import { tabs } from "$domain/tabs";
+  import { essentials, tabs } from "$domain/tabs";
   /** The new tab field's menu, kept out of the graph the launcher shares. */
   const loadMenu = () => import("$shared/ui/Menu");
   /** New Note, from the menu or its shortcut: a note starts where notes are open. */
@@ -1173,6 +1173,13 @@
   {#await loadTabMenu() then { default: TabMenu }}
     <TabMenu />
   {/await}
+{/if}
+{#if essentials.editing() !== null}
+  {#key essentials.editing()}
+    {#await loadEssentialEdit() then { default: EssentialEdit }}
+      <EssentialEdit />
+    {/await}
+  {/key}
 {/if}
 {#if tabs.chromeMenuRequest()}
   {#await loadChromeMenu() then { default: ChromeMenu }}
