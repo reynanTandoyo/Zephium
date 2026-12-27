@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.12.1 -->
+<!-- todo-tool: 1.12.2 -->
 # TODO
 
 Shared task list for this fork (`reynanTandoyo/Zephium`). People and agents
@@ -24850,8 +24850,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1301-claude): done — Fork: TabView gets an optional essential field (start page and own name) from a new EssentialView type; the projection fills it for Essentials in Favorites; 3 new tests in shell/tests/essential_pages.rs (Essential projects start page and name, ordinary tab projects none, edit projected at once and kept after close). rustfmt --check passes on the three files; tests and clippy run by phase in TEST.
 
 ### T-1302 · Essentials 2c: desktop commands and the generated interface contract
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1302-claude
+- claimed: 2026-12-27T20:49+01:00
+- session: bd9921bc-d0de-4f34-9ad9-bd17a8a776f0
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: The interface reaches the shell only through checked desktop commands.
@@ -24869,6 +24871,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: bindings.ts contains essentialEdit, essentialAdd and the type EssentialView, all made by the generator.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: phase blocks the generator of step 6 in CODE. Skip step 6: do steps 1 to 5 and land. The orchestrator generates bindings.ts at the start of TEST. Do not edit it by hand.
 
 ### T-1303 · Essentials 2d: texts of the Edit window and the Settings list in 13 languages
 - status: done
@@ -24924,6 +24927,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The module works alone; nothing on screen changes.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/tabs/tests/essentials.svelte.test.ts
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
 
 ### T-1314 · Essentials 2e-2: the Edit window
 - status: open
@@ -24945,6 +24949,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The window edits name and start page, explains a wrong address at the field, and nothing jumps when a message appears.
 - verify: pnpm --dir frame exec vitest run --project component src/features/essentials/tests/EssentialEdit.component.test.ts
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
 
 ### T-1305 · Essentials 2f: Edit in the right-click menu and the own name on the tile
 - status: open
@@ -24964,6 +24969,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabMenu.component.test.ts src/features/essentials/tests/EssentialTile.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/tab-menu.test.ts
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
 
 ### T-1268 · Essentials 3: list of Essentials in Settings, Tabs
 - status: open
@@ -24998,6 +25004,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Edit, Remove and Add change the sidebar at once; nothing jumps when a message appears.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/EssentialsList.component.test.ts
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
 
 ### T-1307 · Essentials 3b: the list on the page Tabs and in the settings search
 - status: open
@@ -25017,6 +25024,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Settings, Tabs shows all Essentials of the current space. Searching the settings for essentials, shortcuts or start page leads there.
 - verify: pnpm --dir frame run check
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
 
 ### T-1269 · Milestone: faster delivery cycle, less repeated work in TEST
 - status: open
@@ -27085,8 +27093,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 
 ### T-1401 · Essentials 2a-2: a closed Essential gets a fitting title when its start page changes
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1401-claude
 - priority: P1 · difficulty: 1 · type: bug · area: essentials
 - milestone: T-1267
 - why: Found while merging T-1300: after an edit, a closed Essential without an own name keeps the title of the old page.
@@ -27100,7 +27108,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Test for the full list: with MAX_PAGES entries, editing an Essential without an entry gives Rejected with ItemLimitReached and changes nothing.
 - accept: The tile of an edited closed Essential never shows the title of the old page.
 - verify: cargo test -p zephium-app --lib --locked
+- commit: 4ceeed26e2e23a6fc2dc549364a3b28c5a0f6002
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1401-claude): verify deferred
+- note (2026-12-27, phase-T-1401-claude): done — Closed Essential's title follows its new start page (kept_title, same rule as bootstrap); own name removed with the same address no longer stays as title; 4 tests added + full-list refusal test; MAX_PAGES made pub(super) for the test; rustfmt --check passes on both files; tests not run in CODE (phase run test in TEST)
 
 ## Done
 
