@@ -18,6 +18,7 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 use crate::mcp_server::tools::calendar::McpCalendarTools;
 use crate::mcp_server::tools::invitation::McpInvitationTools;
 use crate::mcp_server::tools::mail::{McpLabelTools, McpMailTools};
+use crate::mcp_server::tools::mail_write::McpMailWriteTools;
 
 mod app_views;
 mod browser;
@@ -173,6 +174,9 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(pdf::PdfTools),
         Arc::new(mail_read::MailReadTools),
         Arc::new(mail_org::MailOrgTools::new(app.clone())),
+        // Before MailSendTools: the mail writing tools of AI apps own `mail_send`
+        // and its drafts, replies and forwards, so Ask offers each name once (T-1336).
+        Arc::new(McpMailWriteTools),
         Arc::new(mail_send::MailSendTools::new(app.clone())),
         Arc::new(calendar_read::CalendarReadTools::new(
             app.clone(),
@@ -385,6 +389,28 @@ mod tests {
         for _ in 0..5 {
             assert_eq!(names(&all), before);
         }
+    }
+
+    /// Ask offers `mail_send` once. `build` needs the running app, so the test
+    /// reads its source: the mail writing tools come before `MailSendTools`,
+    /// which no longer declares the name (T-1336).
+    #[test]
+    fn mail_send_is_offered_once_by_the_mail_writing_tools() {
+        let build = include_str!("mod.rs")
+            .split("pub(crate) fn build(")
+            .nth(1)
+            .and_then(|rest| rest.split("Composite::new(members)").next())
+            .expect("build");
+        assert_eq!(build.matches("McpMailWriteTools").count(), 1, "one member");
+        let writing = build.find("Arc::new(McpMailWriteTools),").expect("writing");
+        let compose = build
+            .find("mail_send::MailSendTools::new")
+            .expect("compose");
+        assert!(writing < compose, "the writing tools come first");
+        assert!(
+            !include_str!("mail_send.rs").contains("\"mail_send\";"),
+            "mail_send.rs declares no mail_send name"
+        );
     }
 
     /// The four MCP adapters that Ask Zephium brings too. `build` needs the

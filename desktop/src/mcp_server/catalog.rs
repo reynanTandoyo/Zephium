@@ -20,9 +20,7 @@ use zephium_work_composition::page_assist::app_tools::{self, AppTools, ToolSpec}
 
 use crate::assist_tools::Composite;
 
-use super::tools::{
-    browse::McpBrowseTools, browse_act::McpBrowseActTools, mail_write::McpMailWriteTools,
-};
+use super::tools::{browse::McpBrowseTools, browse_act::McpBrowseActTools};
 
 /// One tool the server offers.
 #[derive(Debug)]
@@ -253,19 +251,15 @@ pub(super) fn entry_for_inner(inner: &str) -> Option<&'static Entry> {
 }
 
 /// The tools the rows run on, built once at startup. The mail list, the label,
-/// the calendar list and the invitation reader are Ask tools too (T-1317), so
-/// `build` brings them.
+/// the calendar list and the invitation reader are Ask tools too (T-1317), and
+/// so are the mail writing tools (T-1336), so `build` brings them.
 pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
-    let own: Vec<Arc<dyn AppTools>> = vec![
-        Arc::new(McpMailWriteTools),
-        Arc::new(McpBrowseTools),
-        Arc::new(McpBrowseActTools),
-    ];
+    let own: Vec<Arc<dyn AppTools>> = vec![Arc::new(McpBrowseTools), Arc::new(McpBrowseActTools)];
     compose(own, Arc::new(crate::assist_tools::build(app, store)))
 }
 
-/// The MCP-only adapters of `tools/*`, then the Ask tools: a name both offer
-/// (`mail_send`) belongs to the adapter made for AI apps.
+/// The MCP-only adapters of `tools/*` (the browse tools), then the Ask tools. A
+/// name both offer belongs to the one that comes first.
 fn compose(mut own: Vec<Arc<dyn AppTools>>, ask: Arc<dyn AppTools>) -> Composite {
     own.push(ask);
     Composite::new(own)
@@ -338,6 +332,7 @@ pub(super) fn spec_for(entry: &Entry, specs: &[ToolSpec]) -> Option<Tool> {
 #[cfg(test)]
 mod tests {
     use super::super::tools::mail::McpMailTools;
+    use super::super::tools::mail_write::McpMailWriteTools;
     use super::*;
     use serde_json::json;
     use std::collections::HashSet;
@@ -621,7 +616,6 @@ mod tests {
             vec![
                 Arc::new(McpMailTools),
                 Arc::new(Fixed(super::super::tools::mail::label_specs())),
-                Arc::new(McpMailWriteTools),
                 Arc::new(McpBrowseTools),
                 Arc::new(McpBrowseActTools),
                 Arc::new(Fixed(super::super::tools::invitation::tool_specs())),
@@ -667,8 +661,9 @@ mod tests {
 
     #[test]
     fn only_the_listed_names_are_offered_twice() {
-        /// Names two members offer on purpose; the MCP adapter wins.
-        const SHARED: &[&str] = &["mail_send"];
+        /// Names two members offer on purpose. None: the mail writing tools are
+        /// Ask tools now (T-1336), so each name is declared once.
+        const SHARED: &[&str] = &[];
         const ASK: &[&str] = &[
             include_str!("../assist_tools/browser.rs"),
             include_str!("../assist_tools/pdf.rs"),
@@ -685,14 +680,33 @@ mod tests {
             include_str!("tools/mail.rs"),
             include_str!("tools/calendar.rs"),
             include_str!("tools/invitation.rs"),
+            include_str!("tools/mail_write.rs"),
+            // Adapters with no tool yet (T-1331): members of `build` too, with
+            // no name to read.
+            include_str!("../assist_tools/mail_folders.rs"),
+            include_str!("../assist_tools/mail_more.rs"),
+            include_str!("../assist_tools/mail_later.rs"),
+            include_str!("../assist_tools/mail_drafts.rs"),
+            include_str!("../assist_tools/mail_files.rs"),
+            include_str!("../assist_tools/mail_people.rs"),
+            include_str!("../assist_tools/mail_rules.rs"),
+            include_str!("../assist_tools/calendar_more.rs"),
+            include_str!("../assist_tools/calendar_series.rs"),
+            include_str!("../assist_tools/calendar_guests.rs"),
+            include_str!("../assist_tools/calendar_files.rs"),
+            include_str!("../assist_tools/tabs.rs"),
+            include_str!("../assist_tools/spaces.rs"),
+            include_str!("../assist_tools/saved.rs"),
+            include_str!("../assist_tools/downloads.rs"),
+            include_str!("../assist_tools/page_tools.rs"),
+            include_str!("../assist_tools/app_views.rs"),
         ];
         const OWN: &[&str] = &[
-            include_str!("tools/mail_write.rs"),
             include_str!("tools/browse.rs"),
             include_str!("tools/browse_act.rs"),
         ];
-        // A new Ask adapter has to be listed above. The three MCP files make four
-        // members: mail.rs makes two.
+        // A new Ask adapter has to be listed above: `build` makes one member per
+        // adapter, and two for mail.rs, which holds the mail list and the label.
         let registry = include_str!("../assist_tools/mod.rs");
         let build = registry
             .split("pub(crate) fn build(")
@@ -704,14 +718,13 @@ mod tests {
         let mut seen = HashSet::new();
         let mut twice = Vec::new();
         for source in ASK.iter().chain(OWN) {
-            let names = tool_names(source);
-            assert!(!names.is_empty());
-            for name in names {
+            for name in tool_names(source) {
                 if !seen.insert(name) {
                     twice.push(name);
                 }
             }
         }
+        assert!(!seen.is_empty(), "no tool name was read");
         assert_eq!(twice, SHARED);
     }
 

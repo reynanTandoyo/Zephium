@@ -1,8 +1,9 @@
-//! Mail writing tools for outside AI apps (T-1083): `mail_draft`, `mail_reply`
-//! and `mail_forward` save a draft; `mail_send` leaves the computer, so the
-//! person approves the exact message first. Every message is built by
-//! `ask_compose`, the same way for the card and for the run. No Bcc and no
-//! attachment argument exists. Mail text is untrusted data, and nothing here
+//! Mail writing tools (T-1083, T-1336): `mail_draft`, `mail_reply` and
+//! `mail_forward` save a draft; `mail_send` leaves the computer, so the person
+//! approves the exact message first. Outside AI apps and Ask Zephium both offer
+//! these tools from this file, so each name is offered once. Every message is
+//! built by `ask_compose`, the same way for the card and for the run. No Bcc and
+//! no attachment argument exists. Mail text is untrusted data, and nothing here
 //! logs an address, a subject or a text.
 
 #![cfg(feature = "work-product")]
@@ -54,6 +55,13 @@ pub(crate) const ROWS: &[Row] = &[
         action: "forward",
         inner: "mail_forward",
         outside: true,
+    },
+    // Opens an unsent email in Mail's window; declared in `assist_tools/mail_send.rs`.
+    Row {
+        group: "mail_write",
+        action: "compose",
+        inner: "mail_compose",
+        outside: false,
     },
 ];
 
@@ -378,13 +386,15 @@ fn list(addresses: &[Address]) -> String {
         .join(", ")
 }
 
-/// The card: every recipient, the subject and the whole text.
+/// The card: every recipient, the subject, the attachments (never any: none can
+/// be sent) and the whole text. A reply also names the subject of the original.
 fn card(tool: &str, from: &str, draft: &Draft, original: Option<&str>) -> ToolPreview {
     let mut rows = vec![
         ("From".to_owned(), from.to_owned()),
         ("To".to_owned(), list(&draft.to)),
         ("Cc".to_owned(), list(&draft.cc)),
         ("Subject".to_owned(), draft.subject.clone()),
+        ("Attachments".to_owned(), "None".to_owned()),
     ];
     if let Some(subject) = original {
         rows.push(("In reply to".to_owned(), subject.to_owned()));
@@ -637,6 +647,7 @@ mod tests {
     fn the_card_shows_every_recipient_and_the_whole_text() {
         let draft = Draft {
             to: plain(&["a@x.org".to_owned(), "b@x.org".to_owned()]),
+            cc: plain(&["c@x.org".to_owned()]),
             subject: "Re: Plan".to_owned(),
             text: "line\n".repeat(500),
             ..Draft::default()
@@ -644,8 +655,17 @@ mod tests {
         let preview = card(SEND, "me@x.org", &draft, Some("Plan"));
         assert_eq!(preview.label, "Send this email");
         let names: Vec<&str> = preview.rows.iter().map(|row| row.0.as_str()).collect();
-        assert_eq!(names, ["From", "To", "Cc", "Subject", "In reply to"]);
+        assert_eq!(
+            names,
+            ["From", "To", "Cc", "Subject", "Attachments", "In reply to"]
+        );
         assert_eq!(preview.rows[1].1, "a@x.org, b@x.org");
+        assert_eq!(preview.rows[2].1, "c@x.org", "the card shows Cc");
+        assert_eq!(preview.rows[4].1, "None");
+        assert_eq!(
+            preview.rows[5].1, "Plan",
+            "a reply shows the original subject"
+        );
         assert_eq!(preview.body.as_deref(), Some(draft.text.as_str()));
         assert_eq!(card(DRAFT, "me@x.org", &draft, None).label, "Save a draft");
         assert_eq!(

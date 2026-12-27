@@ -3829,7 +3829,7 @@ mod ask {
 #[cfg(feature = "work-product")]
 pub(crate) use ask_tools::{
     ask_account, ask_account_label, ask_enabled, ask_open_compose, ask_organize, ask_search,
-    ask_send, AskHeader, AskOrg,
+    AskHeader, AskOrg,
 };
 
 /// What the Ask tool adapters (`assist_tools/mail_*.rs`) may do with Mail
@@ -4555,43 +4555,6 @@ pub(crate) mod ask_tools {
             }
             .await;
         log("ask_flag_state", outcome.is_ok());
-        outcome.map_err(Into::into)
-    }
-
-    /// Sends one plain-text message: no Bcc, attachment, HTML or reply header.
-    /// The caller has checked the addresses; the engine checks them again.
-    pub(crate) async fn ask_send(
-        account: &str,
-        to: &[String],
-        cc: &[String],
-        subject: &str,
-        body: &str,
-    ) -> Result<(), MailErrorV1> {
-        let _permit = permit()?;
-        let outcome = async {
-            let account = load_account(account).await?;
-            let address = |email: &String| Address {
-                name: None,
-                email: email.clone(),
-            };
-            let draft = Draft {
-                to: to.iter().map(address).collect(),
-                cc: cc.iter().map(address).collect(),
-                bcc: Vec::new(),
-                subject: subject.to_owned(),
-                text: body.to_owned(),
-                html: None,
-                attachments: Vec::new(),
-                in_reply_to: None,
-                references: Vec::new(),
-                calendar: None,
-                protection: None,
-            };
-            runtime().engine.send(&account, &draft).await?;
-            Ok::<_, MailError>(())
-        }
-        .await;
-        log("ask_send", outcome.is_ok());
         outcome.map_err(Into::into)
     }
 

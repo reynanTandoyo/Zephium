@@ -1,12 +1,12 @@
-//! Mail compose and send for Ask Zephium (T-585): `mail_compose` opens an
-//! unsent message in the Mail compose window, and `mail_send` sends one after
-//! the person has seen a preview. There is no Bcc, no attachment and no
-//! reply-to argument, so no recipient can be hidden and nothing can be attached;
-//! every address, the subject and the body go through one validator that both
-//! tools, the preview and the run share, so what the card shows is exactly
-//! what is sent (`docs/fork-ask-zephium.md`, D8). Whether `mail_send` may run
-//! without a question, and the rule that a chat that has read Mail cannot send,
-//! are decided by the service's permission rules before `run` is called.
+//! Mail compose for Ask Zephium (T-585): `mail_compose` opens an unsent message
+//! in the Mail compose window for the person to read, change and send. It sends
+//! nothing. Sending is `mail_send`, which Ask Zephium and outside AI apps share
+//! from `mcp_server/tools/mail_write.rs` (T-1336). There is no Bcc, no attachment
+//! and no reply-to argument, so no recipient can be hidden and nothing can be
+//! attached; every address, the subject and the body go through one validator
+//! that the preview and the run share, so what the card shows is exactly what is
+//! opened (`docs/fork-ask-zephium.md`, D8). Whether a tool may run without a
+//! question is decided by the service's permission rules before `run` is called.
 
 use serde_json::{json, Value};
 use zephium_work_composition::page_assist::app_groups::Row;
@@ -17,30 +17,23 @@ use zephium_work_composition::page_assist::app_tools::{
 use zephium_work_composition::page_assist::port::BoxFuture;
 
 use super::common::{one_line, spec};
-use super::mail_read::{id_text_ok, mail_gate, refusal_of};
+use super::mail_read::{mail_gate, refusal_of};
 
 const COMPOSE: &str = "mail_compose";
-const SEND: &str = "mail_send";
 /// Most recipients, To and Cc together.
 const MAX_RECIPIENTS: usize = 20;
 const MAX_ADDRESS: usize = 254;
 const MAX_SUBJECT: usize = 200;
 const MAX_BODY_BYTES: usize = 24 * 1024;
 
-pub(super) const ROWS: &[Row] = &[
-    Row {
-        group: "mail_write",
-        action: "compose",
-        inner: "mail_compose",
-        outside: false,
-    },
-    Row {
-        group: "mail_send",
-        action: "send",
-        inner: "mail_send",
-        outside: true,
-    },
-];
+/// The row of `mail_send`, the group of sending. Its tool is shared with outside
+/// AI apps and declared in `mcp_server/tools/mail_write.rs`.
+pub(super) const ROWS: &[Row] = &[Row {
+    group: "mail_send",
+    action: "send",
+    inner: "mail_send",
+    outside: true,
+}];
 
 pub(crate) struct MailSendTools {
     app: tauri::AppHandle,
@@ -56,7 +49,6 @@ impl MailSendTools {
 /// an address named in To is not repeated in Cc.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Message {
-    account: Option<String>,
     to: Vec<String>,
     cc: Vec<String>,
     subject: String,
@@ -125,22 +117,15 @@ fn address_list(
         .collect()
 }
 
-/// The one validator behind both tools, the preview and the run.
+/// The one validator behind the preview and the run.
 fn validate(tool: &str, args: &Value) -> Result<Message, ToolRefusal> {
-    let allowed: &[&str] = match tool {
-        SEND => &["account", "to", "cc", "subject", "body"],
-        COMPOSE => &["to", "cc", "subject", "body"],
-        _ => return Err(ToolRefusal::Invalid),
-    };
-    // `bcc`, `attachments`, `reply_to` and any other key end here.
-    if !only_keys(args, allowed) {
+    if tool != COMPOSE {
         return Err(ToolRefusal::Invalid);
     }
-    let account = match args.get("account") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(id)) if id_text_ok(id, 64) => Some(id.clone()),
-        Some(_) => return Err(ToolRefusal::Argument("account")),
-    };
+    // `account`, `bcc`, `attachments`, `reply_to` and any other key end here.
+    if !only_keys(args, &["to", "cc", "subject", "body"]) {
+        return Err(ToolRefusal::Invalid);
+    }
     let to = address_list(args, "to", true)?;
     let cc = address_list(args, "cc", false)?;
     if to.len() + cc.len() > MAX_RECIPIENTS {
@@ -187,7 +172,6 @@ fn validate(tool: &str, args: &Value) -> Result<Message, ToolRefusal> {
     let to = unique(to);
     let cc = unique(cc);
     Ok(Message {
-        account,
         to,
         cc,
         subject,
@@ -195,9 +179,9 @@ fn validate(tool: &str, args: &Value) -> Result<Message, ToolRefusal> {
     })
 }
 
-/// The card of a message: exactly the fields that will be sent, in a fixed
-/// order, with the full body.
-fn preview_of(tool: &str, from: &str, message: &Message) -> ToolPreview {
+/// The card of an unsent message: exactly the fields that will be opened, in a
+/// fixed order, with the full body. Cc is left out when it is empty.
+fn preview_of(from: &str, message: &Message) -> ToolPreview {
     let mut rows = vec![
         ("From".to_owned(), one_line(from, 254)),
         ("To".to_owned(), message.to.join(", ")),
@@ -208,11 +192,7 @@ fn preview_of(tool: &str, from: &str, message: &Message) -> ToolPreview {
     rows.push(("Subject".to_owned(), message.subject.clone()));
     rows.push(("Attachments".to_owned(), "None".to_owned()));
     ToolPreview {
-        label: if tool == SEND {
-            "Send an email".to_owned()
-        } else {
-            "Open an unsent email".to_owned()
-        },
+        label: "Open an unsent email".to_owned(),
         rows,
         body: Some(message.body.clone()),
     }
@@ -226,34 +206,17 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     });
     let subject = json!({"type": "string", "maxLength": MAX_SUBJECT});
     let body = json!({"type": "string", "maxLength": MAX_BODY_BYTES});
-    vec![
-        spec(
-            COMPOSE,
-            "Open an unsent email in the Mail compose window, filled in, for the person to read, change and send. Nothing is sent.",
-            json!({"to": addresses.clone(), "cc": addresses.clone(), "subject": subject.clone(), "body": body.clone()}),
-            &["to"],
-            Source::Mail,
-            Risk::Change,
-        ),
-        spec(
-            SEND,
-            "Send an email. The person sees the sender, recipients, subject and text first. There is no Bcc and no attachment.",
-            json!({
-                "account": {"type": "string", "maxLength": 64, "description": "An account id; the default account when left out."},
-                "to": addresses.clone(),
-                "cc": addresses,
-                "subject": subject,
-                "body": body
-            }),
-            &["to"],
-            Source::Mail,
-            Risk::Outward,
-        ),
-    ]
+    vec![spec(
+        COMPOSE,
+        "Open an unsent email in the Mail compose window, filled in, for the person to read, change and send. Nothing is sent.",
+        json!({"to": addresses.clone(), "cc": addresses, "subject": subject, "body": body}),
+        &["to"],
+        Source::Mail,
+        Risk::Change,
+    )]
 }
 
-/// Gates in their order (private, switched off), then the validator. The
-/// account is looked up afterwards, so an unknown account is the last refusal.
+/// Gates in their order (private, switched off), then the validator.
 pub(super) fn check(
     private: bool,
     enabled: bool,
@@ -284,10 +247,8 @@ impl AppTools for MailSendTools {
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
             let message = live_check(&request.name, &request.args)?;
-            let (_, from) = crate::mail::ask_account(message.account.as_deref())
-                .await
-                .map_err(refusal_of)?;
-            Ok(preview_of(&request.name, &from, &message))
+            let (_, from) = crate::mail::ask_account(None).await.map_err(refusal_of)?;
+            Ok(preview_of(&from, &message))
         })
     }
 
@@ -299,35 +260,20 @@ impl AppTools for MailSendTools {
             // Validated again from the request alone: nothing that was not in
             // the previewed request is read.
             let message = live_check(&request.name, &request.args)?;
-            let (account, _) = crate::mail::ask_account(message.account.as_deref())
-                .await
-                .map_err(refusal_of)?;
-            let content = if request.name == SEND {
-                crate::mail::ask_send(
-                    &account,
-                    &message.to,
-                    &message.cc,
-                    &message.subject,
-                    &message.body,
-                )
-                .await
-                .map_err(|_| ToolRefusal::Unavailable)?;
-                "Sent.".to_owned()
-            } else {
-                if !crate::mail::ask_open_compose(
-                    &self.app,
-                    &message.to,
-                    &message.cc,
-                    &message.subject,
-                    &message.body,
-                ) {
-                    return Err(ToolRefusal::Unavailable);
-                }
-                "Opened an unsent email for the person to review and send.".to_owned()
-            };
+            crate::mail::ask_account(None).await.map_err(refusal_of)?;
+            if !crate::mail::ask_open_compose(
+                &self.app,
+                &message.to,
+                &message.cc,
+                &message.subject,
+                &message.body,
+            ) {
+                return Err(ToolRefusal::Unavailable);
+            }
+            let content = "Opened an unsent email for the person to review and send.";
             debug_assert!(content.len() <= MAX_RESULT_BYTES);
             Ok(ToolOutput {
-                content,
+                content: content.to_owned(),
                 undo: None,
             })
         })
@@ -338,7 +284,7 @@ impl AppTools for MailSendTools {
 mod tests {
     use super::*;
 
-    fn send(extra: Value) -> Value {
+    fn call(extra: Value) -> Value {
         let mut args = json!({
             "to": ["ann@example.com"],
             "subject": "Hello",
@@ -352,21 +298,16 @@ mod tests {
 
     #[test]
     fn a_normal_message_passes_and_keeps_its_fields() {
-        let message = validate(
-            SEND,
-            &send(json!({"cc": ["bob@example.org"], "account": "m1"})),
-        )
-        .unwrap();
+        let message = validate(COMPOSE, &call(json!({"cc": ["bob@example.org"]}))).unwrap();
         assert_eq!(message.to, ["ann@example.com"]);
         assert_eq!(message.cc, ["bob@example.org"]);
         assert_eq!(message.subject, "Hello");
         assert_eq!(message.body, "Hi Ann,\nsee you at 10.\n");
-        assert_eq!(message.account.as_deref(), Some("m1"));
     }
 
     #[test]
     fn spaces_around_an_address_are_trimmed_before_it_is_checked() {
-        let message = validate(SEND, &send(json!({"to": ["  ann@example.com\t"]}))).unwrap();
+        let message = validate(COMPOSE, &call(json!({"to": ["  ann@example.com\t"]}))).unwrap();
         assert_eq!(message.to, ["ann@example.com"]);
     }
 
@@ -402,7 +343,7 @@ mod tests {
             &too_long,
         ] {
             assert_eq!(
-                validate(SEND, &send(json!({"to": [bad]}))),
+                validate(COMPOSE, &call(json!({"to": [bad]}))),
                 Err(ToolRefusal::Argument("to")),
                 "{bad:?}"
             );
@@ -422,40 +363,40 @@ mod tests {
     #[test]
     fn recipients_are_bounded_and_duplicates_are_merged() {
         let twenty: Vec<String> = (0..20).map(|n| format!("u{n}@example.com")).collect();
-        assert!(validate(SEND, &send(json!({"to": twenty}))).is_ok());
+        assert!(validate(COMPOSE, &call(json!({"to": twenty}))).is_ok());
         let twenty_one: Vec<String> = (0..21).map(|n| format!("u{n}@example.com")).collect();
         assert_eq!(
-            validate(SEND, &send(json!({"to": twenty_one}))),
+            validate(COMPOSE, &call(json!({"to": twenty_one}))),
             Err(ToolRefusal::Argument("to"))
         );
         let split_to: Vec<String> = (0..11).map(|n| format!("t{n}@example.com")).collect();
         let split_cc: Vec<String> = (0..10).map(|n| format!("c{n}@example.com")).collect();
         assert_eq!(
-            validate(SEND, &send(json!({"to": split_to, "cc": split_cc}))),
+            validate(COMPOSE, &call(json!({"to": split_to, "cc": split_cc}))),
             Err(ToolRefusal::Invalid),
             "to and cc together"
         );
         let merged = validate(
-            SEND,
-            &send(json!({"to": ["A@Example.com", "a@example.com", " b@example.com "], "cc": ["B@EXAMPLE.COM", "c@example.com"]})),
+            COMPOSE,
+            &call(json!({"to": ["A@Example.com", "a@example.com", " b@example.com "], "cc": ["B@EXAMPLE.COM", "c@example.com"]})),
         )
         .unwrap();
         assert_eq!(merged.to, ["A@Example.com", "b@example.com"]);
         assert_eq!(merged.cc, ["c@example.com"]);
         assert_eq!(
-            validate(SEND, &send(json!({"to": []}))),
+            validate(COMPOSE, &call(json!({"to": []}))),
             Err(ToolRefusal::Argument("to"))
         );
         assert_eq!(
-            validate(SEND, &json!({"subject": "x"})),
+            validate(COMPOSE, &json!({"subject": "x"})),
             Err(ToolRefusal::Argument("to"))
         );
         assert_eq!(
-            validate(SEND, &send(json!({"to": "ann@example.com"}))),
+            validate(COMPOSE, &call(json!({"to": "ann@example.com"}))),
             Err(ToolRefusal::Argument("to"))
         );
         assert_eq!(
-            validate(SEND, &send(json!({"cc": "x@y.zz"}))),
+            validate(COMPOSE, &call(json!({"cc": "x@y.zz"}))),
             Err(ToolRefusal::Argument("cc"))
         );
     }
@@ -463,47 +404,55 @@ mod tests {
     #[test]
     fn subject_and_body_are_bounded_and_clean() {
         assert_eq!(
-            validate(SEND, &send(json!({"subject": "a\rb"}))),
+            validate(COMPOSE, &call(json!({"subject": "a\rb"}))),
             Err(ToolRefusal::Argument("subject"))
         );
         assert_eq!(
-            validate(SEND, &send(json!({"subject": "a\nb"}))),
+            validate(COMPOSE, &call(json!({"subject": "a\nb"}))),
             Err(ToolRefusal::Argument("subject"))
         );
         assert_eq!(
-            validate(SEND, &send(json!({"subject": "a\tb"}))),
+            validate(COMPOSE, &call(json!({"subject": "a\tb"}))),
             Err(ToolRefusal::Argument("subject"))
         );
         assert_eq!(
-            validate(SEND, &send(json!({"subject": "s".repeat(201)}))),
+            validate(COMPOSE, &call(json!({"subject": "s".repeat(201)}))),
             Err(ToolRefusal::Argument("subject"))
         );
-        assert!(validate(SEND, &send(json!({"subject": "s".repeat(200)}))).is_ok());
-        assert!(validate(SEND, &send(json!({"body": "x".repeat(MAX_BODY_BYTES)}))).is_ok());
+        assert!(validate(COMPOSE, &call(json!({"subject": "s".repeat(200)}))).is_ok());
+        assert!(validate(COMPOSE, &call(json!({"body": "x".repeat(MAX_BODY_BYTES)}))).is_ok());
         assert_eq!(
-            validate(SEND, &send(json!({"body": "x".repeat(MAX_BODY_BYTES + 1)}))),
+            validate(
+                COMPOSE,
+                &call(json!({"body": "x".repeat(MAX_BODY_BYTES + 1)}))
+            ),
             Err(ToolRefusal::Argument("body"))
         );
         for bad in ["a\rb", "a\u{7}b", "a\u{0}b", "a\u{1b}[31m"] {
             assert_eq!(
-                validate(SEND, &send(json!({"body": bad}))),
+                validate(COMPOSE, &call(json!({"body": bad}))),
                 Err(ToolRefusal::Argument("body")),
                 "{bad:?}"
             );
         }
-        assert!(validate(SEND, &send(json!({"body": "tab\there\nnext"}))).is_ok());
+        assert!(validate(COMPOSE, &call(json!({"body": "tab\there\nnext"}))).is_ok());
         assert_eq!(
-            validate(SEND, &send(json!({"subject": "", "body": "  \n"}))),
+            validate(COMPOSE, &call(json!({"subject": "", "body": "  \n"}))),
             Err(ToolRefusal::Invalid),
             "empty subject and body"
         );
-        assert!(validate(SEND, &send(json!({"subject": "", "body": "only body"}))).is_ok());
-        assert!(validate(SEND, &send(json!({"subject": "only subject", "body": ""}))).is_ok());
+        assert!(validate(COMPOSE, &call(json!({"subject": "", "body": "only body"}))).is_ok());
+        assert!(validate(
+            COMPOSE,
+            &call(json!({"subject": "only subject", "body": ""}))
+        )
+        .is_ok());
     }
 
     #[test]
-    fn bcc_attachments_reply_to_and_unknown_keys_are_refused() {
+    fn hidden_recipients_attachments_account_and_unknown_keys_are_refused() {
         for key in [
+            "account",
             "bcc",
             "attachments",
             "attachment",
@@ -515,34 +464,25 @@ mod tests {
             "extra",
         ] {
             assert_eq!(
-                validate(SEND, &send(json!({ key: ["x@y.zz"] }))),
-                Err(ToolRefusal::Invalid),
-                "{key}"
-            );
-            assert_eq!(
-                validate(COMPOSE, &send(json!({ key: ["x@y.zz"] }))),
+                validate(COMPOSE, &call(json!({ key: ["x@y.zz"] }))),
                 Err(ToolRefusal::Invalid),
                 "{key}"
             );
         }
         assert_eq!(
-            validate(COMPOSE, &send(json!({"account": "m1"}))),
+            validate("mail_send", &call(json!({}))),
             Err(ToolRefusal::Invalid),
-            "compose takes no account"
+            "the send tool is not declared here"
         );
-        assert_eq!(
-            validate("mail_reply", &send(json!({}))),
-            Err(ToolRefusal::Invalid)
-        );
-        assert_eq!(validate(SEND, &Value::Null), Err(ToolRefusal::Invalid));
+        assert_eq!(validate(COMPOSE, &Value::Null), Err(ToolRefusal::Invalid));
     }
 
     #[test]
     fn the_preview_rows_are_exactly_the_request_fields() {
-        let args = send(json!({"cc": ["bob@example.org"]}));
-        let message = validate(SEND, &args).unwrap();
-        let preview = preview_of(SEND, "me@example.net", &message);
-        assert_eq!(preview.label, "Send an email");
+        let args = call(json!({"cc": ["bob@example.org"]}));
+        let message = validate(COMPOSE, &args).unwrap();
+        let preview = preview_of("me@example.net", &message);
+        assert_eq!(preview.label, "Open an unsent email");
         assert_eq!(
             preview.rows,
             [
@@ -556,83 +496,59 @@ mod tests {
         assert_eq!(preview.body.as_deref(), Some("Hi Ann,\nsee you at 10.\n"));
         // Cc is left out when empty.
         let plain = preview_of(
-            SEND,
             "me@example.net",
-            &validate(SEND, &send(json!({}))).unwrap(),
+            &validate(COMPOSE, &call(json!({}))).unwrap(),
         );
         assert!(plain.rows.iter().all(|(name, _)| name != "Cc"));
-        assert_eq!(
-            preview_of(
-                COMPOSE,
-                "me@example.net",
-                &validate(COMPOSE, &send(json!({}))).unwrap()
-            )
-            .label,
-            "Open an unsent email"
-        );
     }
 
     #[test]
     fn two_identical_requests_have_identical_previews() {
-        let args = send(
+        let args = call(
             json!({"cc": ["bob@example.org", "BOB@example.org"], "to": ["ann@example.com", "ANN@example.com"]}),
         );
-        let first = preview_of(SEND, "me@example.net", &validate(SEND, &args).unwrap());
-        let second = preview_of(
-            SEND,
-            "me@example.net",
-            &validate(SEND, &args.clone()).unwrap(),
-        );
+        let first = preview_of("me@example.net", &validate(COMPOSE, &args).unwrap());
+        let second = preview_of("me@example.net", &validate(COMPOSE, &args.clone()).unwrap());
         assert_eq!(first, second);
         // The preview is built from the validated message, so a duplicate
-        // never appears twice and what is shown is what would be sent.
+        // never appears twice and what is shown is what would be opened.
         assert_eq!(first.rows[1].1, "ann@example.com");
     }
 
     #[test]
     fn the_gates_are_private_then_disabled_then_the_arguments() {
-        for tool in [COMPOSE, SEND] {
-            assert_eq!(
-                check(true, true, tool, &json!({"junk": 1})).map(|_| ()),
-                Err(ToolRefusal::Private),
-                "{tool}"
-            );
-            assert_eq!(
-                check(true, false, tool, &send(json!({}))).map(|_| ()),
-                Err(ToolRefusal::Private),
-                "{tool}"
-            );
-            assert_eq!(
-                check(false, false, tool, &json!({"junk": 1})).map(|_| ()),
-                Err(ToolRefusal::Disabled),
-                "{tool}"
-            );
-            assert_eq!(
-                check(false, true, tool, &json!({"junk": 1})).map(|_| ()),
-                Err(ToolRefusal::Invalid),
-                "{tool}"
-            );
-        }
-        assert!(check(false, true, SEND, &send(json!({}))).is_ok());
+        assert_eq!(
+            check(true, true, COMPOSE, &json!({"junk": 1})).map(|_| ()),
+            Err(ToolRefusal::Private)
+        );
+        assert_eq!(
+            check(true, false, COMPOSE, &call(json!({}))).map(|_| ()),
+            Err(ToolRefusal::Private)
+        );
+        assert_eq!(
+            check(false, false, COMPOSE, &json!({"junk": 1})).map(|_| ()),
+            Err(ToolRefusal::Disabled)
+        );
+        assert_eq!(
+            check(false, true, COMPOSE, &json!({"junk": 1})).map(|_| ()),
+            Err(ToolRefusal::Invalid)
+        );
+        assert!(check(false, true, COMPOSE, &call(json!({}))).is_ok());
     }
 
     #[test]
-    fn compose_is_a_change_and_send_is_outward_with_closed_schemas() {
+    fn compose_is_a_change_with_a_closed_schema_and_no_hidden_field() {
         let specs = tool_specs();
+        assert_eq!(specs.len(), 1);
         assert_eq!(
             (specs[0].def.name.as_str(), specs[0].risk),
             (COMPOSE, Risk::Change)
         );
-        assert_eq!(
-            (specs[1].def.name.as_str(), specs[1].risk),
-            (SEND, Risk::Outward)
-        );
-        for tool in &specs {
-            assert_eq!(tool.source, Source::Mail);
-            assert_eq!(tool.def.schema["additionalProperties"], json!(false));
-            let properties = tool.def.schema["properties"].as_object().unwrap();
-            assert!(!properties.contains_key("bcc"));
-            assert!(!properties.contains_key("attachments"));
+        assert_eq!(specs[0].source, Source::Mail);
+        assert_eq!(specs[0].def.schema["additionalProperties"], json!(false));
+        let properties = specs[0].def.schema["properties"].as_object().unwrap();
+        for hidden in ["account", "bcc", "attachments"] {
+            assert!(!properties.contains_key(hidden), "{hidden}");
         }
     }
 }
