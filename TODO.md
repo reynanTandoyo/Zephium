@@ -25394,8 +25394,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1326, T-1327, T-1328, T-1329
 
 ### T-1326 · AI coverage 1a: the approved list as a table in Rust
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1326-claude
+- claimed: 2026-12-28T00:10+01:00
+- session: 70ea7895-a16e-42f3-9027-ae052fbdf1b7
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: Gaps are found only when the person hits them.
@@ -25455,8 +25457,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1329 · AI coverage 1d: find clicks that run no command
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1329-claude
 - priority: P1 · difficulty: 2 · type: chore · area: ai-apps
 - milestone: T-1280
 - why: DEC-133: everything that can be clicked has a command.
@@ -25470,8 +25472,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Add a todo task for each real gap. Change no code.
 - accept: The document lists every gap, or says that there is none.
 - verify: node -e "process.exit(require('fs').readFileSync('docs/fork-ai-coverage.md','utf8').includes('## Clicks without a command')?0:1)"
+- commit: a3d2152eaba0621f14850d6d44c05065cbb061f5
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1329-claude): verify deferred
+- note (2026-12-28, phase-T-1329-claude): done — Added section 'Clicks without a command' to docs/fork-ai-coverage.md: clipboard copies, reader read aloud, work note colour; follow-up tasks added. Docs only, no tests run.
 
 ### T-1281 · AI coverage 2: three MCP connections (mail, calendar, browser), one engine, few tools
 - status: open
@@ -27296,6 +27302,33 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+
+### T-1403 · Copy to the clipboard has a command
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- why: DEC-133: everything that can be clicked has a command.
+- summary: Copy Link and the other Copy buttons write the clipboard from the interface only; they should run a command (see docs/fork-ai-coverage.md, Clicks without a command).
+- accept: Every Copy button listed in docs/fork-ai-coverage.md runs a typed command.
+- note (2026-12-28, phase-T-1329-claude): added
+
+### T-1404 · Read aloud in the reader has a command
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- why: DEC-133: everything that can be clicked has a command.
+- summary: Read aloud, Pause and Stop run only in the interface; they should be commands.
+- accept: Reading aloud can be started, paused and stopped by a command.
+- note (2026-12-28, phase-T-1329-claude): added
+
+### T-1405 · The colour of a Work note has a command and is saved with the note
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- why: DEC-133: everything that can be clicked has a command.
+- summary: The note colour is kept only in the interface storage; choosing it should be a command and be stored with the note.
+- accept: Choosing a note colour runs a command and the colour survives a cleared interface storage.
+- note (2026-12-28, phase-T-1329-claude): added
 
 ## Done
 
