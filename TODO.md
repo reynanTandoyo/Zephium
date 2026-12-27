@@ -25301,10 +25301,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1317, T-1318, T-1319
 
 ### T-1317 · Ask Zephium gets the tools to list mail accounts, folders and messages
-- status: claimed
+- status: done
 - owner: phase-T-1317-claude
-- claimed: 2026-12-27T23:08+01:00
-- session: 3a4407ad-ea3b-463b-8a6c-d1519247041b
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1278
 - why: Sorting mail needs the list of folders; without it the AI guesses or gives up.
@@ -25318,7 +25316,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: assist_tools offers mail_accounts, mail_folders, mail_list, mail_label, calendar_calendars and mail_invitation exactly once; the tools offered to outside apps are the same as before (compare the list of names).
 - accept: Asked to list the folders of an account, Ask Zephium has a tool for it. Outside apps see no change.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 1b69db8949b907c95eddf1d0909354c1441d531d
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1317-claude): verify deferred
+- note (2026-12-27, phase-T-1317-claude): done — Ask Zephium offers mail_accounts, mail_folders, mail_list, mail_label, calendar_calendars and mail_invitation once each; the prompt names mail_accounts and mail_folders for moves; outside names unchanged (pinned by a test). Clippy -D warnings on zephium-desktop and the land check pass; cargo test not run here (TEST phase).
 
 ### T-1318 · A shortened list of folders or mails says that it is shortened
 - status: open
