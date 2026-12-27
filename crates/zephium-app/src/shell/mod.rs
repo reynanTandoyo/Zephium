@@ -340,6 +340,8 @@ pub struct Shell {
         std::collections::HashSet<(ProfileId, zephium_core::http_auth::AuthOrigin)>,
     https_first: https_first::HttpsFirst,
     residency: ResidencyState,
+    /// Fork: the start page and own name of each Essential.
+    essential_pages: essential_pages::EssentialPages,
     last_visits: std::collections::HashMap<ItemId, (String, std::time::Instant)>,
     pending_visit_titles: std::collections::HashSet<ItemId>,
     time: time::TimeState,
@@ -634,6 +636,7 @@ impl Shell {
             continued_certificates: std::collections::HashSet::new(),
             https_first: https_first::HttpsFirst::default(),
             residency: ResidencyState::load(&*store),
+            essential_pages: essential_pages::EssentialPages::default(),
             last_visits: std::collections::HashMap::new(),
             pending_visit_titles: std::collections::HashSet::new(),
             window_visible: true,

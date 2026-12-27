@@ -103,13 +103,16 @@ impl Shell {
         if kept {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
-        let inserted = (0..8).any(|_| {
+        let inserted = (0..8).find_map(|_| {
+            let id = ItemId::generate();
             self.items
-                .insert_unloaded_tab(ItemId::generate(), placement, url.clone(), site.title)
+                .insert_unloaded_tab(id, placement, url.clone(), site.title)
+                .then_some(id)
         });
-        if !inserted {
+        let Some(id) = inserted else {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
-        }
+        };
+        self.remember_essential(id, &url, None);
         self.seed_kept_site_mark(profile, &url, site.mark);
         mutation_result(self.commit(Vec::new()))
     }
@@ -147,6 +150,7 @@ impl Shell {
         }
         self.cancel_favicon_attempt(kept);
         self.new_tab_destinations.remove(&kept);
+        self.forget_essential(kept);
         let fx = self.items.remove(kept);
         mutation_result(self.commit(fx))
     }
@@ -175,10 +179,14 @@ impl Shell {
                 continue;
             }
             let title = zephium_core::item::sanitize_page_title(&site.title);
-            if (0..8).any(|_| {
+            let inserted = (0..8).find_map(|_| {
+                let id = ItemId::generate();
                 self.items
-                    .insert_unloaded_tab(ItemId::generate(), placement, url.clone(), &title)
-            }) {
+                    .insert_unloaded_tab(id, placement, url.clone(), &title)
+                    .then_some(id)
+            });
+            if let Some(id) = inserted {
+                self.remember_essential(id, &url, None);
                 added += 1;
             }
         }

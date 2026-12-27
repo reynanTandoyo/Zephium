@@ -1,9 +1,10 @@
 //! Fork: the start page and own name of each Essential.
-#![cfg_attr(not(test), expect(dead_code, reason = "used by T-1266 part 1c"))]
 
 use std::collections::BTreeMap;
 
 use zephium_core::ids::ItemId;
+
+use super::Shell;
 
 /// The app setting that holds every Essential's start page and own name.
 pub(super) const ESSENTIAL_PAGES_SETTING: &str = "fork.essential_pages";
@@ -101,6 +102,7 @@ impl EssentialPages {
 
     /// Keeps only the Essentials `keep` accepts. An entry whose key is not an
     /// id is dropped as well.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by T-1311"))]
     pub(super) fn retain(&mut self, mut keep: impl FnMut(ItemId) -> bool) {
         self.pages
             .retain(|key, _| ItemId::parse(key).is_some_and(&mut keep));
@@ -123,6 +125,7 @@ impl EssentialPages {
     /// Reads the setting text. Never fails: text that is too long or is not a
     /// JSON object gives an empty list, and an entry without a valid id and
     /// start page is left out. A name goes through `own_name`.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by T-1311"))]
     pub(super) fn from_setting(text: &str) -> Self {
         let mut pages = Self::default();
         if text.len() > MAX_SETTING_BYTES {
@@ -151,6 +154,65 @@ impl EssentialPages {
             pages.set(id, EssentialPage { url, name });
         }
         pages
+    }
+}
+
+impl Shell {
+    /// Fork: remembers `url` as the start page of Essential `id`, with the name
+    /// the person gave it. Nothing is remembered in a private window, for an
+    /// item outside every profile, or for an address that is not a plain web
+    /// address.
+    pub(super) fn remember_essential(&mut self, id: ItemId, url: &url::Url, name: Option<String>) {
+        let Some(profile) = self.profile_of_item(id) else {
+            return;
+        };
+        if self.incognito_profile(profile) {
+            return;
+        }
+        let Some(page) = start_page(url.as_str()) else {
+            return;
+        };
+        let name = name.as_deref().and_then(own_name);
+        let entry = EssentialPage { url: page, name };
+        if self.essential_pages.set(id, entry) {
+            self.save_essential_pages();
+        }
+    }
+
+    /// Fork: forgets the start page of Essential `id`, and saves the list when
+    /// it had one.
+    pub(super) fn forget_essential(&mut self, id: ItemId) {
+        if self.essential_pages.remove(id).is_some() {
+            self.save_essential_pages();
+        }
+    }
+
+    /// Fork: an Essential made from a tab keeps the address that tab has now.
+    /// One already kept keeps its first address, so a reorder changes nothing.
+    pub(super) fn remember_tab_essential(&mut self, id: ItemId) {
+        if self.essential_pages.get(id).is_some() {
+            return;
+        }
+        if let Some(url) = self.items.tab(id).and_then(|tab| tab.url.clone()) {
+            self.remember_essential(id, &url, None);
+        }
+    }
+
+    /// Fork: the start page of Essential `id`: the address it was made with,
+    /// else the address of its tab.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used by T-1310"))]
+    pub(super) fn start_page_of(&self, id: ItemId) -> Option<url::Url> {
+        self.essential_pages
+            .get(id)
+            .map(|page| page.url.clone())
+            .or_else(|| self.items.tab(id)?.url.clone())
+    }
+
+    fn save_essential_pages(&mut self) {
+        let _ = self.store.set_app_setting(
+            ESSENTIAL_PAGES_SETTING.into(),
+            self.essential_pages.to_setting(),
+        );
     }
 }
 

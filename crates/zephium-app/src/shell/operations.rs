@@ -173,6 +173,8 @@ impl Shell {
                         OperationReason::InvalidInput,
                     );
                 }
+                // A tab in a group is no longer an Essential.
+                self.forget_essential(id);
                 // Fork (T-967): the split partner follows.
                 self.keep_split_together(id);
                 return mutation_result(self.commit(Vec::new()));
@@ -181,7 +183,10 @@ impl Shell {
         if !self.items.move_tab_to_root(id, placement, before) {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         }
-        if !essential {
+        if essential {
+            self.remember_tab_essential(id);
+        } else {
+            self.forget_essential(id);
             // Fork (T-967): the split partner follows.
             self.keep_split_together(id);
         }

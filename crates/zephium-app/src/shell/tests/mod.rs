@@ -2816,6 +2816,7 @@ mod blocker;
 mod bootstrap;
 mod browsing_data;
 mod engine_events;
+mod essential_pages;
 mod export;
 mod extension_actions;
 mod extension_browser_requests;
