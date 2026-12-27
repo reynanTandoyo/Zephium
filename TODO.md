@@ -25238,8 +25238,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1315, T-1316
 
 ### T-1315 · Ask Zephium: the choice to leave a website out lasts for the whole chat
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1315-claude
+- claimed: 2026-12-27T23:08+01:00
+- session: f3dde17b-7b28-49c7-be2c-501b1a185870
 - priority: P1 · difficulty: 1 · type: bug · area: features/assist
 - milestone: T-1277
 - why: The page goes along although the person took it off; that is a privacy matter.
@@ -25289,8 +25291,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1317, T-1318, T-1319
 
 ### T-1317 · Ask Zephium gets the tools to list mail accounts, folders and messages
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1317-claude
+- claimed: 2026-12-27T23:08+01:00
+- session: 3a4407ad-ea3b-463b-8a6c-d1519247041b
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1278
 - why: Sorting mail needs the list of folders; without it the AI guesses or gives up.
@@ -27063,14 +27067,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): done — Done with phase 2.2.0. Final full run 62.6 min (30.1 before; Cargo recompiled 143 crates after the phase update and the phase project worked beside it), 1 failure = a time limit test, fixed. All 2177 groups have passed; the last run picks 8 groups in 45 s. Settings size test 146 s to 43 s. No test deleted.
 
 ### T-1308 · Undo in Ask Zephium works
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1308-claude
+- claimed: 2026-12-27T23:09+01:00
+- session: 23b8c312-deaa-4867-8878-6cc322bd8460
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1276
 - why: The Undo button on the cards for settings, bookmarks, notes, tasks and tabs does nothing today: assist_undo_change always answers no.
 - summary: The five tools record how to put things back, and the button does it.
 - final: Connects five tools, the chat and the card; the agent has to decide where the state is kept.
-- files: desktop/src/assist_v2.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/undo.rs,crates/zephium-work-composition/src/page_assist/mod.rs,desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/notes.rs,desktop/src/assist_tools/tasks.rs,desktop/src/assist_tools/browser.rs,frame/src/features/assist/components/blocks/ToolBlock.svelte
+- files: desktop/src/assist_v2.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/undo.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tests.rs,desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/notes.rs,desktop/src/assist_tools/tasks.rs,desktop/src/assist_tools/browser.rs,desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/pdf.rs,desktop/src/assist_tools/sandbox.rs,desktop/src/assist_tools/calendar_read.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,desktop/src/mcp_server/tools/browse.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/calendar.rs,desktop/src/mcp_server/tools/invitation.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/mail_write.rs,frame/src/features/assist/components/blocks/ToolBlock.svelte
 - read: desktop/src/mcp_server/undo.rs
 - steps:
   1. ToolOutput gets `undo: Option<UndoAction>` (default none). The five tools fill it with the state before the call.
@@ -27081,6 +27087,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Let the AI change a setting, press Undo: the old value is back.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): forced set (owner was phase-T-1308-claude)
 
 ### T-1397 · History for outside AI apps 1: store the permission for each app
 - status: open
