@@ -1,9 +1,11 @@
 //! The bridge handshake (T-989): one JSON line each way, at most
 //! [`MAX_HANDSHAKE_LINE`] bytes, within [`HANDSHAKE_DEADLINE`].
 //!
-//! 1. bridge -> `{"zephium_mcp":1,"app":"<app id>"}`
+//! 1. bridge -> `{"zephium_mcp":1,"app":"<app id>"}`, with `"area":"<area>"`
+//!    (`mail`, `calendar` or `browser`) for a connection to one area only
 //! 2. server -> `{"nonce":"<64 hex>"}`, or `{"ok":false,"refused":"<code>"}`
-//! 3. bridge -> `{"proof":"<hex HMAC-SHA256 of the nonce under the app key>"}`
+//! 3. bridge -> `{"proof":"<hex HMAC-SHA256 of the nonce under the app key>"}`;
+//!    with an area, of the nonce, `|` and the area
 //! 4. server -> `{"ok":true}`, or `{"ok":false,"refused":"bad_key"}`
 //!
 //! The key never travels. Refusals are a closed set of codes; no free text
@@ -16,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use super::keys::{app_id_ok, new_nonce, nonce_ok, AppKey};
+use super::policy::Area;
 
 /// One handshake line, newline included, at most.
 pub const MAX_HANDSHAKE_LINE: usize = 512;
@@ -31,6 +34,26 @@ const VERSION: u8 = 1;
 pub struct Hello {
     pub zephium_mcp: u8,
     pub app: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
+}
+
+/// The area of a wire name; `None` for any other text.
+pub fn area_of(name: &str) -> Option<Area> {
+    match name {
+        "mail" => Some(Area::Mail),
+        "calendar" => Some(Area::Calendar),
+        "browser" => Some(Area::Browse),
+        _ => None,
+    }
+}
+
+/// What the proof covers: the nonce and, when there is one, the area.
+fn proven(nonce: &str, area: Option<&str>) -> String {
+    match area {
+        Some(area) => format!("{nonce}|{area}"),
+        None => nonce.to_owned(),
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -162,7 +185,7 @@ async fn serve<R, W>(
     writer: &mut W,
     admit: impl Fn() -> Result<(), HandshakeRefusal>,
     lookup: impl FnOnce(&str) -> Result<AppKey, HandshakeRefusal>,
-) -> Result<String, HandshakeRefusal>
+) -> Result<(String, Option<Area>), HandshakeRefusal>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -174,6 +197,10 @@ where
     if !app_id_ok(&hello.app) {
         return Err(HandshakeRefusal::Malformed);
     }
+    let area = match hello.area.as_deref() {
+        Some(name) => Some(area_of(name).ok_or(HandshakeRefusal::Malformed)?),
+        None => None,
+    };
     admit()?;
     let key = lookup(&hello.app)?;
     let nonce = new_nonce().ok_or(HandshakeRefusal::Busy)?;
@@ -186,7 +213,8 @@ where
     .await?;
     let proof: Proof = serde_json::from_slice(&read_line(reader).await?)
         .map_err(|_| HandshakeRefusal::Malformed)?;
-    if !key.verify(&hello.app, &nonce, &proof.proof) {
+    let signed = proven(&nonce, hello.area.as_deref());
+    if !key.verify(&hello.app, &signed, &proof.proof) {
         return Err(HandshakeRefusal::BadKey);
     }
     write_line(
@@ -197,11 +225,11 @@ where
         },
     )
     .await?;
-    Ok(hello.app)
+    Ok((hello.app, area))
 }
 
 /// Runs the server side on one connection and returns the app id that proved
-/// its key. `admit` checks the switch, Stop all, the private window and the
+/// its key, with the area it asked for. `admit` checks the switch, Stop all, the private window and the
 /// session limits before the key is even looked up; `lookup` gives the key of
 /// an app id. On every refusal one `{"ok":false,"refused":code}` line is
 /// written when the writer still works, in place of the next message.
@@ -210,7 +238,7 @@ pub async fn server_handshake<R, W>(
     writer: &mut W,
     admit: impl Fn() -> Result<(), HandshakeRefusal>,
     lookup: impl FnOnce(&str) -> Result<AppKey, HandshakeRefusal>,
-) -> Result<String, HandshakeRefusal>
+) -> Result<(String, Option<Area>), HandshakeRefusal>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -224,7 +252,7 @@ async fn server_handshake_within<R, W>(
     writer: &mut W,
     admit: impl Fn() -> Result<(), HandshakeRefusal>,
     lookup: impl FnOnce(&str) -> Result<AppKey, HandshakeRefusal>,
-) -> Result<String, HandshakeRefusal>
+) -> Result<(String, Option<Area>), HandshakeRefusal>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -305,8 +333,9 @@ pub fn client_handshake<S: Read + Write>(
     stream: &mut S,
     app_id: &str,
     key: &AppKey,
+    area: Option<&str>,
 ) -> Result<(), HandshakeRefusal> {
-    client_handshake_within(HANDSHAKE_DEADLINE, stream, app_id, key)
+    client_handshake_within(HANDSHAKE_DEADLINE, stream, app_id, key, area)
 }
 
 fn client_handshake_within<S: Read + Write>(
@@ -314,8 +343,9 @@ fn client_handshake_within<S: Read + Write>(
     stream: &mut S,
     app_id: &str,
     key: &AppKey,
+    area: Option<&str>,
 ) -> Result<(), HandshakeRefusal> {
-    if !app_id_ok(app_id) {
+    if !app_id_ok(app_id) || area.is_some_and(|name| area_of(name).is_none()) {
         return Err(HandshakeRefusal::Malformed);
     }
     let started = Instant::now();
@@ -324,6 +354,7 @@ fn client_handshake_within<S: Read + Write>(
         &Hello {
             zephium_mcp: VERSION,
             app: app_id.to_owned(),
+            area: area.map(str::to_owned),
         },
     )?;
     let line = read_line_sync(stream, started, deadline)?;
@@ -338,7 +369,7 @@ fn client_handshake_within<S: Read + Write>(
     write_line_sync(
         stream,
         &Proof {
-            proof: key.proof(app_id, &challenge.nonce),
+            proof: key.proof(app_id, &proven(&challenge.nonce, area)),
         },
     )?;
     let line = read_line_sync(stream, started, deadline)?;
@@ -374,7 +405,7 @@ mod tests {
         client_key: AppKey,
         client_app: &'static str,
     ) -> (
-        Result<String, HandshakeRefusal>,
+        Result<(String, Option<Area>), HandshakeRefusal>,
         Result<(), HandshakeRefusal>,
     ) {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -397,7 +428,7 @@ mod tests {
             stream
                 .set_read_timeout(Some(Duration::from_secs(5)))
                 .expect("timeout");
-            client_handshake(&mut stream, client_app, &client_key)
+            client_handshake(&mut stream, client_app, &client_key, None)
         });
         (server.await.expect("server"), client.await.expect("client"))
     }
@@ -406,7 +437,7 @@ mod tests {
     async fn full_handshake_with_the_right_key() {
         let key = key();
         let (server, client) = pair(|| Ok(()), key.clone(), key, APP).await;
-        assert_eq!(server, Ok(APP.to_owned()));
+        assert_eq!(server, Ok((APP.to_owned(), None)));
         assert_eq!(client, Ok(()));
     }
 
@@ -443,7 +474,7 @@ mod tests {
     async fn raw_server(
         input: &[u8],
         deadline: Duration,
-    ) -> (Result<String, HandshakeRefusal>, String) {
+    ) -> (Result<(String, Option<Area>), HandshakeRefusal>, String) {
         let (mut test_side, server_side) = duplex(4096);
         let (read, mut write) = split(server_side);
         let mut read = BufReader::new(read);
@@ -560,7 +591,7 @@ mod tests {
             .set_read_timeout(Some(Duration::from_millis(100)))
             .expect("timeout");
         let started = Instant::now();
-        let result = client_handshake(&mut stream, APP, &key());
+        let result = client_handshake(&mut stream, APP, &key(), None);
         assert_eq!(result, Err(HandshakeRefusal::Malformed));
         assert!(started.elapsed() < HANDSHAKE_DEADLINE);
         drop(listener);
@@ -590,7 +621,7 @@ mod tests {
     fn slow_server_hits_the_client_deadline() {
         let started = Instant::now();
         let result =
-            client_handshake_within(Duration::from_millis(100), &mut Dripping, APP, &key());
+            client_handshake_within(Duration::from_millis(100), &mut Dripping, APP, &key(), None);
         assert_eq!(result, Err(HandshakeRefusal::Malformed));
         assert!(started.elapsed() < Duration::from_secs(2));
     }
@@ -647,7 +678,7 @@ mod tests {
                 output: Vec::new(),
             };
             assert_eq!(
-                client_handshake(&mut stream, APP, &key()),
+                client_handshake(&mut stream, APP, &key(), None),
                 Err(expected),
                 "{reply}"
             );
@@ -663,7 +694,7 @@ mod tests {
             input: Cursor::new(reply.into_bytes()),
             output: Vec::new(),
         };
-        assert_eq!(client_handshake(&mut stream, APP, &key), Ok(()));
+        assert_eq!(client_handshake(&mut stream, APP, &key, None), Ok(()));
         let sent = String::from_utf8(stream.output).expect("utf8");
         assert!(!sent.contains(&key.to_hex()));
         assert!(sent.contains(&key.proof(APP, &nonce)));
@@ -676,10 +707,57 @@ mod tests {
             output: Vec::new(),
         };
         assert_eq!(
-            client_handshake(&mut stream, "nope", &key()),
+            client_handshake(&mut stream, "nope", &key(), None),
             Err(HandshakeRefusal::Malformed)
         );
         assert!(stream.output.is_empty());
+    }
+
+    /// The server's answer to a hello with `area` and a proof over `signed`.
+    async fn area_server(
+        area: &str,
+        signed: Option<&str>,
+    ) -> Result<(String, Option<Area>), HandshakeRefusal> {
+        let key = key();
+        let (test_side, server_side) = duplex(4096);
+        let (read, mut write) = split(server_side);
+        let mut read = BufReader::new(read);
+        let (test_read, mut test_write) = split(test_side);
+        let mut test_read = BufReader::new(test_read);
+        let server_key = key.clone();
+        let bridge = async {
+            let hello = format!("{{\"zephium_mcp\":1,\"app\":\"{APP}\",\"area\":\"{area}\"}}\n");
+            test_write.write_all(hello.as_bytes()).await.expect("write");
+            let mut line = String::new();
+            test_read.read_line(&mut line).await.expect("read");
+            if let Ok(challenge) = serde_json::from_str::<Challenge>(&line) {
+                let proof = key.proof(APP, &proven(&challenge.nonce, signed));
+                let proof = format!("{{\"proof\":\"{proof}\"}}\n");
+                test_write.write_all(proof.as_bytes()).await.expect("write");
+            }
+        };
+        let server = server_handshake(&mut read, &mut write, || Ok(()), |_| Ok(server_key));
+        tokio::join!(server, bridge).0
+    }
+
+    #[tokio::test]
+    async fn the_proof_covers_the_area() {
+        for (name, area) in [
+            ("mail", Area::Mail),
+            ("calendar", Area::Calendar),
+            ("browser", Area::Browse),
+        ] {
+            let server = area_server(name, Some(name)).await;
+            assert_eq!(server, Ok((APP.to_owned(), Some(area))));
+        }
+        for signed in [None, Some("calendar")] {
+            let server = area_server("mail", signed).await;
+            assert_eq!(server, Err(HandshakeRefusal::BadKey));
+        }
+        for name in ["", "browse", "Mail", "all"] {
+            let server = area_server(name, Some(name)).await;
+            assert_eq!(server, Err(HandshakeRefusal::Malformed), "{name}");
+        }
     }
 
     #[test]

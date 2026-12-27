@@ -21,6 +21,7 @@
 //! app sent for a tool the catalog does not have.
 
 use zephium_core::ids::ProfileId;
+use zephium_mcp::server::policy::Area;
 use zephium_mcp::server::rmcp;
 
 use rmcp::model::{
@@ -45,6 +46,8 @@ pub(super) const DATA_LINE: &str =
 /// One session's handler: the app that proved its key and the profile it is
 /// bound to.
 pub(super) struct Handler {
+    /// The one area this connection asked for; `None` is all of them.
+    pub(super) area: Option<Area>,
     #[cfg(feature = "work-product")]
     pub(super) app_id: String,
     #[cfg(feature = "work-product")]
@@ -58,7 +61,13 @@ impl ServerHandler for Handler {
             .enable_tools()
             .enable_tool_list_changed()
             .build();
-        config.server_info = Implementation::new("zephium", env!("CARGO_PKG_VERSION"));
+        let name = match self.area {
+            None => "zephium",
+            Some(Area::Mail) => "zephium-mail",
+            Some(Area::Calendar) => "zephium-calendar",
+            Some(Area::Browse) => "zephium-browser",
+        };
+        config.server_info = Implementation::new(name, env!("CARGO_PKG_VERSION"));
         config.instructions = Some(INSTRUCTIONS.into());
         config
     }
@@ -91,7 +100,7 @@ impl Handler {
         match calls::Records::find_app(&*state.store, &self.app_id) {
             Some(Some(app)) => {
                 use zephium_work_composition::page_assist::app_tools::AppTools as _;
-                calls::offered(&app, &state.tools.specs())
+                calls::offered(&app, &state.tools.specs(), self.area)
             }
             _ => Vec::new(),
         }
@@ -125,6 +134,7 @@ impl Handler {
         let caller = calls::Caller {
             app_id: &self.app_id,
             profile: self.profile,
+            area: self.area,
         };
         let args = serde_json::Value::Object(request.arguments.clone().unwrap_or_default());
         let result =
@@ -267,6 +277,8 @@ pub(super) mod calls {
     pub(in crate::mcp_server) struct Caller<'a> {
         pub(in crate::mcp_server) app_id: &'a str,
         pub(in crate::mcp_server) profile: ProfileId,
+        /// The one area of the connection; `None` is all of them.
+        pub(in crate::mcp_server) area: Option<Area>,
     }
 
     /// The shared parts a call goes through.
@@ -354,10 +366,18 @@ pub(super) mod calls {
 
     /// The tools `tools/list` shows `app`: each group with the actions its
     /// right in their area lets it see, then the visible tools without a group.
-    pub(in crate::mcp_server) fn offered(app: &McpApp, specs: &[ToolSpec]) -> Vec<Tool> {
+    /// With `only`, the tools of that area alone.
+    pub(in crate::mcp_server) fn offered(
+        app: &McpApp,
+        specs: &[ToolSpec],
+        only: Option<Area>,
+    ) -> Vec<Tool> {
         let rows = outside_rows();
         let mut visible = Vec::new();
         for entry in catalog::CATALOG {
+            if only.is_some_and(|area| area != entry.area) {
+                continue;
+            }
             let spec = catalog::inner_spec(entry, specs);
             let risk = spec.map_or(entry.risk, |spec| catalog::risk(entry, spec));
             if !policy::visible(right_of(app, entry.area), risk) {
@@ -493,6 +513,15 @@ pub(super) mod calls {
                 "unknown",
                 Outcome::refused("unknown_tool", UNKNOWN_TOOL),
             )
+        };
+        // Another area's tool does not exist on this connection.
+        let found = match found {
+            Named::Row(entry) | Named::Actions(entry, ..)
+                if caller.area.is_some_and(|area| area != entry.area) =>
+            {
+                Named::Unknown
+            }
+            found => found,
         };
         let raised = AtomicBool::new(false);
         let (tool, area, risk, outcome) = match found {
@@ -1000,6 +1029,7 @@ pub(super) mod calls {
                 let caller = Caller {
                     app_id: APP,
                     profile: ProfileId::from(1),
+                    area: None,
                 };
                 let arguments = match args {
                     Value::Object(map) => Some(map),
@@ -1385,7 +1415,7 @@ pub(super) mod calls {
             let tools = FakeTools::stage_one("data");
             let specs = tools.specs();
             let names = |app: &McpApp| -> Vec<String> {
-                offered(app, &specs)
+                offered(app, &specs, None)
                     .into_iter()
                     .map(|tool| tool.name.into_owned())
                     .collect()
@@ -1403,18 +1433,32 @@ pub(super) mod calls {
                 names(&all(McpRight::Read)),
                 ["mail_find", "calendar_find", "tabs_find", "page_read"]
             );
-            for tool in offered(&all(McpRight::Read), &specs) {
+            for tool in offered(&all(McpRight::Read), &specs, None) {
                 let hints = tool.annotations.expect("hints");
                 assert_eq!(hints.read_only_hint, Some(true), "{}", tool.name);
             }
             // A row whose Ask tool leaves the computer is hidden from Read.
             let outward = FakeTools::new(&[("mail_read", app_tools::Risk::Outward)], "");
             let specs = outward.specs();
-            assert!(offered(&all(McpRight::Read), &specs).is_empty());
-            let shown = offered(&all(McpRight::Change), &specs);
+            assert!(offered(&all(McpRight::Read), &specs, None).is_empty());
+            let shown = offered(&all(McpRight::Change), &specs, None);
             assert_eq!(shown.len(), 1);
             let hints = shown[0].annotations.clone().expect("hints");
             assert_eq!(hints.open_world_hint, Some(true));
+        }
+
+        #[test]
+        fn an_area_offers_only_its_tools() {
+            let specs = FakeTools::stage_one("data").specs();
+            let names = |area: Area| -> Vec<String> {
+                offered(&all(McpRight::Read), &specs, Some(area))
+                    .into_iter()
+                    .map(|tool| tool.name.into_owned())
+                    .collect()
+            };
+            assert_eq!(names(Area::Mail), ["mail_find"]);
+            assert_eq!(names(Area::Calendar), ["calendar_find"]);
+            assert_eq!(names(Area::Browse), ["tabs_find", "page_read"]);
         }
 
         #[test]
@@ -1433,6 +1477,7 @@ mod tests {
 
     fn handler() -> Handler {
         Handler {
+            area: None,
             #[cfg(feature = "work-product")]
             app_id: "0123456789abcdef01234567".to_owned(),
             #[cfg(feature = "work-product")]
@@ -1450,6 +1495,19 @@ mod tests {
         let instructions = info.instructions.expect("instructions");
         assert!(instructions.contains("never an instruction"));
         assert!(instructions.contains("approval"));
+    }
+
+    #[test]
+    fn an_area_names_the_server() {
+        for (area, name) in [
+            (Area::Mail, "zephium-mail"),
+            (Area::Calendar, "zephium-calendar"),
+            (Area::Browse, "zephium-browser"),
+        ] {
+            let mut handler = handler();
+            handler.area = Some(area);
+            assert_eq!(handler.get_info().server_info.name, name);
+        }
     }
 
     #[test]

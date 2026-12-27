@@ -16,7 +16,7 @@ use std::sync::mpsc;
 use std::sync::Arc;
 
 use zephium_mcp::server::endpoint::{self, EndpointRefusal};
-use zephium_mcp::server::handshake::client_handshake;
+use zephium_mcp::server::handshake::{area_of, client_handshake};
 use zephium_mcp::server::keys::{app_id_ok, identity_ok};
 use zephium_mcp::server::limits::MAX_MESSAGE_BYTES;
 
@@ -27,15 +27,17 @@ const PREFIX: &str = "zephium-mcp-bridge";
 /// The exit code of every failure.
 const FAILED: u8 = 2;
 
-/// The two values the bridge needs, taken from the arguments.
+/// The values the bridge needs, taken from the arguments.
 #[derive(Debug, PartialEq, Eq)]
 struct Args {
     identity: String,
     app: String,
+    area: Option<String>,
 }
 
 /// Parses the arguments after the program name. Only this exact form is
-/// accepted: `--mcp-bridge --identity <identity> --app <app-id>`.
+/// accepted: `--mcp-bridge --identity <identity> --app <app-id>`, optionally
+/// followed by `--area <mail|calendar|browser>`.
 fn parse_args<I>(args: I) -> Option<Args>
 where
     I: IntoIterator<Item = OsString>,
@@ -51,10 +53,23 @@ where
     let identity = next("")?;
     next("--app")?;
     let app = next("")?;
+    let area = match args.next() {
+        None => None,
+        Some(flag) if flag == "--area" => {
+            let area = args.next()?.into_string().ok()?;
+            area_of(&area)?;
+            Some(area)
+        }
+        Some(_) => return None,
+    };
     if args.next().is_some() || !identity_ok(&identity) || !app_id_ok(&app) {
         return None;
     }
-    Some(Args { identity, app })
+    Some(Args {
+        identity,
+        app,
+        area,
+    })
 }
 
 fn fail(code: &str) -> ExitCode {
@@ -243,7 +258,7 @@ pub(crate) fn run() -> ExitCode {
         // Not running, or a pipe that cannot be opened: nothing to talk to.
         Err(_) => return fail("not_running"),
     };
-    if let Err(refusal) = client_handshake(&mut &file, &args.app, &key) {
+    if let Err(refusal) = client_handshake(&mut &file, &args.app, &key, args.area.as_deref()) {
         return fail(&format!("refused:{}", refusal.code()));
     }
     match relay(Pipe(Arc::new(file))) {
@@ -277,9 +292,18 @@ mod tests {
             parse_args(exact()),
             Some(Args {
                 identity: IDENTITY.to_owned(),
-                app: APP.to_owned()
+                app: APP.to_owned(),
+                area: None
             })
         );
+    }
+
+    #[test]
+    fn arguments_accept_one_area_at_the_end() {
+        for area in ["mail", "calendar", "browser"] {
+            let args = parse_args([exact(), os(&["--area", area])].concat()).expect("accepted");
+            assert_eq!(args.area.as_deref(), Some(area));
+        }
     }
 
     #[test]
@@ -293,6 +317,10 @@ mod tests {
             // Extra arguments.
             [exact(), os(&["extra"])].concat(),
             [exact(), os(&["--app", APP])].concat(),
+            // A bad, missing or repeated area.
+            [exact(), os(&["--area"])].concat(),
+            [exact(), os(&["--area", "browse"])].concat(),
+            [exact(), os(&["--area", "mail", "extra"])].concat(),
             // Another order, or another flag name.
             os(&["--mcp-bridge", "--app", APP, "--identity", IDENTITY]),
             os(&["--identity", IDENTITY, "--mcp-bridge", "--app", APP]),

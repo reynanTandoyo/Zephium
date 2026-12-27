@@ -161,7 +161,7 @@ mod refusals {
         InFlight, RateLimiter, MAX_MESSAGE_BYTES, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
         RATE_CAPACITY,
     };
-    use zephium_mcp::server::policy::Refusal;
+    use zephium_mcp::server::policy::{Area, Refusal};
     use zephium_mcp::server::rmcp::model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, JsonObject, ListToolsResult,
         PaginatedRequestParams, ServerConfig,
@@ -437,6 +437,20 @@ mod refusals {
             name: &str,
             arguments: Option<JsonObject>,
         ) -> CallToolResult {
+            self.call_in(None, tools, app_id, profile, name, arguments)
+                .await
+        }
+
+        /// The same call path on a connection to one area.
+        async fn call_in(
+            &self,
+            area: Option<Area>,
+            tools: &dyn AppTools,
+            app_id: &str,
+            profile: ProfileId,
+            name: &str,
+            arguments: Option<JsonObject>,
+        ) -> CallToolResult {
             let live = || Live {
                 enabled: self.switch.enabled(),
                 stopped: self.switch.stopped(),
@@ -454,7 +468,11 @@ mod refusals {
                 approval_ttl: self.ttl,
                 deadline: Duration::from_secs(5),
             };
-            let caller = Caller { app_id, profile };
+            let caller = Caller {
+                app_id,
+                profile,
+                area,
+            };
             calls::call(&gate, &caller, name, arguments).await
         }
     }
@@ -465,11 +483,13 @@ mod refusals {
         shared: Arc<Shared>,
         app_id: String,
         profile: ProfileId,
+        area: Option<Area>,
     }
 
     impl ServerHandler for TestHandler {
         fn get_info(&self) -> ServerConfig {
             Handler {
+                area: self.area,
                 #[cfg(feature = "work-product")]
                 app_id: self.app_id.clone(),
                 #[cfg(feature = "work-product")]
@@ -484,7 +504,7 @@ mod refusals {
             _context: RequestContext<RoleServer>,
         ) -> Result<ListToolsResult, ErrorData> {
             let tools = match self.shared.records.find_app(&self.app_id) {
-                Some(Some(app)) => calls::offered(&app, &self.shared.tools.specs()),
+                Some(Some(app)) => calls::offered(&app, &self.shared.tools.specs(), self.area),
                 _ => Vec::new(),
             };
             Ok(ListToolsResult::with_all_items(tools))
@@ -497,7 +517,14 @@ mod refusals {
         ) -> Result<CallToolResponse, ErrorData> {
             let result = self
                 .shared
-                .call(&self.app_id, self.profile, &request.name, request.arguments)
+                .call_in(
+                    self.area,
+                    &self.shared.tools,
+                    &self.app_id,
+                    self.profile,
+                    &request.name,
+                    request.arguments,
+                )
                 .await;
             Ok(result.into())
         }
@@ -566,7 +593,7 @@ mod refusals {
             &self,
             reader: &mut R,
             writer: &mut W,
-        ) -> Result<McpApp, HandshakeRefusal>
+        ) -> Result<(McpApp, Option<Area>), HandshakeRefusal>
         where
             R: AsyncBufRead + Unpin,
             W: AsyncWrite + Unpin,
@@ -592,7 +619,7 @@ mod refusals {
         async fn serve(&self, stream: DuplexStream) {
             let (reader, mut writer) = tokio::io::split(stream);
             let mut reader = BufReader::new(reader);
-            let Ok(app) = self.handshake(&mut reader, &mut writer).await else {
+            let Ok((app, area)) = self.handshake(&mut reader, &mut writer).await else {
                 return;
             };
             let mut ticket = match self.sessions.register(&app.id) {
@@ -607,6 +634,7 @@ mod refusals {
                 shared: Arc::clone(&self.shared),
                 app_id: app.id.clone(),
                 profile: app.profile,
+                area,
             };
             run_session(handler, reader, writer, &mut ticket, &self.peers, &app.id).await;
         }
@@ -724,13 +752,31 @@ mod refusals {
 
         /// The bridge's side of the handshake: the proof, never the key.
         async fn handshake(&mut self, app: &str, key: &AppKey) -> Result<(), String> {
-            self.send(&json!({"zephium_mcp": 1, "app": app})).await;
+            self.handshake_in(app, key, None).await
+        }
+
+        /// The same handshake for a connection to one area, or to all.
+        async fn handshake_in(
+            &mut self,
+            app: &str,
+            key: &AppKey,
+            area: Option<&str>,
+        ) -> Result<(), String> {
+            let mut hello = json!({"zephium_mcp": 1, "app": app});
+            if let Some(area) = area {
+                hello["area"] = json!(area);
+            }
+            self.send(&hello).await;
             let reply = self.line().await.ok_or_else(|| "closed".to_owned())?;
             if let Some(code) = reply.get("refused").and_then(Value::as_str) {
                 return Err(code.to_owned());
             }
             let nonce = reply["nonce"].as_str().expect("a nonce").to_owned();
-            self.send(&json!({"proof": key.proof(app, &nonce)})).await;
+            let signed = match area {
+                Some(area) => format!("{nonce}|{area}"),
+                None => nonce,
+            };
+            self.send(&json!({"proof": key.proof(app, &signed)})).await;
             let reply = self.line().await.ok_or_else(|| "closed".to_owned())?;
             match reply.get("refused").and_then(Value::as_str) {
                 Some(code) => Err(code.to_owned()),
@@ -743,7 +789,16 @@ mod refusals {
 
         /// The handshake, then the MCP `initialize`.
         async fn open(&mut self, app: &str, key: &AppKey) -> Result<(), String> {
-            self.handshake(app, key).await?;
+            self.open_in(app, key, None).await
+        }
+
+        async fn open_in(
+            &mut self,
+            app: &str,
+            key: &AppKey,
+            area: Option<&str>,
+        ) -> Result<(), String> {
+            self.handshake_in(app, key, area).await?;
             let init = self
                 .request(
                     "initialize",
@@ -845,7 +900,10 @@ mod refusals {
         server: &Server,
         app: &str,
         key: &AppKey,
-    ) -> (Result<(), String>, Result<McpApp, HandshakeRefusal>) {
+    ) -> (
+        Result<(), String>,
+        Result<(McpApp, Option<Area>), HandshakeRefusal>,
+    ) {
         let (client, stream) = duplex(8192);
         let mut wire = Wire::new(client);
         let (reader, mut writer) = tokio::io::split(stream);
@@ -895,7 +953,7 @@ mod refusals {
         // The right key is admitted.
         let (bridge, served) = shake(&server, APP, &key).await;
         assert_eq!(bridge, Ok(()));
-        assert_eq!(served.expect("admitted").id, APP);
+        assert_eq!(served.expect("admitted").0.id, APP);
 
         let (mut wire, served) = server.connect();
         let driven = async {
@@ -1062,6 +1120,36 @@ mod refusals {
     }
 
     // ---- call refusals -------------------------------------------------------
+
+    #[tokio::test]
+    async fn a_connection_to_one_area_knows_only_that_area() {
+        for (area, listed, own, other) in [
+            ("mail", "mail_find", "mail_read", "calendar_list"),
+            ("calendar", "calendar_find", "calendar_list", "mail_read"),
+        ] {
+            let (server, key) = Server::ready(
+                (Change, Change, Off),
+                FakeTools::with_extra(&["calendar_list"]),
+            );
+            let (mut wire, served) = server.connect();
+            let driven = async {
+                wire.open_in(APP, &key, Some(area)).await.expect("open");
+                let tools = wire.tools().await;
+                assert!(tools.iter().any(|name| name == listed), "{tools:?}");
+                let prefix = format!("{area}_");
+                assert!(
+                    tools.iter().all(|name| name.starts_with(&prefix)),
+                    "{tools:?}"
+                );
+                assert!(!wire.call(own, json!({})).await.error, "{own}");
+                let reply = wire.call(other, json!({})).await;
+                assert_eq!(reply.text, UNKNOWN_TOOL, "{other}");
+                drop(wire);
+            };
+            within(async { tokio::join!(served, driven) }).await;
+            assert_eq!(server.results(), ["ok", "refused:unknown_tool"]);
+        }
+    }
 
     #[tokio::test]
     async fn an_area_that_is_off_hides_its_tools_and_refuses_a_direct_call() {
@@ -1426,7 +1514,7 @@ mod refusals {
 
     /// The `action` choices of the listed tool `name`.
     fn actions(app: &McpApp, tools: &FakeTools, name: &str) -> Option<Value> {
-        calls::offered(app, &tools.specs())
+        calls::offered(app, &tools.specs(), None)
             .into_iter()
             .find(|tool| tool.name == name)
             .map(|tool| tool.input_schema["properties"]["action"]["enum"].clone())
@@ -1436,7 +1524,7 @@ mod refusals {
     async fn a_read_right_lists_only_look_actions_and_refuses_the_others() {
         let (server, key) = Server::ready((Read, Off, Off), FakeTools::with_extra(&[FLAG]));
         let app = server.shared.records.find_app(APP).flatten().expect("row");
-        let listed = calls::offered(&app, &server.shared.tools.specs());
+        let listed = calls::offered(&app, &server.shared.tools.specs(), None);
         for tool in &listed {
             let hints = tool.annotations.clone().expect("hints");
             assert_eq!(hints.read_only_hint, Some(true), "{}", tool.name);

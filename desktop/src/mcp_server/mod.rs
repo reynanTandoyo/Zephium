@@ -40,6 +40,7 @@ use zephium_mcp::server::keys::AppKey;
 use zephium_mcp::server::limits::{
     CappedLines, RateLimiter, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
 };
+use zephium_mcp::server::policy::Area;
 use zephium_mcp::server::rmcp::{Peer, RoleServer, ServerHandler, ServiceExt};
 use zephium_store::SqliteStore;
 
@@ -371,12 +372,13 @@ impl Door<'_> {
     }
 
     /// The server side of the handshake on one connection, with its one
-    /// diagnostics line. The app that proved its key, or the refusal.
+    /// diagnostics line. The app that proved its key and the area it asked
+    /// for, or the refusal.
     async fn handshake<R, W>(
         &self,
         reader: &mut R,
         writer: &mut W,
-    ) -> Result<McpApp, HandshakeRefusal>
+    ) -> Result<(McpApp, Option<Area>), HandshakeRefusal>
     where
         R: AsyncBufRead + Unpin,
         W: AsyncWrite + Unpin,
@@ -400,7 +402,7 @@ impl Door<'_> {
             .map_or("ok", |refusal| refusal.code());
         (self.log)(&format!("mcp: handshake kind={kind} result={result}"));
         match (handshake, found) {
-            (Ok(_), Some(app)) => Ok(app),
+            (Ok((_, area)), Some(app)) => Ok((app, area)),
             (Err(refusal), _) => Err(refusal),
             (Ok(_), None) => Err(HandshakeRefusal::Malformed),
         }
@@ -537,7 +539,7 @@ where
         key: &key,
         log: &log,
     };
-    let Ok(app) = door.handshake(&mut reader, &mut writer).await else {
+    let Ok((app, area)) = door.handshake(&mut reader, &mut writer).await else {
         return;
     };
     let kind = app.kind.as_str();
@@ -554,6 +556,7 @@ where
     record_connect(state, &app);
     changed();
     let handler = Handler {
+        area,
         #[cfg(feature = "work-product")]
         app_id: app.id.clone(),
         #[cfg(feature = "work-product")]
