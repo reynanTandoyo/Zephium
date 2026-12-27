@@ -25261,14 +25261,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1315-claude): done — Page chip choice is kept per chat: leaving the page out holds through messages and tab changes; + and a new chat bring it back; the test file PageChoice.component.test.ts covers it (not run in CODE).
 
 ### T-1316 · Ask Zephium: Mail, Calendar and Work start without a website
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1316-claude
+- claimed: 2026-12-27T23:15+01:00
+- session: e5ee9328-cd74-4c6d-a4e8-31bb0a0a218a
 - priority: P1 · difficulty: 1 · type: bug · area: features/assist
 - milestone: T-1277
 - why: The page behind Mail is not visible, so nobody expects it to go along (DEC-134).
 - summary: In Mail, Calendar and Work the website chip is there only when the person added the page.
 - depends: T-1315
-- files: frame/src/features/assist/lib/assist-session.svelte.ts,frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/tests/PageChoice.component.test.ts
+- files: frame/src/features/assist/lib/assist-session.svelte.ts,frame/src/features/assist/components/AssistPanel.svelte,frame/src/features/assist/tests/PageChoice.component.test.ts,frame/src/features/assist/tests/AskEffort.component.test.ts,frame/src/features/assist/tests/AssistInteraction.component.test.ts,frame/src/features/assist/tests/AssistLook.component.test.ts,frame/src/features/assist/tests/AssistRecent.component.test.ts,frame/src/features/assist/tests/AssistSelection.component.test.ts,frame/src/features/assist/tests/ChatTabs.component.test.ts,frame/src/features/assist/tests/ContextMeter.component.test.ts,frame/src/features/assist/tests/HistoryViewLayout.component.test.ts,frame/src/features/assist/tests/MailAsk.component.test.ts,frame/src/features/assist/tests/PermissionToggle.component.test.ts,frame/src/features/assist/tests/SessionStatus.component.test.ts
 - read: frame/src/domain/surface/modes.ts,frame/src/domain/surface/index.ts
 - steps:
   1. assist-session.svelte.ts: add `inMode = $state(false)`. pageOff is true when the choice is "off", or when there is no choice and inMode is true.
@@ -25278,6 +25280,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Mail, Calendar and Work: a chat has no website chip and sends no page until the person adds one.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/PageChoice.component.test.ts
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, reynan-claude): forced set (owner was phase-T-1316-claude)
 
 ### T-1278 · Ask Zephium cannot list mail folders and accounts
 - status: open
@@ -27069,10 +27072,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): done — Done with phase 2.2.0. Final full run 62.6 min (30.1 before; Cargo recompiled 143 crates after the phase update and the phase project worked beside it), 1 failure = a time limit test, fixed. All 2177 groups have passed; the last run picks 8 groups in 45 s. Settings size test 146 s to 43 s. No test deleted.
 
 ### T-1308 · Undo in Ask Zephium works
-- status: claimed
+- status: done
 - owner: phase-T-1308-claude
-- claimed: 2026-12-27T23:09+01:00
-- session: 23b8c312-deaa-4867-8878-6cc322bd8460
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1276
 - why: The Undo button on the cards for settings, bookmarks, notes, tasks and tabs does nothing today: assist_undo_change always answers no.
@@ -27088,8 +27089,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: undo once works, a second time is refused, another chat cannot undo it.
 - accept: Let the AI change a setting, press Undo: the old value is back.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: 8bf4886b51363339828ec35af633d3a020aa3bf9
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1308-claude)
+- note (2026-12-27, phase-T-1308-claude): verify deferred
+- note (2026-12-27, phase-T-1308-claude): done — Undo works for settings, bookmarks, notes, tasks and tab focus; not compiled or tested yet (CODE)
 
 ### T-1397 · History for outside AI apps 1: store the permission for each app
 - status: open
