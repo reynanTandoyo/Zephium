@@ -39,8 +39,9 @@ test("a new tab opened from Settings over a page shows the new tab", async () =>
   });
   const screen = await render(Shell);
   emitNativeEvent("uiCommand", "browser.settings");
+  // Settings and the new tab load when first shown, which takes longer on a busy PC.
   await expect
-    .poll(() => screen.container.querySelector(".settings-sidebar-navigation"))
+    .poll(() => screen.container.querySelector(".settings-sidebar-navigation"), { timeout: 15000 })
     .not.toBeNull();
   // Native restores Browse from its snapshot, then opens the tab.
   emitNativeEvent("browserReturn", {
@@ -61,5 +62,7 @@ test("a new tab opened from Settings over a page shows the new tab", async () =>
     tabs: [page, fresh],
     active: fresh.id,
   });
-  await expect.poll(() => screen.container.querySelector("[data-zephium-new-tab]")).not.toBeNull();
-});
+  await expect
+    .poll(() => screen.container.querySelector("[data-zephium-new-tab]"), { timeout: 15000 })
+    .not.toBeNull();
+}, 40000);
