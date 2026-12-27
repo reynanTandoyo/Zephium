@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "Оранжевый",
   "tab_group_colour_7": "Жёлтый",
   "tab_group_colour_8": "Зелёный",
-  "tab_group_colour_9": "Голубой"
+  "tab_group_colour_9": "Голубой",
+  "essential_edit": "Изменить…",
+  "essential_edit_title": "Изменить «Основное»",
+  "essential_edit_name": "Название",
+  "essential_edit_name_help": "Оставьте пустым, чтобы использовать название страницы.",
+  "essential_edit_address": "Стартовая страница",
+  "essential_edit_address_help": "Открывается каждый раз, когда вы открываете этот элемент.",
+  "essential_edit_current": "Использовать текущую страницу",
+  "essential_edit_invalid": "Введите веб-адрес, который начинается с http:// или https://.",
+  "essential_edit_failed": "Не удалось сохранить. Попробуйте еще раз.",
+  "essential_list_title": "Основное",
+  "essential_list_help": "Сайты, закреплённые вверху боковой панели в этом пространстве.",
+  "essential_list_empty": "В этом пространстве пока нет элементов «Основного».",
+  "essential_list_add": "Добавить сайт",
+  "essential_list_edit_named": "Изменить: {name}",
+  "essential_list_remove_named": "Убрать {name} из «Основного»",
+  "essential_list_known": "Этот сайт уже есть в «Основном».",
+  "essential_list_failed": "Не удалось изменить «Основное». Попробуйте еще раз."
 }

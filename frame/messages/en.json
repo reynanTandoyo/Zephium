@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "Orange",
   "tab_group_colour_7": "Yellow",
   "tab_group_colour_8": "Green",
-  "tab_group_colour_9": "Cyan"
+  "tab_group_colour_9": "Cyan",
+  "essential_edit": "Edit…",
+  "essential_edit_title": "Edit Essential",
+  "essential_edit_name": "Name",
+  "essential_edit_name_help": "Leave empty to use the name of the page.",
+  "essential_edit_address": "Start page",
+  "essential_edit_address_help": "Opens each time you open this Essential.",
+  "essential_edit_current": "Use current page",
+  "essential_edit_invalid": "Enter a web address that starts with http:// or https://.",
+  "essential_edit_failed": "Could not save. Try again.",
+  "essential_list_title": "Essentials",
+  "essential_list_help": "The sites kept at the top of the sidebar in this space.",
+  "essential_list_empty": "No Essentials in this space yet.",
+  "essential_list_add": "Add a site",
+  "essential_list_edit_named": "Edit {name}",
+  "essential_list_remove_named": "Remove {name} from Essentials",
+  "essential_list_known": "This site is already an Essential.",
+  "essential_list_failed": "Could not change the Essentials. Try again."
 }

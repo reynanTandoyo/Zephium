@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "橙色",
   "tab_group_colour_7": "黄色",
   "tab_group_colour_8": "绿色",
-  "tab_group_colour_9": "青色"
+  "tab_group_colour_9": "青色",
+  "essential_edit": "编辑…",
+  "essential_edit_title": "编辑常用",
+  "essential_edit_name": "名称",
+  "essential_edit_name_help": "留空则使用页面的名称。",
+  "essential_edit_address": "起始页",
+  "essential_edit_address_help": "每次打开此常用时都会打开。",
+  "essential_edit_current": "使用当前页面",
+  "essential_edit_invalid": "请输入以 http:// 或 https:// 开头的网址。",
+  "essential_edit_failed": "无法保存，请重试。",
+  "essential_list_title": "常用",
+  "essential_list_help": "此空间中保留在侧边栏顶部的网站。",
+  "essential_list_empty": "此空间中还没有常用。",
+  "essential_list_add": "添加网站",
+  "essential_list_edit_named": "编辑 {name}",
+  "essential_list_remove_named": "从常用中移除 {name}",
+  "essential_list_known": "此网站已是常用。",
+  "essential_list_failed": "无法更改常用，请重试。"
 }

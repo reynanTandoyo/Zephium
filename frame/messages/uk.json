@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "Помаранчевий",
   "tab_group_colour_7": "Жовтий",
   "tab_group_colour_8": "Зелений",
-  "tab_group_colour_9": "Блакитний"
+  "tab_group_colour_9": "Блакитний",
+  "essential_edit": "Редагувати…",
+  "essential_edit_title": "Редагувати «Основне»",
+  "essential_edit_name": "Назва",
+  "essential_edit_name_help": "Залиште порожнім, щоб використати назву сторінки.",
+  "essential_edit_address": "Стартова сторінка",
+  "essential_edit_address_help": "Відкривається щоразу, коли ви відкриваєте цей елемент.",
+  "essential_edit_current": "Використати поточну сторінку",
+  "essential_edit_invalid": "Введіть веб-адресу, що починається з http:// або https://.",
+  "essential_edit_failed": "Не вдалося зберегти. Спробуйте ще раз.",
+  "essential_list_title": "Основне",
+  "essential_list_help": "Сайти, які тримаються вгорі бічної панелі в цьому просторі.",
+  "essential_list_empty": "У цьому просторі ще немає елементів «Основного».",
+  "essential_list_add": "Додати сайт",
+  "essential_list_edit_named": "Редагувати {name}",
+  "essential_list_remove_named": "Прибрати {name} з «Основного»",
+  "essential_list_known": "Цей сайт уже є в «Основному».",
+  "essential_list_failed": "Не вдалося змінити «Основне». Спробуйте ще раз."
 }

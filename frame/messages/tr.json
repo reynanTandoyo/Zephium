@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "Turuncu",
   "tab_group_colour_7": "Sarı",
   "tab_group_colour_8": "Yeşil",
-  "tab_group_colour_9": "Camgöbeği"
+  "tab_group_colour_9": "Camgöbeği",
+  "essential_edit": "Düzenle…",
+  "essential_edit_title": "Temeli Düzenle",
+  "essential_edit_name": "Ad",
+  "essential_edit_name_help": "Sayfanın adını kullanmak için boş bırakın.",
+  "essential_edit_address": "Başlangıç sayfası",
+  "essential_edit_address_help": "Bu temeli her açtığınızda açılır.",
+  "essential_edit_current": "Geçerli sayfayı kullan",
+  "essential_edit_invalid": "http:// veya https:// ile başlayan bir web adresi girin.",
+  "essential_edit_failed": "Kaydedilemedi. Yeniden deneyin.",
+  "essential_list_title": "Temeller",
+  "essential_list_help": "Bu alanda kenar çubuğunun üstünde tutulan siteler.",
+  "essential_list_empty": "Bu alanda henüz temel yok.",
+  "essential_list_add": "Site ekle",
+  "essential_list_edit_named": "{name} düzenle",
+  "essential_list_remove_named": "{name} öğesini Temellerden kaldır",
+  "essential_list_known": "Bu site zaten bir temel.",
+  "essential_list_failed": "Temeller değiştirilemedi. Yeniden deneyin."
 }

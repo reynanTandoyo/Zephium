@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "Arancione",
   "tab_group_colour_7": "Giallo",
   "tab_group_colour_8": "Verde",
-  "tab_group_colour_9": "Ciano"
+  "tab_group_colour_9": "Ciano",
+  "essential_edit": "Modifica…",
+  "essential_edit_title": "Modifica Essenziale",
+  "essential_edit_name": "Nome",
+  "essential_edit_name_help": "Lascia vuoto per usare il nome della pagina.",
+  "essential_edit_address": "Pagina iniziale",
+  "essential_edit_address_help": "Si apre ogni volta che apri questo Essenziale.",
+  "essential_edit_current": "Usa la pagina corrente",
+  "essential_edit_invalid": "Inserisci un indirizzo web che inizi con http:// o https://.",
+  "essential_edit_failed": "Impossibile salvare. Riprova.",
+  "essential_list_title": "Essenziali",
+  "essential_list_help": "I siti tenuti in cima alla barra laterale in questo spazio.",
+  "essential_list_empty": "Nessun Essenziale in questo spazio.",
+  "essential_list_add": "Aggiungi un sito",
+  "essential_list_edit_named": "Modifica {name}",
+  "essential_list_remove_named": "Rimuovi {name} da Essenziali",
+  "essential_list_known": "Questo sito è già un Essenziale.",
+  "essential_list_failed": "Impossibile modificare gli Essenziali. Riprova."
 }

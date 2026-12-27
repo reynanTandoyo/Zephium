@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "オレンジ",
   "tab_group_colour_7": "イエロー",
   "tab_group_colour_8": "グリーン",
-  "tab_group_colour_9": "シアン"
+  "tab_group_colour_9": "シアン",
+  "essential_edit": "編集…",
+  "essential_edit_title": "よく使う項目を編集",
+  "essential_edit_name": "名前",
+  "essential_edit_name_help": "空欄にすると、ページの名前を使います。",
+  "essential_edit_address": "スタートページ",
+  "essential_edit_address_help": "このよく使う項目を開くたびに開きます。",
+  "essential_edit_current": "現在のページを使う",
+  "essential_edit_invalid": "http:// または https:// で始まるウェブアドレスを入力してください。",
+  "essential_edit_failed": "保存できませんでした。もう一度お試しください。",
+  "essential_list_title": "よく使う項目",
+  "essential_list_help": "このスペースでサイドバーの上部に残しておくサイトです。",
+  "essential_list_empty": "このスペースにはまだよく使う項目がありません。",
+  "essential_list_add": "サイトを追加",
+  "essential_list_edit_named": "{name}を編集",
+  "essential_list_remove_named": "{name}をよく使う項目から削除",
+  "essential_list_known": "このサイトはすでによく使う項目に登録されています。",
+  "essential_list_failed": "よく使う項目を変更できませんでした。もう一度お試しください。"
 }

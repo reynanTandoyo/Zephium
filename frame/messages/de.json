@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "Orange",
   "tab_group_colour_7": "Gelb",
   "tab_group_colour_8": "Grün",
-  "tab_group_colour_9": "Türkis"
+  "tab_group_colour_9": "Türkis",
+  "essential_edit": "Bearbeiten…",
+  "essential_edit_title": "Essential bearbeiten",
+  "essential_edit_name": "Name",
+  "essential_edit_name_help": "Leer lassen, um den Namen der Seite zu verwenden.",
+  "essential_edit_address": "Startseite",
+  "essential_edit_address_help": "Öffnet sich jedes Mal, wenn du dieses Essential öffnest.",
+  "essential_edit_current": "Aktuelle Seite verwenden",
+  "essential_edit_invalid": "Gib eine Webadresse ein, die mit http:// oder https:// beginnt.",
+  "essential_edit_failed": "Konnte nicht gespeichert werden. Versuch es erneut.",
+  "essential_list_title": "Essentials",
+  "essential_list_help": "Die Seiten, die in diesem Bereich oben in der Seitenleiste bleiben.",
+  "essential_list_empty": "In diesem Bereich gibt es noch keine Essentials.",
+  "essential_list_add": "Seite hinzufügen",
+  "essential_list_edit_named": "{name} bearbeiten",
+  "essential_list_remove_named": "{name} aus Essentials entfernen",
+  "essential_list_known": "Diese Seite ist bereits ein Essential.",
+  "essential_list_failed": "Die Essentials konnten nicht geändert werden. Versuch es erneut."
 }

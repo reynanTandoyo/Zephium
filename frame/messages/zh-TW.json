@@ -5445,5 +5445,22 @@
   "tab_group_colour_6": "橙色",
   "tab_group_colour_7": "黃色",
   "tab_group_colour_8": "綠色",
-  "tab_group_colour_9": "青色"
+  "tab_group_colour_9": "青色",
+  "essential_edit": "編輯…",
+  "essential_edit_title": "編輯精選",
+  "essential_edit_name": "名稱",
+  "essential_edit_name_help": "留空則使用頁面的名稱。",
+  "essential_edit_address": "起始頁",
+  "essential_edit_address_help": "每次開啟此精選時都會開啟。",
+  "essential_edit_current": "使用目前的頁面",
+  "essential_edit_invalid": "請輸入以 http:// 或 https:// 開頭的網址。",
+  "essential_edit_failed": "無法儲存，請再試一次。",
+  "essential_list_title": "精選",
+  "essential_list_help": "此空間中保留在側邊欄頂部的網站。",
+  "essential_list_empty": "此空間中還沒有精選。",
+  "essential_list_add": "新增網站",
+  "essential_list_edit_named": "編輯 {name}",
+  "essential_list_remove_named": "從精選移除 {name}",
+  "essential_list_known": "此網站已是精選。",
+  "essential_list_failed": "無法變更精選，請再試一次。"
 }
