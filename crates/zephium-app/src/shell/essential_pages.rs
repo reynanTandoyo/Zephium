@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use zephium_core::ids::ItemId;
+use zephium_core::item::Placement;
 
+use super::kept_sites;
 use super::Shell;
 
 /// The app setting that holds every Essential's start page and own name.
@@ -102,7 +104,6 @@ impl EssentialPages {
 
     /// Keeps only the Essentials `keep` accepts. An entry whose key is not an
     /// id is dropped as well.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by T-1311"))]
     pub(super) fn retain(&mut self, mut keep: impl FnMut(ItemId) -> bool) {
         self.pages
             .retain(|key, _| ItemId::parse(key).is_some_and(&mut keep));
@@ -125,7 +126,6 @@ impl EssentialPages {
     /// Reads the setting text. Never fails: text that is too long or is not a
     /// JSON object gives an empty list, and an entry without a valid id and
     /// start page is left out. A name goes through `own_name`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by T-1311"))]
     pub(super) fn from_setting(text: &str) -> Self {
         let mut pages = Self::default();
         if text.len() > MAX_SETTING_BYTES {
@@ -207,12 +207,141 @@ impl Shell {
             .or_else(|| self.items.tab(id)?.url.clone())
     }
 
+    /// Fork (T-1311): at bootstrap, gives every Essential of a regular profile
+    /// its start page before any view exists. An entry whose Essential is gone
+    /// is dropped; an Essential with no entry gets one, at the catalog address
+    /// its host names, else at the address it has now. Each Essential then
+    /// shows its start page, unloaded. The list is saved only when it changed.
+    pub(super) fn apply_essential_pages(&mut self) {
+        let stored = self
+            .store
+            .app_setting(ESSENTIAL_PAGES_SETTING)
+            .unwrap_or_default();
+        let loaded = EssentialPages::from_setting(&stored);
+        let mut pages = loaded.clone();
+        let essentials = self.regular_essentials();
+
+        let before = pages.pages.len();
+        pages.retain(|id| essentials.contains(&id));
+        let dropped = before - pages.pages.len();
+
+        let mut repaired = 0;
+        for id in &essentials {
+            if pages.get(*id).is_some() {
+                continue;
+            }
+            let Some(present) = self.items.tab(*id).and_then(|tab| tab.url.clone()) else {
+                continue;
+            };
+            let address = catalog_address(&present).unwrap_or(present);
+            let Some(url) = start_page(address.as_str()) else {
+                continue;
+            };
+            if pages.set(*id, EssentialPage { url, name: None }) {
+                repaired += 1;
+            }
+        }
+
+        let mut applied = 0;
+        for id in &essentials {
+            let Some(page) = pages.get(*id).cloned() else {
+                continue;
+            };
+            let Some(tab) = self.items.tab(*id) else {
+                continue;
+            };
+            let shown = tab.url.clone();
+            let shown_title = tab.title.clone();
+            if !self.items.set_unloaded_url(*id, page.url.clone()) {
+                continue;
+            }
+            applied += 1;
+            if shown.as_ref() != Some(&page.url) {
+                let title = kept_title(
+                    page.name.as_deref(),
+                    &page.url,
+                    shown.as_ref(),
+                    &shown_title,
+                );
+                self.items.set_title(*id, title);
+            }
+        }
+
+        let changed = pages != loaded;
+        self.essential_pages = pages;
+        if changed {
+            self.save_essential_pages();
+        }
+        crate::diagnostic!(
+            "essentials: start pages applied={applied} repaired={repaired} dropped={dropped}"
+        );
+    }
+
+    /// Every web tab kept in Favorites of a space that is not a private
+    /// window's: the Essentials that may keep a start page.
+    fn regular_essentials(&self) -> Vec<ItemId> {
+        let mut found = Vec::new();
+        for space in self.spaces.iter() {
+            if self.incognito_profile(space.profile) {
+                continue;
+            }
+            for id in self.items.roots(Placement::Favorites { space: space.id }) {
+                let web = self
+                    .items
+                    .tab(*id)
+                    .is_some_and(|tab| tab.content == zephium_core::item::TabContent::Web);
+                if web {
+                    found.push(*id);
+                }
+            }
+        }
+        found
+    }
+
     fn save_essential_pages(&mut self) {
         let _ = self.store.set_app_setting(
             ESSENTIAL_PAGES_SETTING.into(),
             self.essential_pages.to_setting(),
         );
     }
+}
+
+/// The catalog address of the site `address` belongs to: the one whose host,
+/// without a leading `www.`, equals the address's host without it.
+fn catalog_address(address: &url::Url) -> Option<url::Url> {
+    let host = bare_host(address.host_str()?);
+    kept_sites::KEPT_SITES.iter().find_map(|site| {
+        let catalog = url::Url::parse(site.url).ok()?;
+        (bare_host(catalog.host_str()?) == host).then_some(catalog)
+    })
+}
+
+fn bare_host(host: &str) -> &str {
+    host.strip_prefix("www.").unwrap_or(host)
+}
+
+/// The title a closed Essential is kept under: the name the person gave it;
+/// else the title of its tab while the tab is on its start page; else the
+/// catalog title of that address; else its host.
+pub(super) fn kept_title(
+    name: Option<&str>,
+    start: &url::Url,
+    shown: Option<&url::Url>,
+    tab_title: &str,
+) -> String {
+    if let Some(name) = name {
+        return name.to_owned();
+    }
+    if shown == Some(start) && !tab_title.is_empty() {
+        return tab_title.to_owned();
+    }
+    if let Some(site) = kept_sites::KEPT_SITES
+        .iter()
+        .find(|site| url::Url::parse(site.url).ok().as_ref() == Some(start))
+    {
+        return site.title.to_owned();
+    }
+    start.host_str().unwrap_or(start.as_str()).to_owned()
 }
 
 #[cfg(test)]

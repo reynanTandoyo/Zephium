@@ -88,6 +88,7 @@ impl Shell {
                 self.profiles = restored.profiles;
                 self.spaces = restored.spaces;
                 self.items = restored.items;
+                self.apply_essential_pages();
                 active_item = restored.active_item;
                 active_space = restored.active_space;
                 splits = restored.splits;
@@ -125,6 +126,7 @@ impl Shell {
                 self.profiles = restored.profiles;
                 self.spaces = restored.spaces;
                 self.items = restored.items;
+                self.apply_essential_pages();
                 active_item = restored.active_item;
                 active_space = restored.active_space;
                 splits = restored.splits;

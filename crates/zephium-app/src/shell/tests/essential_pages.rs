@@ -276,3 +276,209 @@ fn closing_an_ordinary_tab_remembers_no_start_page() {
     assert!(shell.items.roots(Placement::Favorites { space }).is_empty());
     assert!(store.app_setting(ESSENTIAL_PAGES_SETTING).is_none());
 }
+
+/// A tab kept in Essentials the way a build before T-1311 left it: on
+/// `address`, with no start page saved.
+fn old_essential(shell: &mut Shell, address: &str) -> ItemId {
+    let space = shell.windows.focused().unwrap().space;
+    let id = ItemId::generate();
+    assert!(shell.items.insert_unloaded_tab(
+        id,
+        Placement::Favorites { space },
+        url::Url::parse(address).expect("a valid address"),
+        "Video",
+    ));
+    id
+}
+
+fn restored_url(shell: &Shell, id: ItemId) -> Option<String> {
+    shell
+        .items
+        .tab(id)
+        .and_then(|tab| tab.url.as_ref())
+        .map(|url| url.to_string())
+}
+
+#[test]
+fn an_old_youtube_essential_starts_at_youtube_and_gets_an_entry() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = old_essential(&mut shell, "https://www.youtube.com/watch?v=abc");
+    shell.persist();
+
+    let (mut restarted, _engine, _screen) = setup_with(store.clone());
+    restarted.handle(Command::Bootstrap);
+
+    assert_eq!(
+        restored_url(&restarted, id).as_deref(),
+        Some("https://www.youtube.com/")
+    );
+    assert!(!restarted.items.tab(id).unwrap().has_view());
+    assert_eq!(restarted.items.tab(id).unwrap().title, "YouTube");
+    let pages = saved_pages(&store);
+    let key = id.to_string();
+    assert_eq!(pages[key.as_str()]["url"], "https://www.youtube.com/");
+    assert!(pages[key.as_str()]["name"].is_null());
+}
+
+#[test]
+fn an_own_name_is_the_title_an_essential_starts_with() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = old_essential(&mut shell, "https://www.youtube.com/watch?v=abc");
+    shell.persist();
+    let text =
+        format!("{{\"{id}\": {{\"url\": \"https://www.youtube.com/\", \"name\": \"Clips\"}}}}");
+    store
+        .settings
+        .lock()
+        .unwrap()
+        .insert(ESSENTIAL_PAGES_SETTING.into(), text);
+
+    let (mut restarted, _engine, _screen) = setup_with(store.clone());
+    restarted.handle(Command::Bootstrap);
+
+    assert_eq!(
+        restored_url(&restarted, id).as_deref(),
+        Some("https://www.youtube.com/")
+    );
+    assert_eq!(restarted.items.tab(id).unwrap().title, "Clips");
+    let pages = saved_pages(&store);
+    assert_eq!(pages[id.to_string().as_str()]["name"], "Clips");
+}
+
+#[test]
+fn an_old_essential_on_a_bare_host_gets_the_catalog_address() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = old_essential(&mut shell, "https://youtube.com/watch?v=abc");
+    shell.persist();
+
+    let (mut restarted, _engine, _screen) = setup_with(store.clone());
+    restarted.handle(Command::Bootstrap);
+
+    assert_eq!(
+        restored_url(&restarted, id).as_deref(),
+        Some("https://www.youtube.com/")
+    );
+    let pages = saved_pages(&store);
+    assert_eq!(
+        pages[id.to_string().as_str()]["url"],
+        "https://www.youtube.com/"
+    );
+}
+
+#[test]
+fn an_old_essential_from_no_catalog_keeps_its_address() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = old_essential(&mut shell, "https://docs.example.org/page/7");
+    shell.persist();
+
+    let (mut restarted, _engine, _screen) = setup_with(store.clone());
+    restarted.handle(Command::Bootstrap);
+
+    assert_eq!(
+        restored_url(&restarted, id).as_deref(),
+        Some("https://docs.example.org/page/7")
+    );
+    let pages = saved_pages(&store);
+    assert_eq!(
+        pages[id.to_string().as_str()]["url"],
+        "https://docs.example.org/page/7"
+    );
+}
+
+#[test]
+fn an_entry_whose_tab_is_gone_is_dropped() {
+    let store = Arc::new(FakeStore::default());
+    let gone = ItemId::generate();
+    let text = format!("{{\"{gone}\": {{\"url\": \"https://claude.ai/\", \"name\": null}}}}");
+    store
+        .settings
+        .lock()
+        .unwrap()
+        .insert(ESSENTIAL_PAGES_SETTING.into(), text);
+
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+
+    assert_eq!(saved_pages(&store), serde_json::json!({}));
+    assert!(shell.essential_pages.get(gone).is_none());
+}
+
+#[test]
+fn an_essential_in_front_starts_at_its_start_page() {
+    let store = Arc::new(FakeStore::default());
+    store
+        .settings
+        .lock()
+        .unwrap()
+        .insert("tabs.startup".into(), "continue".into());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = old_essential(&mut shell, "https://www.youtube.com/watch?v=abc");
+    shell.handle(Command::Activate(id));
+    shell.persist();
+
+    let (mut restarted, engine, screen) = setup_with(store.clone());
+    restarted.handle(Command::Bootstrap);
+
+    assert_eq!(active_id(&screen), id);
+    assert_eq!(
+        restored_url(&restarted, id).as_deref(),
+        Some("https://www.youtube.com/")
+    );
+    assert!(restarted.items.tab(id).unwrap().has_view());
+    let calls = engine.calls();
+    assert!(calls
+        .iter()
+        .any(|call| call.contains("https://www.youtube.com/")));
+    assert!(calls.iter().all(|call| !call.contains("watch?v=abc")));
+}
+
+#[test]
+fn a_second_start_changes_nothing() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = old_essential(&mut shell, "https://www.youtube.com/watch?v=abc");
+    shell.persist();
+
+    let (mut first, _engine, _screen) = setup_with(store.clone());
+    first.handle(Command::Bootstrap);
+    let saved = store.app_setting(ESSENTIAL_PAGES_SETTING);
+    first.persist();
+
+    let (mut second, _engine, _screen) = setup_with(store.clone());
+    second.handle(Command::Bootstrap);
+
+    assert_eq!(store.app_setting(ESSENTIAL_PAGES_SETTING), saved);
+    assert_eq!(
+        restored_url(&second, id).as_deref(),
+        Some("https://www.youtube.com/")
+    );
+    assert!(second.essential_pages.get(id).is_some());
+}
+
+#[test]
+fn a_blank_essential_stays_blank_and_gets_no_start_page() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, _screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let space = shell.windows.focused().unwrap().space;
+    let id = ItemId::generate();
+    assert!(shell.items.insert_tab(id, Placement::Favorites { space }));
+    shell.persist();
+
+    let (mut restarted, _engine, _screen) = setup_with(store.clone());
+    restarted.handle(Command::Bootstrap);
+
+    assert_eq!(restored_url(&restarted, id), None);
+    assert!(restarted.essential_pages.get(id).is_none());
+    assert_eq!(saved_pages(&store), serde_json::json!({}));
+}

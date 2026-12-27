@@ -1,5 +1,6 @@
 //! Tab creation, focus, close, split mutation, and linked navigation.
 
+use super::essential_pages::kept_title;
 use super::*;
 
 pub(super) fn new_tab_destination_matches(destination: &url::Url, target: &url::Url) -> bool {
@@ -204,30 +205,6 @@ struct KeptSlot {
     name: Option<String>,
     title: String,
     before: Option<ItemId>,
-}
-
-/// The title a closed Essential is kept under: the name the person gave it;
-/// else the title of its tab while the tab is on its start page; else the
-/// catalog title of that address; else its host.
-fn kept_title(
-    name: Option<&str>,
-    start: &url::Url,
-    shown: Option<&url::Url>,
-    tab_title: &str,
-) -> String {
-    if let Some(name) = name {
-        return name.to_owned();
-    }
-    if shown == Some(start) && !tab_title.is_empty() {
-        return tab_title.to_owned();
-    }
-    if let Some(site) = kept_sites::KEPT_SITES
-        .iter()
-        .find(|site| url::Url::parse(site.url).ok().as_ref() == Some(start))
-    {
-        return site.title.to_owned();
-    }
-    start.host_str().unwrap_or(start.as_str()).to_owned()
 }
 
 impl Shell {
