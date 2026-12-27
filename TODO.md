@@ -25136,6 +25136,22 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Done: switch, scripts, quick checks; every Rust test (6843) and every frame test file ran and passed at least once after the fixes. Open: one uninterrupted --all and one --audit through phase, both wait for phase 1.14.0 (phase issue 51: the 1.24 GB record makes each test wait 17 s). Then reynan accepts the config and one phase run test follows.
 
+### T-1296 · Refactor the tests so they fit phase (phase help tests)
+- status: open
+- owner: —
+- priority: P0 · difficulty: 4 · type: chore · area: ci
+- why: Each change should run only the tests it can affect, side by side (reynan, 2026-12-27).
+- summary: Measure the tests, plan which files to split, merge or change, wait for reynan's yes, then work one area at a time.
+- files: phase.toml,scripts/fork/phase-test.mjs,scripts/fork/phase-js.mjs,frame/vitest.config.ts,frame/vitest-one.ts
+- steps:
+  1. Measure once: number of tests, full run, slowest files, files over 500 lines
+  2. Plan for reynan and wait for the yes
+  3. One area at a time, one commit each
+  4. Full run, then a second run that selects almost nothing
+- accept: phase test-changed --all passes and a second run selects almost nothing; no test is weakened
+- verify: phase test-changed --dry-run
+- note (2026-12-27, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
