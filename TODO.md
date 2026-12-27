@@ -25532,10 +25532,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1330-claude): done — New module page_assist/app_groups.rs: Area, Row, Group, GROUPS, offered, conflicts, resolve, kinds_ok, with tests; not compiled yet (CODE phase), tests run in phase run test.
 
 ### T-1331 · AI groups 2: rows for all present tools and empty files for the new ones
-- status: claimed
+- status: done
 - owner: phase-T-1331-claude
-- claimed: 2026-12-28T00:32+01:00
-- session: 30d0f3be-2be0-4291-a83e-f4b98bb6a413
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Later tasks then add one tool each without touching shared files.
@@ -25551,8 +25549,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test in contract_tests.rs: every row names an existing tool, every tool has one row or stands in the list of ungrouped ones, kinds_ok holds, no action appears twice in a group.
 - accept: Everything works as before; the new files are ready to be filled.
 - verify: cargo test -p zephium-desktop --lib --locked
+- attempts: 1
+- commit: 366c7066751d705b471569483e1085a8afccc152
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1331-claude): stuck — land conflict: desktop/src/assist_tools/contract_tests.rs
+- note (2026-12-28, phase-T-1331-claude): unblocked
+- note (2026-12-28, phase-T-1331-claude): verify deferred
+- note (2026-12-28, phase-T-1331-claude): done — Rows for all present tools (incl. outside-app mail/calendar adapters), rows(), 17 empty adapters, 5 empty mail_ask_* modules, contract test. Also edited: existing adapters, mcp_server/tools (mail, calendar, invitation, mail_write, mod). history/downloads rows are outside=false until the permission task; bookmark_remove is in browser_delete (Destructive). Dead-code warnings until T-1332 uses rows().
 
 ### T-1332 · AI groups 3: Ask Zephium uses the groups
 - status: open
