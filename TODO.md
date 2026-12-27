@@ -25005,8 +25005,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1306, T-1307
 
 ### T-1306 · Essentials 3a: the list component for Settings
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1306-claude
 - priority: P2 · difficulty: 1 · type: feature · area: settings
 - milestone: T-1268
 - why: reynan suggested Essentials in Settings.
@@ -25023,8 +25023,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Component test: rows, Edit opens the request, Remove and Add send the right command, the two messages at the field, the empty state.
 - accept: Edit, Remove and Add change the sidebar at once; nothing jumps when a message appears.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/EssentialsList.component.test.ts
+- commit: bb2b19d8904a520c2b9e23d400666e230f9edc82
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
+- note (2026-12-27, phase-T-1306-claude): verify deferred
+- note (2026-12-27, phase-T-1306-claude): done — Essentials 3a: EssentialsList.svelte in Settings (data-setting tabs.essentials) with rows (icon, own or page name, start page cut at the end, Edit, Remove), Add with https:// in front, known and refused messages in a reserved field line, empty and private states. Component test written; it runs in TEST, not run in CODE.
 
 ### T-1307 · Essentials 3b: the list on the page Tabs and in the settings search
 - status: open
