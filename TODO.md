@@ -24732,14 +24732,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1310-claude): done — Closed Essentials reopen at their start page (start_page_of as the address, own name kept, title from name, tab on page, catalog title or host). Old id forgotten on close; restored id remembered. Expect(dead_code) on start_page_of removed. Tests added in shell/tests/essential_pages.rs; not run in CODE.
 
 ### T-1311 · Essentials 1c-3: Essentials start at their start page and old ones are repaired
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1311-claude
 - priority: P1 · difficulty: 1 · type: bug · area: essentials
 - milestone: T-1299
 - why: After a restart the last video must not come back, and the person should not have to repair anything.
 - summary: At start the list is loaded, tidied and applied before any page is made.
 - depends: T-1310
-- files: crates/zephium-app/src/shell/bootstrap.rs,crates/zephium-app/src/shell/essential_pages.rs,crates/zephium-app/src/shell/tests/essential_pages.rs
+- files: crates/zephium-app/src/shell/bootstrap.rs,crates/zephium-app/src/shell/essential_pages.rs,crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/tests/essential_pages.rs
 - read: crates/zephium-app/src/shell/kept_sites.rs,crates/zephium-app/src/shell/tests/bootstrap.rs
 - steps:
   1. essential_pages.rs, impl Shell: `apply_essential_pages(&mut self)`. It loads the list with from_setting from store.app_setting.
@@ -24751,8 +24751,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Tests: a session with a YouTube Essential on a video starts at youtube.com and has an entry; one from no catalog keeps its address; an entry of a tab that is gone is dropped; an Essential that was in front starts at its start page; a second start changes nothing.
 - accept: After a restart every Essential opens its start page. An existing YouTube Essential is repaired without any action.
 - verify: cargo test -p zephium-app --lib --locked
+- commit: b209479d0fc49ecd00972c489438f4ed0f7c2242
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): T-1309 leaves expect(dead_code) lines on from_setting and retain: delete them here. No expect(dead_code) may be left in essential_pages.rs afterwards.
+- note (2026-12-27, reynan-claude): forced set (owner was phase-T-1311-claude)
+- note (2026-12-27, phase-T-1311-claude): verify deferred
+- note (2026-12-27, phase-T-1311-claude): done — Essentials start at their start page: apply_essential_pages at bootstrap repairs old Essentials (entry from catalog or present address), drops gone entries, sets start pages unloaded, titles via shared kept_title moved from tabs.rs; diagnostic line; 8 tests added; code not run in CODE
 
 ### T-1312 · Essentials 1c-4: duplicate checks and background running use the start page
 - status: open
