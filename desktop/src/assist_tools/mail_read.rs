@@ -207,7 +207,7 @@ async fn inbox_of(account: &str) -> Result<Option<String>, ToolRefusal> {
 /// Rows of one or more accounts, newest first by date (a row with no date goes
 /// last), at most `limit`. Rows with the same date keep their order.
 fn newest_first(mut rows: Vec<AskHeader>, limit: usize) -> Vec<AskHeader> {
-    rows.sort_by(|a, b| b.date.cmp(&a.date));
+    rows.sort_by_key(|row| std::cmp::Reverse(row.date));
     rows.truncate(limit);
     rows
 }
