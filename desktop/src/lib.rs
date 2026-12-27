@@ -80,6 +80,7 @@ mod diagnostics;
 mod diagnostics_log;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod edge_reach;
+mod essentials;
 mod external_links;
 #[cfg(feature = "work-product")]
 mod favicon_probe;
@@ -2337,6 +2338,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             spaces::spaces_move_tab,
             spaces::spaces_menu_popup,
             tab_groups::tab_groups_run,
+            essentials::essential_edit,
+            essentials::essential_add,
             operation_status,
             operations_reconcile,
             operation_acknowledge,
