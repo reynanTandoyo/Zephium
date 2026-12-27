@@ -218,6 +218,9 @@ reynan's time is the cost that matters. Every agent follows these steps:
   `scripts/fork/phase-live-check.ps1` (install, start, log check); the
   batch checklist is then done by hand in LIVE_TEST, where bugs are only
   filed (`todo add` + `dossier found --task`), never fixed.
+- `phase finish` runs `scripts/fork/phase-clean.ps1` when the compile cache is
+  over `max_build_cache_gb`: incremental data goes first, the rest only when
+  that is not enough. Never delete `target\debug` by hand after a cycle.
 - Task workers start only through `phase dispatch <id>`; level 5 tasks are
   split first.
 - The orchestrator runs every `phase` command itself (reynan, 2026-12-27, phase
