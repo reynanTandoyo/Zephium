@@ -24610,16 +24610,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): added
 
 ### T-1266 · Essentials 1: each Essential keeps a fixed start page and opens it
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: essentials
 - milestone: T-1265
 - goal: Clicking a closed Essential opens its start page, also after a restart, and existing Essentials are repaired by themselves.
 - why: An Essential is a shortcut to a site; it has to lead to the same place every time.
 - summary: The YouTube Essential opens the last watched video because Zephium only remembers the page last open in an Essential. It must remember a start page and open that.
 - accept: Watch a video in the YouTube Essential, close it, click it: youtube.com opens. The same after a restart. Switching between a running Essential and another tab does not reload it. An existing profile's YouTube Essential is repaired without any action.
+- commit: cbd6ed14b
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1297, T-1298, T-1299
+- note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1297 · Essentials 1a: change the address of a tab that has no page open
 - status: done
@@ -24670,8 +24673,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1298-claude): done — Essentials 1b: start-page and own-name list as a data type in shell/essential_pages.rs (setting fork.essential_pages, limits, refusals, unit tests); module registered in shell/mod.rs. Compiled and tested by the land check.
 
 ### T-1299 · Essentials 1c: closed and restarted Essentials open their start page
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: essentials
 - milestone: T-1266
 - goal: Watch a video in the YouTube Essential, close it, click it: youtube.com opens. The same after a restart. Switching between a running Essential and another tab does not reload it. An existing profile's YouTube Essential is repaired without any action.
@@ -24679,8 +24682,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The shell uses the list from 1b: it sets the start page when a site is kept, puts a closed Essential back at it, repairs existing Essentials at start and removes entries that are no longer needed.
 - depends: T-1297, T-1298
 - accept: Watch a video in the YouTube Essential, close it, click it: youtube.com opens. The same after a restart. Switching between a running Essential and another tab does not reload it. An existing profile's YouTube Essential is repaired without any action.
+- commit: cbd6ed14b
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1309, T-1310, T-1311, T-1312
+- note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1309 · Essentials 1c-1: the shell remembers a start page when an Essential is made
 - status: done
@@ -24760,8 +24766,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1311-claude): done — Essentials start at their start page: apply_essential_pages at bootstrap repairs old Essentials (entry from catalog or present address), drops gone entries, sets start pages unloaded, titles via shared kept_title moved from tabs.rs; diagnostic line; 8 tests added; code not run in CODE
 
 ### T-1312 · Essentials 1c-4: duplicate checks and background running use the start page
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1312-claude
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1299
 - why: Otherwise a site is kept twice as soon as its page moved on.
@@ -24776,7 +24782,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: a YouTube Essential on a video is not kept a second time; an Essential marked as running in the background stays marked after it moved to another host (a sign-in page) and after closing; the Teams Essential on a sign-in page is still found.
 - accept: No site is kept twice, and background running stays on when the page moves to a sign-in address.
 - verify: cargo test -p zephium-app --lib --locked
+- commit: cbd6ed14b47fe33a33cfb8b3034b496387afaef1
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1312-claude): verify deferred
+- note (2026-12-27, phase-T-1312-claude): done — Essentials 1c-4: duplicate checks (keep site, release site, keep imported sites) compare the start page; keep-running host follows the start page; Teams Essential found by start page first; 4 tests added, not run in CODE
 
 ### T-1267 · Essentials 2: right click, Edit changes the name and address
 - status: open
