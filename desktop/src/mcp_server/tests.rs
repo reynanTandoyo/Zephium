@@ -1223,10 +1223,10 @@ mod refusals {
 
     #[tokio::test]
     async fn a_tool_that_is_not_in_the_catalog_is_unknown_even_when_the_tool_layer_has_it() {
-        let extra = ["close_tab", "sandbox_run", "list_all_tabs"];
+        let extra = ["history_search", "sandbox_run", "list_all_tabs"];
         let (server, key) = Server::ready((Change, Change, Change), FakeTools::with_extra(&extra));
         let names = [
-            "close_tab",
+            "history_search",
             "sandbox_run",
             "list_all_tabs",
             "MAIL_READ",
@@ -1261,7 +1261,7 @@ mod refusals {
                 continue;
             }
             assert!(line.starts_with("mcp: call tool=unknown "), "{line}");
-            assert!(!line.contains("close_tab"), "{line}");
+            assert!(!line.contains("history_search"), "{line}");
         }
         server.assert_clean(&key);
     }
@@ -1567,6 +1567,47 @@ mod refusals {
             assert_eq!(server.shared.records.rows()[0].risk, "destructive");
             server.assert_clean(&key);
         }
+    }
+
+    // ---- tools opened by their mark alone (T-1415) ------------------------
+
+    /// Fake tools with the classes the real adapters give these.
+    fn marked_tools() -> FakeTools {
+        let mut tools = FakeTools::standard();
+        tools.offered.extend([
+            ("close_tab", AskRisk::Change),
+            ("bookmark_remove", AskRisk::Destructive),
+        ]);
+        tools
+    }
+
+    #[tokio::test]
+    async fn a_read_right_gets_no_marked_tool_above_look() {
+        let (server, key) = Server::ready((Off, Off, Read), marked_tools());
+        let app = server.shared.records.find_app(APP).flatten().expect("row");
+        for tool in calls::offered(&app, &server.shared.tools.specs(), None) {
+            let hints = tool.annotations.expect("hints");
+            assert_eq!(hints.read_only_hint, Some(true), "{}", tool.name);
+        }
+        for name in ["close_tab", "bookmark_remove"] {
+            let result = call_app(&server, name, json!({})).await;
+            assert_eq!(text_of(&result), Refusal::ChangesNotAllowed.message());
+        }
+        assert!(server.shared.tools.ran().is_empty());
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn read_and_change_is_asked_before_a_bookmark_is_removed() {
+        // `ready` gives the person 50 ms.
+        let (server, key) = Server::ready((Off, Off, Change), marked_tools());
+        let result = within(call_app(&server, "bookmark_remove", json!({}))).await;
+        assert_eq!(result.is_error, Some(true));
+        assert_eq!(server.shared.tools.previewed(), ["bookmark_remove"]);
+        assert!(server.shared.tools.ran().is_empty());
+        assert_eq!(server.results(), ["timeout"]);
+        assert_eq!(server.shared.records.rows()[0].risk, "destructive");
+        server.assert_clean(&key);
     }
 
     // ---- activity and diagnostics ------------------------------------------------

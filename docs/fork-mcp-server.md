@@ -82,6 +82,14 @@ the bridge code, shipped through `bundle.externalBin` in
 3. Bridge → `{"proof":"<hex HMAC-SHA256(key, "zephium-mcp-v1|<app-id>|<nonce>")>"}`
 4. Zephium → `{"ok":true}`, or `{"refused":"bad_key"}`
 
+**Three connections (T-1337).** The bridge takes an optional
+`--area mail|calendar|browser` after `--app <app-id>`. The hello then carries
+`"area":"<area>"`, and the proof covers `<nonce>|<area>` in place of the nonce.
+Such a connection names itself `zephium-mail`, `zephium-calendar` or
+`zephium-browser`, lists only the tools of that area and does not know the
+others. A connection without an area sees everything, as before. The app's
+rights apply in both cases.
+
 The key never travels. Before it answers, each side checks that the process on
 the other end of the pipe is the same Zephium program
 (`GetNamedPipeServerProcessId` / `GetNamedPipeClientProcessId`, plus the image
@@ -169,7 +177,14 @@ effect on the next call, and the server sends `notifications/tools/list_changed`
 
 The list holds group tools ([fork-ai-tools.md](fork-ai-tools.md)), such as
 `mail_find` with an `action` argument, and the tools without a group (`page_read`,
-`browse_*`). A group is listed only with the actions the right allows, and its
+`browse_*`).
+
+**One place opens a tool for outside apps: the `outside` mark in its group
+row.** A marked tool gets a catalog entry by itself, under the tool's own name,
+with the area of its group (the browser groups need the Browse right) and the
+class of its spec. Personal groups are never offered. The table in
+`mcp_server/catalog.rs` only holds the tools that need a name or a minimum class
+of their own. A group is listed only with the actions the right allows, and its
 hints come from its kind. A call of a group is turned into the single tool before
 any check, so rules, approval and Activity name that tool. The single names in
 the table below are still accepted but not listed. `mail_send`, `mail_delete` and
@@ -177,7 +192,9 @@ the table below are still accepted but not listed. `mail_send`, `mail_delete` an
 the single tool.
 
 The stage number groups the tools by the rights they need. Stage 1 is the
-read-only set.
+read-only set. The tools opened by their mark alone, such as `focus_tab`,
+`close_tab`, `bookmarks_search`, `bookmark_add` and `bookmark_remove` (all
+Browse), are not listed here.
 
 | Stage | MCP tool | Area | Class | Built on |
 | --- | --- | --- | --- | --- |
@@ -205,10 +222,10 @@ read-only set.
 | 4 | a click that submits a form, signs in or buys | Browse | **Outward** | always asks; payment pages are refused |
 | 5 | `work_start`, `work_status`, `work_answer` | Work (new area) | Change or Outward, as Work's own cards | later, when Work is ready |
 
-Never offered: `close_tab`, notes, tasks, bookmarks, history, downloads,
-settings, the sandbox, PDF, empty Trash, mail rules,
-accounts, raw source and attachments, Bcc, other profiles and private windows.
-A test checks that any tool not in the catalog is refused.
+Never offered: notes, tasks, history, downloads, settings, the sandbox, PDF,
+empty Trash, mail rules, accounts, raw source and attachments, Bcc, other
+profiles and private windows. A test checks that any tool without an entry is
+refused.
 
 ## 5. Approval (stages 2–4)
 

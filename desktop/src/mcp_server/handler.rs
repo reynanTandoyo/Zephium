@@ -355,7 +355,7 @@ pub(super) mod calls {
     }
 
     /// The group rows outside apps may use: marked for them and run by a
-    /// catalog row.
+    /// catalog entry.
     fn outside_rows() -> Vec<Row> {
         crate::assist_tools::rows()
             .iter()
@@ -374,7 +374,7 @@ pub(super) mod calls {
     ) -> Vec<Tool> {
         let rows = outside_rows();
         let mut visible = Vec::new();
-        for entry in catalog::CATALOG {
+        for entry in catalog::entries() {
             if only.is_some_and(|area| area != entry.area) {
                 continue;
             }

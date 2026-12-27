@@ -1,21 +1,22 @@
-//! The tools outside AI apps may call (T-1056): one exhaustive table. A tool
-//! is offered only if it is a row of [`CATALOG`]; any other name is refused
-//! as unknown, even when the Ask tool layer has a tool of that name. Each
-//! stage child adds its rows here, and its MCP-only adapters (`tools/*`) to
-//! [`tools`].
+//! The tools outside AI apps may call (T-1056). A tool is offered only if it
+//! is one of [`entries`]: a row of [`CATALOG`], or a tool whose group row is
+//! marked `outside` (T-1415). Any other name is refused as unknown, even when
+//! the Ask tool layer has a tool of that name. A new tool needs only that
+//! mark; MCP-only adapters (`tools/*`) are added to [`tools`].
 //!
 //! A row names the MCP tool, the Ask tool it runs on (`assist_tools`), the
 //! area whose right it needs and its risk class. A row's risk is never lower
 //! than the risk its Ask tool declares; if an Ask tool ever declares a higher
 //! one, the higher of the two counts ([`risk`]).
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use serde_json::Value;
 use tauri::AppHandle;
 use zephium_mcp::server::policy::{Area, Risk};
 use zephium_mcp::server::rmcp::model::{Tool, ToolAnnotations};
 use zephium_store::SqliteStore;
+use zephium_work_composition::page_assist::app_groups::{self, GROUPS};
 use zephium_work_composition::page_assist::app_tools::{self, AppTools, ToolSpec};
 
 use crate::assist_tools::Composite;
@@ -23,7 +24,7 @@ use crate::assist_tools::Composite;
 use super::tools::{browse::McpBrowseTools, browse_act::McpBrowseActTools};
 
 /// One tool the server offers.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Entry {
     /// The name the outside app sees and calls.
     pub(super) name: &'static str,
@@ -34,7 +35,7 @@ pub(super) struct Entry {
     pub(super) risk: Risk,
 }
 
-/// Everything the server offers: stage 1 reads, stage 2 sorts mail and changes
+/// The tools with a name or class of their own: stage 1 reads, stage 2 sorts mail and changes
 /// the person's own events, stage 3 writes mail and answers invitations, stage 4
 /// browses in the app's agent tab.
 pub(super) const CATALOG: &[Entry] = &[
@@ -240,14 +241,53 @@ pub(super) const CATALOG: &[Entry] = &[
     },
 ];
 
-/// The row of the MCP tool `name`, if the server offers it.
+/// Everything the server offers: [`CATALOG`], then one entry for every other
+/// tool whose group row is marked `outside`.
+pub(super) fn entries() -> &'static [Entry] {
+    static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
+        let mut entries = CATALOG.to_vec();
+        for row in crate::assist_tools::rows().iter().filter(|row| row.outside) {
+            if entries.iter().any(|entry| entry.inner == row.inner) {
+                continue;
+            }
+            let Some(area) = GROUPS
+                .iter()
+                .find(|group| group.name == row.group)
+                .and_then(|group| area_of_group(group.area))
+            else {
+                continue;
+            };
+            entries.push(Entry {
+                name: row.inner,
+                inner: row.inner,
+                area,
+                // The lowest class, so [`risk`] counts the one of the spec.
+                risk: Risk::Read,
+            });
+        }
+        entries
+    });
+    &ENTRIES
+}
+
+/// The right a group's tools need; personal tools are never offered.
+fn area_of_group(area: app_groups::Area) -> Option<Area> {
+    match area {
+        app_groups::Area::Mail => Some(Area::Mail),
+        app_groups::Area::Calendar => Some(Area::Calendar),
+        app_groups::Area::Browser => Some(Area::Browse),
+        app_groups::Area::Personal => None,
+    }
+}
+
+/// The entry of the MCP tool `name`, if the server offers it.
 pub(super) fn entry(name: &str) -> Option<&'static Entry> {
-    CATALOG.iter().find(|entry| entry.name == name)
+    entries().iter().find(|entry| entry.name == name)
 }
 
 /// The row that runs on the Ask tool `inner`: the way from a group's action.
 pub(super) fn entry_for_inner(inner: &str) -> Option<&'static Entry> {
-    CATALOG.iter().find(|entry| entry.inner == inner)
+    entries().iter().find(|entry| entry.inner == inner)
 }
 
 /// The tools the rows run on, built once at startup. The mail list, the label,
@@ -504,9 +544,26 @@ mod tests {
     }
 
     #[test]
-    fn closing_tabs_is_not_offered() {
-        assert!(entry("close_tab").is_none());
-        assert!(CATALOG.iter().all(|row| row.inner != "close_tab"));
+    fn every_tool_marked_outside_has_an_entry_and_no_other() {
+        let rows = crate::assist_tools::rows();
+        for row in rows.iter().filter(|row| row.outside) {
+            assert!(entry_for_inner(row.inner).is_some(), "{}", row.inner);
+        }
+        for row in rows.iter().filter(|row| !row.outside) {
+            assert!(
+                entry_for_inner(row.inner).is_none()
+                    || CATALOG.iter().any(|entry| entry.inner == row.inner),
+                "{}",
+                row.inner
+            );
+        }
+        for name in ["focus_tab", "close_tab", "bookmark_remove"] {
+            assert_eq!(entry(name).map(|e| e.area), Some(Area::Browse), "{name}");
+        }
+        assert!(entry("history_search").is_none());
+        assert!(entry("downloads_list").is_none());
+        let mut seen = HashSet::new();
+        assert!(entries().iter().all(|entry| seen.insert(entry.name)));
     }
 
     #[test]
