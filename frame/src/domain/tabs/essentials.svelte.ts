@@ -35,12 +35,12 @@ export const add = (url: string) => settle(commands.essentialAdd(url));
  *  `name` is the person's own name, or the tab's title when it has none;
  *  `startUrl` is where a closed Essential opens. */
 export function list() {
-  const byId = new Map(tabs().map((tab) => [tab.id, tab] as const));
+  const open = tabs();
   return sidebarNodes().flatMap((node) => {
     const kind = node.kind;
     if (kind.type !== "tab" || node.section !== "favorites") return [];
     // Every tab a node names is projected with the nodes; a miss is skipped.
-    const tab = byId.get(kind.tab_id);
+    const tab = open.find(({ id }) => id === kind.tab_id);
     if (tab === undefined) return [];
     return [
       {
