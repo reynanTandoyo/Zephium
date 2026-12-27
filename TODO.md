@@ -24622,8 +24622,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1297, T-1298, T-1299
 
 ### T-1297 · Essentials 1a: change the address of a tab that has no page open
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1297-claude
+- claimed: 2026-12-27T19:58+01:00
+- session: 27ebc3c8-1dc9-43b3-9017-e50819a321c1
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1266
 - why: A closed Essential must be able to point back to its start page.
@@ -24640,8 +24642,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 
 ### T-1298 · Essentials 1b: the list of start pages and own names as a data type
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1298-claude
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1266
 - why: Essentials keep start pages in the app setting fork.essential_pages, not in the saved session, so the session format stays as upstream has it.
@@ -24659,7 +24661,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Unit tests in the same file: round trip, broken text, foreign entries left out, javascript:, file: and user:password@ addresses refused, the limit of 256 entries, the size limit, an empty name becomes None.
 - accept: The file compiles without warnings and its tests pass; no other behaviour changes.
 - verify: cargo test -p zephium-app --lib --locked
+- commit: dac38baab38bb2c144b1bdd5214f1aa29ae2a960
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1298-claude): verify deferred
+- note (2026-12-27, phase-T-1298-claude): done — Essentials 1b: start-page and own-name list as a data type in shell/essential_pages.rs (setting fork.essential_pages, limits, refusals, unit tests); module registered in shell/mod.rs. Compiled and tested by the land check.
 
 ### T-1299 · Essentials 1c: closed and restarted Essentials open their start page
 - status: open
@@ -24830,8 +24836,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 
 ### T-1303 · Essentials 2d: texts of the Edit window and the Settings list in 13 languages
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1303-claude
+- claimed: 2026-12-27T19:59+01:00
+- session: a3186b76-d932-4974-aeab-1e5c0720a756
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: Every text exists in all languages before the interface uses it.
