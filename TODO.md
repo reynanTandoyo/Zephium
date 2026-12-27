@@ -24992,8 +24992,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1305-claude): done — Essentials 2f: right-click menu has Edit for an Essential (not in a private window) that opens the edit request; the tile is named by the own name or the page title. Tests written in CODE, run by phase in TEST.
 
 ### T-1268 · Essentials 3: list of Essentials in Settings, Tabs
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: settings
 - milestone: T-1265
 - goal: Settings, Tabs shows all Essentials of the current space. Edit, Remove and Add change the sidebar at once. Searching the settings for essentials leads there.
@@ -25001,8 +25001,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Settings, page Tabs, gets a section Essentials: every Essential of the current space with icon, name and address, to edit, remove or add one.
 - depends: T-1267
 - accept: Settings, Tabs shows all Essentials of the current space. Edit, Remove and Add change the sidebar at once. Searching the settings for essentials leads there.
+- commit: 82267a5b4
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1306, T-1307
+- note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1306 · Essentials 3a: the list component for Settings
 - status: done
@@ -25031,8 +25034,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1306-claude): done — Essentials 3a: EssentialsList.svelte in Settings (data-setting tabs.essentials) with rows (icon, own or page name, start page cut at the end, Edit, Remove), Add with https:// in front, known and refused messages in a reserved field line, empty and private states. Component test written; it runs in TEST, not run in CODE.
 
 ### T-1307 · Essentials 3b: the list on the page Tabs and in the settings search
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1307-claude
 - priority: P2 · difficulty: 1 · type: feature · area: settings
 - milestone: T-1268
 - why: A section on the Tabs page keeps the 19 pages of DEC-127.
@@ -25047,8 +25050,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. If a test counts the entries of the catalog, correct the number.
 - accept: Settings, Tabs shows all Essentials of the current space. Searching the settings for essentials, shortcuts or start page leads there.
 - verify: pnpm --dir frame run check
+- commit: 82267a5b4bac8d64148d2166d6ee2bb746609e97
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
+- note (2026-12-27, phase-T-1307-claude): verify deferred
+- note (2026-12-27, phase-T-1307-claude): done — Essentials 3b: TabsPage shows the Essentials list as its last group; catalog has tabs.essentials (section tabs, initial empty); search words for essentials added. Changes are verified in TEST by the task check; no test counts catalog entries.
 
 ### T-1269 · Milestone: faster delivery cycle, less repeated work in TEST
 - status: open
