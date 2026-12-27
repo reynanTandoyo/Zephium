@@ -25710,10 +25710,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1337-claude): done — Hello has an optional area (mail, calendar, browser), covered by the proof; bridge takes --area; tools/list and tools/call know only that area; server name zephium-<area>. Without an area as before. Not compiled or tested yet (deferred to TEST).
 
 ### T-1338 · Three connections 2: setup text for each area
-- status: claimed
+- status: done
 - owner: phase-T-1338-claude
-- claimed: 2026-12-28T00:52+01:00
-- session: f3c66d09-688d-44f0-ab96-4597def7ac46
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The person copies it into the AI app.
@@ -25727,8 +25725,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests for no area, one and three, for all app kinds; the present expected texts stay unchanged.
 - accept: The text for three areas has three entries; without areas nothing changes.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 71952cd26b4d8d1df9e0e0b62caa1d430f47010b
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1338-claude): verify deferred
+- note (2026-12-28, phase-T-1338-claude): done — snippet() takes the areas: none gives today's text; one or three areas give zephium-mail, zephium-calendar, zephium-browser with --area at the end, as JSON keys and one command line each. commands.rs passes no areas (3 call sites). Tests for none, one and three areas for all app kinds added; the old expected texts are unchanged. Not compiled or tested here (deferred to TEST).
 
 ### T-1339 · Three connections 3: "Set up for me" and Settings offer the areas
 - status: open
@@ -27444,8 +27446,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1328-claude): added
 
 ### T-1415 · AI groups 7: a tool marked for outside apps reaches them without a second list
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1415-claude
+- claimed: 2026-12-28T00:56+01:00
+- session: 00b66ca4-d10e-46d5-ac0f-efb6debe8b0c
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Every new tool is marked outside true in its row, but the server also needs an entry in catalog.rs. Without it the tool is silently missing for outside AI apps, as focus_tab, close_tab and the bookmark tools are now.
