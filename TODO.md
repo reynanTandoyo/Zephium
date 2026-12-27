@@ -25137,8 +25137,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Done: switch, scripts, quick checks; every Rust test (6843) and every frame test file ran and passed at least once after the fixes. Open: one uninterrupted --all and one --audit through phase, both wait for phase 1.14.0 (phase issue 51: the 1.24 GB record makes each test wait 17 s). Then reynan accepts the config and one phase run test follows.
 
 ### T-1296 · Refactor the tests so they fit phase (phase help tests)
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-27T15:40+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P0 · difficulty: 4 · type: chore · area: ci
 - why: Each change should run only the tests it can affect, side by side (reynan, 2026-12-27).
 - summary: Measure the tests, plan which files to split, merge or change, wait for reynan's yes, then work one area at a time.
@@ -25152,6 +25154,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: phase test-changed --dry-run
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Measured with phase 2.1.1 (2026-12-27): 14331 tests in 2170 groups, full run 30.1 min (73 before), 1 failed (SettingsNewTab: 1 s wait too short). Next run picks 17 of 2170. Phase issues 68 (853 groups marked one at a time) and 69. Plan shown to reynan, waiting for the yes.
+- note (2026-12-27, reynan-claude): Steps 1 to 3 of the plan are done and pushed; step 4 dropped (phase does not cover checks with a name filter, 14 open tasks have one). Waiting for phase issue 68 before the final full run.
 
 ## Done
 
