@@ -25138,14 +25138,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Full run with phase 2.2.0 done and all groups green. Still open: phase test-changed --audit, then reynan accepts the config, then one phase run test.
 
 ### T-1296 · Refactor the tests so they fit phase (phase help tests)
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-27T15:40+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P0 · difficulty: 4 · type: chore · area: ci
 - why: Each change should run only the tests it can affect, side by side (reynan, 2026-12-27).
 - summary: Measure the tests, plan which files to split, merge or change, wait for reynan's yes, then work one area at a time.
-- files: phase.toml,scripts/fork/phase-test.mjs,scripts/fork/phase-js.mjs,frame/vitest.config.ts,frame/vitest-one.ts
+- files: phase.toml, scripts/fork/phase-test.mjs, scripts/fork/phase-js.mjs, frame/vitest.config.ts, frame/vitest-one.ts, crates/zephium-agentic/src/provider_transport/decision/tests.rs, crates/zephium-mail/src/remote_images.rs, desktop/src/oauth.rs, frame/src/app/browser/tests/SettingsNewTab.component.test.ts, frame/src/app/browser/tests/ViewsAndMenusSweep.component.test.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPageAccounts.component.test.ts, frame/src/features/calendar/tests/CalendarPageEvents.component.test.ts, frame/src/features/calendar/tests/calendar-native.ts, frame/src/features/calendar/tests/calendar-page.ts, frame/src/features/mail/tests/MailAccountMenu.component.test.ts, frame/src/features/mail/tests/MailContextMenus.component.test.ts, frame/src/features/mail/tests/MailFolderMenu.component.test.ts, frame/src/features/mail/tests/menu-native.ts, frame/src/features/mail/tests/menu-page.ts, frame/src/features/settings/tests/InterfaceScale.component.test.ts, frame/src/features/settings/tests/InterfaceScaleRightToLeft.component.test.ts, frame/src/features/settings/tests/InterfaceScaleRussian.component.test.ts, frame/src/features/settings/tests/InterfaceScaleWideFont.component.test.ts, frame/src/features/settings/tests/scale-native.ts, frame/src/features/settings/tests/scale-page.ts
 - steps:
   1. Measure once: number of tests, full run, slowest files, files over 500 lines
   2. Plan for reynan and wait for the yes
@@ -25153,9 +25151,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Full run, then a second run that selects almost nothing
 - accept: phase test-changed --all passes and a second run selects almost nothing; no test is weakened
 - verify: phase test-changed --dry-run
+- verified: 2026-12-27
+- commit: 943adfc32
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Measured with phase 2.1.1 (2026-12-27): 14331 tests in 2170 groups, full run 30.1 min (73 before), 1 failed (SettingsNewTab: 1 s wait too short). Next run picks 17 of 2170. Phase issues 68 (853 groups marked one at a time) and 69. Plan shown to reynan, waiting for the yes.
 - note (2026-12-27, reynan-claude): Steps 1 to 3 of the plan are done and pushed; step 4 dropped (phase does not cover checks with a name filter, 14 open tasks have one). Waiting for phase issue 68 before the final full run.
+- note (2026-12-27, reynan-claude): files added: crates/zephium-agentic/src/provider_transport/decision/tests.rs, crates/zephium-mail/src/remote_images.rs, desktop/src/oauth.rs, frame/src/app/browser/tests/SettingsNewTab.component.test.ts, frame/src/app/browser/tests/ViewsAndMenusSweep.component.test.ts, frame/src/features/calendar/tests/CalendarPage.component.test.ts, frame/src/features/calendar/tests/CalendarPageAccounts.component.test.ts, frame/src/features/calendar/tests/CalendarPageEvents.component.test.ts, frame/src/features/calendar/tests/calendar-native.ts, frame/src/features/calendar/tests/calendar-page.ts, frame/src/features/mail/tests/MailAccountMenu.component.test.ts, frame/src/features/mail/tests/MailContextMenus.component.test.ts, frame/src/features/mail/tests/MailFolderMenu.component.test.ts, frame/src/features/mail/tests/menu-native.ts, frame/src/features/mail/tests/menu-page.ts, frame/src/features/settings/tests/InterfaceScale.component.test.ts, frame/src/features/settings/tests/InterfaceScaleRightToLeft.component.test.ts, frame/src/features/settings/tests/InterfaceScaleRussian.component.test.ts, frame/src/features/settings/tests/InterfaceScaleWideFont.component.test.ts, frame/src/features/settings/tests/scale-native.ts, frame/src/features/settings/tests/scale-page.ts — test files split and two more test faults fixed
+- note (2026-12-27, reynan-claude): done — Done with phase 2.2.0. Final full run 62.6 min (30.1 before; Cargo recompiled 143 crates after the phase update and the phase project worked beside it), 1 failure = a time limit test, fixed. All 2177 groups have passed; the last run picks 8 groups in 45 s. Settings size test 146 s to 43 s. No test deleted.
 
 ## Done
 
