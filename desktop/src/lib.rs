@@ -9762,6 +9762,9 @@ pub fn run() {
 mod frame_sources;
 
 #[cfg(test)]
+mod ai_coverage;
+
+#[cfg(test)]
 mod tests {
     fn composed_setup_source(production: &str) -> String {
         let initial = production
