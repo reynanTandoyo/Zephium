@@ -24612,59 +24612,265 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-1266 · Essentials 1: each Essential keeps a fixed start page and opens it
 - status: open
 - owner: —
-- priority: P1 · difficulty: 2 · type: bug · area: essentials
+- priority: P1 · type: milestone · area: essentials
 - milestone: T-1265
+- goal: Clicking a closed Essential opens its start page, also after a restart, and existing Essentials are repaired by themselves.
 - why: An Essential is a shortcut to a site; it has to lead to the same place every time.
 - summary: The YouTube Essential opens the last watched video because Zephium only remembers the page last open in an Essential. It must remember a start page and open that.
-- files: crates/zephium-core/src/item.rs,crates/zephium-core/src/session.rs,crates/zephium-store/src/essentials.rs,crates/zephium-store/src/hub/session.rs,crates/zephium-app/src/shell/kept_sites.rs,crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/operations.rs
-- steps:
-  1. Core and store: an Essential carries an optional start page address and an optional own name next to its current address; old saved sessions without them still load.
-  2. Set the start page when a site is kept: catalog address for catalog sites, the imported address for imported ones, the current page for Add to Essentials.
-  3. Existing Essentials without a start page: a site from the catalog (same host, such as YouTube) gets the catalog address, any other keeps its current address, which the person can then edit.
-  4. Closing an Essential puts it back at its start page (kept_slot in tabs.rs copies tab.url today), and after a restart it opens at its start page as well.
-  5. An Essential that is still running only comes to the front and keeps its page; one put to sleep to save memory returns to the page it was on.
-  6. Duplicate checks in kept_sites.rs compare the start page; keep running in the background and the Teams join target still find their Essential.
-  7. Remove from Essentials turns it back into a normal tab without a start page.
 - accept: Watch a video in the YouTube Essential, close it, click it: youtube.com opens. The same after a restart. Switching between a running Essential and another tab does not reload it. An existing profile's YouTube Essential is repaired without any action.
-- verify: cargo test -p zephium-core -p zephium-store -p zephium-app --locked essential
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): split into T-1297, T-1298, T-1299
+
+### T-1297 · Essentials 1a: change the address of a tab that has no page open
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: essentials
+- milestone: T-1266
+- why: A closed Essential must be able to point back to its start page.
+- summary: One small function in the item list that sets the address of a tab with no page open and refuses every other tab.
+- files: crates/zephium-core/src/items.rs
+- read: crates/zephium-core/src/items.rs
+- steps:
+  1. Below forget_unloaded_page add `pub fn set_unloaded_url(&mut self, id: ItemId, url: Url) -> bool`.
+  2. Return false and change nothing when navigation::is_allowed(&url) is false (as in insert_unloaded_tab), when the tab does not exist, when its content is not TabContent::Web, or when tab.has_view() is true.
+  3. Otherwise set tab.url = Some(url), keep the title, and return true.
+  4. Add one unit test in the test module of the file: an unloaded tab takes the new address, a tab after ensure_view refuses it, an unknown id refuses it, and an address that is_allowed refuses is refused.
+- accept: The function exists, is documented in one line starting with Fork:, and its test covers the four cases.
+- verify: cargo test -p zephium-core --lib --locked
+- note (2026-12-27, reynan-claude): added
+
+### T-1298 · Essentials 1b: the list of start pages and own names as a data type
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: essentials
+- milestone: T-1266
+- why: Essentials keep start pages in the app setting fork.essential_pages, not in the saved session, so the session format stays as upstream has it.
+- summary: A new file with the list (Essential id, start page, own name), its text form for the app setting and its limits. Nothing uses it yet.
+- files: crates/zephium-app/src/shell/essential_pages.rs,crates/zephium-app/src/shell/mod.rs
+- read: crates/zephium-app/src/shell/kept_sites.rs,crates/zephium-store/src/hub/settings.rs
+- steps:
+  1. In shell/mod.rs add `mod essential_pages;` in the alphabetic list of modules.
+  2. New file essential_pages.rs, first line `//! Fork: the start page and own name of each Essential.` Constants: ESSENTIAL_PAGES_SETTING = "fork.essential_pages", MAX_PAGES = 256, MAX_URL_BYTES = 2048, MAX_NAME_CHARS = 80, MAX_SETTING_BYTES = 60 * 1024.
+  3. `struct EssentialPage { url: url::Url, name: Option<String> }` and `struct EssentialPages { pages: BTreeMap<String, EssentialPage> }` (key: ItemId::to_string()), both Clone, Debug, PartialEq; EssentialPages also Default.
+  4. `fn start_page(input: &str) -> Option<url::Url>`: at most MAX_URL_BYTES, trimmed, zephium_core::navigation::external_target, then only scheme http or https with a host and without user name or password; anything else is None. `fn own_name(input: &str) -> Option<String>`: zephium_core::item::sanitize_page_title, trimmed, cut to MAX_NAME_CHARS characters, None when empty.
+  5. Methods get(id), set(id, page) -> bool (false and unchanged when a new entry would pass MAX_PAGES or the text form would pass MAX_SETTING_BYTES), remove(id) -> Option<EssentialPage>, retain(|id| bool), to_setting() -> String (JSON object: id -> {"url","name"}, through serde_json), from_setting(&str) -> Self.
+  6. from_setting never fails: text that is too long or no JSON gives an empty list; an entry whose id does not parse with ItemId::parse or whose url start_page refuses is left out; a name goes through own_name.
+  7. Until 1c uses it, put `#![cfg_attr(not(test), expect(dead_code, reason = "used by T-1266 part 1c"))]` at the top; 1c removes it.
+  8. Unit tests in the same file: round trip, broken text, foreign entries left out, javascript:, file: and user:password@ addresses refused, the limit of 256 entries, the size limit, an empty name becomes None.
+- accept: The file compiles without warnings and its tests pass; no other behaviour changes.
+- verify: cargo test -p zephium-app --lib --locked
+- note (2026-12-27, reynan-claude): added
+
+### T-1299 · Essentials 1c: closed and restarted Essentials open their start page
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: essentials
+- milestone: T-1266
+- why: An Essential is a shortcut to a site; it has to lead to the same place every time.
+- summary: The shell uses the list from 1b: it sets the start page when a site is kept, puts a closed Essential back at it, repairs existing Essentials at start and removes entries that are no longer needed.
+- final: Closing, restart, repair of old Essentials and duplicate checks have to agree with each other; the agent has to follow the tab life cycle.
+- depends: T-1297, T-1298
+- files: crates/zephium-app/src/shell/essential_pages.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/kept_sites.rs,crates/zephium-app/src/shell/tabs.rs,crates/zephium-app/src/shell/operations.rs,crates/zephium-app/src/shell/bootstrap.rs,crates/zephium-app/src/shell/tests/essential_pages.rs,crates/zephium-app/src/shell/tests/mod.rs
+- read: crates/zephium-app/src/shell/tests/keep_alive.rs,crates/zephium-app/src/shell/spaces.rs
+- steps:
+  1. The Shell holds one EssentialPages; every change is written at once with self.store.set_app_setting, as seed_default_essentials does. Private windows never write an entry.
+  2. Set the entry when an Essential is made: operation_keep_site (catalog address), keep_imported_sites (imported address), operation_set_tab_essential with essential = true (address of the page now; an existing entry stays, because the same call also reorders). With essential = false remove the entry; operation_release_site removes it too.
+  3. tabs.rs: kept_slot takes url and own name from the entry (the current address only without one); restore_kept_slot makes a new id, so move the entry to it. The title of the closed page must not stay on the tile when the page was another one: use the own name, else the catalog title for a catalog address, else the old title.
+  4. bootstrap.rs: after both session::restore places call one function that loads the list, drops entries whose tab is no longer an Essential, gives an Essential without entry one (catalog address when the host without www. is that of a catalog site, else its current address), and sets each Essential to its start page with set_unloaded_url. It has to run before the first view is made. With no session loaded, drop nothing.
+  5. Duplicate checks in kept_sites.rs (operation_keep_site, operation_release_site, keep_imported_sites) compare the start page. keep_alive_host keeps using the current address when a page is open and works for a closed one through its start page; open_in_teams_essential still finds its Essential.
+  6. Do not touch sleeping: a running Essential that is put to sleep returns to the page it was on. Moving to another space keeps the id, so nothing is needed there.
+  7. Tests in shell/tests/essential_pages.rs: close after navigating elsewhere, restart after navigating elsewhere, repair of an old YouTube Essential, an old non-catalog one keeps its address, asleep and awake keeps the page, remove from Essentials, reorder keeps the entry, a private window writes nothing.
+- accept: Watch a video in the YouTube Essential, close it, click it: youtube.com opens. The same after a restart. Switching between a running Essential and another tab does not reload it. An existing profile's YouTube Essential is repaired without any action.
+- verify: cargo test -p zephium-app --lib --locked
+- note (2026-12-27, reynan-claude): added
 
 ### T-1267 · Essentials 2: right click, Edit changes the name and address
 - status: open
 - owner: —
-- priority: P1 · difficulty: 2 · type: feature · area: essentials
+- priority: P1 · type: milestone · area: essentials
 - milestone: T-1265
+- goal: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover. A wrong address is refused with a reason.
 - why: reynan asked for it, so a wrong start page can be corrected on the spot.
 - summary: The right-click menu of an Essential gets Edit, a small window with the name and the address, and a button that takes the page open right now.
 - depends: T-1266
-- files: crates/zephium-app/src/api.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/operations.rs,frame/src/domain/tabs/tabs.svelte.ts,frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/essentials/components/EssentialEdit.svelte,frame/src/features/essentials/index.ts,frame/messages/en.json
-- steps:
-  1. One typed command that sets the name and start page of an Essential of the focused space; it accepts only http and https addresses and refuses anything else.
-  2. Menu row Edit for Essentials only, in the row menu of the tile.
-  3. Small window with name, address, Use current page, Save and Cancel; a wrong address is explained at the field.
-  4. Saving does not reload an Essential that is running; the new address counts from the next time it is opened.
-  5. Texts in all 13 languages; the generated interface contract is regenerated.
 - accept: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover. A wrong address is refused with a reason.
-- verify: pnpm --dir frame exec vitest run --project component src/features/tabs src/features/essentials
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): split into T-1300, T-1301, T-1302, T-1303, T-1304, T-1305
+
+### T-1300 · Essentials 2a: shell commands to edit and to add an Essential
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: essentials
+- milestone: T-1267
+- why: The Edit window and the Settings list need one checked way to change an Essential.
+- summary: Two typed commands: set the name and start page of an Essential, and add an Essential by its address.
+- depends: T-1299
+- files: crates/zephium-app/src/api.rs,crates/zephium-app/src/actor/mod.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/operations.rs,crates/zephium-app/src/shell/essential_pages.rs,crates/zephium-app/src/shell/tests/essential_pages.rs
+- read: crates/zephium-app/src/shell/kept_sites.rs
+- steps:
+  1. api.rs: next to Command::SetEssentialKeepAlive add `EditEssential { id: ItemId, name: String, url: String }` and `AddEssential { url: String }`, each with a doc line starting with Fork:.
+  2. Handle both in the same three places that handle SetEssentialKeepAlive: tracked_operation_command in actor/mod.rs, handle_operation in shell/operations.rs, and the match in shell/mod.rs (`let _ = ...`).
+  3. essential_pages.rs: `operation_edit_essential(id, name, url)`: copy the checks of operation_set_essential_keep_alive (focused window, item_in_scope, not incognito, placement Favorites of the focused space, same refusal reasons). start_page(url) = None gives Rejected with InvalidInput. The same name and address give NoOp with StateUnchanged. A full list gives Rejected with ItemLimitReached.
+  4. Otherwise store the entry. If the tab has no view, also call items.set_unloaded_url. A tab with a view is not navigated or reloaded. End with mutation_result(self.commit(Vec::new())).
+  5. `operation_add_essential(url)`: focused window needed, refused for incognito; start_page(url) = None gives InvalidInput; call keep_imported_sites with the focused space and one ImportedSite whose title is the host; 0 added gives NoOp with StateUnchanged, 1 gives Applied with MutationApplied.
+  6. Tests: edit while closed opens the new address, edit while running does not navigate and counts after closing, javascript: is refused and changes nothing, a normal tab is refused, a private window is refused, add twice adds once.
+- accept: Both commands work through handle_operation and refuse everything else with a reason.
+- verify: cargo test -p zephium-app --lib --locked
+- note (2026-12-27, reynan-claude): added
+
+### T-1301 · Essentials 2b: the interface learns the start page and own name
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: essentials
+- milestone: T-1267
+- why: The tile, the Edit window and the Settings list show them.
+- summary: TabView gets one optional field essential with the start page and the own name.
+- depends: T-1300
+- files: crates/zephium-ipc/src/lib.rs,crates/zephium-app/src/shell/projections.rs,crates/zephium-app/src/shell/tests/essential_pages.rs
+- read: crates/zephium-app/src/shell/essential_pages.rs
+- steps:
+  1. zephium-ipc/src/lib.rs: add `pub struct EssentialView { pub start_url: String, pub name: Option<String> }` with the same derives as TabAudioView, and in TabView the field `essential: Option<EssentialView>` with `#[serde(default)]` and `#[specta(optional)]`, doc line starting with Fork:.
+  2. projections.rs: tab_view sets essential: None; presentation_tab_view fills it from the list when the item placement is Placement::Favorites and an entry exists.
+  3. If another place builds a TabView, the compiler names it: set essential: None there.
+  4. Test in shell/tests/essential_pages.rs: an Essential shows start page and name in the projection, a normal tab shows None, and an edit is projected at once.
+- accept: The projection carries the field for Essentials only.
+- verify: cargo test -p zephium-app --lib --locked
+- note (2026-12-27, reynan-claude): added
+
+### T-1302 · Essentials 2c: desktop commands and the generated interface contract
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: essentials
+- milestone: T-1267
+- why: The interface reaches the shell only through checked desktop commands.
+- summary: essential_edit and essential_add in a fork file of their own, registered, with regenerated bindings.
+- depends: T-1301
+- files: desktop/src/essentials.rs,desktop/src/lib.rs,frame/src/shared/ipc/bindings.ts
+- read: desktop/src/tab_groups.rs
+- steps:
+  1. New file desktop/src/essentials.rs in the pattern of desktop/src/tab_groups.rs: `essential_edit(caller, shell, id: String, name: String, url: String)` and `essential_add(caller, shell, url: String)`, both tauri and specta commands that return OperationAdmission.
+  2. Each one: refuse with rejected_operation() unless super::authorize(&caller, super::CallerPolicy::Main, "<command name>") and not super::shutdown_started(..); id at most super::MAX_ITEM_ID_BYTES and parsed as in fn item of tab_groups.rs; name at most 512 bytes; url at most 2048 bytes.
+  3. Then super::dispatch_operation with Command::EditEssential or Command::AddEssential. Never log the address.
+  4. desktop/src/lib.rs: `mod essentials;` in the module list and both commands in the handler list next to tab_groups::tab_groups_run.
+  5. Unit tests in the new file for the size and id checks, as in tab_groups.rs.
+  6. Regenerate the bindings with `cargo test -p zephium-desktop --locked export_typescript_bindings`; never edit bindings.ts by hand.
+- accept: bindings.ts contains essentialEdit, essentialAdd and the type EssentialView, all made by the generator.
+- verify: cargo test -p zephium-desktop --lib --locked
+- note (2026-12-27, reynan-claude): added
+
+### T-1303 · Essentials 2d: texts of the Edit window and the Settings list in 13 languages
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: essentials
+- milestone: T-1267
+- why: Every text exists in all languages before the interface uses it.
+- summary: New message keys for tasks 2e, 2f and the Settings list.
+- files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/messages/en.json
+- steps:
+  1. Add these keys at the end of all 13 catalogs, translated, English texts as given. Keep Essentials and Essential as the names the language already uses for the key essentials.
+  2. essential_edit = "Edit…"; essential_edit_title = "Edit Essential"; essential_edit_name = "Name"; essential_edit_name_help = "Leave empty to use the name of the page."; essential_edit_address = "Start page"; essential_edit_address_help = "Opens each time you open this Essential."; essential_edit_current = "Use current page"; essential_edit_invalid = "Enter a web address that starts with http:// or https://."; essential_edit_failed = "Could not save. Try again.".
+  3. essential_list_title = "Essentials"; essential_list_help = "The sites kept at the top of the sidebar in this space."; essential_list_empty = "No Essentials in this space yet."; essential_list_add = "Add a site"; essential_list_edit_named = "Edit {name}"; essential_list_remove_named = "Remove {name} from Essentials"; essential_list_known = "This site is already an Essential."; essential_list_failed = "Could not change the Essentials. Try again.".
+  4. For Save, Cancel, Add and Remove use the existing keys space_save, action_cancel, action_add and action_remove; add none for them.
+  5. Keep the placeholder {name} unchanged in every language. Run `pnpm --dir frame run i18n`.
+- accept: All 13 catalogs have the same 17 new keys and the typecheck passes.
+- verify: pnpm --dir frame run check
+- note (2026-12-27, reynan-claude): added
+
+### T-1304 · Essentials 2e: the Edit window
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: essentials
+- milestone: T-1267
+- why: reynan asked for it, so a wrong start page can be corrected on the spot.
+- summary: A small window with name and start page, Use current page, Save and Cancel, opened by one request that the menu and Settings share.
+- final: A new window over the page: layout, focus and the behaviour when saving fails need judgement (docs/fork-ui-rules.md).
+- depends: T-1302, T-1303
+- files: frame/src/domain/tabs/essentials.svelte.ts,frame/src/domain/tabs/index.ts,frame/src/features/essentials/components/EssentialEdit.svelte,frame/src/features/essentials/index.ts,frame/src/app/browser/Shell.svelte,frame/src/features/essentials/tests/EssentialEdit.component.test.ts,frame/src/features/essentials/tests/essentials-native.ts
+- read: docs/fork-ui-rules.md,docs/frontend.md,frame/src/features/settings/components/SettingsDialog.svelte,frame/src/domain/tabs/groups.ts,frame/src/features/settings/components/StartupPages.svelte
+- steps:
+  1. domain/tabs/essentials.svelte.ts, exported from the index as `essentials`: the request (id of the Essential to edit, or null) with openEdit(id) and closeEdit(), edit(id, name, url) and add(url) that settle on the answer of the native side as keepSite does, and list(): the Essentials of the shown space in sidebar order with id, icon, name (own name, else title) and start page.
+  2. EssentialEdit.svelte: a native <dialog> with showModal and holdChromeModal as in SettingsDialog.svelte (the page would cover it otherwise). It is loaded lazily and mounted once in Shell.svelte next to TabMenu.
+  3. Two shared Field inputs, filled from the tab. Use current page takes the address of the page open now and is disabled when the Essential is closed or already on its start page.
+  4. Save sends the change and closes only when the native side applied it or nothing changed. An address that is not http or https is explained at the field and the window stays. The space for the message is always reserved, so nothing moves.
+  5. Enter saves, Escape and Cancel close without a change, focus returns to where it was. The window closes by itself when the Essential disappears or the space changes.
+  6. Component test with vi.mock that delegates to essentials-native.ts (imports nothing of the interface): fields are filled, Save sends exactly the typed values, a refused address keeps the window open, Use current page, Escape changes nothing.
+- accept: The window edits name and start page, explains a wrong address at the field, and nothing jumps when a message appears.
+- verify: pnpm --dir frame exec vitest run --project component src/features/essentials/tests/EssentialEdit.component.test.ts
+- note (2026-12-27, reynan-claude): added
+
+### T-1305 · Essentials 2f: Edit in the right-click menu and the own name on the tile
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: essentials
+- milestone: T-1267
+- why: The menu is where people look for it.
+- summary: The right-click menu of an Essential gets Edit…; the tile shows the own name on hover.
+- depends: T-1304
+- files: frame/src/features/tabs/lib/tab-menu.ts,frame/src/features/tabs/components/TabMenu.svelte,frame/src/features/essentials/components/EssentialTile.svelte,frame/src/features/tabs/tests/tab-menu.test.ts,frame/src/features/tabs/tests/TabMenu.component.test.ts,frame/src/features/essentials/tests/EssentialTile.component.test.ts
+- read: frame/src/domain/tabs/essentials.svelte.ts
+- steps:
+  1. tab-menu.ts: export const ESSENTIAL_EDIT = "essentialEdit". In tabMenuEntries, in the `if (ctx.essential)` block before the keep-running entry, push an item with that id, label m.essential_edit() and the icon PencilEdit02Icon from @hugeicons/core-free-icons. Leave it out when isPrivate is true.
+  2. TabMenu.svelte, onselect: when action === ESSENTIAL_EDIT call essentials.openEdit(activeId) and return, before commands.tabMenuRun, as for GROUP_NEW.
+  3. EssentialTile.svelte: name = tab.essential?.name || tab.title || m.untitled_tab(); the sr-only label uses the same name.
+  4. Tests: the entry exists for an Essential, not for a normal tab and not in a private window; choosing it opens the edit request and sends nothing to tabMenuRun; the tile shows the own name.
+- accept: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover.
+- verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabMenu.component.test.ts src/features/essentials/tests/EssentialTile.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/tab-menu.test.ts
+- note (2026-12-27, reynan-claude): added
 
 ### T-1268 · Essentials 3: list of Essentials in Settings, Tabs
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: feature · area: settings
+- priority: P2 · type: milestone · area: settings
 - milestone: T-1265
+- goal: Settings, Tabs shows all Essentials of the current space. Edit, Remove and Add change the sidebar at once. Searching the settings for essentials leads there.
 - why: reynan suggested Essentials in Settings. A section on the Tabs page keeps the 19 pages of DEC-127 instead of adding a twentieth.
 - summary: Settings, page Tabs, gets a section Essentials: every Essential of the current space with icon, name and address, to edit, remove or add one.
 - depends: T-1267
-- files: frame/src/features/settings/components/EssentialsList.svelte,frame/src/features/settings/components/sections/TabsPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/features/settings/lib/search-words.ts,frame/messages/en.json
-- steps:
-  1. List with icon, name, address, and the buttons Edit and Remove; Edit opens the same window as the right-click menu.
-  2. Add an Essential by typing an address.
-  3. The settings search finds it under essentials, shortcuts and start page.
-  4. Texts in all 13 languages.
 - accept: Settings, Tabs shows all Essentials of the current space. Edit, Remove and Add change the sidebar at once. Searching the settings for essentials leads there.
-- verify: pnpm --dir frame exec vitest run --project component src/features/settings
 - note (2026-12-26, reynan-claude): added
+- note (2026-12-27, reynan-claude): split into T-1306, T-1307
+
+### T-1306 · Essentials 3a: the list component for Settings
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: settings
+- milestone: T-1268
+- why: reynan suggested Essentials in Settings.
+- summary: EssentialsList.svelte shows every Essential of the current space with icon, name and address, to edit, remove or add one.
+- final: A new list with add, edit, remove and its states; the look has to fit the page (docs/fork-ui-rules.md).
+- depends: T-1305
+- files: frame/src/features/settings/components/EssentialsList.svelte,frame/src/features/settings/tests/EssentialsList.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/settings/components/StartupPages.svelte,frame/src/domain/tabs/essentials.svelte.ts,frame/src/features/essentials/components/EssentialTile.svelte
+- steps:
+  1. Layout and form as in StartupPages.svelte, texts essential_list_*, root element with data-setting="tabs.essentials".
+  2. Rows from essentials.list(): FavIcon, name, start page (cut at the end when too long) and the buttons Edit and Remove with the named labels essential_list_edit_named and essential_list_remove_named.
+  3. Edit calls essentials.openEdit(id), so it is the same window as in the right-click menu. Remove uses the same command as Remove from Essentials in the right-click menu: the site becomes a normal tab.
+  4. Add takes a typed address; without a scheme https:// is put in front. A site that is already there says essential_list_known, a refused one essential_edit_invalid, both at the field in reserved space.
+  5. In a private window the list shows essential_list_empty and no Add form.
+  6. Component test: rows, Edit opens the request, Remove and Add send the right command, the two messages at the field, the empty state.
+- accept: Edit, Remove and Add change the sidebar at once; nothing jumps when a message appears.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/EssentialsList.component.test.ts
+- note (2026-12-27, reynan-claude): added
+
+### T-1307 · Essentials 3b: the list on the page Tabs and in the settings search
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: settings
+- milestone: T-1268
+- why: A section on the Tabs page keeps the 19 pages of DEC-127.
+- summary: The page Tabs gets the section Essentials and the settings search finds it.
+- depends: T-1306
+- files: frame/src/features/settings/components/sections/TabsPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/features/settings/lib/search-words.ts
+- read: frame/src/features/settings/components/sections/GeneralPage.svelte
+- steps:
+  1. TabsPage.svelte: as the last group add <SettingsGroup title={m.essential_list_title()}><EssentialsList /></SettingsGroup>.
+  2. catalog.ts: add "tabs.essentials" with section "tabs", label m.essential_list_title and description m.essential_list_help, in the same way as "general.startup-pages" is listed there.
+  3. search-words.ts: "tabs.essentials": "essentials shortcuts start page pinned sites favorites startseite verknüpfungen angeheftet".
+  4. If a test counts the entries of the catalog, correct the number.
+- accept: Settings, Tabs shows all Essentials of the current space. Searching the settings for essentials, shortcuts or start page leads there.
+- verify: pnpm --dir frame run check
+- note (2026-12-27, reynan-claude): added
 
 ### T-1269 · Milestone: faster delivery cycle, less repeated work in TEST
 - status: open
