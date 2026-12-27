@@ -14,6 +14,10 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
+use crate::mcp_server::tools::calendar::McpCalendarTools;
+use crate::mcp_server::tools::invitation::McpInvitationTools;
+use crate::mcp_server::tools::mail::{McpLabelTools, McpMailTools};
+
 mod browser;
 mod calendar_read;
 mod calendar_write;
@@ -109,6 +113,10 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
             store.clone(),
         )),
         Arc::new(calendar_write::CalendarWriteTools::new(app.clone())),
+        Arc::new(McpMailTools),
+        Arc::new(McpLabelTools::new(app.clone())),
+        Arc::new(McpCalendarTools::new(app.clone())),
+        Arc::new(McpInvitationTools::new(app.clone())),
         Arc::new(notes::NotesTools::new(app.clone(), store.clone())),
         Arc::new(tasks::TasksTools::new(app.clone(), store.clone())),
         Arc::new(settings::SettingsTools::new(app.clone(), store.clone())),
@@ -293,6 +301,53 @@ mod tests {
         assert_eq!(before, ["b_tool", "a_tool", "c_tool"]);
         for _ in 0..5 {
             assert_eq!(names(&all), before);
+        }
+    }
+
+    /// The four MCP adapters that Ask Zephium brings too. `build` needs the
+    /// running app, so the test reads its source, as the catalog tests do: each
+    /// constructor is listed once, after `calendar_write`, and each of the six
+    /// tool names is declared by exactly one of the adapter files.
+    #[test]
+    fn the_mcp_list_tools_are_offered_once_after_calendar_write() {
+        let build = include_str!("mod.rs")
+            .split("pub(crate) fn build(")
+            .nth(1)
+            .and_then(|rest| rest.split("Composite::new(members)").next())
+            .expect("build");
+        let calendar_write = build.find("calendar_write::").expect("calendar_write");
+        for member in [
+            "Arc::new(McpMailTools),",
+            "Arc::new(McpLabelTools::new(app.clone())),",
+            "Arc::new(McpCalendarTools::new(app.clone())),",
+            "Arc::new(McpInvitationTools::new(app.clone())),",
+        ] {
+            assert_eq!(build.matches(member).count(), 1, "{member}");
+            assert!(
+                build.find(member).is_some_and(|at| at > calendar_write),
+                "{member}"
+            );
+        }
+        let adapters = [
+            include_str!("../mcp_server/tools/mail.rs"),
+            include_str!("../mcp_server/tools/calendar.rs"),
+            include_str!("../mcp_server/tools/invitation.rs"),
+        ];
+        for name in [
+            "mail_accounts",
+            "mail_folders",
+            "mail_list",
+            "mail_label",
+            "calendar_calendars",
+            "mail_invitation",
+        ] {
+            let quoted = format!("\"{name}\";");
+            let declared = adapters
+                .iter()
+                .flat_map(|source| source.lines())
+                .filter(|line| line.contains(&quoted))
+                .count();
+            assert_eq!(declared, 1, "{name}");
         }
     }
 }

@@ -19,7 +19,7 @@ mod handler;
 mod sessions;
 mod setup_apps;
 mod snippets;
-mod tools;
+pub(crate) mod tools;
 #[cfg(feature = "work-product")]
 mod undo;
 

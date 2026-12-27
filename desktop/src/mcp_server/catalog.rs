@@ -21,9 +21,7 @@ use zephium_work_composition::page_assist::app_tools::{self, AppTools, ToolSpec}
 use crate::assist_tools::Composite;
 
 use super::tools::{
-    browse::McpBrowseTools, browse_act::McpBrowseActTools, calendar::McpCalendarTools,
-    invitation::McpInvitationTools, mail::McpLabelTools, mail::McpMailTools,
-    mail_write::McpMailWriteTools,
+    browse::McpBrowseTools, browse_act::McpBrowseActTools, mail_write::McpMailWriteTools,
 };
 
 /// One tool the server offers.
@@ -242,16 +240,14 @@ pub(super) fn entry(name: &str) -> Option<&'static Entry> {
     CATALOG.iter().find(|entry| entry.name == name)
 }
 
-/// The tools the rows run on, built once at startup.
+/// The tools the rows run on, built once at startup. The mail list, the label,
+/// the calendar list and the invitation reader are Ask tools too (T-1317), so
+/// `build` brings them.
 pub(super) fn tools(app: &AppHandle, store: Arc<SqliteStore>) -> Composite {
     let own: Vec<Arc<dyn AppTools>> = vec![
-        Arc::new(McpMailTools),
-        Arc::new(McpLabelTools::new(app.clone())),
         Arc::new(McpMailWriteTools),
         Arc::new(McpBrowseTools),
         Arc::new(McpBrowseActTools),
-        Arc::new(McpCalendarTools::new(app.clone())),
-        Arc::new(McpInvitationTools::new(app.clone())),
     ];
     compose(own, Arc::new(crate::assist_tools::build(app, store)))
 }
@@ -329,6 +325,7 @@ pub(super) fn spec_for(entry: &Entry, specs: &[ToolSpec]) -> Option<Tool> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tools::mail::McpMailTools;
     use super::*;
     use serde_json::json;
     use std::collections::HashSet;
@@ -672,23 +669,24 @@ mod tests {
             include_str!("../assist_tools/settings.rs"),
             include_str!("../assist_tools/data.rs"),
             include_str!("../assist_tools/sandbox.rs"),
-        ];
-        const OWN: &[&str] = &[
             include_str!("tools/mail.rs"),
-            include_str!("tools/mail_write.rs"),
-            include_str!("tools/browse.rs"),
-            include_str!("tools/browse_act.rs"),
             include_str!("tools/calendar.rs"),
             include_str!("tools/invitation.rs"),
         ];
-        // A new Ask adapter has to be listed above.
+        const OWN: &[&str] = &[
+            include_str!("tools/mail_write.rs"),
+            include_str!("tools/browse.rs"),
+            include_str!("tools/browse_act.rs"),
+        ];
+        // A new Ask adapter has to be listed above. The three MCP files make four
+        // members: mail.rs makes two.
         let registry = include_str!("../assist_tools/mod.rs");
         let build = registry
             .split("pub(crate) fn build(")
             .nth(1)
             .and_then(|rest| rest.split("Composite::new(members)").next())
             .expect("build");
-        assert_eq!(build.matches("Arc::new(").count(), ASK.len());
+        assert_eq!(build.matches("Arc::new(").count(), ASK.len() + 1);
 
         let mut seen = HashSet::new();
         let mut twice = Vec::new();
@@ -702,5 +700,48 @@ mod tests {
             }
         }
         assert_eq!(twice, SHARED);
+    }
+
+    #[test]
+    fn the_outside_names_are_the_same_as_before() {
+        // The names outside AI apps may call, in catalog order. Four adapters
+        // moved to the Ask tools (T-1317), and no name changed with them.
+        let names: Vec<&str> = CATALOG.iter().map(|row| row.name).collect();
+        assert_eq!(
+            names,
+            [
+                "tabs_list",
+                "mail_search",
+                "mail_read",
+                "calendar_list",
+                "calendar_free_slots",
+                "mail_accounts",
+                "mail_folders",
+                "mail_list",
+                "page_read",
+                "calendar_calendars",
+                "mail_mark_read",
+                "mail_flag",
+                "mail_move",
+                "mail_archive",
+                "mail_trash",
+                "mail_label",
+                "calendar_create",
+                "calendar_update",
+                "calendar_delete",
+                "mail_draft",
+                "mail_reply",
+                "mail_forward",
+                "mail_send",
+                "mail_invitation",
+                "calendar_respond",
+                "browse_open",
+                "browse_read",
+                "browse_scroll",
+                "browse_click",
+                "browse_type",
+                "browse_select",
+            ]
+        );
     }
 }
