@@ -24789,8 +24789,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1312-claude): done — Essentials 1c-4: duplicate checks (keep site, release site, keep imported sites) compare the start page; keep-running host follows the start page; Teams Essential found by start page first; 4 tests added, not run in CODE
 
 ### T-1267 · Essentials 2: right click, Edit changes the name and address
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: essentials
 - milestone: T-1265
 - goal: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover. A wrong address is refused with a reason.
@@ -24798,8 +24798,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The right-click menu of an Essential gets Edit, a small window with the name and the address, and a button that takes the page open right now.
 - depends: T-1266
 - accept: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover. A wrong address is refused with a reason.
+- commit: 42cb3591c
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1300, T-1301, T-1302, T-1303, T-1304, T-1305
+- note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1300 · Essentials 2a: shell commands to edit and to add an Essential
 - status: done
@@ -24965,8 +24968,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1314-claude): done — Edit window: lazy dialog in Shell with name and start page, Use current page, refused address explained at the field with space reserved; component test with essentials-native.ts. Name field holds only the own name (empty = page name). Lint/format clean; typecheck shows only the 9 expected errors about not-yet-generated binding names; test runs in TEST.
 
 ### T-1305 · Essentials 2f: Edit in the right-click menu and the own name on the tile
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1305-claude
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: The menu is where people look for it.
@@ -24981,8 +24984,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: the entry exists for an Essential, not for a normal tab and not in a private window; choosing it opens the edit request and sends nothing to tabMenuRun; the tile shows the own name.
 - accept: Right click an Essential, Edit, change the address, Save, close it, click it: the new address opens. The new name shows on hover.
 - verify: pnpm --dir frame exec vitest run --project component src/features/tabs/tests/TabMenu.component.test.ts src/features/essentials/tests/EssentialTile.component.test.ts && pnpm --dir frame exec vitest run --project unit src/features/tabs/tests/tab-menu.test.ts
+- commit: 42cb3591c346301ae412b68fa070de1fb40185fb
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: frame/src/shared/ipc/bindings.ts gets the new parts only at the start of TEST. Write against these names, which the generator will make: commands.essentialEdit(id: string, name: string, url: string) and commands.essentialAdd(url: string), both Promise<OperationAdmission>; type EssentialView = { start_url: string; name: string | null }; TabView.essential?: EssentialView | null. Type errors only about these names are expected now; do not edit bindings.ts and do not add own types for them.
+- note (2026-12-27, phase-T-1305-claude): verify deferred
+- note (2026-12-27, phase-T-1305-claude): done — Essentials 2f: right-click menu has Edit for an Essential (not in a private window) that opens the edit request; the tile is named by the own name or the page title. Tests written in CODE, run by phase in TEST.
 
 ### T-1268 · Essentials 3: list of Essentials in Settings, Tabs
 - status: open
