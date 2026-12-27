@@ -24802,8 +24802,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1300, T-1301, T-1302, T-1303, T-1304, T-1305
 
 ### T-1300 · Essentials 2a: shell commands to edit and to add an Essential
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1300-claude
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: The Edit window and the Settings list need one checked way to change an Essential.
@@ -24820,7 +24820,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: edit while closed opens the new address, edit while running does not navigate and counts after closing, javascript: is refused and changes nothing, a normal tab is refused, a private window is refused, add twice adds once.
 - accept: Both commands work through handle_operation and refuse everything else with a reason.
 - verify: cargo test -p zephium-app --lib --locked
+- commit: 75c2e123ba3e7bec5be8c2b06f729eb518108af2
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-27, phase-T-1300-claude): verify deferred
+- note (2026-12-27, phase-T-1300-claude): done — Fork: EditEssential and AddEssential shell commands with the keep-alive checks, edit of closed and running Essentials, and add refusal for private windows and non-web addresses; 9 new tests in shell/tests/essential_pages.rs; fmt checked by hand, tests run by phase in TEST.
 
 ### T-1301 · Essentials 2b: the interface learns the start page and own name
 - status: open
