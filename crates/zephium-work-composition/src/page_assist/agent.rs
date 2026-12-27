@@ -897,14 +897,12 @@ async fn body(reply: &Reply) -> End {
         // The page tools first, then the app tools, in the same order every
         // call so the cache key stays stable.
         let mut definitions = tools::definitions();
-        definitions.extend(
-            reply
-                .service
-                .app_tools()
-                .specs()
-                .into_iter()
-                .map(|spec| spec.def),
-        );
+        let app = reply.service.app_tools();
+        definitions.extend(super::app_groups::offered(
+            app.rows(),
+            &app.specs(),
+            |group, _| !group.on_demand,
+        ));
         definitions
     } else {
         Vec::new()
@@ -1002,17 +1000,12 @@ async fn body(reply: &Reply) -> End {
             };
             // An app tool is logged by the name in its spec, never by the
             // model's own text.
-            let listed = reply
-                .service
-                .app_tools()
-                .specs()
-                .into_iter()
-                .find(|spec| spec.def.name == call.name);
+            let listed = super::app_run::listed(reply.service.app_tools().as_ref(), &call);
             reply.note(format_args!(
                 "tool name={} ok={} result_bytes={}",
                 listed
-                    .as_ref()
-                    .map_or_else(|| tools::known(&call.name), |spec| &spec.def.name),
+                    .as_deref()
+                    .unwrap_or_else(|| tools::known(&call.name)),
                 !is_error,
                 content.len()
             ));

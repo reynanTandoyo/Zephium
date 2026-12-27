@@ -96,6 +96,10 @@ impl AppTools for Composite {
         specs
     }
 
+    fn rows(&self) -> &'static [Row] {
+        rows()
+    }
+
     fn preview<'a>(
         &'a self,
         request: &'a ToolRequest,

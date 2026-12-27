@@ -14,6 +14,7 @@ use serde_json::Value;
 use zephium_core::ids::ProfileId;
 use zephium_core::work::model::WorkModelTool;
 
+use super::app_groups::Row;
 use super::port::BoxFuture;
 
 /// Largest tool result, in bytes.
@@ -152,6 +153,12 @@ impl ToolRefusal {
 pub trait AppTools: Send + Sync {
     /// Every tool offered, with its source and risk class.
     fn specs(&self) -> Vec<ToolSpec>;
+
+    /// The group rows of these tools; without any, every tool is offered by
+    /// its own name.
+    fn rows(&self) -> &'static [Row] {
+        &[]
+    }
 
     /// Validates `request` and describes what it would do. No effect.
     fn preview<'a>(

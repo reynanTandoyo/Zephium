@@ -6,13 +6,17 @@
 
 use std::time::Instant;
 
+use serde_json::Value;
 use zephium_core::work::model::WorkModelToolCall;
 use zephium_ipc::page_assist::*;
 use zephium_page_assist::prompt;
 use zephium_page_assist::text;
 
 use super::agent::{decision, Reply, Text, ToolOutcome};
-use super::app_tools::{self, Risk, Source, ToolPreview, ToolRefusal, ToolRequest, ToolSpec};
+use super::app_groups::{self, Resolved, Row};
+use super::app_tools::{
+    self, AppTools, Risk, Source, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
+};
 use super::permission::{self, ApprovalStore, Ask, Verdict};
 use super::undo::UndoAction;
 
@@ -134,18 +138,71 @@ fn record(reply: &Reply, request: &ToolRequest, action: UndoAction) -> Option<St
     reply.service.record_undo(&reply.conversation, action)
 }
 
-/// Runs the app tool `call` names, or returns `None` when the name is not an
-/// app tool.
+/// The inner call of `call`. A call by an inner tool's own name stays as it is,
+/// also when a group has the same name, for chats from before the groups.
+fn resolve(tools: &dyn AppTools, specs: &[ToolSpec], call: &WorkModelToolCall) -> Resolved {
+    let known = |name: &str| specs.iter().any(|spec| spec.def.name == name);
+    let rows: Vec<Row> = tools
+        .rows()
+        .iter()
+        .filter(|row| known(row.inner))
+        .copied()
+        .collect();
+    let grouped = rows.iter().any(|row| row.group == call.name);
+    let direct = known(&call.name) && call.arguments.get("action").is_none_or(Value::is_null);
+    if !grouped || direct {
+        return Resolved::Call {
+            name: call.name.clone(),
+            args: call.arguments.clone(),
+        };
+    }
+    app_groups::resolve(&rows, &call.name, call.arguments.clone())
+}
+
+/// The name of the app tool `call` runs, as its spec has it, for the log.
+pub(super) fn listed(tools: &dyn AppTools, call: &WorkModelToolCall) -> Option<String> {
+    let specs = tools.specs();
+    let Resolved::Call { name, .. } = resolve(tools, &specs, call) else {
+        return None;
+    };
+    specs
+        .into_iter()
+        .find(|spec| spec.def.name == name)
+        .map(|spec| spec.def.name)
+}
+
+/// What the model is told when a group call names no action it has.
+fn wrong_action(reply: &Reply, group: &str, allowed: &[&str]) -> ToolOutcome {
+    // Only a group of the closed list gets here, so its name may be logged.
+    let group = app_groups::GROUPS
+        .iter()
+        .find(|known| known.name == group)
+        .map_or("group", |known| known.name);
+    reply.note(format_args!(
+        "app_tool name={group} verdict=refused ok=false reason=action"
+    ));
+    Err(format!(
+        "The argument `action` is missing or not valid. Call {group} again with one of: {}.",
+        allowed.join(", ")
+    ))
+}
+
+/// Runs the app tool `call` names, directly or through its group, or returns
+/// `None` when the name is not an app tool.
 pub(super) async fn run(
     reply: &Reply,
     text: &mut Text,
     call: &WorkModelToolCall,
 ) -> Option<ToolOutcome> {
     let tools = reply.service.app_tools();
-    let spec = tools
-        .specs()
-        .into_iter()
-        .find(|spec| spec.def.name == call.name)?;
+    let specs = tools.specs();
+    let (name, args) = match resolve(tools.as_ref(), &specs, call) {
+        Resolved::Call { name, args } => (name, args),
+        Resolved::NoAction(allowed) | Resolved::UnknownAction(allowed) => {
+            return Some(wrong_action(reply, &call.name, &allowed))
+        }
+    };
+    let spec = specs.into_iter().find(|spec| spec.def.name == name)?;
     // A chat that holds Mail the person attached runs without tools, so a call
     // a model makes anyway is refused before anything is previewed.
     if reply.service.held_mail(&reply.conversation) {
@@ -157,7 +214,7 @@ pub(super) async fn run(
         space: reply.space.clone(),
         conversation: reply.conversation.clone(),
         name: spec.def.name.clone(),
-        args: call.arguments.clone(),
+        args,
     };
     let preview = match tools.preview(&request).await {
         Ok(preview) => preview,

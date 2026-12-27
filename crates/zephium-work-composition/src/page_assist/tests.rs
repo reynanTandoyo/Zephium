@@ -4275,6 +4275,7 @@ struct FakeAppTools {
     preview_refusal: Mutex<Option<app_tools::ToolRefusal>>,
     run_refusal: Mutex<Option<app_tools::ToolRefusal>>,
     output: Mutex<String>,
+    rows: Mutex<&'static [app_groups::Row]>,
 }
 
 impl FakeAppTools {
@@ -4310,6 +4311,10 @@ impl app_tools::AppTools for FakeAppTools {
             app_spec("notes_delete", Source::Notes, Risk::Destructive),
             app_spec("mail_send", Source::Mail, Risk::Outward),
         ]
+    }
+
+    fn rows(&self) -> &'static [app_groups::Row] {
+        *self.rows.lock().unwrap()
     }
 
     fn preview<'a>(
@@ -4354,6 +4359,92 @@ fn fake_tools(h: &Harness) -> Arc<FakeAppTools> {
 
 fn tool_args() -> Value {
     json!({"title": "Lunch"})
+}
+
+const GROUP_ROWS: &[app_groups::Row] = &[
+    app_groups::Row {
+        group: "personal_change",
+        action: "delete",
+        inner: "notes_delete",
+        outside: false,
+    },
+    app_groups::Row {
+        group: "mail_send",
+        action: "send",
+        inner: "mail_send",
+        outside: true,
+    },
+];
+
+fn grouped_tools(h: &Harness) -> Arc<FakeAppTools> {
+    let tools = fake_tools(h);
+    *tools.rows.lock().unwrap() = GROUP_ROWS;
+    tools
+}
+
+#[tokio::test]
+async fn a_group_call_runs_the_inner_tool_with_its_card_and_risk() {
+    let h = harness(vec![
+        tool(
+            "personal_change",
+            json!({"action": "delete", "title": "Lunch"}),
+        ),
+        say("Done."),
+    ]);
+    let tools = grouped_tools(&h);
+    ask_in(&h, SPACE, TAB, "Delete the lunch note")
+        .await
+        .unwrap();
+    let card = asking(&h, 0).await;
+    assert_eq!(card.name, "notes_delete");
+    assert_eq!(card.risk, PageAssistRiskV1::Destructive);
+    assert_eq!(card.source, PageAssistToolSourceV1::Notes);
+    assert!(answer(&h, 0, PageAssistDecisionV1::Approve).await);
+    h.settle().await;
+    let runs = tools.runs();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].name, "notes_delete");
+    assert_eq!(runs[0].args, tool_args());
+    let offered = &h.requests()[0].tools;
+    assert!(offered.iter().any(|tool| tool.name == "personal_change"));
+    assert!(!offered.iter().any(|tool| tool.name == "notes_delete"));
+    let (content, is_error) = h.tool_result(1);
+    assert!(!is_error);
+    assert!(content.starts_with("<<<TOOL notes_delete"), "{content}");
+}
+
+#[tokio::test]
+async fn an_unknown_action_names_the_allowed_ones_and_shows_no_card() {
+    let h = harness(vec![
+        tool("personal_change", json!({"action": "burn"})),
+        say("Sorry."),
+    ]);
+    let tools = grouped_tools(&h);
+    ask_in(&h, SPACE, TAB, "Burn the note").await.unwrap();
+    h.settle().await;
+    assert!(tools.previews().is_empty());
+    assert!(tools.runs().is_empty());
+    assert!(!h
+        .blocks()
+        .await
+        .iter()
+        .any(|block| matches!(block, PageAssistBlockV1::Tool { .. })));
+    let (content, is_error) = h.tool_result(1);
+    assert!(is_error);
+    assert!(content.contains("one of: delete."), "{content}");
+}
+
+#[tokio::test]
+async fn an_inner_name_still_works_when_a_group_has_that_name() {
+    let h = harness(vec![tool("mail_send", tool_args()), say("Done.")]);
+    let tools = grouped_tools(&h);
+    ask_in(&h, SPACE, TAB, "Send it").await.unwrap();
+    let card = asking(&h, 0).await;
+    assert_eq!(card.name, "mail_send");
+    assert_eq!(card.risk, PageAssistRiskV1::Outward);
+    assert!(answer(&h, 0, PageAssistDecisionV1::Approve).await);
+    h.settle().await;
+    assert_eq!(tools.runs()[0].args, tool_args());
 }
 
 async fn card_at(h: &Harness, index: usize) -> PageAssistToolV1 {
