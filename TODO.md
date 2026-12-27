@@ -25381,8 +25381,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-26, reynan-claude): Order inside each area: needed actions first, rare ones after them. The number of tools stays small: new actions join an existing tool where the risk is the same.
 
 ### T-1280 · AI coverage 1: every click has a command, sorted into four groups, kept complete by a test
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: ai-apps
 - milestone: T-1279
 - goal: A new command without an entry makes the test fail. The document shows the same table in plain words.
@@ -25390,8 +25390,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: One list names every command of Mail, Calendar, tabs, Spaces, bookmarks, downloads, history, notes and tasks, with the AI tool that does it in Ask Zephium and for outside apps, or the reason why the AI never does it.
 - depends: T-1278,T-1291
 - accept: A new command without an entry makes the test fail. The document shows the same table in plain words.
+- commit: f3bb47d9d
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1326, T-1327, T-1328, T-1329
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1326 · AI coverage 1a: the approved list as a table in Rust
 - status: done
@@ -25442,10 +25445,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1327-claude): done — ai_coverage.rs: the table names tools as lists; five tests read the tool names of the contract adapter sources and the outside list (catalog.rs): every tool named by a row or in EXTRA with a reason, every row name exists, EXTRA holds real tools no row names, no tool name has a Never word. Three rows named tools that do not exist: open_tab is now browse_open, focus_tab and close_tab; mail_delete and note_delete are Open T-1406 (new follow-up task). rustfmt clean; cargo not run in CODE.
 
 ### T-1328 · AI coverage 1c: every native command is sorted too
-- status: claimed
+- status: done
 - owner: phase-T-1328-claude
-- claimed: 2026-12-28T00:24+01:00
-- session: ad2ba826-245c-4e71-9d21-64e222394e50
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: The approved list has actions; new commands would slip past it.
@@ -25461,8 +25462,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Actions of the list that have no command are listed at the end of the file; add a todo task for each.
 - accept: A new command without a line makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: f3bb47d9dd4cd093a0b04fba8b8e58291ce725ca
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1328-claude): verify deferred
+- note (2026-12-28, phase-T-1328-claude): done — All 437 commands sorted in desktop/src/ai_coverage_commands.txt (action or internal reason); two tests in ai_coverage.rs compare both ways with bindings.ts. Command-less actions have tasks T-1407..T-1414 and T-1403. rustfmt clean; cargo tests deferred to TEST.
 
 ### T-1329 · AI coverage 1d: find clicks that run no command
 - status: done
