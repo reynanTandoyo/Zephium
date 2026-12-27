@@ -4335,7 +4335,10 @@ impl app_tools::AppTools for FakeAppTools {
         Box::pin(async move {
             match refusal {
                 Some(refusal) => Err(refusal),
-                None => Ok(app_tools::ToolOutput { content }),
+                None => Ok(app_tools::ToolOutput {
+                    content,
+                    undo: None,
+                }),
             }
         })
     }

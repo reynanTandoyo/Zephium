@@ -87,6 +87,8 @@ pub struct ToolPreview {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ToolOutput {
     pub content: String,
+    /// How to put back what the call changed, when that is possible.
+    pub undo: Option<super::undo::UndoAction>,
 }
 
 /// Why a tool did not run. The model gets only the closed sentence of

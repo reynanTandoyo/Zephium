@@ -260,6 +260,7 @@ impl AppTools for McpBrowseTools {
                 .ok_or(ToolRefusal::Unavailable)?;
             Ok(ToolOutput {
                 content: render(&readout),
+                undo: None,
             })
         })
     }

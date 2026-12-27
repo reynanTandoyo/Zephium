@@ -262,12 +262,14 @@ impl AppTools for MailOrgTools {
                     Err(_) => {
                         return Ok(ToolOutput {
                             content: format!("{}; the rest was not done.", done_text(done)),
+                            undo: None,
                         })
                     }
                 }
             }
             Ok(ToolOutput {
                 content: done_text(done),
+                undo: None,
             })
         })
     }

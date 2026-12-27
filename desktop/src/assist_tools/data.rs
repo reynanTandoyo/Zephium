@@ -19,6 +19,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::UndoAction;
 
 use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
 
@@ -430,6 +431,7 @@ impl AppTools for DataTools {
             private_now()?;
             check(&request.name, &request.args)?;
             let profile = request.profile;
+            let mut undo = None;
             let content = match request.name.as_str() {
                 BOOKMARKS_SEARCH => {
                     let args = parse_bookmarks_search(&request.args)?;
@@ -453,6 +455,15 @@ impl AppTools for DataTools {
                 BOOKMARK_ADD => {
                     let args = parse_add(&request.args)?;
                     let title = args.title.unwrap_or_else(|| host_of(&args.url));
+                    // An address already bookmarked is not added, so there is
+                    // nothing to take away again.
+                    let query = args.url.clone();
+                    let fresh = matches!(
+                        self.bookmark_request(profile, BookmarkRequest::Search { query })
+                            .await?,
+                        BookmarkReply::Nodes(nodes)
+                            if nodes.iter().all(|node| node.url.as_deref() != Some(args.url.as_str()))
+                    );
                     let reply = self
                         .bookmark_request(
                             profile,
@@ -465,7 +476,10 @@ impl AppTools for DataTools {
                         )
                         .await?;
                     match reply {
-                        BookmarkReply::Added(_) => "Bookmark added.".to_owned(),
+                        BookmarkReply::Added(id) => {
+                            undo = fresh.then(|| UndoAction::BookmarkAdd { id: id.to_string() });
+                            "Bookmark added.".to_owned()
+                        }
                         _ => return Err(ToolRefusal::Unavailable),
                     }
                 }
@@ -516,7 +530,7 @@ impl AppTools for DataTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
-            Ok(ToolOutput { content })
+            Ok(ToolOutput { content, undo })
         })
     }
 }

@@ -22,6 +22,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolRefusal, ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::UndoAction;
 
 use super::common::{feature_gate, fresh_request_id, join_bounded, one_line, private_now, spec};
 
@@ -483,6 +484,7 @@ impl AppTools for TasksTools {
             self.gate()?;
             check(&request.name, &request.args)?;
             let profile = request.profile;
+            let mut undo = None;
             let content = match request.name.as_str() {
                 LIST => {
                     let args = parse_list(&request.args)?;
@@ -524,6 +526,9 @@ impl AppTools for TasksTools {
                         .await?
                     {
                         ResourceResponse::Applied { record, .. } => {
+                            undo = Some(UndoAction::TaskCreate {
+                                id: record.id.to_string(),
+                            });
                             format!(
                                 "Task added. id: {}\nrevision: {}",
                                 record.id, record.revision
@@ -554,7 +559,7 @@ impl AppTools for TasksTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
-            Ok(ToolOutput { content })
+            Ok(ToolOutput { content, undo })
         })
     }
 }

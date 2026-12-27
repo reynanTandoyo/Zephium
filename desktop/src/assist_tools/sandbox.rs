@@ -242,10 +242,12 @@ impl AppTools for SandboxTools {
             match answer {
                 Ok(output) => Ok(ToolOutput {
                     content: format_output(&output),
+                    undo: None,
                 }),
                 // A plain Ok line, so the model stops retrying.
                 Err(SandboxError::PythonNotFound | SandboxError::Unavailable) => Ok(ToolOutput {
                     content: NO_PYTHON.into(),
+                    undo: None,
                 }),
                 Err(_) => Err(ToolRefusal::Unavailable),
             }

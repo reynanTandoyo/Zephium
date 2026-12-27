@@ -295,7 +295,10 @@ impl AppTools for MailReadTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
-            Ok(ToolOutput { content })
+            Ok(ToolOutput {
+                content,
+                undo: None,
+            })
         })
     }
 }

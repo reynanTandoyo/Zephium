@@ -604,7 +604,10 @@ impl AppTools for CalendarReadTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
-            Ok(ToolOutput { content })
+            Ok(ToolOutput {
+                content,
+                undo: None,
+            })
         })
     }
 }

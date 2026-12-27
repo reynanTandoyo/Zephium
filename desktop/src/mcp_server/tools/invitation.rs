@@ -167,6 +167,7 @@ impl AppTools for McpInvitationTools {
                 .map_err(refusal_of)?;
             Ok(ToolOutput {
                 content: answer(&invitation),
+                undo: None,
             })
         })
     }

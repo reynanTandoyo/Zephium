@@ -193,7 +193,12 @@ mod tests {
                 .unwrap()
                 .push(format!("run:{}", request.name));
             let content = self.tag.to_owned();
-            Box::pin(async move { Ok(ToolOutput { content }) })
+            Box::pin(async move {
+                Ok(ToolOutput {
+                    content,
+                    undo: None,
+                })
+            })
         }
     }
 

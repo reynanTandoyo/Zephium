@@ -938,7 +938,10 @@ impl AppTools for CalendarWriteTools {
                 _ => return Err(ToolRefusal::Invalid),
             };
             crate::calendar::ask_changed(&self.app);
-            Ok(ToolOutput { content })
+            Ok(ToolOutput {
+                content,
+                undo: None,
+            })
         })
     }
 }

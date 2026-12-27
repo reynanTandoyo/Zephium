@@ -1,6 +1,10 @@
 //! Bounded per-session undo journal for reversible Ask Change tools (T-633).
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Ids are unique across chats, so one chat's id never names another's record.
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Maximum undo records retained per conversation in memory.
 pub const MAX_UNDO_RECORDS: usize = 64;
@@ -65,15 +69,13 @@ pub trait UndoExecutor: Send + Sync {
 /// Bounded in-memory undo stack for a single Ask conversation.
 #[derive(Clone, Debug, Default)]
 pub struct UndoStack {
-    next_seq: u64,
     records: VecDeque<UndoRecord>,
 }
 
 impl UndoStack {
     /// Records a reversible Change action and returns its opaque undo id.
     pub fn push(&mut self, action: UndoAction) -> String {
-        self.next_seq += 1;
-        let id = format!("undo-{}", self.next_seq);
+        let id = format!("undo-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
         if self.records.len() >= MAX_UNDO_RECORDS {
             self.records.pop_front();
         }
@@ -224,5 +226,17 @@ mod tests {
         }
         assert_eq!(stack.len(), MAX_UNDO_RECORDS);
         assert_eq!(stack.take(&first_id), Err(UndoError::Unknown));
+    }
+
+    #[test]
+    fn another_chat_cannot_undo_a_record_and_the_owner_undoes_it_once() {
+        let mut mine = UndoStack::default();
+        let mut other = UndoStack::default();
+        let id = mine.push(UndoAction::BookmarkAdd { id: "1".into() });
+        let theirs = other.push(UndoAction::BookmarkAdd { id: "2".into() });
+        assert_ne!(id, theirs);
+        assert_eq!(other.take(&id), Err(UndoError::Unknown));
+        assert!(mine.take(&id).is_ok());
+        assert_eq!(mine.take(&id), Err(UndoError::AlreadyUndone));
     }
 }

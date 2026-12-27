@@ -222,6 +222,8 @@ struct Live {
     queue: SessionQueue,
     /// Bounded in-memory undo stack for reversible Change tools.
     undo: undo::UndoStack,
+    /// The tab that was in front when the panel last asked for this chat.
+    front: Option<String>,
 }
 
 /// In-memory bounded message queue (at most `PAGE_ASSIST_MAX_QUEUE` items).
@@ -331,6 +333,7 @@ impl Live {
             session_state: AssistSessionStateV1::Ready,
             queue: SessionQueue::default(),
             undo: undo::UndoStack::default(),
+            front: None,
         }
     }
 
@@ -782,6 +785,11 @@ impl PageAssist {
             return status;
         }
         let id = self.current(space, profile);
+        if let Some(tab) = tab {
+            if let Some(live) = self.state().live.get_mut(&id) {
+                live.front = Some(tab.to_owned());
+            }
+        }
         if let Some(view) = self
             .state()
             .live
@@ -3246,6 +3254,16 @@ impl PageAssist {
                 .collect()
         };
         self.emit_all(events);
+    }
+
+    /// The tab the person had in front of `conversation`.
+    fn front_tab(&self, conversation: &str) -> Option<String> {
+        self.state().live.get(conversation)?.front.clone()
+    }
+
+    /// The profile `conversation` belongs to.
+    pub fn profile_of(&self, conversation: &str) -> Option<ProfileId> {
+        Some(self.state().live.get(conversation)?.profile)
     }
 
     /// Records a reversible Change tool action on `conversation` and returns its undo id.

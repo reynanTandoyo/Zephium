@@ -172,11 +172,145 @@ pub(crate) async fn assist_undo_change(
     {
         return false;
     }
-    let _ = with_service!(false, |_service| {
-        // Wired to UndoExecutor once Change tools emit undo ids into the session.
-        false
-    });
-    false
+    with_service!(false, |service| {
+        let Some(profile) = service.profile_of(&conversation) else {
+            return false;
+        };
+        let app = caller.app_handle().clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let executor = undo::Executor { app, profile };
+            service
+                .undo_change(&conversation, &undo_id, &executor)
+                .is_ok()
+        })
+        .await
+        .unwrap_or(false)
+    })
+}
+
+/// Puts back what an Ask tool changed, through the same shell and store calls
+/// the tools use. Blocking: run it off the async runtime.
+#[cfg(feature = "work-product")]
+mod undo {
+    use std::time::Duration;
+
+    use tauri::Manager as _;
+    use zephium_core::bookmarks::{BookmarkReply, BookmarkRequest};
+    use zephium_core::ids::{ItemId, ProfileId, SpaceId};
+    use zephium_core::notes::{NoteCall, NoteResponse};
+    use zephium_core::ports::store::Store as _;
+    use zephium_core::resources::{
+        ResourceCall, ResourceCommand, ResourceIntent, ResourceResponse,
+    };
+    use zephium_work_composition::page_assist::undo::UndoExecutor;
+
+    const WAIT: Duration = Duration::from_secs(8);
+
+    /// A request id no other write of this run uses.
+    fn request_id() -> Option<String> {
+        let mut bytes = [0_u8; 16];
+        getrandom::fill(&mut bytes).ok()?;
+        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        Some(format!("undo-{hex}"))
+    }
+
+    pub(super) struct Executor {
+        pub(super) app: tauri::AppHandle,
+        pub(super) profile: ProfileId,
+    }
+
+    impl Executor {
+        fn shell(&self) -> zephium_app::Handle {
+            self.app.state::<zephium_app::Handle>().inner().clone()
+        }
+
+        fn resource(&self, call: ResourceCall) -> Option<ResourceResponse> {
+            if !call.validate() {
+                return None;
+            }
+            let reply = self
+                .shell()
+                .resource_call(self.profile, call)
+                .recv_timeout(WAIT)
+                .ok()?;
+            (reply.profile == Some(self.profile.to_string())).then_some(reply.response)
+        }
+    }
+
+    impl UndoExecutor for Executor {
+        fn restore_setting(&self, key: &str, previous: Option<&str>) -> bool {
+            previous.is_some_and(|value| crate::apply_preference(&self.app, key, value))
+        }
+
+        fn delete_bookmark(&self, id: &str) -> bool {
+            let (Some(store), Ok(id)) = (crate::page_assist::store(), id.parse()) else {
+                return false;
+            };
+            matches!(
+                store.bookmarks(self.profile, BookmarkRequest::Remove { id }),
+                BookmarkReply::Done
+            )
+        }
+
+        /// To the trash, from where the person can still take it back.
+        fn delete_note(&self, id: &str) -> bool {
+            let call = NoteCall::Trash { id: id.to_owned() };
+            if !call.validate() {
+                return false;
+            }
+            self.shell()
+                .note_call(self.profile, call)
+                .recv_timeout(WAIT)
+                .is_ok_and(|reply| {
+                    reply.profile == Some(self.profile.to_string())
+                        && !matches!(reply.response, NoteResponse::Error { .. })
+                })
+        }
+
+        /// To the trash, from where the person can still take it back.
+        fn delete_task(&self, id: &str) -> bool {
+            let Some(ResourceResponse::Record { record }) =
+                self.resource(ResourceCall::Get { id: id.to_owned() })
+            else {
+                return false;
+            };
+            let Some(request_id) = request_id() else {
+                return false;
+            };
+            let command = Box::new(ResourceCommand {
+                version: 1,
+                request_id,
+                intent: ResourceIntent::Trash {
+                    id: id.to_owned(),
+                    expected_revision: record.revision,
+                },
+            });
+            matches!(
+                self.resource(ResourceCall::Mutate { command }),
+                Some(ResourceResponse::Applied { .. })
+            )
+        }
+
+        fn focus_tab(&self, tab_id: &str) -> bool {
+            let Some(row) = crate::page_assist::all_tabs(&self.profile)
+                .into_iter()
+                .find(|row| row.id == tab_id)
+            else {
+                return false;
+            };
+            let (Some(tab), Some(space)) = (ItemId::parse(tab_id), SpaceId::parse(&row.space))
+            else {
+                return false;
+            };
+            let shell = self.app.state::<zephium_app::Handle>();
+            [
+                zephium_app::Command::Space(Box::new(zephium_app::SpaceCommand::Switch(space))),
+                zephium_app::Command::Activate(tab),
+            ]
+            .into_iter()
+            .all(|command| crate::dispatch_operation(&self.app, &shell, command).accepted)
+        }
+    }
 }
 
 #[cfg(test)]

@@ -908,9 +908,10 @@ impl AppTools for McpBrowseActTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
-            run_call(request)
-                .await
-                .map(|content| ToolOutput { content })
+            run_call(request).await.map(|content| ToolOutput {
+                content,
+                undo: None,
+            })
         })
     }
 }

@@ -14,6 +14,7 @@ use zephium_page_assist::text;
 use super::agent::{decision, Reply, Text, ToolOutcome};
 use super::app_tools::{self, Risk, Source, ToolPreview, ToolRefusal, ToolRequest, ToolSpec};
 use super::permission::{self, ApprovalStore, Ask, Verdict};
+use super::undo::UndoAction;
 
 /// What the model is told when the person says no.
 const NOT_ALLOWED: &str = "The person did not allow this.";
@@ -100,6 +101,25 @@ fn log(reply: &Reply, spec: &ToolSpec, verdict: &str, ok: bool) {
         "app_tool name={} verdict={verdict} ok={ok}",
         spec.def.name
     ));
+}
+
+/// The row of a finished card that names its undo record.
+const UNDO_ROW: &str = "undo_id";
+
+/// Records `action` and returns its id. Focusing a tab goes back to the tab the
+/// person had in front; without one there is nothing to go back to.
+fn record(reply: &Reply, request: &ToolRequest, action: UndoAction) -> Option<String> {
+    let action = match action {
+        UndoAction::FocusTab { .. } => {
+            let previous_tab = reply.service.front_tab(&reply.conversation)?;
+            if request.args.get("tab").and_then(|tab| tab.as_str()) == Some(previous_tab.as_str()) {
+                return None;
+            }
+            UndoAction::FocusTab { previous_tab }
+        }
+        other => other,
+    };
+    reply.service.record_undo(&reply.conversation, action)
 }
 
 /// Runs the app tool `call` names, or returns `None` when the name is not an
@@ -210,7 +230,17 @@ pub(super) async fn run(
     match tools.run(&request).await {
         Ok(output) => {
             let content = app_tools::cut(&output.content, app_tools::MAX_RESULT_BYTES);
-            if let Some(done) = finish(PageAssistToolStateV1::Done) {
+            let undo_id = output
+                .undo
+                .and_then(|action| record(reply, &request, action));
+            if let Some(mut done) = finish(PageAssistToolStateV1::Done) {
+                if let (PageAssistBlockV1::Tool { tool }, Some(id)) = (&mut done, undo_id) {
+                    tool.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 1);
+                    tool.rows.push(PageAssistPreviewRowV1 {
+                        label: UNDO_ROW.to_owned(),
+                        value: id,
+                    });
+                }
                 reply.set_block(block, done);
             }
             if spec.source == Source::Mail {

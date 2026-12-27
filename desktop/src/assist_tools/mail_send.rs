@@ -301,7 +301,10 @@ impl AppTools for MailSendTools {
                 "Opened an unsent email for the person to review and send.".to_owned()
             };
             debug_assert!(content.len() <= MAX_RESULT_BYTES);
-            Ok(ToolOutput { content })
+            Ok(ToolOutput {
+                content,
+                undo: None,
+            })
         })
     }
 }

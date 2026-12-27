@@ -17,6 +17,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::UndoAction;
 
 use super::common::{join_bounded, one_line, private_now, spec};
 
@@ -242,6 +243,7 @@ impl AppTools for SettingsTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             private_now()?;
+            let mut undo = None;
             let content = match request.name.as_str() {
                 READ => {
                     let keys = parse_read(&request.args)?;
@@ -261,11 +263,16 @@ impl AppTools for SettingsTools {
                     if !crate::apply_preference(&self.app, key, &value) {
                         return Err(ToolRefusal::Unavailable);
                     }
+                    // A setting never stored has no value to write back.
+                    undo = old.clone().map(|previous| UndoAction::SettingsChange {
+                        key: key.to_owned(),
+                        previous: Some(previous),
+                    });
                     format!("{key}: {} -> {}", shown(old), one_line(&value, 100))
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
-            Ok(ToolOutput { content })
+            Ok(ToolOutput { content, undo })
         })
     }
 }

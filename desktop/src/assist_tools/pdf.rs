@@ -193,7 +193,10 @@ impl AppTools for PdfTools {
                         .ok_or(ToolRefusal::NotFound)?;
                 read_text(&text, truncated, read.from_char)
             };
-            Ok(ToolOutput { content })
+            Ok(ToolOutput {
+                content,
+                undo: None,
+            })
         })
     }
 }

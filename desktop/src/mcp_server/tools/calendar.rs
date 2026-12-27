@@ -223,6 +223,7 @@ impl AppTools for McpCalendarTools {
             .map_err(|_| ToolRefusal::Unavailable)?;
             Ok(ToolOutput {
                 content: calendar_lines(&calendars, &signed_out),
+                undo: None,
             })
         })
     }

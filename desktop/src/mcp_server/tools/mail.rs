@@ -395,7 +395,10 @@ impl AppTools for McpMailTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
-            Ok(ToolOutput { content })
+            Ok(ToolOutput {
+                content,
+                undo: None,
+            })
         })
     }
 }
@@ -581,12 +584,14 @@ impl AppTools for McpLabelTools {
                     Err(_) => {
                         return Ok(ToolOutput {
                             content: format!("Done: {done} message(s); the rest was not done."),
+                            undo: None,
                         })
                     }
                 }
             }
             Ok(ToolOutput {
                 content: format!("Done: {done} message(s)"),
+                undo: None,
             })
         })
     }

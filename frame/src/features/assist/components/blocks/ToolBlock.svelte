@@ -64,20 +64,12 @@
     Attachments: m.ask2_send_attachments,
   };
 
-  const REVERSIBLE_CHANGE_TOOLS = new Set([
-    "settings_change",
-    "bookmark_add",
-    "note_create",
-    "task_create",
-    "focus_tab",
-  ]);
   const sendCard = $derived(block.tool.name === "mail_send");
   const asking = $derived(block.tool.state === "asking");
-  const canUndo = $derived(
-    block.tool.risk === "change" &&
-      block.tool.state === "done" &&
-      REVERSIBLE_CHANGE_TOOLS.has(block.tool.name),
-  );
+  /** Rust names an undo record in a row of its own, which is never shown. */
+  const undoId = $derived(block.tool.rows.find((row) => row.label === "undo_id")?.value);
+  const rows = $derived(block.tool.rows.filter((row) => row.label !== "undo_id"));
+  const canUndo = $derived(block.tool.state === "done" && undoId !== undefined);
   const heading = $derived(sendCard ? m.ask2_send_title() : block.tool.label);
   const tag = $derived(RISK[block.tool.risk]?.() ?? null);
   const word = $derived(STATE[block.tool.state]?.() ?? null);
@@ -105,12 +97,9 @@
   });
 
   async function undoChange() {
-    if (undoing || undone || inert || !canUndo) return;
+    if (undoing || undone || inert || !canUndo || undoId === undefined) return;
     undoing = true;
     notSent = false;
-    const undoId =
-      block.tool.rows.find((row) => row.label === "undo_id")?.value ??
-      `${block.tool.name}-${reply}-${index}`;
     const ok = await commands
       .assistUndoChange(session.space ?? "", session.conversation.id, undoId)
       .catch(() => false);
@@ -146,9 +135,9 @@
   </header>
   <h4 class="title">{heading}</h4>
   {#if sendCard}<p class="note">{m.ask2_send_note()}</p>{/if}
-  {#if block.tool.rows.length > 0}
+  {#if rows.length > 0}
     <dl class="rows">
-      {#each block.tool.rows as row, n (n)}
+      {#each rows as row, n (n)}
         <div class="row">
           <dt title={rowLabel(row.label)}>{rowLabel(row.label)}</dt>
           <dd title={rowValue(row.value)}>{rowValue(row.value)}</dd>

@@ -13,6 +13,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::UndoAction;
 
 use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
 use crate::page_assist::{all_tabs, TabInfo};
@@ -236,6 +237,7 @@ impl AppTools for BrowserTools {
             let Some(row) = row else {
                 return Ok(ToolOutput {
                     content: list_text(&rows),
+                    undo: None,
                 });
             };
             let tab = ItemId::parse(&row.id).ok_or(ToolRefusal::Invalid)?;
@@ -254,6 +256,10 @@ impl AppTools for BrowserTools {
             };
             Ok(ToolOutput {
                 content: content.to_owned(),
+                // The service fills in the tab to go back to.
+                undo: (request.name == FOCUS).then(|| UndoAction::FocusTab {
+                    previous_tab: String::new(),
+                }),
             })
         })
     }

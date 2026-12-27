@@ -774,7 +774,10 @@ pub(super) mod calls {
                     if hang {
                         std::future::pending::<()>().await;
                     }
-                    Ok(ToolOutput { content })
+                    Ok(ToolOutput {
+                        content,
+                        undo: None,
+                    })
                 })
             }
         }

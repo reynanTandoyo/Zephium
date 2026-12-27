@@ -18,6 +18,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::UndoAction;
 
 use super::common::{feature_gate, fresh_request_id, join_bounded, one_line, private_now, spec};
 
@@ -326,6 +327,7 @@ impl AppTools for NotesTools {
             self.gate()?;
             check(&request.name, &request.args)?;
             let profile = request.profile;
+            let mut undo = None;
             let content = match request.name.as_str() {
                 SEARCH => {
                     let args = parse_search(&request.args)?;
@@ -375,10 +377,15 @@ impl AppTools for NotesTools {
                         )
                         .await?;
                     match response {
-                        NoteResponse::Applied { summary, .. } => format!(
-                            "Note created. id: {}\nrevision: {}",
-                            summary.id, summary.revision
-                        ),
+                        NoteResponse::Applied { summary, .. } => {
+                            undo = Some(UndoAction::NoteCreate {
+                                id: summary.id.to_string(),
+                            });
+                            format!(
+                                "Note created. id: {}\nrevision: {}",
+                                summary.id, summary.revision
+                            )
+                        }
                         NoteResponse::Error { error } => error_outcome(error)?,
                         _ => return Err(ToolRefusal::Unavailable),
                     }
@@ -391,6 +398,7 @@ impl AppTools for NotesTools {
                     if current.markdown.len() > MAX_MARKDOWN || !current.summary.editable {
                         return Ok(ToolOutput {
                             content: TOO_LONG.to_owned(),
+                            undo: None,
                         });
                     }
                     let response = self
@@ -416,7 +424,7 @@ impl AppTools for NotesTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
-            Ok(ToolOutput { content })
+            Ok(ToolOutput { content, undo })
         })
     }
 }

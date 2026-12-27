@@ -325,7 +325,10 @@ mod refusals {
                     started.notify_one();
                     hold.notified().await;
                 }
-                Ok(ToolOutput { content })
+                Ok(ToolOutput {
+                    content,
+                    undo: None,
+                })
             })
         }
     }
@@ -2135,7 +2138,10 @@ mod refusals {
             Box::pin(async move {
                 run_on(&*self.0, TAB, request)
                     .await
-                    .map(|content| ToolOutput { content })
+                    .map(|content| ToolOutput {
+                        content,
+                        undo: None,
+                    })
             })
         }
     }

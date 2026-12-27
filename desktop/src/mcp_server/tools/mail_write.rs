@@ -499,6 +499,7 @@ impl AppTools for McpMailWriteTools {
             };
             Ok(ToolOutput {
                 content: content.to_owned(),
+                undo: None,
             })
         })
     }
