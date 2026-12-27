@@ -14,6 +14,7 @@ mod certificates;
 mod clear_on_quit;
 mod effects;
 mod engine_events;
+mod essential_pages;
 mod extension_actions;
 mod extension_browser_requests;
 mod extension_browser_surface;
