@@ -15,6 +15,7 @@ import {
   Link01Icon,
   Moon02Icon,
   MoveToIcon,
+  PencilEdit02Icon,
   PinIcon,
   PinOffIcon,
   StopIcon,
@@ -82,6 +83,8 @@ export type TabMenuGroups = {
 };
 
 export const AGENT_STOP = "agentStop";
+/** Fork (T-1305): opens the Edit window for an Essential, not a native command. */
+export const ESSENTIAL_EDIT = "essentialEdit";
 export const GROUP_NEW = "group=new";
 export const GROUP_OUT = "group=out";
 const GROUP_PREFIX = "group=";
@@ -176,6 +179,15 @@ export function tabMenuEntries(
   ];
 
   if (ctx.essential) {
+    // Fork (T-1305): a private window keeps no Essentials, so it has no Edit.
+    if (!isPrivate) {
+      entries.push({
+        kind: "item",
+        id: ESSENTIAL_EDIT,
+        label: m.essential_edit(),
+        icon: PencilEdit02Icon,
+      });
+    }
     entries.push({
       kind: "item",
       id: ctx.keep_alive ? "unkeepAlive" : "keepAlive",

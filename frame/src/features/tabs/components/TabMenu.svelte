@@ -3,7 +3,7 @@
   import { commands } from "$shared/ipc/bindings";
   import { ContextMenu, type MenuAction, type MenuEntry } from "$shared/ui/Menu";
   import * as m from "$shared/i18n/messages";
-  import { tabs, tabGroups } from "$domain/tabs";
+  import { tabs, tabGroups, essentials } from "$domain/tabs";
   import { preferences } from "$domain/preferences";
   import { readingList } from "$domain/reading-list";
   import { mcpAgentTabs } from "$domain/mcp-server";
@@ -11,6 +11,7 @@
     tabMenuActions,
     tabMenuEntries,
     AGENT_STOP,
+    ESSENTIAL_EDIT,
     GROUP_NEW,
     parseGroupId,
   } from "../lib/tab-menu";
@@ -87,6 +88,11 @@
       if (profile && tab?.url) {
         void readingList.add(profile, tab.url, tab.title || tab.url);
       }
+      return;
+    }
+    // Fork (T-1305): Edit opens the Edit window; native is not asked.
+    if (action === ESSENTIAL_EDIT) {
+      essentials.openEdit(activeId);
       return;
     }
     // Fork (T-949): group choices go to the groups command, not the tab menu's.

@@ -18,6 +18,7 @@ vi.mock("$shared/ipc/bindings", async () => {
 afterEach(() => native.close.mockClear());
 
 const SLEEPING: TabView["availability"] = { state: "sleeping" };
+const START = "https://www.youtube.com/";
 
 function tile(tab: TabView, active = false) {
   const props = {
@@ -97,6 +98,26 @@ test("a tile reads closed, open or in front, and the dot is only for a page", as
   });
   expect(await state(tabFixture(), false)).toEqual({ open: "true", active: "false", dot: true });
   expect(await state(tabFixture(), true)).toEqual({ open: "true", active: "true", dot: true });
+});
+
+test("the tile is named by the Essential's own name", async () => {
+  const view = await tile(
+    tabFixture({ id: "yt", title: "A video", essential: { start_url: START, name: "Videos" } }),
+  ).screen;
+  const plate = view.container.querySelector("[data-plate]")!;
+  expect(plate.getAttribute("aria-label")).toBe("Videos");
+  expect(plate.getAttribute("title")).toBe("Videos");
+  const label = view.container.querySelector("[data-zephium-tab-label]")!;
+  expect(label.textContent).toBe("Videos");
+});
+
+test("a tile without an own name is named by the page's title", async () => {
+  const view = await tile(
+    tabFixture({ id: "mail", title: "Mail", essential: { start_url: START, name: null } }),
+  ).screen;
+  const plate = view.container.querySelector("[data-plate]")!;
+  expect(plate.getAttribute("aria-label")).toBe("Mail");
+  expect(view.container.querySelector("[data-zephium-tab-label]")!.textContent).toBe("Mail");
 });
 
 test("the close adds nothing to what native reads from the row", async () => {

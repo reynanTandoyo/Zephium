@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { TabMenuContext } from "$shared/ipc/bindings";
 import type { MenuEntry } from "$shared/ui/Menu";
 import { spaceFixture } from "$shared/testing/fixtures";
-import { tabMenuActions, tabMenuEntries } from "../lib/tab-menu";
+import { ESSENTIAL_EDIT, tabMenuActions, tabMenuEntries } from "../lib/tab-menu";
 
 function ctx(overrides: Partial<TabMenuContext> = {}): TabMenuContext {
   return {
@@ -98,6 +98,29 @@ describe("tabMenuActions & tabMenuEntries", () => {
     expect(keepAlive).toBeDefined();
     expect(keepAlive?.checked).toBe(false);
     expect(keepAlive?.disabled).toBe(true);
+  });
+
+  test("an Essential offers Edit between Remove and keep-running, with its icon", () => {
+    const entries = tabMenuEntries(ctx({ essential: true }), spaces, "home", false);
+    assertEveryIcon(entries);
+    const ids = items(entries).map((i) => i.id);
+    expect(ids.slice(0, 3)).toEqual(["unkeep", ESSENTIAL_EDIT, "keepAlive"]);
+    const edit = items(entries).find((i) => i.id === ESSENTIAL_EDIT);
+    expect(edit?.icon).toBeDefined();
+    expect(edit?.disabled).toBeFalsy();
+  });
+
+  test("a normal tab has no Edit entry", () => {
+    const ids = items(tabMenuEntries(ctx(), spaces, "home", false)).map((i) => i.id);
+    expect(ids).not.toContain(ESSENTIAL_EDIT);
+  });
+
+  test("a private window offers no Edit, even for an Essential", () => {
+    const ids = items(tabMenuEntries(ctx({ essential: true }), spaces, "home", true)).map(
+      (i) => i.id,
+    );
+    expect(ids).not.toContain(ESSENTIAL_EDIT);
+    expect(ids).toContain("unkeep");
   });
 
   test("private profile omits Move to Space submenu", () => {

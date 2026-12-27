@@ -36,7 +36,8 @@
   // An Essential with no page behind it only keeps its site; one that has a
   // page can be closed without being let go.
   let open = $derived(tab.availability?.state !== "sleeping");
-  let name = $derived(tab.title || m.untitled_tab());
+  // The person's own name when the Essential has one (T-1305), else the page's title.
+  let name = $derived(tab.essential?.name || tab.title || m.untitled_tab());
 
   function closePage(event: MouseEvent) {
     event.stopPropagation();
@@ -89,7 +90,7 @@
       fallback={Globe02Icon}
       notched={!!tab.audio}
     />
-    <span data-zephium-tab-label class="sr-only">{tab.title}</span>
+    <span data-zephium-tab-label class="sr-only">{name}</span>
   </button>
   {#if tab.audio}
     <AudioControl
