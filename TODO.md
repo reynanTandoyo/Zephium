@@ -24850,10 +24850,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1301-claude): done — Fork: TabView gets an optional essential field (start page and own name) from a new EssentialView type; the projection fills it for Essentials in Favorites; 3 new tests in shell/tests/essential_pages.rs (Essential projects start page and name, ordinary tab projects none, edit projected at once and kept after close). rustfmt --check passes on the three files; tests and clippy run by phase in TEST.
 
 ### T-1302 · Essentials 2c: desktop commands and the generated interface contract
-- status: claimed
+- status: done
 - owner: phase-T-1302-claude
-- claimed: 2026-12-27T20:49+01:00
-- session: bd9921bc-d0de-4f34-9ad9-bd17a8a776f0
 - priority: P1 · difficulty: 1 · type: feature · area: essentials
 - milestone: T-1267
 - why: The interface reaches the shell only through checked desktop commands.
@@ -24870,8 +24868,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Regenerate the bindings with `cargo test -p zephium-desktop --locked export_typescript_bindings`; never edit bindings.ts by hand.
 - accept: bindings.ts contains essentialEdit, essentialAdd and the type EssentialView, all made by the generator.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 9b7d36ee2d7b5861255cb7076385c3cdb3468fef
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: phase blocks the generator of step 6 in CODE. Skip step 6: do steps 1 to 5 and land. The orchestrator generates bindings.ts at the start of TEST. Do not edit it by hand.
+- note (2026-12-27, phase-T-1302-claude): verify deferred
+- note (2026-12-27, phase-T-1302-claude): done — Fork: essential_edit and essential_add desktop commands (caller, shutdown, id, name and address size checks), registered in the handler list; 5 unit tests in desktop/src/essentials.rs. cargo fmt --check and clippy --all-targets -D warnings for zephium-desktop pass; land check cargo check --all-targets passes. Bindings not regenerated here: bindings.ts is regenerated at the start of TEST (orchestrator), not edited by hand.
 
 ### T-1303 · Essentials 2d: texts of the Edit window and the Settings list in 13 languages
 - status: done
