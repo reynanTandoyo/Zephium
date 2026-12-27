@@ -2,7 +2,7 @@
 # FND-333 · phase 1.11.0 is too slow for Zephium once its pass record is full
 
 - kind: finding
-- status: approved
+- status: retired
 - created: 2026-12-27T04:57:51+01:00
 - author: reynan
 - via: reynan-claude
@@ -10,8 +10,11 @@
 - valid-from: 2026-12-27T04:57:51+01:00
 - task: T-1295
 - topic: process
+- valid-until: 2026-12-27T19:27:17+01:00
+- retired-reason: Fixed in later phase versions: with 2.3.0 the full audit of all 2177 groups finished in 66 minutes on 2026-12-27.
 - history: 2026-12-27T04:57:51+01:00 reynan via reynan-claude: created
 - history: 2026-12-27T04:57:51+01:00 reynan via reynan-claude: approved
+- history: 2026-12-27T19:27:17+01:00 reynan via reynan-claude: retired — Fixed in later phase versions: with 2.3.0 the full audit of all 2177 groups finished in 66 minutes on 2026-12-27.
 
 ## Observation
 

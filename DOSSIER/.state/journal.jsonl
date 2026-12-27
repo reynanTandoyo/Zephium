@@ -961,3 +961,7 @@
 {"time":"2026-12-27T17:46:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-336","event":"created","detail":"approved"}
 {"time":"2026-12-27T17:48:39+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-142","event":"created","detail":"approved"}
 {"time":"2026-12-27T19:12:37+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-198","event":"changed","detail":"section Observation"}
+{"time":"2026-12-27T19:27:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"retire","id":"FND-209","event":"retired","detail":"Fixed in phase 0.7.0 (issue 14); the tests run through phase test-changed since 2026-12-27 (T-1295)."}
+{"time":"2026-12-27T19:27:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"retire","id":"FND-212","event":"retired","detail":"The pass history exists now and the switch is done (T-1295): with phase 2.3.0 a run after no change picks 39 of 2177 test groups."}
+{"time":"2026-12-27T19:27:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"retire","id":"FND-308","event":"retired","detail":"The script phase-test.ps1 is gone; phase-test.mjs reports the covered task checks to phase (T-1295)."}
+{"time":"2026-12-27T19:27:17+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"retire","id":"FND-333","event":"retired","detail":"Fixed in later phase versions: with 2.3.0 the full audit of all 2177 groups finished in 66 minutes on 2026-12-27."}
