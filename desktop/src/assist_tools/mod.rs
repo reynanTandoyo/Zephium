@@ -21,7 +21,7 @@ use crate::mcp_server::tools::mail::{McpLabelTools, McpMailTools};
 mod browser;
 mod calendar_read;
 mod calendar_write;
-mod common;
+pub(crate) mod common;
 mod data;
 mod mail_org;
 mod mail_read;

@@ -85,7 +85,7 @@ pub(super) fn no_arguments(args: &Value) -> bool {
 /// Text that came from a page, a message or a file, on one line: every control
 /// character (a line break included) becomes a space, runs of spaces collapse,
 /// and at most `max_chars` characters stay.
-pub(super) fn one_line(text: &str, max_chars: usize) -> String {
+pub(crate) fn one_line(text: &str, max_chars: usize) -> String {
     let mut out = String::new();
     let mut gap = false;
     for ch in text.chars() {
@@ -102,21 +102,47 @@ pub(super) fn one_line(text: &str, max_chars: usize) -> String {
     out.chars().take(max_chars).collect()
 }
 
-/// `lines` joined by line breaks within [`MAX_RESULT_BYTES`]; a line that does
-/// not fit whole is left out, never cut.
-pub(super) fn join_bounded(lines: &[String]) -> String {
-    let mut out = String::new();
-    for line in lines {
-        let extra = line.len() + usize::from(!out.is_empty());
-        if out.len() + extra > MAX_RESULT_BYTES {
+/// `lines` joined by line breaks within [`MAX_RESULT_BYTES`]. A line that does
+/// not fit whole is left out, never cut. When lines are left out, the last line
+/// says how many (`(<n> more not shown)`), and that line counts inside the
+/// bound too, so a shortened list never looks complete.
+pub(crate) fn join_bounded(lines: &[String]) -> String {
+    join_bounded_within(lines, MAX_RESULT_BYTES)
+}
+
+/// [`join_bounded`] within `bound` bytes rather than the result bound, for a
+/// caller that adds its own last line after the rows and keeps room for it.
+/// `bound` must leave room for the notice, which is about 20 bytes.
+pub(crate) fn join_bounded_within(lines: &[String], bound: usize) -> String {
+    let total = lines.len();
+    // The longest run of leading lines that fits. `used` is the length of the
+    // first `taken` lines joined; a shorter run needs room for the notice.
+    let mut kept = 0;
+    let mut used = 0;
+    for (index, line) in lines.iter().enumerate() {
+        let taken = index + 1;
+        used += usize::from(index > 0) + line.len();
+        if used > bound {
             break;
         }
-        if !out.is_empty() {
+        let whole = taken == total || used + 1 + omitted_notice(total - taken).len() <= bound;
+        if whole {
+            kept = taken;
+        }
+    }
+    let mut out = lines[..kept].join("\n");
+    if kept < total {
+        if kept > 0 {
             out.push('\n');
         }
-        out.push_str(line);
+        out.push_str(&omitted_notice(total - kept));
     }
     out
+}
+
+/// The last line of a result that leaves `count` lines out.
+fn omitted_notice(count: usize) -> String {
+    format!("({count} more not shown)")
 }
 
 #[cfg(test)]
@@ -180,13 +206,64 @@ mod tests {
     }
 
     #[test]
-    fn join_bounded_stays_within_the_result_bound_and_keeps_whole_lines() {
+    fn a_list_that_fits_has_no_extra_line() {
+        let exact = "x".repeat(MAX_RESULT_BYTES);
+        assert_eq!(join_bounded(std::slice::from_ref(&exact)), exact);
+        assert_eq!(join_bounded(&[]), "");
+        assert_eq!(join_bounded(&["a".into(), "b".into()]), "a\nb");
+    }
+
+    #[test]
+    fn a_long_list_ends_with_the_number_left_out_within_the_bound() {
         let line = "x".repeat(1_000);
         let lines = vec![line.clone(); 40];
         let text = join_bounded(&lines);
         assert!(text.len() <= MAX_RESULT_BYTES);
-        assert!(text.lines().all(|l| l == line));
-        assert_eq!(join_bounded(&[]), "");
-        assert_eq!(join_bounded(&["a".into(), "b".into()]), "a\nb");
+        // 24 whole lines fit (24 × 1 000 characters and their breaks), so the
+        // other 16 are named in the last line.
+        let shown: Vec<&str> = text.lines().collect();
+        assert_eq!(shown.len(), 25);
+        assert!(shown[..24].iter().all(|l| *l == line));
+        assert_eq!(shown[24], "(16 more not shown)");
+    }
+
+    #[test]
+    fn the_number_in_the_notice_matches_the_lines_left_out() {
+        let lines: Vec<String> = (0..5_000).map(|n| format!("line {n}")).collect();
+        let text = join_bounded(&lines);
+        assert!(text.len() <= MAX_RESULT_BYTES);
+        let shown: Vec<&str> = text.lines().collect();
+        let (last, kept) = shown.split_last().expect("a notice line");
+        let left: usize = last
+            .strip_prefix('(')
+            .and_then(|rest| rest.strip_suffix(" more not shown)"))
+            .and_then(|count| count.parse().ok())
+            .expect("a notice with a count");
+        assert_eq!(kept.len() + left, lines.len());
+        assert!(kept
+            .iter()
+            .zip(&lines)
+            .all(|(shown, line)| *shown == line.as_str()));
+    }
+
+    #[test]
+    fn the_notice_counts_inside_the_bound() {
+        // One line over the bound: nothing is shown, only the count.
+        let huge = "x".repeat(MAX_RESULT_BYTES + 1);
+        assert_eq!(join_bounded(&[huge]), "(1 more not shown)");
+        // The first line fits alone but not with the notice after it.
+        let lines = ["x".repeat(MAX_RESULT_BYTES - 10), "y".repeat(100)];
+        assert_eq!(join_bounded(&lines), "(2 more not shown)");
+    }
+
+    #[test]
+    fn join_bounded_within_keeps_to_the_bound_it_is_given() {
+        // Two 30-character lines fit in 100 bytes with the notice after them;
+        // a third does not.
+        let lines = vec!["x".repeat(30); 10];
+        let text = join_bounded_within(&lines, 100);
+        assert!(text.len() <= 100);
+        assert_eq!(text.lines().count(), 3);
+        assert!(text.ends_with("(8 more not shown)"));
     }
 }

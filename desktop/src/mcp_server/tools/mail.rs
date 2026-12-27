@@ -25,6 +25,7 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
+use crate::assist_tools::common::{join_bounded, join_bounded_within, one_line};
 use crate::mail::ask_tools::{ask_accounts, ask_copy, ask_folders, ask_recent, AskFolder};
 use crate::mail::{AskHeader, MailErrorV1};
 
@@ -125,42 +126,6 @@ fn parse_list(args: &Value) -> Result<ListArgs, ToolRefusal> {
 
 // -- output ------------------------------------------------------------------
 
-/// Text that came from a message or a server, on one line: every control or
-/// whitespace run becomes one space, and at most `max_chars` characters stay.
-fn one_line(text: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    let mut gap = false;
-    for ch in text.chars() {
-        if ch.is_control() || ch.is_whitespace() {
-            gap = !out.is_empty();
-            continue;
-        }
-        if gap {
-            out.push(' ');
-            gap = false;
-        }
-        out.push(ch);
-    }
-    out.chars().take(max_chars).collect()
-}
-
-/// `lines` joined by line breaks within [`MAX_RESULT_BYTES`]; a line that does
-/// not fit whole is left out, never cut.
-fn join_bounded(lines: &[String]) -> String {
-    let mut out = String::new();
-    for line in lines {
-        let extra = line.len() + usize::from(!out.is_empty());
-        if out.len() + extra > MAX_RESULT_BYTES {
-            break;
-        }
-        if !out.is_empty() {
-            out.push('\n');
-        }
-        out.push_str(line);
-    }
-    out
-}
-
 fn date_text(seconds: Option<i64>) -> String {
     seconds
         .and_then(|s| zephium_calendar::jiff::Timestamp::from_second(s).ok())
@@ -185,29 +150,30 @@ fn header_row(header: &AskHeader) -> String {
 }
 
 fn list_text(headers: &[AskHeader], limit: usize) -> String {
+    list_text_within(headers, limit, MAX_RESULT_BYTES)
+}
+
+/// [`list_text`] within `bound` bytes. The notice for left-out rows is the last
+/// line, so it stays with the rows.
+fn list_text_within(headers: &[AskHeader], limit: usize, bound: usize) -> String {
     if headers.is_empty() {
         return "No messages.".to_owned();
     }
     let lines: Vec<String> = headers.iter().take(limit).map(header_row).collect();
-    join_bounded(&lines)
+    join_bounded_within(&lines, bound)
 }
 
 const STALE_LINE: &str = "These messages are from saved mail and may be out of date.";
 
-/// [`list_text`], with one last line when the server was not read. The result
-/// stays within its byte bound.
+/// [`list_text`], with one last line when the server was not read. The room for
+/// that line is kept back before the rows are joined, so the rows, their notice
+/// and the cache line together stay within the byte bound.
 fn recent_text(headers: &[AskHeader], limit: usize, from_cache: bool) -> String {
-    let mut text = list_text(headers, limit);
     if !from_cache {
-        return text;
+        return list_text(headers, limit);
     }
-    while text.len() + 1 + STALE_LINE.len() > MAX_RESULT_BYTES {
-        let Some(end) = text.rfind('\n') else { break };
-        text.truncate(end);
-    }
-    text.push('\n');
-    text.push_str(STALE_LINE);
-    text
+    let room = MAX_RESULT_BYTES - (STALE_LINE.len() + 1);
+    format!("{}\n{STALE_LINE}", list_text_within(headers, limit, room))
 }
 
 /// `account_id | address`, one line per account.
@@ -906,6 +872,35 @@ mod tests {
         assert!(text.ends_with(STALE_LINE));
     }
 
+    /// The rows shown and the count the last line names, for a shortened list.
+    fn rows_and_left_out(text: &str) -> (usize, usize) {
+        let (rows, notice) = text.rsplit_once('\n').expect("rows and a notice");
+        let left = notice
+            .strip_prefix('(')
+            .and_then(|rest| rest.strip_suffix(" more not shown)"))
+            .and_then(|count| count.parse().ok())
+            .expect("a notice with a count");
+        (rows.lines().count(), left)
+    }
+
+    #[test]
+    fn a_shortened_mail_list_names_the_count_left_out_even_with_the_cache_line() {
+        let huge: Vec<AskHeader> = (1..=200)
+            .map(|uid| header(uid, &"s".repeat(100), &"f".repeat(100)))
+            .collect();
+        let (rows, left) = rows_and_left_out(&list_text(&huge, 200));
+        assert_eq!(rows + left, 200);
+
+        let cached = recent_text(&huge, 200, true);
+        assert!(cached.len() <= MAX_RESULT_BYTES);
+        let stale = format!("\n{STALE_LINE}");
+        let body = cached
+            .strip_suffix(stale.as_str())
+            .expect("the cache line is last");
+        let (rows, left) = rows_and_left_out(body);
+        assert_eq!(rows + left, 200);
+    }
+
     #[test]
     fn accounts_and_folders_have_one_line_each() {
         let accounts = [
@@ -940,5 +935,20 @@ mod tests {
             "INBOX | inbox | 3\nProjects/Q1 plans | - | -"
         );
         assert_eq!(folders_text(&[]), "No folders.");
+    }
+
+    #[test]
+    fn folders_with_nested_paths_are_all_listed() {
+        let folders: Vec<AskFolder> = (0..30)
+            .map(|n| AskFolder {
+                path: format!("Projects/2026/Clients/Client {n}/Invoices"),
+                role: None,
+                unread: Some(n),
+            })
+            .collect();
+        let expected: Vec<String> = (0..30)
+            .map(|n| format!("Projects/2026/Clients/Client {n}/Invoices | - | {n}"))
+            .collect();
+        assert_eq!(folders_text(&folders), expected.join("\n"));
     }
 }
