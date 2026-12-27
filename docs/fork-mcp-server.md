@@ -164,8 +164,17 @@ With *Read and change* on Mail, an app may move mail to Trash without asking,
 because moving to Trash is a Change. Deleting calendar events and every outward
 action still ask.
 
-`tools/list` shows only the tools the app's rights allow. A changed right takes
+`tools/list` shows only what the app's rights allow. A changed right takes
 effect on the next call, and the server sends `notifications/tools/list_changed`.
+
+The list holds group tools ([fork-ai-tools.md](fork-ai-tools.md)), such as
+`mail_find` with an `action` argument, and the tools without a group (`page_read`,
+`browse_*`). A group is listed only with the actions the right allows, and its
+hints come from its kind. A call of a group is turned into the single tool before
+any check, so rules, approval and Activity name that tool. The single names in
+the table below are still accepted but not listed. `mail_send`, `mail_delete` and
+`calendar_delete` name both a group and a single tool: without `action` they are
+the single tool.
 
 The stage number groups the tools by the rights they need. Stage 1 is the
 read-only set.
@@ -183,6 +192,7 @@ read-only set.
 | 1 | `calendar_list` (≤ 62 days), `calendar_free_slots` | Calendar | Read | Ask adapters |
 | 2 | `mail_mark_read`, `mail_flag` | Mail | Change | Ask adapters; **Undo** in Activity |
 | 2 | `mail_move`, `mail_archive`, `mail_trash` (move to Trash only) | Mail | Change | Ask adapters; no Undo yet (the log names the folder) |
+| 2 | `mail_delete` (only mail already in Trash) | Mail | Destructive | Ask adapter; always asks |
 | 2 | `mail_label` (copy into a label folder) | Mail | Change | new `ask_copy` |
 | 2 | `calendar_create`, `calendar_update` (own events only) | Calendar | Change | Ask adapters; Undo for create |
 | 2 | `calendar_delete` | Calendar | Destructive | Ask adapter; always asks |
@@ -196,7 +206,7 @@ read-only set.
 | 5 | `work_start`, `work_status`, `work_answer` | Work (new area) | Change or Outward, as Work's own cards | later, when Work is ready |
 
 Never offered: `close_tab`, notes, tasks, bookmarks, history, downloads,
-settings, the sandbox, PDF, permanent delete or empty Trash, mail rules,
+settings, the sandbox, PDF, empty Trash, mail rules,
 accounts, raw source and attachments, Bcc, other profiles and private windows.
 A test checks that any tool not in the catalog is refused.
 

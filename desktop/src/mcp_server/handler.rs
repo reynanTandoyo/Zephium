@@ -1,7 +1,9 @@
 //! The MCP handler of one session of an outside AI app (T-1055, T-1056).
 //!
-//! `list_tools` offers the catalog rows the app's rights let it see.
-//! `call_tool` takes each call through these checks, in this order: the name
+//! `list_tools` offers the group tools (`docs/fork-ai-tools.md`) with the
+//! actions the app's rights let it see, and the tools without a group.
+//! `call_tool` first turns a group's action into its inner tool, then takes
+//! each call through these checks, in this order: the name
 //! must be a catalog row (else `unknown_tool`), the arguments a JSON object of
 //! at most `MAX_MESSAGE_BYTES` (`invalid`), the app within its call rate
 //! (`rate_limited`) and its calls in flight (`busy`), the app row still there
@@ -128,7 +130,8 @@ impl Handler {
         let result =
             calls::call_until(&gate, &caller, &request.name, request.arguments, ended).await;
         explained(result, || {
-            super::tools::calendar::refused_write(&state.app, &request.name, &args)
+            let (name, args) = calls::inner_call(&request.name, args);
+            super::tools::calendar::refused_write(&state.app, &name, &args)
         })
     }
 }
@@ -186,6 +189,7 @@ pub(super) mod calls {
     use zephium_mcp::server::policy::{self, Area, Inputs, Right, Risk, Verdict};
     use zephium_mcp::server::rmcp::model::{CallToolResult, ContentBlock, JsonObject, Tool};
     use zephium_store::SqliteStore;
+    use zephium_work_composition::page_assist::app_groups::{self, Resolved, Row, GROUPS};
     use zephium_work_composition::page_assist::app_tools::{
         cut, AppTools, ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
     };
@@ -338,18 +342,100 @@ pub(super) mod calls {
         }
     }
 
-    /// The tools `tools/list` shows `app`: the catalog rows whose class its
-    /// right in their area lets it see.
-    pub(in crate::mcp_server) fn offered(app: &McpApp, specs: &[ToolSpec]) -> Vec<Tool> {
-        catalog::CATALOG
+    /// The group rows outside apps may use: marked for them and run by a
+    /// catalog row.
+    fn outside_rows() -> Vec<Row> {
+        crate::assist_tools::rows()
             .iter()
-            .filter(|entry| {
-                let risk = catalog::inner_spec(entry, specs)
-                    .map_or(entry.risk, |spec| catalog::risk(entry, spec));
-                policy::visible(right_of(app, entry.area), risk)
-            })
-            .filter_map(|entry| catalog::spec_for(entry, specs))
+            .filter(|row| row.outside && catalog::entry_for_inner(row.inner).is_some())
+            .copied()
             .collect()
+    }
+
+    /// The tools `tools/list` shows `app`: each group with the actions its
+    /// right in their area lets it see, then the visible tools without a group.
+    pub(in crate::mcp_server) fn offered(app: &McpApp, specs: &[ToolSpec]) -> Vec<Tool> {
+        let rows = outside_rows();
+        let mut visible = Vec::new();
+        for entry in catalog::CATALOG {
+            let spec = catalog::inner_spec(entry, specs);
+            let risk = spec.map_or(entry.risk, |spec| catalog::risk(entry, spec));
+            if !policy::visible(right_of(app, entry.area), risk) {
+                continue;
+            }
+            // `spec_for` also logs a missing or unusable Ask tool.
+            if let (Some(tool), Some(spec)) = (catalog::spec_for(entry, specs), spec) {
+                visible.push((entry, risk, tool, spec.clone()));
+            }
+        }
+        let inner: Vec<ToolSpec> = visible.iter().map(|(.., spec)| spec.clone()).collect();
+        app_groups::offered(&rows, &inner, |_, _| true)
+            .into_iter()
+            .filter_map(|def| {
+                if !GROUPS.iter().any(|group| group.name == def.name) {
+                    return visible
+                        .iter()
+                        .find(|(entry, ..)| entry.inner == def.name)
+                        .map(|(_, _, tool, _)| tool.clone());
+                }
+                // A group has one kind, so its widest action gives its hints.
+                let risk = visible
+                    .iter()
+                    .filter(|(entry, ..)| {
+                        rows.iter()
+                            .any(|row| row.group == def.name && row.inner == entry.inner)
+                    })
+                    .map(|(_, risk, ..)| *risk)
+                    .max_by_key(|risk| catalog::rank(*risk))?;
+                let Value::Object(schema) = def.schema else {
+                    return None;
+                };
+                let tool = Tool::new(def.name, def.description, schema)
+                    .with_annotations(catalog::annotations(risk));
+                Some(tool)
+            })
+            .collect()
+    }
+
+    /// What a called name and its arguments stand for.
+    enum Named {
+        Row(&'static Entry),
+        /// A group called without one of these actions.
+        Actions(&'static Entry, &'static str, Vec<&'static str>),
+        Unknown,
+    }
+
+    fn named(name: &str, args: Value) -> (Named, Value) {
+        let Some(group) = GROUPS.iter().find(|group| group.name == name) else {
+            let found = catalog::entry(name).map_or(Named::Unknown, Named::Row);
+            return (found, args);
+        };
+        let rows = outside_rows();
+        match app_groups::resolve(&rows, name, args) {
+            Resolved::Call { name, args } => {
+                let found = catalog::entry_for_inner(&name).map_or(Named::Unknown, Named::Row);
+                (found, args)
+            }
+            Resolved::NoAction(allowed) | Resolved::UnknownAction(allowed) => {
+                // The group's area, by its first action. No action: not ours.
+                let found = rows
+                    .iter()
+                    .find(|row| row.group == group.name)
+                    .and_then(|row| catalog::entry_for_inner(row.inner))
+                    .map_or(Named::Unknown, |entry| {
+                        Named::Actions(entry, group.name, allowed)
+                    });
+                (found, Value::Null)
+            }
+        }
+    }
+
+    /// The name and arguments of the single tool a call stands for.
+    pub(super) fn inner_call(name: &str, args: Value) -> (String, Value) {
+        match app_groups::resolve(&outside_rows(), name, args) {
+            Resolved::Call { name, args } => (name, args),
+            Resolved::NoAction(_) | Resolved::UnknownAction(_) => (name.to_owned(), Value::Null),
+        }
     }
 
     /// The diagnostics line of one call. Closed codes and a duration only.
@@ -391,31 +477,51 @@ pub(super) mod calls {
     ) -> CallToolResult {
         let started = Instant::now();
         let specs = gate.tools.specs();
+        let (found, args) = named(name, Value::Object(arguments.unwrap_or_default()));
+        let arguments = match args {
+            Value::Object(map) => Some(map),
+            _ => None,
+        };
         // A row whose Ask tool is missing is not offered, so it is unknown too.
-        let found = catalog::entry(name).and_then(|entry| {
-            catalog::inner_spec(entry, &specs).map(|spec| (entry, catalog::risk(entry, spec)))
-        });
-        let raised = AtomicBool::new(false);
-        let (tool, area, risk, outcome) = match found {
-            Some((entry, risk)) => {
-                let outcome = tokio::select! {
-                    biased;
-                    () = ended => Outcome::failed("revoked", "revoked", SESSION_ENDED),
-                    outcome = checked(gate, caller, entry, risk, &raised, arguments) => outcome,
-                };
-                let risk = if raised.load(Ordering::Relaxed) {
-                    Risk::Outward
-                } else {
-                    risk
-                };
-                (entry.name, entry.area.as_str(), risk.as_str(), outcome)
-            }
-            None => (
+        let spec_risk = |entry: &Entry| {
+            catalog::inner_spec(entry, &specs).map(|spec| catalog::risk(entry, spec))
+        };
+        let unknown = || {
+            (
                 "unknown",
                 "unknown",
                 "unknown",
                 Outcome::refused("unknown_tool", UNKNOWN_TOOL),
-            ),
+            )
+        };
+        let raised = AtomicBool::new(false);
+        let (tool, area, risk, outcome) = match found {
+            Named::Row(entry) => match spec_risk(entry) {
+                Some(risk) => {
+                    let outcome = tokio::select! {
+                        biased;
+                        () = ended => Outcome::failed("revoked", "revoked", SESSION_ENDED),
+                        outcome = checked(gate, caller, entry, risk, &raised, arguments) => outcome,
+                    };
+                    let risk = if raised.load(Ordering::Relaxed) {
+                        Risk::Outward
+                    } else {
+                        risk
+                    };
+                    (entry.name, entry.area.as_str(), risk.as_str(), outcome)
+                }
+                None => unknown(),
+            },
+            Named::Actions(entry, group, allowed) => {
+                let message = format!("Give \"action\" as one of: {}.", allowed.join(", "));
+                (
+                    group,
+                    entry.area.as_str(),
+                    "unknown",
+                    Outcome::refused("invalid", &message),
+                )
+            }
+            Named::Unknown => unknown(),
         };
         let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
         gate.records.record_call(McpActivity {
@@ -1287,25 +1393,16 @@ pub(super) mod calls {
             assert!(names(&all(McpRight::Off)).is_empty());
             assert_eq!(
                 names(&app(McpRight::Read, McpRight::Off, McpRight::Off)),
-                [
-                    "mail_search",
-                    "mail_read",
-                    "mail_accounts",
-                    "mail_folders",
-                    "mail_list"
-                ]
+                ["mail_find"]
             );
             assert_eq!(
                 names(&app(McpRight::Off, McpRight::Change, McpRight::Read)),
-                [
-                    "tabs_list",
-                    "calendar_list",
-                    "calendar_free_slots",
-                    "page_read",
-                    "calendar_calendars"
-                ]
+                ["calendar_find", "tabs_find", "page_read"]
             );
-            assert_eq!(names(&all(McpRight::Read)).len(), specs.len());
+            assert_eq!(
+                names(&all(McpRight::Read)),
+                ["mail_find", "calendar_find", "tabs_find", "page_read"]
+            );
             for tool in offered(&all(McpRight::Read), &specs) {
                 let hints = tool.annotations.expect("hints");
                 assert_eq!(hints.read_only_hint, Some(true), "{}", tool.name);

@@ -298,7 +298,9 @@ pub enum Resolved {
 }
 
 /// Turns a call of a group into the call of its inner tool. Any other name
-/// stays as it is. Pass only the rows the caller may use.
+/// stays as it is. Pass only the rows the caller may use. A group that shares
+/// its name with one of its own inner tools, called without an action, is that
+/// tool's call, so a caller of the single tool still works.
 pub fn resolve(rows: &[Row], name: &str, mut args: Value) -> Resolved {
     if !GROUPS.iter().any(|group| group.name == name) {
         return Resolved::Call {
@@ -312,6 +314,12 @@ pub fn resolve(rows: &[Row], name: &str, mut args: Value) -> Resolved {
         .as_object_mut()
         .and_then(|object| object.remove(ACTION))
     {
+        None | Some(Value::Null) if own().any(|row| row.inner == name) => {
+            return Resolved::Call {
+                name: name.to_owned(),
+                args,
+            }
+        }
         None | Some(Value::Null) => return Resolved::NoAction(allowed()),
         Some(action) => action,
     };
@@ -506,6 +514,22 @@ mod tests {
                 Resolved::UnknownAction(allowed.clone())
             );
         }
+    }
+
+    #[test]
+    fn resolve_keeps_the_single_tool_that_shares_its_group_name() {
+        let rows = [row("mail_send", "send", "mail_send")];
+        assert_eq!(
+            resolve(&rows, "mail_send", json!({"to": "a"})),
+            Resolved::Call {
+                name: "mail_send".into(),
+                args: json!({"to": "a"}),
+            }
+        );
+        assert_eq!(
+            resolve(&rows, "mail_send", json!({"action": "other"})),
+            Resolved::UnknownAction(vec!["send"])
+        );
     }
 
     #[test]

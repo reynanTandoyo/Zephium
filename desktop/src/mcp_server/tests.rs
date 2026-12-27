@@ -1078,7 +1078,7 @@ mod refusals {
             assert_eq!(reply.text, Refusal::NotAllowed.message());
             // A right the person changes shows on the next call.
             server.shared.records.set_rights(APP, (Read, Off, Off));
-            assert_eq!(wire.tools().await, [READ]);
+            assert_eq!(wire.tools().await, ["mail_find"]);
             let reply = wire.call(READ, json!({})).await;
             assert!(!reply.error);
             drop(wire);
@@ -1099,7 +1099,7 @@ mod refusals {
         let (mut wire, served) = server.connect();
         let driven = async {
             wire.open(APP, &key).await.expect("connected");
-            assert_eq!(wire.tools().await, [READ]);
+            assert_eq!(wire.tools().await, ["mail_find"]);
             for name in [CHANGE, OUTWARD] {
                 let reply = wire.call(name, json!({"folder": NEEDLE})).await;
                 assert!(reply.error, "{name}");
@@ -1107,7 +1107,7 @@ mod refusals {
             }
             // With the right to change, the Change tool runs and is listed.
             server.shared.records.set_rights(APP, (Change, Off, Off));
-            assert_eq!(wire.tools().await, [OUTWARD, CHANGE, READ]);
+            assert_eq!(wire.tools().await, ["mail_find"]);
             let reply = wire.call(CHANGE, json!({})).await;
             assert!(!reply.error);
             drop(wire);
@@ -1420,6 +1420,65 @@ mod refusals {
         assert_eq!(server.results(), ["ok"]);
         assert_eq!(server.shared.lines().len(), 2, "one handshake, one call");
         server.assert_clean(&key);
+    }
+
+    // ---- group tools (T-1335) ------------------------------------------------
+
+    /// The `action` choices of the listed tool `name`.
+    fn actions(app: &McpApp, tools: &FakeTools, name: &str) -> Option<Value> {
+        calls::offered(app, &tools.specs())
+            .into_iter()
+            .find(|tool| tool.name == name)
+            .map(|tool| tool.input_schema["properties"]["action"]["enum"].clone())
+    }
+
+    #[tokio::test]
+    async fn a_read_right_lists_only_look_actions_and_refuses_the_others() {
+        let (server, key) = Server::ready((Read, Off, Off), FakeTools::with_extra(&[FLAG]));
+        let app = server.shared.records.find_app(APP).flatten().expect("row");
+        let listed = calls::offered(&app, &server.shared.tools.specs());
+        for tool in &listed {
+            let hints = tool.annotations.clone().expect("hints");
+            assert_eq!(hints.read_only_hint, Some(true), "{}", tool.name);
+        }
+        assert_eq!(
+            actions(&app, &server.shared.tools, "mail_find"),
+            Some(json!(["read"]))
+        );
+        assert_eq!(actions(&app, &server.shared.tools, "mail_sort"), None);
+
+        let result = call_app(&server, "mail_sort", json!({"action": "flag"})).await;
+        assert_eq!(text_of(&result), Refusal::ChangesNotAllowed.message());
+        let result = call_app(&server, "mail_find", json!({"action": "read"})).await;
+        assert_eq!(result.is_error, Some(false));
+        // The old single name still runs.
+        let result = call_app(&server, READ, json!({})).await;
+        assert_eq!(result.is_error, Some(false));
+        let result = call_app(&server, "mail_find", json!({"action": NEEDLE})).await;
+        assert_eq!(result.is_error, Some(true));
+        let result = call_app(&server, "personal_find", json!({"action": "notes"})).await;
+        assert_eq!(text_of(&result), UNKNOWN_TOOL);
+        assert_eq!(server.shared.tools.ran(), [READ, READ]);
+        let rows = server.shared.records.rows();
+        let tools: Vec<&str> = rows.iter().map(|row| row.tool.as_str()).collect();
+        assert_eq!(tools, [FLAG, READ, READ, "mail_find", "unknown"]);
+        server.assert_clean(&key);
+    }
+
+    #[tokio::test]
+    async fn deleting_mail_for_good_always_asks_by_group_and_by_name() {
+        const GONE: &str = "mail_delete";
+        for arguments in [json!({"action": "mail"}), json!({})] {
+            // `ready` gives the person 50 ms.
+            let (server, key) = Server::ready((Change, Off, Off), FakeTools::with_extra(&[GONE]));
+            let result = within(call_app(&server, GONE, arguments)).await;
+            assert_eq!(result.is_error, Some(true));
+            assert_eq!(server.shared.tools.previewed(), [GONE]);
+            assert!(server.shared.tools.ran().is_empty());
+            assert_eq!(server.results(), ["timeout"]);
+            assert_eq!(server.shared.records.rows()[0].risk, "destructive");
+            server.assert_clean(&key);
+        }
     }
 
     // ---- activity and diagnostics ------------------------------------------------

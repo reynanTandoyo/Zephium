@@ -133,6 +133,13 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Mail,
         risk: Risk::Change,
     },
+    // Deleting for good: always asks.
+    Entry {
+        name: "mail_delete",
+        inner: "mail_delete",
+        area: Area::Mail,
+        risk: Risk::Destructive,
+    },
     Entry {
         name: "mail_label",
         inner: "mail_label",
@@ -238,6 +245,11 @@ pub(super) const CATALOG: &[Entry] = &[
 /// The row of the MCP tool `name`, if the server offers it.
 pub(super) fn entry(name: &str) -> Option<&'static Entry> {
     CATALOG.iter().find(|entry| entry.name == name)
+}
+
+/// The row that runs on the Ask tool `inner`: the way from a group's action.
+pub(super) fn entry_for_inner(inner: &str) -> Option<&'static Entry> {
+    CATALOG.iter().find(|entry| entry.inner == inner)
 }
 
 /// The tools the rows run on, built once at startup. The mail list, the label,
@@ -352,6 +364,7 @@ mod tests {
         "mail_move",
         "mail_archive",
         "mail_trash",
+        "mail_delete",
         "mail_label",
         "calendar_create",
         "calendar_update",
@@ -725,6 +738,7 @@ mod tests {
                 "mail_move",
                 "mail_archive",
                 "mail_trash",
+                "mail_delete",
                 "mail_label",
                 "calendar_create",
                 "calendar_update",
