@@ -12,7 +12,7 @@ use super::*;
 /// The app setting that holds every Essential's start page and own name.
 pub(super) const ESSENTIAL_PAGES_SETTING: &str = "fork.essential_pages";
 /// Most Essentials that keep a start page.
-const MAX_PAGES: usize = 256;
+pub(super) const MAX_PAGES: usize = 256;
 /// Longest start-page address accepted, before trimming.
 const MAX_URL_BYTES: usize = 2048;
 /// Longest own name, in characters.
@@ -243,6 +243,7 @@ impl Shell {
         if self.essential_pages.get(id) == Some(&page) {
             return operation_result(OperationOutcome::NoOp, OperationReason::StateUnchanged);
         }
+        let own = page.name.clone();
         let previous = self.essential_pages.get(id).cloned();
         if !self.essential_pages.set(id, page) {
             return operation_result(
@@ -251,7 +252,22 @@ impl Shell {
             );
         }
         let closed = self.items.tab(id).is_some_and(|tab| !tab.has_view());
-        if closed && !self.items.set_unloaded_url(id, start) {
+        // Read before the address moves: the title a closed Essential keeps is
+        // judged by its old address and title.
+        let shown = self.items.tab(id).and_then(|tab| tab.url.clone());
+        let shown_title = self
+            .items
+            .tab(id)
+            .map(|tab| tab.title.clone())
+            .unwrap_or_default();
+        // The old own name is not the old page's title: it must not stay as one.
+        let old_name = previous.as_ref().and_then(|old| old.name.as_deref());
+        let shown_title = if old_name == Some(shown_title.as_str()) {
+            String::new()
+        } else {
+            shown_title
+        };
+        if closed && !self.items.set_unloaded_url(id, start.clone()) {
             // Put the saved list back as it was: nothing changed.
             match previous {
                 Some(old) => {
@@ -262,6 +278,10 @@ impl Shell {
                 }
             }
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
+        }
+        if closed {
+            let title = kept_title(own.as_deref(), &start, shown.as_ref(), &shown_title);
+            self.items.set_title(id, title);
         }
         self.save_essential_pages();
         mutation_result(self.commit(Vec::new()))

@@ -1,7 +1,7 @@
 //! Fork: the start page each Essential remembers (`fork.essential_pages`).
 use super::*;
 
-use super::super::essential_pages::ESSENTIAL_PAGES_SETTING;
+use super::super::essential_pages::{EssentialPage, ESSENTIAL_PAGES_SETTING, MAX_PAGES};
 
 /// Sets or clears `id` as an Essential, the way the sidebar does.
 fn set_essential(shell: &mut Shell, id: ItemId, essential: bool) -> OperationDisposition {
@@ -867,4 +867,103 @@ fn an_edit_is_projected_at_once_and_follows_the_closed_essential() {
         projected_essential(&screen, closed),
         Some(essential_view("https://claude.ai/", Some("Claude")))
     );
+}
+
+#[test]
+fn a_closed_essential_takes_the_title_of_its_new_page() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    shell.handle(Command::Close(id));
+    let closed = sole_essential(&shell);
+    assert_eq!(shell.items.tab(closed).unwrap().title, "YouTube");
+
+    let edited = edit(&mut shell, closed, "", "https://example.org/");
+
+    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_eq!(
+        restored_url(&shell, closed).as_deref(),
+        Some("https://example.org/")
+    );
+    assert_eq!(shell.items.tab(closed).unwrap().title, "example.org");
+}
+
+#[test]
+fn a_closed_essential_with_a_name_takes_the_name_not_the_new_page() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    shell.handle(Command::Close(id));
+    let closed = sole_essential(&shell);
+
+    let edited = edit(&mut shell, closed, "Docs", "https://example.org/");
+
+    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_eq!(shell.items.tab(closed).unwrap().title, "Docs");
+}
+
+#[test]
+fn a_running_essential_keeps_its_title_when_its_address_changes() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    let title = shell.items.tab(id).unwrap().title.clone();
+
+    let edited = edit(&mut shell, id, "", "https://example.org/");
+
+    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_eq!(shell.items.tab(id).unwrap().title, title);
+}
+
+#[test]
+fn a_removed_own_name_is_not_kept_as_the_title_of_a_closed_essential() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    shell.handle(Command::Close(id));
+    let closed = sole_essential(&shell);
+    edit(&mut shell, closed, "Clips", "https://www.youtube.com/");
+    assert_eq!(shell.items.tab(closed).unwrap().title, "Clips");
+
+    let edited = edit(&mut shell, closed, "", "https://www.youtube.com/");
+
+    assert_eq!(edited.outcome, OperationOutcome::Applied);
+    assert_eq!(shell.items.tab(closed).unwrap().title, "YouTube");
+}
+
+#[test]
+fn an_essential_without_an_entry_is_refused_when_the_list_is_full() {
+    let store = Arc::new(FakeStore::default());
+    let (mut shell, _engine, screen) = setup_with(store.clone());
+    shell.handle(Command::Bootstrap);
+    let id = essential_on(&mut shell, &screen, "https://www.youtube.com/");
+    shell.handle(Command::Close(id));
+    let closed = sole_essential(&shell);
+    shell.essential_pages.remove(closed);
+    for index in 0..MAX_PAGES {
+        let page = EssentialPage {
+            url: url::Url::parse(&format!("https://site{index}.example/"))
+                .expect("a valid address"),
+            name: None,
+        };
+        assert!(shell.essential_pages.set(ItemId::generate(), page));
+    }
+    let before = shell.essential_pages.clone();
+    let saved = saved_pages(&store);
+
+    let refused = edit(&mut shell, closed, "Claude", "https://claude.ai/");
+
+    assert_eq!(refused.outcome, OperationOutcome::Rejected);
+    assert_eq!(refused.reason, OperationReason::ItemLimitReached);
+    assert_eq!(shell.essential_pages, before);
+    assert_eq!(saved_pages(&store), saved);
+    assert_eq!(
+        restored_url(&shell, closed).as_deref(),
+        Some("https://www.youtube.com/")
+    );
+    assert_eq!(shell.items.tab(closed).unwrap().title, "YouTube");
 }
