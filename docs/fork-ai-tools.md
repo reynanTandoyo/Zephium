@@ -1,0 +1,90 @@
+# AI tools: one shape for Ask Zephium and outside AI apps
+
+Plan for milestone T-1279, written 2026-12-27. What the AI gets is decided in
+[fork-ai-coverage.md](fork-ai-coverage.md) (DEC-137). This file says how it is built,
+so each tool can be added alone. If the two differ, the coverage list wins.
+
+## Words
+
+- **Inner tool**: one action, such as `mail_copy`. It has its own argument check,
+  card and run, and implements `AppTools` (`page_assist/app_tools.rs`). It never
+  decides whether it may run.
+- **Group tool**: what a model sees, such as `mail_sort`. It has one argument
+  `action` that names an inner tool. A group is only a name: the call is turned into
+  the inner tool before any check, so risk, card, limits, log and undo are always
+  those of the inner tool.
+- **Row**: `{ group, action, inner, outside }`, kept in the file of the inner tool.
+  `outside` says whether outside AI apps get it too.
+
+## Groups
+
+| Group | Area | Offered | Kind |
+| --- | --- | --- | --- |
+| `mail_find` | mail | always | look |
+| `mail_sort` | mail | always | change |
+| `mail_write` | mail | always | change |
+| `mail_send` | mail | always | goes out |
+| `mail_look` | mail | on demand | look |
+| `mail_manage` | mail | on demand | change |
+| `mail_delete` | mail | on demand | always asks |
+| `calendar_find` | calendar | always | look |
+| `calendar_change` | calendar | always | change |
+| `calendar_delete` | calendar | always | always asks |
+| `calendar_invite` | calendar | always | goes out |
+| `calendar_manage` | calendar | on demand | change |
+| `tabs_find` | browser | always | look |
+| `tabs_change` | browser | always | change |
+| `saved_find` | browser | always | look |
+| `saved_change` | browser | always | change |
+| `browser_manage` | browser | on demand | change |
+| `browser_delete` | browser | on demand | always asks |
+| `page_tools` | browser | on demand | look |
+| `personal_find` | personal | always | look |
+| `personal_change` | personal | always | change |
+| `app_control` | personal | on demand | change |
+
+- One group never mixes kinds: look (`Read`, `ReadPrivate`), change (`Change`), always
+  asks (`Destructive`) and goes out (`Outward`). A test fails when it does.
+- One group has one `Source`, except `saved_*` and `personal_*`, because the permission
+  is taken from the inner tool.
+- Outside AI apps get the areas mail, calendar and browser, one connection each.
+  History, downloads, notes, tasks, settings, PDFs and the sandbox stay with Ask
+  Zephium; the steps in an outside app's own tab (`browse_*`) stay as they are.
+- `run_sandbox_script`, `pdf_*` and the page tools of Ask (`read_page`, `act` and so on)
+  are not grouped.
+- "On demand": Ask starts without the group. The tool `more_tools` with an area adds that
+  area's groups for the rest of the chat. Outside apps always see every group they may use.
+
+## Rules for every inner tool
+
+1. Files: `desktop/src/assist_tools/<family>.rs` for the tool. Work inside Mail that needs
+   its private functions goes to `desktop/src/mail_ask_<family>.rs`, a child module of
+   `mail.rs`. The files, their registration and their empty rows already exist (T-1281), so
+   a tool task touches only its own files.
+2. Copy the shape of `assist_tools/mail_org.rs`: constants, `parse_*`, `check` (gates first,
+   then arguments), `tool_specs`, `preview`, `run`, tests at the end.
+3. Gates first, in the preview and again in the run: private window, then feature off.
+4. The schema is closed (`common::spec`); every text and list has a limit; unknown keys are
+   refused with `only_keys`. A refused argument is named (`ToolRefusal::Argument`).
+5. The card has a fixed name and rows with counts or names the person needs. No mail text.
+6. Deleting for good is `Destructive`; what leaves the computer is `Outward`. What can be put
+   back is `Change` and records how (`undo`), when the app can put it back.
+7. `ToolPreview::items` is the number of things the call changes. The amount limit reads it.
+8. The log gets the tool's name and ok or not. Never an argument, a name or an address.
+9. When a Tauri command already does the work, move its body into a function without the
+   window, let the command call that function, and call the same function from the tool.
+   Its checks stay in the function, so both ways have them.
+10. Tests: every argument missing, wrong and too long; a private window; the feature off; a
+    good call's plan. No test needs a server.
+
+## Safeguard
+
+- Never offered: accounts, passwords, keys, sign-in, site permissions, extensions, ad
+  blocker, clearing browsing data, the AI's own rights, emptying a mailbox, private windows.
+- `Destructive` and `Outward` always ask, whatever the chat allows. The only exception is
+  sending from a mail account the person switched on (T-1294).
+- More than 50 things in one call, or more than 200 in one hour by one chat or one outside
+  app, asks once and names the total.
+- In a chat of Ask Zephium that has read mail, every change asks. Outside AI apps with
+  "Read and change" may sort mail without asking (DEC-112); for them the amount limit and
+  undo are the guard.
