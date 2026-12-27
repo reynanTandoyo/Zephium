@@ -26603,8 +26603,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 
 ### T-1291 · Ask Zephium: a failed tool call shows another name and says Refused without a reason
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: features/assist
 - milestone: T-1276
 - goal: Ask for all unread mails: the first call works. A forced wrong call shows the same name as a good one and a reason.
@@ -26612,8 +26612,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The card says 'mail search, Refused' and right after it 'Search your mail, Done'. It is the same tool. The first call had wrong input, and nobody refused it.
 - problem: card() in app_run.rs shows the raw tool name when the call fails before its preview exists, because only the preview holds the readable name. The model gets 'The arguments of this call are not valid.' without which one. The log says verdict=refused without a reason, and calls every app tool 'unknown' in the second line. mail_search needs search words, so 'all unread mails' cannot be asked; that is the likely wrong input, not proven, because the input is not logged.
 - accept: Ask for all unread mails: the first call works. A forced wrong call shows the same name as a good one and a reason.
+- commit: dd1037943
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1320, T-1321, T-1322, T-1323, T-1324, T-1325
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1320 · Ask Zephium: a fixed name for every tool in 13 languages (texts)
 - status: done
@@ -26735,14 +26738,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1324-claude): done — Fixed name per tool from the catalog table, failed card shows Did not work with its reason in the reserved state row, a failed call the same tool retries is not drawn. Files beyond the brief: Reply.svelte (the list skips the retried failure), ToolBlock.component.test.ts (German heading now E-Mail lesen). Component and unit tests written, not run (CODE).
 
 ### T-1325 · A test calls every AI tool with wrong input
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1325-claude
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1291
 - why: So the next tool cannot bring the fault back.
 - summary: One test over all tools: missing, empty and unknown arguments.
 - depends: T-1322, T-1323
-- files: desktop/src/assist_tools/contract_tests.rs,desktop/src/assist_tools/mod.rs
+- files: desktop/src/assist_tools/contract_tests.rs,desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/browser.rs,desktop/src/assist_tools/calendar_read.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/mail_read.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/assist_tools/notes.rs,desktop/src/assist_tools/pdf.rs,desktop/src/assist_tools/sandbox.rs,desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/tasks.rs
 - read: desktop/src/assist_tools/common.rs
 - steps:
   1. The specs of an adapter need no app. Collect all tool_specs() functions of the adapters in one list for the test (make them pub(super)).
@@ -26751,8 +26754,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. List tools that break a rule today and correct their schema, not the test.
 - accept: The test fails for a tool without limits or with an open schema.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: dd1037943932d295356edd1ec743c067b0ea9f5e
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1325-claude): verify deferred
+- note (2026-12-28, phase-T-1325-claude): done — Contract test over every assist adapter (contract_tests.rs): each schema closed and bounded, names and descriptions checked, and each pure check refuses an unknown key, no arguments, null and empty required keys. Schemas corrected in 12 adapter files (maxLength and maximum added where the code already enforces the limit, tasks CREATE description lengthened), and tool_specs/check/parse made pub(super). Not compiled or run in CODE (rustfmt --check clean); the verify check runs in TEST.
 
 ### T-1292 · AI safeguard: the AI cannot wreck the mailbox, calendar or browser
 - status: open
@@ -27269,8 +27276,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase): done — verify passed again after give-back
 
 ### T-1402 · AI tools: a list that ends at its limit says that there is more
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1402-claude
+- claimed: 2026-12-28T00:01+01:00
+- session: 021f39ec-91c4-49d0-86ba-aa903e5dec9f
 - priority: P1 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1276
 - why: Found in T-1318: 20 mails of 900 look like all of them, so the AI answers wrongly.
