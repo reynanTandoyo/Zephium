@@ -404,6 +404,24 @@ mod product {
         }
     }
 
+    /// The Space the last projection showed, with its profile: where a call
+    /// that names no Space of its own (an outside AI app) acts.
+    static FRONT: Mutex<Option<(ProfileId, String)>> = Mutex::new(None);
+
+    pub(crate) fn note_front(front: Option<(ProfileId, String)>) {
+        *FRONT.lock().unwrap_or_else(|p| p.into_inner()) = front;
+    }
+
+    /// The Space in front when it belongs to `profile`, else empty.
+    pub(crate) fn front_space(profile: &ProfileId) -> String {
+        let front = FRONT.lock().unwrap_or_else(|p| p.into_inner());
+        front
+            .as_ref()
+            .filter(|(owner, _)| owner == profile)
+            .map(|(_, space)| space.clone())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn observe_items(state: &zephium_ipc::ItemsState) {
         let Some((profile, private)) = state.profile.as_ref().and_then(|profile| {
             ProfileId::parse(&profile.id)
@@ -416,6 +434,11 @@ mod product {
             service.restore_styles(&profile);
         }
         let space = state.active_space_id.as_deref();
+        note_front(
+            space
+                .filter(|_| !private)
+                .map(|space| (profile, space.to_owned())),
+        );
         if let Some(space) = space {
             with_spaces(|spaces| {
                 if spaces.len() >= MAX_SPACES && !spaces.contains_key(space) {
@@ -1823,14 +1846,20 @@ mod product {
     }
 }
 
+#[cfg(all(test, feature = "work-product"))]
+pub(crate) use product::note_front;
 #[cfg(feature = "work-product")]
 pub(crate) use product::{
-    all_groups, all_tabs, install, is_today_tab, observe_items, observe_tab, page_port,
-    preference_changed, read_tab_text, GroupInfo, TabInfo,
+    all_groups, all_tabs, front_space, install, is_today_tab, observe_items, observe_tab,
+    page_port, preference_changed, read_tab_text, GroupInfo, TabInfo,
 };
 
 #[cfg(not(feature = "work-product"))]
 pub(crate) fn observe_items(_state: &zephium_ipc::ItemsState) {}
+#[cfg(not(feature = "work-product"))]
+pub(crate) fn front_space(_profile: &zephium_core::ids::ProfileId) -> String {
+    String::new()
+}
 #[cfg(not(feature = "work-product"))]
 pub(crate) fn observe_tab(_tab: &zephium_ipc::TabView) {}
 #[cfg(not(feature = "work-product"))]

@@ -98,9 +98,9 @@ const NAME_ARG_CHARS: usize = 60;
 const SHOWN_NAME_CHARS: usize = 64;
 /// The answer for a tab of another Space: the shell acts on the Space in front only.
 const OTHER_SPACE: &str =
-    "That tab is in another Space. Use focus_tab with its tab id first, then call this tool again.";
+    "That tab is in another Space. Focus that tab first, by its tab id, then call this tool again.";
 /// The answer for a group call that names a tab or group of another Space.
-const OTHER_SPACE_GROUP: &str = "Some of these are in another Space. Use focus_tab with one of their tab ids first, then call this tool again.";
+const OTHER_SPACE_GROUP: &str = "Some of these are in another Space. Focus one of their tabs first, by its tab id, then call this tool again.";
 
 pub(super) const ROWS: &[Row] = &[
     Row {

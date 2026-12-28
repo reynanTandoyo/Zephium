@@ -687,7 +687,7 @@ pub(crate) mod calls {
         };
         let request = ToolRequest {
             profile: app.profile,
-            space: String::new(),
+            space: crate::page_assist::front_space(&app.profile),
             conversation: format!("mcp-{}", caller.app_id),
             name: entry.inner.to_owned(),
             args,
@@ -1943,6 +1943,16 @@ pub(crate) mod calls {
             assert!(count(McpPast::Ask, None) > 0);
             assert!(count(McpPast::Allowed, Some(Area::Browse)) > 0);
             assert_eq!(count(McpPast::Allowed, Some(Area::Mail)), 0);
+        }
+
+        #[test]
+        fn a_call_acts_in_the_front_space_of_its_own_profile_only() {
+            let profile = ProfileId::generate();
+            crate::page_assist::note_front(Some((profile, "space".to_owned())));
+            assert_eq!(crate::page_assist::front_space(&profile), "space");
+            assert_eq!(crate::page_assist::front_space(&ProfileId::generate()), "");
+            crate::page_assist::note_front(None);
+            assert_eq!(crate::page_assist::front_space(&profile), "");
         }
 
         #[test]
