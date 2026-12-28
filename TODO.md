@@ -25612,16 +25612,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1333-claude): done — more_tools loads an area's on-demand groups into the chat (memory only), no card, counts toward the tool limit; prompt line added. Test written, not compiled or run (CODE).
 
 ### T-1334 · AI groups 5: a test keeps the tool list small
-- status: claimed
-- owner: phase-T-1334-claude
-- claimed: 2026-12-28T00:49+01:00
-- session: dfa678cb-8b7f-4691-ab01-8c3f21ca4e9a
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Otherwise it grows again with every new tool.
 - summary: Two limits for the size of the tool list, as a test.
 - depends: T-1332, T-1333
-- files: desktop/src/assist_tools/contract_tests.rs
+- files: desktop/src/assist_tools/contract_tests.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tools.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/tools/mod.rs
 - read: docs/fork-ai-tools.md,crates/zephium-work-composition/src/page_assist/app_groups.rs
 - steps:
   1. Estimate tokens as bytes of the JSON (name, description, schema) divided by 4.
@@ -25629,8 +25627,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The failure text lists the tools with their size, largest first. When the test fails now, shorten descriptions; do not raise the limits.
 - accept: The test passes and names the largest tools when it fails.
 - verify: cargo test -p zephium-desktop --lib --locked
+- attempts: 1
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1334-claude): stuck — land conflict: desktop/src/mcp_server/handler.rs (main changed the same file after this branch; my edit there is two visibility words, calls and offered)
 
 ### T-1335 · AI groups 6: outside AI apps get the groups
 - status: done
@@ -25733,8 +25733,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1338-claude): done — snippet() takes the areas: none gives today's text; one or three areas give zephium-mail, zephium-calendar, zephium-browser with --area at the end, as JSON keys and one command line each. commands.rs passes no areas (3 call sites). Tests for none, one and three areas for all app kinds added; the old expected texts are unchanged. Not compiled or tested here (deferred to TEST).
 
 ### T-1339 · Three connections 3: "Set up for me" and Settings offer the areas
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1339-claude
+- claimed: 2026-12-28T00:58+01:00
+- session: b640b064-ab69-447b-8452-389c700b6f1f
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The person chooses with switches, not with text.
