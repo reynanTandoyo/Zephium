@@ -25388,13 +25388,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1279 · Milestone: the AI can do what matters in Mail, Calendar and the browser, with few tools
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: milestone · area: ai-apps
 - goal: The 44 actions the AI needs work in Ask Zephium and for outside AI apps with about 25 tools in three MCP connections (mail, calendar, browser); 27 rare actions load on demand; the rest has a command but no AI tool, or is blocked for the AI.
 - summary: reynan does not want to find out later that a function is missing for the AI. Compared on 2026-12-26: Ask Zephium has 9 mail tools (search, read, mark read, flag, move, archive, trash, compose, send), and cannot handle folders, labels, replies, guests, repeating events, tab groups or Spaces.
+- commit: abf35b5a0
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): Order inside each area: needed actions first, rare ones after them. The number of tools stays small: new actions join an existing tool where the risk is the same.
+- note (2026-12-28, reynan-claude): done — Cycles 2 to 4, live tested 2026-12-28: 59 of 60 everyday requests work, one is rightly refused.
 
 ### T-1280 · AI coverage 1: every click has a command, sorted into four groups, kept complete by a test
 - status: done
@@ -28387,14 +28390,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1427 · AI coverage 4: fix what the live test of 2026-12-28 found
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: ai-apps
 - milestone: T-1279
 - goal: Every bug the live test of cycle 3 found is fixed and tried again in the installed app; the 60 everyday requests still work.
 - why: Found by using the new actions in the installed app; the automatic tests could not see them.
 - summary: Nine faults: a repeating Outlook event stays invisible, outside apps cannot change tabs, copying an own event is refused, and a few more.
+- commit: abf35b5a0
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): done — All nine fixes tried in Zephium Custom 1.0.5 (cycle 4, build c4cd559c) and working; the 60 everyday requests: 59 work, one is rightly refused (account without a spam folder). New: T-1438 (P2). T-1437 kept for later.
 
 ### T-1428 · Outside AI apps cannot reload, mute, group or split tabs: every call says the tab is in another Space
 - status: done
