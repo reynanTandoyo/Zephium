@@ -1,7 +1,7 @@
 //! Limits of the server for outside AI apps (T-989): message size, session and
 //! app counts, call rate, calls in flight and the call deadline.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -26,6 +26,14 @@ pub const CALL_DEADLINE: Duration = Duration::from_secs(90);
 pub const RATE_CAPACITY: u32 = 20;
 /// Calls added back per second (120 per minute).
 pub const RATE_REFILL_PER_SEC: u32 = 2;
+/// Things one call may change without a yes from the person.
+pub const MAX_ITEMS_PER_CALL: usize = 50;
+/// Things one chat or outside app may change in an hour without a yes.
+pub const MAX_ITEMS_PER_HOUR: usize = 200;
+/// Keys the amount limit remembers; the one used longest ago goes first.
+pub const MAX_AMOUNT_KEYS: usize = 256;
+/// Length of the window that the hourly amount counts.
+const AMOUNT_WINDOW: Duration = Duration::from_secs(3600);
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -79,6 +87,118 @@ impl RateLimiter {
     /// Drops the bucket of a disconnected app.
     pub fn forget(&self, app_id: &str) {
         lock(&self.buckets).remove(app_id);
+    }
+}
+
+/// What the amount limit says about one call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Amount {
+    /// The call may run.
+    Fine,
+    /// The call needs a yes; `total` is what the hour would hold with it.
+    Ask { total: usize },
+}
+
+/// The changes of one key, made in the last hour.
+#[derive(Default)]
+struct Changes {
+    /// (when, how many), oldest first. A yes adds a zero that marks its start.
+    entries: VecDeque<(Instant, usize)>,
+    /// Number of the last use; the smallest one goes first when the table is full.
+    used: u64,
+}
+
+impl Changes {
+    /// Drops what happened more than an hour before `now`.
+    fn prune(&mut self, now: Instant) {
+        self.entries
+            .retain(|(when, _)| now.duration_since(*when) < AMOUNT_WINDOW);
+    }
+
+    /// Things changed in the hour before `now`.
+    fn within_hour(&self, now: Instant) -> usize {
+        self.entries
+            .iter()
+            .filter(|(when, _)| now.duration_since(*when) < AMOUNT_WINDOW)
+            .fold(0usize, |sum, (_, n)| sum.saturating_add(*n))
+    }
+}
+
+#[derive(Default)]
+struct AmountTable {
+    keys: HashMap<String, Changes>,
+    uses: u64,
+}
+
+impl AmountTable {
+    /// The changes of `key`, made when new. At `MAX_AMOUNT_KEYS` the key used
+    /// longest ago goes first.
+    fn touch(&mut self, key: &str) -> &mut Changes {
+        self.uses += 1;
+        let uses = self.uses;
+        if !self.keys.contains_key(key) && self.keys.len() >= MAX_AMOUNT_KEYS {
+            let oldest = self
+                .keys
+                .iter()
+                .min_by_key(|(_, changes)| changes.used)
+                .map(|(name, _)| name.clone());
+            if let Some(oldest) = oldest {
+                self.keys.remove(&oldest);
+            }
+        }
+        let changes = self.keys.entry(key.to_owned()).or_default();
+        changes.used = uses;
+        changes
+    }
+}
+
+/// Counts what a chat or an outside app changes. A call of more than
+/// `MAX_ITEMS_PER_CALL` things, or one that would take the hour past
+/// `MAX_ITEMS_PER_HOUR`, needs a yes first.
+#[derive(Default)]
+pub struct AmountLimiter {
+    table: Mutex<AmountTable>,
+}
+
+impl AmountLimiter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether a call that changes `items` things may run now.
+    pub fn check(&self, key: &str, items: usize, now: Instant) -> Amount {
+        let table = lock(&self.table);
+        let hour = table
+            .keys
+            .get(key)
+            .map_or(0, |changes| changes.within_hour(now));
+        let total = hour.saturating_add(items);
+        if items > MAX_ITEMS_PER_CALL || total > MAX_ITEMS_PER_HOUR {
+            Amount::Ask { total }
+        } else {
+            Amount::Fine
+        }
+    }
+
+    /// Records `items` things that were really changed.
+    pub fn done(&self, key: &str, items: usize, now: Instant) {
+        let mut table = lock(&self.table);
+        let changes = table.touch(key);
+        changes.prune(now);
+        changes.entries.push_back((now, items));
+    }
+
+    /// After a yes: the hour starts again at `now`.
+    pub fn allowed(&self, key: &str, now: Instant) {
+        let mut table = lock(&self.table);
+        let changes = table.touch(key);
+        changes.entries.clear();
+        changes.entries.push_back((now, 0));
+    }
+
+    /// Drops the changes of a chat or app that is gone.
+    pub fn forget(&self, key: &str) {
+        lock(&self.table).keys.remove(key);
     }
 }
 
@@ -305,5 +425,105 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
         drop(reader);
         let _ = writer.await;
+    }
+
+    #[test]
+    fn amount_fifty_is_fine_and_fifty_one_asks() {
+        let limiter = AmountLimiter::new();
+        let t0 = Instant::now();
+        assert_eq!(limiter.check("chat", 50, t0), Amount::Fine);
+        assert_eq!(limiter.check("chat", 51, t0), Amount::Ask { total: 51 });
+    }
+
+    #[test]
+    fn amount_four_fifties_are_fine_and_the_next_asks() {
+        let limiter = AmountLimiter::new();
+        let t0 = Instant::now();
+        for _ in 0..4 {
+            assert_eq!(limiter.check("chat", 50, t0), Amount::Fine);
+            limiter.done("chat", 50, t0);
+        }
+        assert_eq!(limiter.check("chat", 50, t0), Amount::Ask { total: 250 });
+        assert_eq!(limiter.check("chat", 1, t0), Amount::Ask { total: 201 });
+    }
+
+    #[test]
+    fn amount_the_call_counts_on_top_of_the_hour() {
+        let limiter = AmountLimiter::new();
+        let t0 = Instant::now();
+        for _ in 0..4 {
+            limiter.done("chat", 40, t0);
+        }
+        assert_eq!(limiter.check("chat", 40, t0), Amount::Fine);
+        assert_eq!(limiter.check("chat", 41, t0), Amount::Ask { total: 201 });
+    }
+
+    #[test]
+    fn amount_after_an_hour_it_is_fine_again() {
+        let limiter = AmountLimiter::new();
+        let t0 = Instant::now();
+        limiter.done("chat", 200, t0);
+        let minute = Duration::from_secs(60);
+        assert_eq!(
+            limiter.check("chat", 50, t0 + 59 * minute),
+            Amount::Ask { total: 250 }
+        );
+        assert_eq!(limiter.check("chat", 50, t0 + 60 * minute), Amount::Fine);
+    }
+
+    #[test]
+    fn amount_the_hour_slides_with_each_change() {
+        let limiter = AmountLimiter::new();
+        let t0 = Instant::now();
+        let minute = Duration::from_secs(60);
+        limiter.done("chat", 100, t0);
+        limiter.done("chat", 100, t0 + 30 * minute);
+        assert_eq!(
+            limiter.check("chat", 1, t0 + 59 * minute),
+            Amount::Ask { total: 201 }
+        );
+        // The change of minute 0 is over an hour old; 100 + 1 is fine.
+        assert_eq!(limiter.check("chat", 1, t0 + 61 * minute), Amount::Fine);
+    }
+
+    #[test]
+    fn amount_a_yes_starts_the_hour_again() {
+        let limiter = AmountLimiter::new();
+        let t0 = Instant::now();
+        limiter.done("chat", 200, t0);
+        assert_eq!(limiter.check("chat", 50, t0), Amount::Ask { total: 250 });
+        limiter.allowed("chat", t0);
+        assert_eq!(limiter.check("chat", 50, t0), Amount::Fine);
+        for _ in 0..4 {
+            limiter.done("chat", 50, t0);
+        }
+        assert_eq!(limiter.check("chat", 50, t0), Amount::Ask { total: 250 });
+    }
+
+    #[test]
+    fn amount_keys_are_separate_and_forget_resets() {
+        let limiter = AmountLimiter::new();
+        let t0 = Instant::now();
+        limiter.done("chat", 200, t0);
+        assert_eq!(limiter.check("app", 50, t0), Amount::Fine);
+        assert_eq!(limiter.check("chat", 1, t0), Amount::Ask { total: 201 });
+        limiter.forget("chat");
+        assert_eq!(limiter.check("chat", 50, t0), Amount::Fine);
+    }
+
+    #[test]
+    fn amount_table_keeps_256_keys_and_drops_the_least_recently_used() {
+        let limiter = AmountLimiter::new();
+        let t0 = Instant::now();
+        limiter.done("first", 200, t0);
+        for i in 0..MAX_AMOUNT_KEYS - 1 {
+            limiter.done(&format!("key{i}"), 1, t0);
+        }
+        assert_eq!(lock(&limiter.table).keys.len(), MAX_AMOUNT_KEYS);
+        assert_eq!(limiter.check("first", 1, t0), Amount::Ask { total: 201 });
+        // A check is not a use: "first" is still the oldest when a key is added.
+        limiter.done("extra", 1, t0);
+        assert_eq!(lock(&limiter.table).keys.len(), MAX_AMOUNT_KEYS);
+        assert_eq!(limiter.check("first", 1, t0), Amount::Fine);
     }
 }
