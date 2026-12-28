@@ -1,8 +1,8 @@
 //! Calendar writes for Ask Zephium (T-586): `calendar_create`,
 //! `calendar_update` and `calendar_delete`, through the calendar module's own
-//! service functions. A new event has no attendees and no repeat rule (there is
-//! no such argument, and an unknown key is refused), so no invitation leaves
-//! this computer. An event that repeats or has guests is never edited or
+//! service functions. A new event has no attendees (there is no such argument,
+//! and an unknown key is refused), so no invitation leaves this computer; it may
+//! repeat (`calendar_series`). An event that repeats or has guests is never edited or
 //! deleted here. Answering an invitation (`calendar_respond`) is not offered:
 //! the module's answer path only builds the REPLY for the Mail side to send and
 //! needs the invitation message, which a stored event does not keep; see the
@@ -11,7 +11,9 @@
 use std::sync::Arc;
 
 use serde_json::{json, Value};
-use zephium_calendar::api::{CalendarAccountKindV1, CalendarEventDraftV1, CalendarPersonV1};
+use zephium_calendar::api::{
+    CalendarAccountKindV1, CalendarEventDraftV1, CalendarPersonV1, CalendarRecurrenceV1,
+};
 use zephium_calendar::jiff::civil::{Date, DateTime};
 use zephium_calendar::jiff::tz::TimeZone;
 use zephium_calendar::jiff::{Span, Timestamp};
@@ -24,6 +26,7 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
+use super::calendar_series::{first_dates, parse_repeat, repeat_schema, repeat_words};
 use super::common::{feature_gate, one_line, private_now, spec};
 
 const CREATE: &str = "calendar_create";
@@ -38,7 +41,7 @@ pub(super) const MAX_UID: usize = 255;
 /// Longest event, in days.
 const MAX_DAYS: i64 = 14;
 /// Starts the last line of a create answer, which names the new event as
-/// `[calendar, uid]`. The MCP server cuts it off and keeps it for Undo.
+/// `[calendar, uid]`, with `true` after them for a series. The MCP server cuts it off and keeps it for Undo.
 const CREATED_REF: &str = "event-ref: ";
 const REMINDERS: [u32; 6] = [0, 5, 10, 15, 30, 60];
 
@@ -159,10 +162,11 @@ struct CreateArgs {
     location: String,
     notes: String,
     reminder: Option<u32>,
+    repeat: Option<CalendarRecurrenceV1>,
 }
 
 fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal> {
-    // `attendees`, `rrule`, `repeat` and every other key end here.
+    // `attendees`, `rrule` and every other unknown key end here.
     if !only_keys(
         args,
         &[
@@ -174,6 +178,7 @@ fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal
             "location",
             "notes",
             "reminder_minutes",
+            "repeat",
         ],
     ) {
         return Err(ToolRefusal::Invalid);
@@ -221,7 +226,18 @@ fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal
             Some(minutes)
         }
     };
+    let repeat = match args.get("repeat") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            let first = match &when {
+                When::Timed { start, .. } => start.date(),
+                When::AllDay(date) => *date,
+            };
+            Some(parse_repeat(value, first)?)
+        }
+    };
     Ok(CreateArgs {
+        repeat,
         title,
         when,
         calendar: id_arg(args, "calendar", MAX_ID)?,
@@ -266,7 +282,7 @@ fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraf
         tzid,
         rrule: None,
         reminders: args.reminder.into_iter().collect(),
-        recurrence: None,
+        recurrence: args.repeat.clone(),
         url: None,
         online_meeting: None,
         kind: None,
@@ -529,7 +545,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             CREATE,
-            "Create one event without guests. Give start and end as local times, or date for an all-day event. No invitation is sent.",
+            "Create one event or series without guests. Give start and end as local times, or date for an all-day event. No invitation is sent.",
             json!({
                 "title": {"type": "string", "maxLength": MAX_TITLE},
                 "start": local.clone(),
@@ -538,7 +554,8 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
                 "calendar": {"type": "string", "maxLength": MAX_ID},
                 "location": {"type": "string", "maxLength": MAX_LOCATION},
                 "notes": {"type": "string", "maxLength": MAX_NOTES},
-                "reminder_minutes": {"type": "integer", "enum": REMINDERS, "maximum": 60}
+                "reminder_minutes": {"type": "integer", "enum": REMINDERS, "maximum": 60},
+                "repeat": repeat_schema()
             }),
             &["title"],
             Source::Calendar,
@@ -766,11 +783,22 @@ impl CalendarWriteTools {
                 let create = parse_create(args, zone)?;
                 let calendar = Self::calendar_for(&service, create.calendar.as_deref())?;
                 preview.label = "Create a calendar event".to_owned();
+                let repeats = match &create.repeat {
+                    Some(rule) => Some((
+                        repeat_words(rule),
+                        first_dates(&create_draft(&create, zone.iana_name()))?,
+                    )),
+                    None => None,
+                };
                 preview.rows = vec![
                     ("Title".to_owned(), create.title),
                     ("When".to_owned(), when_text(&create.when)),
                     ("Calendar".to_owned(), one_line(&calendar.name, 100)),
                 ];
+                if let Some((words, dates)) = repeats {
+                    preview.rows.push(("Repeats".to_owned(), words));
+                    preview.rows.push(("First dates".to_owned(), dates));
+                }
             }
             UPDATE => {
                 let update = parse_update(args)?;
@@ -921,7 +949,10 @@ impl AppTools for CalendarWriteTools {
                         .create_event(&calendar.id, &draft)
                         .await
                         .map_err(|error| write_failed(&service, "create", &calendar, error))?;
-                    let named = json!([created.calendar_id, created.uid]);
+                    let named = match create.repeat {
+                        Some(_) => json!([created.calendar_id, created.uid, true]),
+                        None => json!([created.calendar_id, created.uid]),
+                    };
                     format!("Event created.\n{CREATED_REF}{named}")
                 }
                 UPDATE => {
@@ -1142,12 +1173,11 @@ mod tests {
     }
 
     #[test]
-    fn no_guests_and_no_repeat_can_be_asked_for() {
+    fn no_guests_and_no_raw_rule_can_be_asked_for() {
         for key in [
             "attendees",
             "guests",
             "rrule",
-            "repeat",
             "recurrence",
             "invite",
             "organizer",
@@ -1166,6 +1196,18 @@ mod tests {
                 "{key}"
             );
         }
+    }
+
+    #[test]
+    fn a_repeating_event_carries_the_rule_into_its_draft() {
+        let parsed = parse_create(&create(json!({"repeat": {"every": "week"}})), &utc()).unwrap();
+        let draft = create_draft(&parsed, Some("Europe/Berlin"));
+        assert_eq!(draft.recurrence, parsed.repeat);
+        assert_eq!(draft.recurrence.unwrap().by_day, ["TU"]);
+        assert_eq!(
+            parse_create(&create(json!({"repeat": {"every": "hour"}})), &utc()),
+            Err(ToolRefusal::Argument("repeat.every"))
+        );
     }
 
     #[test]

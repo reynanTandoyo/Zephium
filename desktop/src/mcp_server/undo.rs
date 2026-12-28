@@ -28,6 +28,9 @@ pub(super) enum UndoOp {
     DeleteCreated {
         calendar: String,
         uid: String,
+        /// The call made a repeating event: the whole series is deleted.
+        #[serde(default)]
+        series: bool,
     },
     /// Account, folder before, folder after and the numbers there as ranges.
     MovedMail {
@@ -164,9 +167,17 @@ pub(super) fn created(content: &str) -> (&str, Option<UndoOp>) {
     let Some((text, named)) = content.rsplit_once(CREATED_REF) else {
         return (content, None);
     };
-    let op = serde_json::from_str::<(String, String)>(named)
+    let op = serde_json::from_str::<(String, String, bool)>(named)
+        .or_else(|_| {
+            serde_json::from_str::<(String, String)>(named)
+                .map(|(calendar, uid)| (calendar, uid, false))
+        })
         .ok()
-        .map(|(calendar, uid)| UndoOp::DeleteCreated { calendar, uid });
+        .map(|(calendar, uid, series)| UndoOp::DeleteCreated {
+            calendar,
+            uid,
+            series,
+        });
     (text, op)
 }
 
@@ -249,8 +260,8 @@ async fn organize(app: &AppHandle, refs: &[MailRefV1], action: AskOrg) -> bool {
 }
 
 /// Deletes exactly the event `uid` of `calendar`, unless it has since gained
-/// guests or a repeat.
-async fn delete_created(app: &AppHandle, calendar: &str, uid: &str) -> bool {
+/// guests or, when it was made as a single event, a repeat.
+async fn delete_created(app: &AppHandle, calendar: &str, uid: &str, series: bool) -> bool {
     if !crate::calendar::ask_enabled() {
         return false;
     }
@@ -263,10 +274,10 @@ async fn delete_created(app: &AppHandle, calendar: &str, uid: &str) -> bool {
         .find(|item| item.calendar_id == calendar)
         .is_some_and(|item| {
             let event = item.event;
-            !event.is_recurring()
+            let single = !event.is_recurring()
                 && event.recurrence_id.is_none()
-                && event.overrides.is_empty()
-                && event.attendees.is_empty()
+                && event.overrides.is_empty();
+            (series || single) && event.attendees.is_empty()
         });
     if !plain || service.delete_event(calendar, uid).await.is_err() {
         return false;
@@ -280,7 +291,11 @@ pub(super) async fn apply(app: &AppHandle, op: &UndoOp) -> bool {
     match op {
         UndoOp::MarkRead { refs, read } => organize(app, refs, AskOrg::MarkRead(*read)).await,
         UndoOp::Flag { refs, flagged } => organize(app, refs, AskOrg::Flag(*flagged)).await,
-        UndoOp::DeleteCreated { calendar, uid } => delete_created(app, calendar, uid).await,
+        UndoOp::DeleteCreated {
+            calendar,
+            uid,
+            series,
+        } => delete_created(app, calendar, uid, *series).await,
         UndoOp::MovedMail { moves } => {
             let (mut back, mut all) = (0, 0);
             for (account, from, to, ranges) in moves {
@@ -322,6 +337,7 @@ mod tests {
             UndoOp::DeleteCreated {
                 calendar: "cal".to_owned(),
                 uid: "uid".to_owned(),
+                series: true,
             },
         ];
         for op in ops {
@@ -411,8 +427,14 @@ mod tests {
             Some(UndoOp::DeleteCreated {
                 calendar: "cal-1".to_owned(),
                 uid: "a\"b@zephium".to_owned(),
+                series: false,
             })
         );
+        let (_, series) = created("Event created.\nevent-ref: [\"c\",\"u\",true]");
+        assert!(matches!(
+            series,
+            Some(UndoOp::DeleteCreated { series: true, .. })
+        ));
         assert_eq!(created("Event created."), ("Event created.", None));
     }
 
