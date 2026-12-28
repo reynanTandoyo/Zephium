@@ -28725,8 +28725,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1439-claude): done — Test page has part 10, an ordinary link that opens a new tab, and the page it opens.
 
 ### T-1440 · Ask Zephium: closing the panel must not stop a running answer
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: ai-apps
 - milestone: T-1444
 - goal: The AI goes on while its panel is closed, and the person sees whether it works, waits or is done.
@@ -28734,10 +28734,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: When the Ask Zephium panel is closed while the AI is working, the answer is stopped. It should go on in the background and be there, finished or still running, when the panel is opened again.
 - problem: The last release of the shared session calls dispose(), which calls pageAssistClose(space); close() in page_assist/mod.rs then calls stop(space). Log 2026-12-28: conversation c1a2bde0534d-1 reply=8 ended 'cancelled reason=Stopped' in the middle of a tool round.
 - accept: An answer with several tool steps goes on after the panel is closed and is complete when it is opened again; the log shows 'end done', not 'cancelled'.
+- commit: 116df4299
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Seen in the same chat: after the stop, the next answer called mail_folders with a wrong argument (reason=invalid, log reply=10) and had to list the accounts again. Possible cause, not checked: the results of the stopped answer are not passed on to the next one. Check this while fixing.
 - note (2026-12-28, reynan-claude): The wrong mail_folders call has its own cause and entry: T-1441 (results of earlier answers are never passed on, stopped or not).
 - note (2026-12-28, reynan-claude): split into T-1447, T-1448, T-1449, T-1450
+- note (2026-12-28, reynan-claude): done — The AI goes on while its panel is closed; a dot shows whether it works, waits or is done; a late yes asks again and says why.
 
 ### T-1447 · Closed panel 1: closing the panel no longer stops the answer
 - status: done
@@ -28877,8 +28880,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1451-claude): done — Added the Lookups module (lookups.rs) with its unit tests; not compiled or run yet (CODE phase), check deferred to TEST.
 
 ### T-1452 · Memory 2: Ask Zephium uses what it found earlier in the chat
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1452-claude
+- claimed: 2026-12-28T20:45+01:00
+- session: 452d19a9-9825-41ce-a3a3-0780f4954aff
 - priority: P1 · difficulty: 3 · type: bug · area: ai-apps
 - milestone: T-1441
 - why: The AI looked up mail accounts and folders again and miscounted moved mails after a stop.
