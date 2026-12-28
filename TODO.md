@@ -26057,10 +26057,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1355-claude): done — mail_attach (mail/download/pick; download not for outside apps), forward and mail_send get with_attachments (default true), cards name files with sizes. Not compiled or tested in CODE (cargo fmt only). Closing task entry: mail_attach | Attach to a draft | Change | mail_write attach | undo no. Extra files: mail_ask_drafts.rs, assist_tools/mail_drafts.rs, assist_tools/mod.rs
 
 ### T-1356 · AI in Mail: list, move and cancel mails that are sent later
-- status: claimed
+- status: done
 - owner: phase-T-1356-claude
-- claimed: 2026-12-28T05:53+01:00
-- session: a43d7c6a-e4da-4f5e-90bf-7da4f5e990ed
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1283
 - why: The person asks what is still waiting.
@@ -26075,10 +26073,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A planned test mail is listed, moved and cancelled.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: bb274303cb501fcf18feed3e5799c4930418664c
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1356-claude): verify deferred
+- note (2026-12-28, phase-T-1356-claude): done — Code and tests written in CODE; cargo tests not run in CODE (verify runs in TEST). rustfmt --check passes on the three files. Files: desktop/src/assist_tools/mail_later.rs, desktop/src/mail_scheduled.rs (time_ok now pub(crate); command bodies moved to scheduled_list, listed, reschedule_message, cancel_scheduled_message), desktop/src/mail_ask_later.rs (ask_scheduled, ask_scheduled_one, ask_reschedule, ask_cancel_scheduled). mail.rs unchanged. New tools, one line each: mail_scheduled | List scheduled mail | ReadPrivate | mail_look scheduled | undo no. mail_reschedule | Move scheduled mail | Change | mail_manage reschedule | undo no. mail_cancel_scheduled | Cancel scheduled mail | Change | mail_manage cancel_scheduled | undo no. All three have outside true. The reschedule and cancel cards show Recipient (To addresses), Subject and Time, as the brief asks; fork rule 5 says no mail text, so the subject is a deliberate exception. Open for the closing task: cancel removes the draft for good, which fork rule 6 would make Destructive; the brief sets Change and this follows the brief. Budget risk: the mail_look and mail_manage groups gain actions, so each_outside_connection_fits_its_budget in contract_tests may need a look in TEST.
 
 ### T-1357 · AI in Mail: send later
 - status: open
@@ -26217,8 +26219,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 
 ### T-1362 · AI in Mail: filter rules, always with a question
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1362-claude
+- claimed: 2026-12-28T06:07+01:00
+- session: 215053b9-1e02-42e3-a0a5-9efca933b897
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1284
 - why: A wrong rule moves mail for weeks.
