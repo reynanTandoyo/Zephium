@@ -29020,12 +29020,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1446-claude): done — A block the reply cannot take is refused and its tool neither waits nor runs; a reply with under 8 free blocks stops its tools and sums up in a block of its own; 64 calls and 100 tools per reply; log lines and 5 new tests (not run in CODE).
 
 ### T-1444 · Milestone: Ask Zephium finishes long jobs and remembers what it did
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - type: milestone
 - goal: A long mail job in Ask Zephium runs to its end with every question visible, goes on when the panel is closed, keeps what it found, and folders with read mail do not look empty.
 - summary: One cycle with the four faults reynan reported on 2026-12-28, plus the check of links that open in a new tab.
+- commit: 7aabab4ee
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): done — All checks of ask-long.mjs pass in the installed app (long job 39 parts and 17 questions, closed panel, late yes, memory, folder counts); link in a new tab works in Ask Zephium, not for outside apps (T-1455); a private window stops a running answer.
 
 ### T-1453 · Live check: Ask Zephium in long jobs, with a closed panel and over several messages
 - status: done
