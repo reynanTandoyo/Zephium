@@ -161,6 +161,38 @@ fn take_open(
     (now.saturating_duration_since(stored) <= OPEN_REQUEST_TTL).then_some(request)
 }
 
+/// An open request for a day alone: Calendar moves to `day` (`YYYY-MM-DD`)
+/// and finds no event under the placeholder ids.
+#[cfg(feature = "work-product")]
+pub(crate) fn day_open_request(day: &str) -> CalendarOpenRequestV1 {
+    CalendarOpenRequestV1 {
+        calendar_id: "-".to_owned(),
+        uid: "-".to_owned(),
+        at: day.to_owned(),
+    }
+}
+
+/// The open request of the first of `occurrences` with this calendar and uid,
+/// keyed as the frame keys it (`linkOf`).
+#[cfg(feature = "work-product")]
+pub(crate) fn event_open_request(
+    occurrences: &[zephium_calendar::api::CalendarOccurrenceV1],
+    calendar_id: &str,
+    uid: &str,
+) -> Option<CalendarOpenRequestV1> {
+    occurrences
+        .iter()
+        .find(|event| event.calendar_id == calendar_id && event.uid == uid)
+        .map(|event| CalendarOpenRequestV1 {
+            calendar_id: event.calendar_id.clone(),
+            uid: event.uid.clone(),
+            at: event
+                .recurrence_id
+                .clone()
+                .unwrap_or_else(|| event.start.clone()),
+        })
+}
+
 /// A reminder toast was clicked: stores any valid open request, tells Calendar
 /// to pick it up, and switches to the Calendar mode.
 pub(crate) fn open_from_toast(app: &tauri::AppHandle, request: Option<CalendarOpenRequestV1>) {

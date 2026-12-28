@@ -80,6 +80,12 @@ so each tool can be added alone. If the two differ, the coverage list wins.
 10. Tests: every argument missing, wrong and too long; a private window; the feature off; a
     good call's plan. No test needs a server.
 
+## Opening one thing in the app
+
+`app_open` uses only requests the app already has: a calendar day or event (the request of
+a clicked reminder), a note (the launcher's request) and a settings page (the menu command).
+No request opens one mail (a mail notification only shows the inboxes), so the AI has none.
+
 ## Safeguard
 
 - Never offered: accounts, passwords, keys, sign-in, site permissions, extensions, ad
