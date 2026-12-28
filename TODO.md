@@ -29176,6 +29176,86 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Up is above down, the row is as high as before, and both work with mouse and keyboard.
 - note (2026-12-28, reynan-claude): added
 
+### T-1461 · Milestone: Zephium as the Windows default for browsing, mail and calendar
+- status: open
+- owner: —
+- priority: P2 · type: milestone · area: modes
+- goal: In Settings, General the person sees three lines, Browsing, Email and Calendar, each with its true state and a button to make Zephium the default.
+- why: reynan, 2026-12-28: can we also have the 'set as default' setting for email and calendar? This replaces the no of 2026-11-25 for mail (T-071, dropped).
+- summary: Mail links and calendar files clicked in other programs can open in Zephium, and Settings shows for browsing, mail and calendar whether Zephium is the default.
+- note (2026-12-28, reynan-claude): added
+
+### T-1462 · Default apps 1: register Zephium in Windows for mail links and calendar files
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: modes
+- milestone: T-1461
+- why: Windows only offers an app as default for something the app has registered for.
+- summary: Tells Windows that Zephium can open mail links and calendar files and links, so it appears in the Windows list of default apps for them.
+- depends: T-1456
+- files: desktop/src/default_browser/windows.rs,desktop/src/default_browser.rs,desktop/windows/installer-hooks.nsh
+- problem: Capabilities\URLAssociations holds only http and https; there is no FileAssociations key. Measured on 2026-12-28: mailto, webcal and webcals have no default here, .ics belongs to Outlook.
+- steps:
+  1. Register mailto, webcal and webcals as links and .ics as a file, each with its own class name and a plain name for the person; only add Zephium as a choice, never take a default over.
+  2. Report the state per kind (browsing, mail, calendar) with the Windows question of T-1456: mail = mailto, calendar = .ics, webcal and webcals.
+  3. The installer removes the new keys too, only those of this product.
+  4. Keep the fork parts in a fork-only file where possible.
+- accept: Windows Settings, Default apps, Zephium Custom lists mailto, webcal, webcals and .ics; uninstalling leaves no key behind.
+- note (2026-12-28, reynan-claude): added
+
+### T-1463 · Default apps 2: a mail link from another program opens a new message in Zephium Mail
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: mail
+- milestone: T-1461
+- why: Without this the default would open an empty tab.
+- summary: Clicking an email address in Word, a PDF or another program opens the new message window of Zephium with the address filled in.
+- files: desktop/src/external_links.rs,desktop/src/mail.rs
+- problem: Links from outside arrive in external_links.rs as pages to open. mail.rs route_mailto() already opens the new message for a link clicked inside Zephium.
+- steps:
+  1. external_links.rs: a mailto link goes to the same way as a clicked one, also when Zephium was closed and is just starting.
+  2. It only fills in the new message, it never sends; attachment fields in the link are ignored.
+  3. With Mail off, no account or a private window in front (DEC-008): bring Zephium forward and say why nothing opened.
+  4. Never write the address to the log.
+- accept: With Zephium open and with Zephium closed, a mailto link opens one new message with address, subject and text.
+- note (2026-12-28, reynan-claude): added
+
+### T-1464 · Default apps 3: a calendar file or calendar link from another program opens in Zephium Calendar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: calendar
+- milestone: T-1461
+- why: Without this the default would open an empty tab.
+- summary: Opening an .ics file shows its events and asks into which calendar they go; a webcal link offers to subscribe.
+- files: desktop/src/external_links.rs,desktop/src/calendar_files.rs
+- read: desktop/src/calendar.rs,frame/src/features/calendar
+- problem: calendar_files.rs reads and imports .ics files that are picked or dropped, calendar.rs subscribes to webcal addresses; neither can be started from outside.
+- steps:
+  1. An .ics path from outside: read it with read_ics() and its size limit, open Calendar, show what is inside and ask for the calendar. Nothing is written without the person's yes.
+  2. A webcal or webcals link: open the subscribe window with the address filled in, ask first.
+  3. Also when Zephium was closed and is just starting. Broken or too large files get a plain message.
+  4. With Calendar off or a private window in front: say why nothing opened.
+- accept: Double-clicking an .ics file shows its events and imports them only after a yes; a webcal link offers the subscription.
+- note (2026-12-28, reynan-claude): added
+
+### T-1465 · Default apps 4: Settings, General shows Browsing, Email and Calendar with their own button
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-1461
+- why: reynan asked for the setting for 1 browsing, 2 email, 3 calendar.
+- summary: The card on the General page gets three lines, each with a tick when Zephium is the default or a button when not.
+- files: frame/src/features/settings/components/sections/GeneralPage.svelte,frame/src/domain/default-browser/default-browser.svelte.ts
+- read: docs/fork-ui-rules.md
+- problem: Windows does not let an app make itself the default. The button opens the Windows page of Zephium, where the person chooses; one line should say so.
+- steps:
+  1. One card, three rows in the same style: Browsing, Email, Calendar; tick and 'Default' or the button 'Set as default'.
+  2. Read the state again when the window comes back to the front, as today; a row never jumps when the state changes.
+  3. Mail or Calendar switched off in Features: the row is not shown.
+  4. Texts in 13 languages; the settings search finds all three.
+- accept: The three rows always show what Windows really uses, also right after changing it in Windows.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
