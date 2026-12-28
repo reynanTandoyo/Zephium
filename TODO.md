@@ -28701,10 +28701,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Live check passed on the build of 958adcf8: moved date goes with its series, a single event stays; the changes named only by id were read (by_id single=2).
 
 ### T-1439 · Test page: an ordinary link that opens a new tab
-- status: claimed
-- owner: phase-T-1439-claude
-- claimed: 2026-12-28T20:16+01:00
-- session: 691c12bd-5509-4f6d-8b73-7ef5de4ed20b
+- status: blocked
+- owner: —
 - priority: P2 · difficulty: 1 · type: test · area: ai-apps
 - milestone: T-1444
 - why: DEC-144: clicking and opening links is normal use. The probe T-1383 tried only a script pop-up (window.open), not an ordinary link with target=_blank.
@@ -28717,7 +28715,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Change nothing else in the page; parts 1 to 9 keep their ids.
 - accept: The page shows part 10 and the link opens ai-next.html in a new tab.
 - verify: node -e "const s=require('fs').readFileSync('scripts/fork/live/pages/ai-elements.html','utf8');process.exit(s.includes('ai-next.html')&&require('fs').existsSync('scripts/fork/live/pages/ai-next.html')?0:1)"
+- attempts: 1
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1439-claude): stuck — Commit 1ae8e3720 holds the two page changes (ai-next.html new, part 10 added to ai-elements.html). phase land failed in the land check cargo check --all-targets (exit 101) after rebasing onto main, so nothing was merged: the errors are in vendor/wry/build.rs and proptest (commit-limit exit 0xc000012d, 'metadata stub found for rlib dependency core'), not in my files. Needs a rerun of the land check on a host with free commit memory, or a look at the shared phase-land-check target.
 
 ### T-1440 · Ask Zephium: closing the panel must not stop a running answer
 - status: open
@@ -28799,8 +28799,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1449-claude): done — askStatus module (domain/ai/ask-status.svelte.ts) with node tests, exported from domain/ai; shared-session comments corrected for T-1440. Tests not run in CODE; they run in TEST via phase run test.
 
 ### T-1450 · Closed panel 4: a small mark on the tools button shows it
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1450-claude
+- claimed: 2026-12-28T20:23+01:00
+- session: aeb77179-ed0f-4cd3-b65d-72e1156ad087
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1440
 - why: With the panel closed the person must see that the AI works, waits for a yes or is done.
