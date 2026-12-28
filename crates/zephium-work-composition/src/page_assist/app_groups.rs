@@ -59,10 +59,25 @@ pub const GROUPS: &[Group] = &[
     group("mail_find", Area::Mail, false, "Find and read mail."),
     group("mail_sort", Area::Mail, false, "Sort and mark mail."),
     group("mail_write", Area::Mail, false, "Write mail drafts."),
-    group("mail_send", Area::Mail, false, "Send mail."),
-    group("mail_look", Area::Mail, true, "Look up more about mail."),
-    group("mail_manage", Area::Mail, true, "Manage mail and folders."),
-    group("mail_delete", Area::Mail, true, "Delete mail for good."),
+    group("mail_send", Area::Mail, true, "Send mail, now or later."),
+    group(
+        "mail_look",
+        Area::Mail,
+        true,
+        "Look up invitations, drafts, attachments, contacts, rules, snoozed and scheduled mail.",
+    ),
+    group(
+        "mail_manage",
+        Area::Mail,
+        true,
+        "Attach and save files, manage folders, contacts and scheduled mail.",
+    ),
+    group(
+        "mail_delete",
+        Area::Mail,
+        true,
+        "Delete mail for good, change filter rules.",
+    ),
     group(
         "calendar_find",
         Area::Calendar,
@@ -75,14 +90,19 @@ pub const GROUPS: &[Group] = &[
         false,
         "Create and change events.",
     ),
-    group("calendar_delete", Area::Calendar, false, "Delete events."),
+    group("calendar_delete", Area::Calendar, true, "Delete events."),
     group(
         "calendar_invite",
         Area::Calendar,
-        false,
-        "Send and answer invitations.",
+        true,
+        "Invite guests, answer invitations.",
     ),
-    group("calendar_manage", Area::Calendar, true, "Manage calendars."),
+    group(
+        "calendar_manage",
+        Area::Calendar,
+        true,
+        "Copy and move events, manage calendars.",
+    ),
     group("tabs_find", Area::Browser, false, "Find open tabs."),
     group(
         "tabs_change",
@@ -96,13 +116,23 @@ pub const GROUPS: &[Group] = &[
         false,
         "Find saved and visited items.",
     ),
-    group("saved_change", Area::Browser, false, "Change saved items."),
-    group("browser_manage", Area::Browser, true, "Manage the browser."),
+    group(
+        "saved_change",
+        Area::Browser,
+        true,
+        "Change bookmarks and the reading list.",
+    ),
+    group(
+        "browser_manage",
+        Area::Browser,
+        true,
+        "Manage Spaces and downloads, translate, screenshot.",
+    ),
     group(
         "browser_delete",
         Area::Browser,
         true,
-        "Delete browser items for good.",
+        "Delete Spaces and bookmark folders.",
     ),
     group("page_tools", Area::Browser, true, "Read more from pages."),
     group(
@@ -117,7 +147,12 @@ pub const GROUPS: &[Group] = &[
         false,
         "Create and change notes and tasks.",
     ),
-    group("app_control", Area::Personal, true, "Control the app."),
+    group(
+        "app_control",
+        Area::Personal,
+        true,
+        "Open a view, change a setting, focus timer.",
+    ),
 ];
 
 fn find_spec<'a>(specs: &'a [ToolSpec], name: &str) -> Option<&'a ToolSpec> {
@@ -209,6 +244,31 @@ fn differs(a: &Value, b: &Value) -> bool {
     bare(a) != bare(b)
 }
 
+/// A schema without the bounds that tell a model nothing: the largest number an
+/// id can have, and a maximum next to a list of choices. The inner tool still
+/// checks both.
+fn slim(schema: &Value) -> Value {
+    match schema {
+        Value::Object(object) => {
+            let idle = |key: &str, value: &Value| {
+                key == "maximum"
+                    && (object.contains_key("enum")
+                        || value
+                            .as_u64()
+                            .is_some_and(|most| most >= u64::from(u32::MAX)))
+            };
+            object
+                .iter()
+                .filter(|(key, value)| !idle(key, value))
+                .map(|(key, value)| (key.clone(), slim(value)))
+                .collect::<Map<_, _>>()
+                .into()
+        }
+        Value::Array(values) => values.iter().map(slim).collect(),
+        other => other.clone(),
+    }
+}
+
 fn group_tool(group: &Group, actions: &[(&'static str, &ToolSpec)]) -> WorkModelTool {
     let names: Vec<&str> = actions.iter().map(|(action, _)| *action).collect();
     let mut union = Map::new();
@@ -235,9 +295,9 @@ fn group_tool(group: &Group, actions: &[(&'static str, &ToolSpec)]) -> WorkModel
         ),
         schema: json!({
             "type": "object",
-            "properties": union,
+            // Not closed here: every inner tool refuses and names an unknown key.
+            "properties": slim(&union.into()),
             "required": [ACTION],
-            "additionalProperties": false,
         }),
         strict: false,
     }
@@ -501,6 +561,25 @@ mod tests {
         assert_eq!(
             signatures(&actions),
             "copy, move(uid, to); flag(uid, to?); page()"
+        );
+    }
+
+    #[test]
+    fn a_group_leaves_out_only_bounds_that_say_nothing() {
+        let schema = json!({
+            "uid": {"type": "integer", "minimum": 1, "maximum": u32::MAX},
+            "minutes": {"type": "integer", "enum": [0, 5], "maximum": 60},
+            "limit": {"type": "integer", "maximum": 50},
+            "refs": {"type": "array", "maxItems": 50, "items": {"maximum": i64::MAX}},
+        });
+        assert_eq!(
+            slim(&schema),
+            json!({
+                "uid": {"type": "integer", "minimum": 1},
+                "minutes": {"type": "integer", "enum": [0, 5]},
+                "limit": {"type": "integer", "maximum": 50},
+                "refs": {"type": "array", "maxItems": 50, "items": {}},
+            })
         );
     }
 

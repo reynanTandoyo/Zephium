@@ -78,7 +78,7 @@ pub fn definitions() -> Vec<WorkModelTool> {
         ),
         tool(
             "read_page",
-            "Reads one open tab by its handle from list_tabs and returns it as a lettered page. For a page that is still loading, give wait_text (it reads as soon as that text is there) or wait_seconds.",
+            "Reads one open tab by its handle from list_tabs and returns it as a lettered page. For a page that is still loading, give wait_text or wait_seconds.",
             json!({
                 "type": "object",
                 "properties": {
@@ -92,7 +92,7 @@ pub fn definitions() -> Vec<WorkModelTool> {
         ),
         tool(
             "show_items",
-            "Shows items from a page as numbered cards in the reply and marks each on the page with the same number. Use for any answer that is a set of things on a page.",
+            "Shows items from a page as numbered cards in the reply, marked on the page with the same numbers. Use for any answer that is a set of things on a page.",
             json!({
                 "type": "object",
                 "properties": {
@@ -137,7 +137,7 @@ pub fn definitions() -> Vec<WorkModelTool> {
         ),
         tool(
             "act",
-            "Runs small steps on one page, in order. Verbs: click, fill, select, check, uncheck, scroll, expand, open, submit (press Return in a field, as a search box needs after fill), press (one key: enter, escape, up, down, left, right, home, end, page_up, page_down), set (a date such as 2027-01-15, a time such as 09:30 or a number in a field). fill, select, press and set take a value. A slider takes set with a number in its range, or press when set is refused; read the page again to see whether it moved. scroll takes a passage, or up or down.",
+            "Runs small steps on one page, in order. submit presses Return in a field, as a search box needs after fill. fill, select, press and set take a value. press: one key of enter, escape, up, down, left, right, home, end, page_up, page_down. set: a date such as 2027-01-15, a time such as 09:30 or a number, also for a slider; when a slider refuses set, use press and read the page again. scroll takes a passage, or up or down.",
             json!({
                 "type": "object",
                 "properties": {
@@ -192,9 +192,9 @@ pub fn definitions() -> Vec<WorkModelTool> {
                 "properties": {
                     "title": {"type": "string", "description": "Short, such as \"Zephium status page\"."},
                     "summary": {"type": "string", "description": "One line on what Work will do."},
-                    "tabs": {"type": "array", "items": {"type": "string"}, "description": "Tab handles to bring, from list_tabs or the attached page (t1)."},
-                    "task": {"type": "string", "description": "Words naming a task of the person's to bring."},
-                    "note": {"type": "string", "description": "Words naming a note of the person's to bring."},
+                    "tabs": {"type": "array", "items": {"type": "string"}, "description": "Tab handles to bring, such as t1."},
+                    "task": {"type": "string", "description": "Words naming a task to bring."},
+                    "note": {"type": "string", "description": "Words naming a note to bring."},
                     "repository": {"type": "string", "description": "A GitHub repository as owner/name."},
                     "folder": {"type": "string", "description": "A local folder, such as ~/Dev/project."}
                 },

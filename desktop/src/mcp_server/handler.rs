@@ -1774,11 +1774,11 @@ pub(crate) mod calls {
             );
             assert_eq!(
                 names(&app(McpRight::Off, McpRight::Change, McpRight::Read)),
-                ["calendar_find", "tabs_find", "page_read"]
+                ["calendar_find", "tabs_find"]
             );
             assert_eq!(
                 names(&all(McpRight::Read)),
-                ["mail_find", "calendar_find", "tabs_find", "page_read"]
+                ["mail_find", "calendar_find", "tabs_find"]
             );
             for tool in offered(&all(McpRight::Read), &specs, None) {
                 let hints = tool.annotations.expect("hints");
@@ -1805,7 +1805,13 @@ pub(crate) mod calls {
             };
             assert_eq!(names(Area::Mail), ["mail_find"]);
             assert_eq!(names(Area::Calendar), ["calendar_find"]);
-            assert_eq!(names(Area::Browse), ["tabs_find", "page_read"]);
+            assert_eq!(names(Area::Browse), ["tabs_find"]);
+            // Reading a page is an action of the group now, not a tool of its own.
+            let browse = offered(&all(McpRight::Read), &specs, Some(Area::Browse));
+            let actions = &browse[0].input_schema["properties"]["action"]["enum"];
+            assert!(actions
+                .as_array()
+                .is_some_and(|all| all.contains(&json!("read"))));
         }
 
         #[tokio::test]

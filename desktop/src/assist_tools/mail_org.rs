@@ -450,7 +450,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         "type": "array",
         "minItems": 1,
         "maxItems": MAX_REFS,
-        "description": "Messages as listed by mail_search.",
+        "description": "From mail_find.",
         "items": {
             "type": "object",
             "properties": {

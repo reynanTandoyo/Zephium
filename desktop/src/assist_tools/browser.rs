@@ -215,7 +215,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         "tab": {
             "type": "string",
             "maxLength": MAX_TAB_ID,
-            "description": "A tab id exactly as list_all_tabs printed it."
+            "description": "A tab id from tabs_find."
         }
     });
     vec![

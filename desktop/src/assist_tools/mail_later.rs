@@ -67,7 +67,7 @@ pub(super) const ROWS: &[Row] = &[
         outside: true,
     },
     Row {
-        group: "mail_sort",
+        group: "mail_manage",
         action: "unsnooze",
         inner: "mail_unsnooze",
         outside: true,
@@ -622,7 +622,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         spec(
             SNOOZE,
             "Snooze up to 50 emails until a local time YYYY-MM-DDTHH:MM, at most a year ahead.",
-            json!({"refs": refs, "until": {"type": "string", "maxLength": UNTIL_LEN}}),
+            json!({"refs": refs, "until": {"type": "string", "maxLength": UNTIL_LEN, "description": "YYYY-MM-DDTHH:MM"}}),
             &["refs", "until"],
             Source::Mail,
             Risk::Change,

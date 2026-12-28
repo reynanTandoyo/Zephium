@@ -171,8 +171,8 @@ fn flag(args: &Value, key: &'static str) -> Result<bool, ToolRefusal> {
 fn allowed(tool: &str) -> Option<&'static [&'static str]> {
     match tool {
         DRAFT => Some(&["account", "to", "cc", "subject", "body"]),
-        REPLY => Some(&["reference", "all", "body"]),
-        FORWARD => Some(&["reference", "to", "cc", "body", "with_attachments"]),
+        REPLY => Some(&["ref", "reference", "all", "body"]),
+        FORWARD => Some(&["ref", "reference", "to", "cc", "body", "with_attachments"]),
         SEND => Some(&[
             "account",
             "to",
@@ -188,6 +188,13 @@ fn allowed(tool: &str) -> Option<&'static [&'static str]> {
     }
 }
 
+/// The email a reply or forward is about; `reference` is the older name.
+fn original_of(args: &Value) -> Result<&Value, ToolRefusal> {
+    present(args, "ref")
+        .or_else(|| present(args, "reference"))
+        .ok_or(ToolRefusal::Argument("ref"))
+}
+
 /// The one validator behind the preview and the run. `bcc`, `attachments` and
 /// any other key are refused.
 fn parse(tool: &str, args: &Value) -> Result<Call, ToolRefusal> {
@@ -197,15 +204,11 @@ fn parse(tool: &str, args: &Value) -> Result<Call, ToolRefusal> {
     }
     let kind = match tool {
         REPLY => Kind::Reply {
-            reference: reference(
-                present(args, "reference").ok_or(ToolRefusal::Argument("reference"))?,
-            )?,
+            reference: reference(original_of(args)?)?,
             all: flag(args, "all")?,
         },
         FORWARD => Kind::Forward {
-            reference: reference(
-                present(args, "reference").ok_or(ToolRefusal::Argument("reference"))?,
-            )?,
+            reference: reference(original_of(args)?)?,
         },
         SEND => {
             let all = flag(args, "reply_all")?;
@@ -545,18 +548,18 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
         spec(
             REPLY,
             "Save a reply to an email as a draft; all: true answers everyone. Nothing is sent.",
-            json!({"reference": message, "all": {"type": "boolean"}, "body": body}),
-            &["reference", "body"],
+            json!({"ref": message, "all": {"type": "boolean"}, "body": body}),
+            &["ref", "body"],
             Risk::Change,
         ),
         spec(
             FORWARD,
             "Save a forward of an email as a draft, with its attachments. Nothing is sent.",
             json!({
-                "reference": message, "to": to, "cc": cc, "body": body,
+                "ref": message, "to": to, "cc": cc, "body": body,
                 "with_attachments": {"type": "boolean"}
             }),
-            &["reference", "to", "body"],
+            &["ref", "to", "body"],
             Risk::Change,
         ),
         spec(

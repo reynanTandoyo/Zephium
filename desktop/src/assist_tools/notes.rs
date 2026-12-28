@@ -222,8 +222,7 @@ fn error_outcome(error: NoteError) -> Result<String, ToolRefusal> {
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    let id =
-        json!({"type": "string", "maxLength": 64, "description": "A note id from notes_search."});
+    let id = json!({"type": "string", "maxLength": 64, "description": "From personal_find."});
     let markdown = json!({"type": "string", "maxLength": MAX_MARKDOWN, "description": "The first line is the title."});
     vec![
         spec(

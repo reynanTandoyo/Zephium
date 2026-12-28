@@ -1210,38 +1210,35 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         "tab": {
             "type": "string",
             "maxLength": MAX_TAB_ID,
-            "description": "A tab id exactly as list_all_tabs printed it."
+            "description": "A tab id from tabs_find."
         }
     });
     let tab_and_on = json!({
         "tab": tab["tab"].clone(),
         "on": {
-            "type": "boolean",
-            "description": "true turns it on, false turns it off."
+            "type": "boolean"
         }
     });
     let group = json!({
         "type": "string",
         "maxLength": MAX_TAB_ID,
-        "description": "A group id exactly as list_all_tabs printed it."
+        "description": "A group id from tabs_find."
     });
     let group_or_none = json!({
         "type": ["string", "null"],
         "maxLength": MAX_TAB_ID,
-        "description": "A group id exactly as list_all_tabs printed it, or null for no group."
+        "description": "A group id from tabs_find, or null for no group."
     });
     let name = json!({
         "type": "string",
         "minLength": 1,
-        "maxLength": NAME_ARG_CHARS,
-        "description": "The group's name."
+        "maxLength": NAME_ARG_CHARS
     });
     let tabs = json!({
         "type": "array",
         "minItems": 1,
         "maxItems": MAX_GROUP_TABS,
-        "items": {"type": "string", "maxLength": MAX_TAB_ID},
-        "description": "Tab ids exactly as list_all_tabs printed them."
+        "items": {"type": "string", "maxLength": MAX_TAB_ID}
     });
     vec![
         spec(

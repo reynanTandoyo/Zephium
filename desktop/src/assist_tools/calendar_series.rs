@@ -50,7 +50,7 @@ const MONTHS: [&str; 12] = [
 pub(super) fn repeat_schema() -> Value {
     json!({
         "type": "object",
-        "description": "Makes the event repeat. Monthly and yearly use the day of the start. Give count or until, or neither for no end.",
+        "description": "Monthly and yearly use the day of the start. Without count and until it has no end.",
         "properties": {
             "every": {"type": "string", "enum": ["day", "week", "month", "year"]},
             "interval": {"type": "integer", "minimum": 1, "maximum": MAX_EVERY},

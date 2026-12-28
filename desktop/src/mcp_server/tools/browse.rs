@@ -9,6 +9,7 @@
 
 use serde_json::{json, Value};
 use zephium_core::work::model::WorkModelTool;
+use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
     ToolSpec, MAX_RESULT_BYTES,
@@ -191,6 +192,14 @@ pub(super) fn render_with(readout: &Readout, line: impl Fn(&Passage) -> Option<S
     }
 }
 
+/// Reading an open tab is an action of `tabs_find` for outside AI apps.
+pub(crate) const ROWS: &[Row] = &[Row {
+    group: "tabs_find",
+    action: "read",
+    inner: PAGE_READ,
+    outside: true,
+}];
+
 fn tool_specs() -> Vec<ToolSpec> {
     vec![ToolSpec {
         def: WorkModelTool {
@@ -205,7 +214,7 @@ from tabs_list."
                     "tab": {
                         "type": "string",
                         "maxLength": MAX_TAB_ID,
-                        "description": "A tab id exactly as tabs_list printed it."
+                        "description": "A tab id from tabs_find."
                     }
                 },
                 "required": ["tab"],

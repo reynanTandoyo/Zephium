@@ -23,19 +23,19 @@ so each tool can be added alone. If the two differ, the coverage list wins.
 | `mail_find` | mail | always | look |
 | `mail_sort` | mail | always | change |
 | `mail_write` | mail | always | change |
-| `mail_send` | mail | always | goes out |
+| `mail_send` | mail | on demand | goes out |
 | `mail_look` | mail | on demand | look |
 | `mail_manage` | mail | on demand | change |
 | `mail_delete` | mail | on demand | always asks |
 | `calendar_find` | calendar | always | look |
 | `calendar_change` | calendar | always | change |
-| `calendar_delete` | calendar | always | always asks |
-| `calendar_invite` | calendar | always | goes out |
+| `calendar_delete` | calendar | on demand | always asks |
+| `calendar_invite` | calendar | on demand | goes out |
 | `calendar_manage` | calendar | on demand | change |
 | `tabs_find` | browser | always | look |
 | `tabs_change` | browser | always | change |
 | `saved_find` | browser | always | look |
-| `saved_change` | browser | always | change |
+| `saved_change` | browser | on demand | change |
 | `browser_manage` | browser | on demand | change |
 | `browser_delete` | browser | on demand | always asks |
 | `page_tools` | browser | on demand | look |
@@ -55,6 +55,9 @@ so each tool can be added alone. If the two differ, the coverage list wins.
   pausing or cancelling a download stays with Ask Zephium.
 - `run_sandbox_script`, `pdf_*` and the page tools of Ask (`read_page`, `act` and so on)
   are not grouped.
+- A group's schema leaves out what tells a model nothing: the largest number an id can have,
+  and that no other key is allowed. The inner tool checks both. Actions with the same
+  arguments share one entry in the description.
 - "On demand": Ask starts without the group. The tool `more_tools` with an area adds that
   area's groups for the rest of the chat. Outside apps always see every group they may use.
 

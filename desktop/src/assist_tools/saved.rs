@@ -361,10 +361,10 @@ fn reading_text(items: &[ReadingListItemView], unread_only: bool) -> String {
         .filter(|item| !unread_only || item.read_at.is_none())
         .collect();
     if matching.is_empty() {
-        let none = if unread_only {
-            "No unread items."
-        } else {
+        let none = if items.is_empty() {
             "Nothing here yet."
+        } else {
+            "No unread items."
         };
         return none.to_owned();
     }

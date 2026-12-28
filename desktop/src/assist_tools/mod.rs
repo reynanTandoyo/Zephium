@@ -142,6 +142,7 @@ pub(crate) fn rows() -> &'static [Row] {
             mail_send::ROWS,
             calendar_read::ROWS,
             calendar_write::ROWS,
+            crate::mcp_server::tools::browse::ROWS,
             crate::mcp_server::tools::mail::ROWS,
             crate::mcp_server::tools::calendar::ROWS,
             crate::mcp_server::tools::invitation::ROWS,

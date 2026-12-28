@@ -137,7 +137,7 @@ two-step dialog.
 | `focus_tab`, `close_tab`                                                 | Browser   | change       | Tab ids from `list_all_tabs`                                     |
 | `bookmarks_search`                                                       | Bookmarks | read_private |                                                                  |
 | `bookmark_add`                                                           | Bookmarks | change       |                                                                  |
-| `bookmark_remove`                                                        | Bookmarks | destructive  |                                                                  |
+| `bookmark_remove`                                                        | Bookmarks | change       |                                                                  |
 | `history_search`                                                         | History   | read_private | Address without query or fragment; read-only                     |
 | `downloads_list`                                                         | Downloads | read_private | File names only, no paths; read-only                             |
 | `pdf_list_open`, `pdf_read`                                              | PDF       | read_private | Text at most 24 KiB per call; read-only in v1                    |

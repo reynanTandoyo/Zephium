@@ -179,9 +179,9 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             json!({
                 "keys": {
                     "type": "array",
-                    "items": {"type": "string", "enum": ASK_MAY_USE},
+                    "items": {"type": "string", "maxLength": 40},
                     "maxItems": MAX_KEYS,
-                    "description": "Settings to read; all available ones when left out."
+                    "description": "Setting names such as ui.theme; all when left out."
                 }
             }),
             &[],

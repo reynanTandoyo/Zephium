@@ -30,7 +30,7 @@ const TIME_CHARS: usize = 40;
 const ORGANIZER_CHARS: usize = 300;
 
 pub(crate) const ROWS: &[Row] = &[Row {
-    group: "mail_find",
+    group: "mail_look",
     action: "invitation",
     inner: "mail_invitation",
     outside: true,
@@ -48,10 +48,14 @@ impl McpInvitationTools {
 }
 
 fn parse(name: &str, args: &Value) -> Result<MailRefV1, ToolRefusal> {
-    if name != INVITATION || !only_keys(args, &["reference"]) {
+    if name != INVITATION || !only_keys(args, &["ref", "reference"]) {
         return Err(ToolRefusal::Invalid);
     }
-    let value = args.get("reference").ok_or(ToolRefusal::Invalid)?;
+    // `reference` is the older name.
+    let value = args
+        .get("ref")
+        .or_else(|| args.get("reference"))
+        .ok_or(ToolRefusal::Invalid)?;
     if !only_keys(value, &["account", "folder", "uid"]) {
         return Err(ToolRefusal::Invalid);
     }
@@ -126,7 +130,7 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
                 .to_owned(),
             schema: json!({
                 "type": "object",
-                "properties": {"reference": {
+                "properties": {"ref": {
                     "type": "object",
                     "properties": {
                         "account": {"type": "string", "maxLength": MAX_REF_ACCOUNT},
@@ -136,7 +140,7 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
                     "required": ["account", "folder", "uid"],
                     "additionalProperties": false
                 }},
-                "required": ["reference"],
+                "required": ["ref"],
                 "additionalProperties": false,
             }),
             strict: false,

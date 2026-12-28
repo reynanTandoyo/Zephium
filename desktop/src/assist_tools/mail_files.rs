@@ -49,7 +49,7 @@ const STORE_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub(super) const ROWS: &[Row] = &[
     Row {
-        group: "mail_write",
+        group: "mail_manage",
         action: "attach",
         inner: "mail_attach",
         outside: true,

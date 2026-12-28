@@ -285,6 +285,7 @@ fn grouped_specs() -> Vec<ToolSpec> {
         .collect();
     specs.extend(own_checked_specs());
     let outside = [
+        mcp_browse::McpBrowseTools.specs(),
         mcp_mail::tool_specs(),
         mcp_mail::label_specs(),
         mcp_calendar::tool_specs(),

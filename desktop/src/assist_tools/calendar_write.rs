@@ -729,20 +729,19 @@ fn updated_draft(
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    let local =
-        json!({"type": "string", "maxLength": 16, "description": "Local time as YYYY-MM-DDTHH:MM"});
+    let local = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM"});
     let target = json!({
-        "uid": {"type": "string", "maxLength": MAX_UID, "description": "An event uid from calendar_list."},
-        "calendar": {"type": "string", "maxLength": MAX_ID, "description": "The calendar id from calendar_list."}
+        "uid": {"type": "string", "maxLength": MAX_UID, "description": "From calendar_find."},
+        "calendar": {"type": "string", "maxLength": MAX_ID, "description": "From calendar_find."}
     });
     let mut target = target.as_object().cloned().unwrap_or_default();
     target.insert(
         "scope".into(),
-        json!({"type": "string", "enum": ["one", "all"], "description": "Required for a repeating event: one date, or the whole series."}),
+        json!({"type": "string", "enum": ["one", "all"], "description": "For a repeating event: one date, or the whole series."}),
     );
     target.insert(
         "date".into(),
-        json!({"type": "string", "maxLength": 10, "description": "YYYY-MM-DD of the occurrence, as calendar_list shows it. Needed for one, and for new times of all."}),
+        json!({"type": "string", "maxLength": 10, "description": "YYYY-MM-DD: with scope, the date it is about; else an all-day event."}),
     );
     let mut update = target.clone();
     update.insert(
@@ -767,7 +766,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
                 "title": {"type": "string", "maxLength": MAX_TITLE},
                 "start": local.clone(),
                 "end": local,
-                "date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD, for an all-day event"},
+                "date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD: with scope, the date it is about; else an all-day event."},
                 "calendar": {"type": "string", "maxLength": MAX_ID},
                 "location": {"type": "string", "maxLength": MAX_LOCATION},
                 "notes": {"type": "string", "maxLength": MAX_NOTES},
@@ -796,9 +795,9 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             RESPOND,
-            "Answer a parsed calendar invitation (accept, tentative, or decline) and send the iTIP REPLY to the organizer. Get invitation_id from mail_find with action invitation; an outside AI app gets it from mail_invitation.",
+            "Answer a parsed calendar invitation (accept, tentative, or decline) and send the iTIP REPLY to the organizer. Get invitation_id from mail_look with action invitation; an outside AI app gets it from mail_invitation.",
             json!({
-                "invitation_id": {"type": "string", "maxLength": MAX_ID},
+                "invitation_id": {"type": "string", "maxLength": MAX_ID, "description": "From mail_look."},
                 "response": {"type": "string", "enum": ["accept", "tentative", "decline"]},
                 "calendar": {"type": "string", "maxLength": MAX_ID},
                 "account": {"type": "string", "maxLength": MAX_ID}
@@ -2242,7 +2241,7 @@ mod tests {
         ));
         assert!(tool_specs().iter().any(|tool| {
             tool.def.name == RESPOND
-                && tool.def.description.contains("mail_find")
+                && tool.def.description.contains("mail_look")
                 && tool.def.description.contains("invitation")
         }));
     }

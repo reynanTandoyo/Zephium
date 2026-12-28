@@ -65,13 +65,13 @@ const _: () = assert!(HEADER_BYTES + NOTES_CHARS * 4 + 16 <= MAX_RESULT_BYTES);
 
 pub(super) const ROWS: &[Row] = &[
     Row {
-        group: "calendar_change",
+        group: "calendar_manage",
         action: "copy",
         inner: "calendar_copy",
         outside: true,
     },
     Row {
-        group: "calendar_change",
+        group: "calendar_manage",
         action: "move",
         inner: "calendar_move",
         outside: true,
@@ -388,12 +388,12 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let uid = json!({
         "type": "string",
         "maxLength": MAX_UID,
-        "description": "An event uid from calendar_list."
+        "description": "From calendar_find."
     });
     let calendar = json!({
         "type": "string",
         "maxLength": CALENDAR_CHARS,
-        "description": "A calendar id from calendar_list."
+        "description": "From calendar_find."
     });
     vec![
         spec(
@@ -1201,8 +1201,8 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("calendar_change", "copy", "calendar_copy", true),
-                ("calendar_change", "move", "calendar_move", true),
+                ("calendar_manage", "copy", "calendar_copy", true),
+                ("calendar_manage", "move", "calendar_move", true),
                 ("calendar_find", "search", "calendar_search", true),
                 ("calendar_find", "details", "calendar_event", true),
                 ("calendar_manage", "show", "calendar_show", true),

@@ -365,15 +365,14 @@ fn space_schema() -> Value {
     json!({
         "type": "string",
         "maxLength": MAX_ID,
-        "description": "A Space id exactly as spaces_list printed it."
+        "description": "A Space id from tabs_find."
     })
 }
 
 fn name_schema() -> Value {
     json!({
         "type": "string",
-        "maxLength": MAX_NAME_CHARS,
-        "description": "The Space's name."
+        "maxLength": MAX_NAME_CHARS
     })
 }
 
@@ -382,8 +381,7 @@ fn tabs_schema() -> Value {
         "type": "array",
         "minItems": 1,
         "maxItems": MAX_MOVE,
-        "items": {"type": "string", "maxLength": MAX_ID},
-        "description": "Tab ids exactly as list_all_tabs printed them."
+        "items": {"type": "string", "maxLength": MAX_ID}
     })
 }
 
