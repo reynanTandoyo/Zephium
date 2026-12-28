@@ -27508,10 +27508,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1395 · Send without asking 4: texts in 13 languages
-- status: claimed
+- status: done
 - owner: phase-T-1395-claude
-- claimed: 2026-12-28T04:53+01:00
-- session: ff4b299e-30a7-4bbd-b828-560d5cd3fc7b
 - priority: P3 · difficulty: 1 · type: feature · area: features/settings
 - milestone: T-1294
 - why: The switches need words first.
@@ -27523,8 +27521,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Run `pnpm --dir frame run i18n`.
 - accept: All 13 catalogs have the three keys.
 - verify: pnpm --dir frame run check
+- commit: da1167da13bc2aeba73a18531387fe1dac5d71a2
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1395-claude): verify deferred
+- note (2026-12-28, phase-T-1395-claude): done — Added assist_auto_send_accounts, assist_auto_send_accounts_help and assist_auto_send_none to all 13 catalogs (en, de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW), each parsed as valid JSON; pnpm --dir frame run i18n ran with exit 0 and the generated output has the new keys. The verify check (pnpm --dir frame run check) was not run in CODE and is deferred to land.
 
 ### T-1396 · Send without asking 5: the switches in Settings
 - status: open
