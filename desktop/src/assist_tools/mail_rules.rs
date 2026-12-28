@@ -440,16 +440,19 @@ impl AppTools for MailRulesTools {
                     account,
                     version,
                     edit,
-                } => match prepare(&account, &version, &edit).await? {
-                    Some((list, _, _))
-                        if ask_replace_rules(&account, &version, list)
+                } => {
+                    let saved = match prepare(&account, &version, &edit).await? {
+                        Some((list, _, _)) => ask_replace_rules(&account, &version, list)
                             .await
-                            .map_err(refusal_of)? =>
-                    {
+                            .map_err(refusal_of)?,
+                        None => false,
+                    };
+                    if saved {
                         "Done: the rules were saved.".to_owned()
+                    } else {
+                        CHANGED.to_owned()
                     }
-                    _ => CHANGED.to_owned(),
-                },
+                }
             };
             Ok(ToolOutput {
                 content,
