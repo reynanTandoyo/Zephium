@@ -29268,8 +29268,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1518-claude): done — Profile colour stored as optional tint beside the old number: settings row profile.tint.<id>, symbols 0-27, tint row removed in the profile delete commit. rustfmt --check clean on changed files; tests run in TEST.
 
 ### T-1519 · Profile colour: carry it between the app and the interface
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1519-claude
+- claimed: 2026-12-29T00:54+01:00
+- session: a836d7de-2af5-4bc2-b3f4-e3fc86aeda6d
 - priority: P3 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
