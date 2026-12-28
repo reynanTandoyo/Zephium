@@ -117,6 +117,8 @@ beforeEach(() => {
   // A compose pane closed by a test stores its text first; unless a test
   // answers it, that save is refused, as an unmocked command was before.
   host.saveDraft.mockImplementation(() => err("internal"));
+  // A store reads its saved searches when it starts.
+  host.searches.mockImplementation(() => ok([]));
 });
 
 afterEach(() => {
@@ -125,6 +127,7 @@ afterEach(() => {
   }
   host.changed = null;
   host.showInbox = null;
+  host.listsChanged = null;
 });
 
 function twoAccounts() {

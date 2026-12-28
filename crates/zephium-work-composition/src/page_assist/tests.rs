@@ -4794,8 +4794,8 @@ async fn stopping_after_the_first_part_says_how_many_were_done() {
     assert_eq!(h.state().await, PageAssistReplyStateV1::Cancelled);
 }
 
-/// A chat that runs `name` on a list of mails without asking, stopped once
-/// `begun` says so.
+/// A chat that runs `name` on a list of mails, with a yes when it asks, stopped
+/// once `begun` says so.
 async fn stopped_run(
     name: &str,
     args: Value,
@@ -4813,6 +4813,8 @@ async fn stopped_run(
         if begun(&tools) {
             break;
         }
+        // 100 things are over the limit of one call, so a change asks once.
+        let _ = answer(&h, 0, PageAssistDecisionV1::Approve).await;
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     assert!(begun(&tools), "the run has begun");
