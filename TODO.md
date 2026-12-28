@@ -29208,7 +29208,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1457
 - why: The changes leave old texts behind.
 - summary: The words no screen uses any more are removed from all 13 languages.
-- depends: T-1516,T-1522,T-1524,T-1527,T-1470,T-1531,T-1532,T-1489,T-1537,T-1547,T-1543,T-1551
+- depends: T-1516,T-1522,T-1524,T-1527,T-1470,T-1531,T-1532,T-1489,T-1537,T-1547,T-1543
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
 - read: frame/messages/en.json
 - steps:
@@ -29736,9 +29736,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - steps:
   1. Add these keys to frame/messages/en.json and a translation of each to the other 12 files (de es fr it ja ko pt-BR ru tr uk zh-CN zh-TW); keep {name} and {count} unchanged; 'Zephium', 'Windows Settings' and 'Chrome Web Store' follow how the file already writes them: general_default_apps_title = "Default apps"; general_default_apps_hint = "Windows lets only you choose. The button opens Zephium's page in Windows Settings."; general_default_apps_browsing = "Browsing"; general_default_apps_email = "Email"; general_default_apps_calendar = "Calendar"; general_default_apps_is_default = "Default"; outside_mail_off = "Mail is switched off, so the email link was not opened."; outside_mail_no_account = "Add a mail account first to write to this address."; outside_calendar_off = "Calendar is switched off, so nothing was opened."; outside_private = "A private window is in front, so nothing was opened."; outside_bad_file = "This calendar file could not be read. It may be broken or too large."; outside_bad_link = "This link could not be read."; calendar_incoming_title = "Add events from {name}?"; calendar_incoming_count = "Events in this file: {count}"; calendar_incoming_more = "And {count} more"; calendar_incoming_calendar = "Add to calendar"; calendar_incoming_add = "Add events"; calendar_incoming_no_calendar = "No calendar can take events yet. Add an account first."; webext_edge_hint = "Zephium installs from the Chrome Web Store, not from this store."; webext_edge_find = "Find in Chrome Web Store".
   2. Also: blocker_cookie_banners = "Cookie banners"; blocker_cookie_banners_help = "Zephium answers them for you. It refuses all cookies, or allows only the necessary ones where refusing is not offered. It never accepts."; blocker_cookie_banners_refuse = "Refuse"; blocker_cookie_banners_hide = "Only hide"; blocker_cookie_banners_off = "Off"; ntp_banners_refused = "Cookie banners refused"; ntp_banners_refused_desc = the text of the matching help line for the blocked ads, written for cookie banners.
-  3. Also: free_copy_find = "Find a free copy"; free_copy_help = "For research articles. Sends only the article number (DOI) to OpenAlex, and only when you click."; free_copy_searching = "Looking for a free copy"; free_copy_none = "No free legal copy was found."; free_copy_no_article = "No article number (DOI) was found on this page."; free_copy_failed = "The search did not work. Try again later.".
-  4. Change the two existing messages in all 13 files: pref_general_default = "Default apps"; pref_general_default_help = "Open links, email addresses and calendar files from other apps in Zephium."
-  5. Run pnpm --dir frame run i18n.
+  3. Change the two existing messages in all 13 files: pref_general_default = "Default apps"; pref_general_default_help = "Open links, email addresses and calendar files from other apps in Zephium."
+  4. Run pnpm --dir frame run i18n.
 - accept: All keys exist in 13 files and the message module compiles.
 - verify: pnpm --dir frame run i18n && pnpm --dir frame exec vitest run --project unit vitest-messages.test.ts
 - note (2026-12-29, reynan-claude): added
@@ -29893,7 +29892,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1468
 - why: The new tab page is to show the number.
 - summary: The refused ones are counted next to the blocked ads, without any site name.
-- depends: T-1486,T-1541,T-1550
+- depends: T-1486,T-1541
 - files: crates/zephium-core/src/blocker/statistics.rs,crates/zephium-app/src/shell/blocker_statistics.rs,crates/zephium-ipc/src/lib.rs,crates/zephium-store/src/hub/blocker.rs,frame/src/shared/ipc/bindings.ts
 - read: crates/zephium-app/src/shell/consent.rs
 - steps:
@@ -30743,7 +30742,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1482
 - why: One pass in the installed app after the build, instead of trying things one by one.
 - summary: A written checklist, with a script where a script can check it, for all points of the milestone.
-- depends: T-1483,T-1484,T-1485,T-1486,T-1487,T-1488,T-1489,T-1490,T-1491,T-1492,T-1493,T-1494,T-1495,T-1496,T-1497,T-1498,T-1499,T-1500,T-1501,T-1502,T-1503,T-1504,T-1505,T-1506,T-1507,T-1508,T-1509,T-1510,T-1511,T-1512,T-1513,T-1514,T-1515,T-1516,T-1517,T-1518,T-1519,T-1520,T-1521,T-1522,T-1523,T-1524,T-1525,T-1526,T-1527,T-1460,T-1470,T-1528,T-1529,T-1530,T-1531,T-1532,T-1456,T-1533,T-1534,T-1535,T-1536,T-1537,T-1538,T-1539,T-1540,T-1541,T-1542,T-1543,T-1544,T-1545,T-1546,T-1547,T-1480,T-1550,T-1551
+- depends: T-1483,T-1484,T-1485,T-1486,T-1487,T-1488,T-1489,T-1490,T-1491,T-1492,T-1493,T-1494,T-1495,T-1496,T-1497,T-1498,T-1499,T-1500,T-1501,T-1502,T-1503,T-1504,T-1505,T-1506,T-1507,T-1508,T-1509,T-1510,T-1511,T-1512,T-1513,T-1514,T-1515,T-1516,T-1517,T-1518,T-1519,T-1520,T-1521,T-1522,T-1523,T-1524,T-1525,T-1526,T-1527,T-1460,T-1470,T-1528,T-1529,T-1530,T-1531,T-1532,T-1456,T-1533,T-1534,T-1535,T-1536,T-1537,T-1538,T-1539,T-1540,T-1541,T-1542,T-1543,T-1544,T-1545,T-1546,T-1547,T-1480
 - files: scripts/fork/live/checklists/december.mjs
 - read: scripts/fork/live/checklists/ask-long.mjs,scripts/fork/live/lib/checklist.mjs
 - steps:
@@ -30761,7 +30760,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1549 · Research articles behind a paywall: find a free legal copy, like Unpaywall
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · type: milestone · area: modes
 - milestone: T-1482
@@ -30771,9 +30770,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: On an article with a free copy the copy opens; without one a short message says so.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1550, T-1551
+- note (2026-12-29, reynan-claude): dropped — Misunderstood: reynan does not want a search for free copies of research articles (2026-12-29).
 
 ### T-1550 · Free copy 1: read the article number of the page and ask OpenAlex
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 3 · type: feature · area: modes
 - milestone: T-1549
@@ -30795,9 +30795,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: Page data and an outside request need careful limits.
 - depends: T-1541
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): dropped with T-1549 — Misunderstood: reynan does not want a search for free copies of research articles (2026-12-29).
 
 ### T-1551 · Free copy 2: "Find a free copy" in the site menu
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 2 · type: feature · area: modes
 - milestone: T-1549
@@ -30816,6 +30817,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/FreeCopy.component.test.ts
 - final: Late answers and the no-movement rule need judgement.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): dropped with T-1549 — Misunderstood: reynan does not want a search for free copies of research articles (2026-12-29).
 
 ## Done
 
