@@ -993,3 +993,4 @@
 {"time":"2026-12-28T10:54:50+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"FND-338","event":"changed","detail":"section Evidence"}
 {"time":"2026-12-28T13:02:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-356","event":"created","detail":"approved"}
 {"time":"2026-12-28T13:02:13+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-357","event":"created","detail":"approved"}
+{"time":"2026-12-28T13:16:02+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"learn","id":"LES-032","event":"created","detail":"draft"}
