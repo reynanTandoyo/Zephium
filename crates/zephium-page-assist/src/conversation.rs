@@ -15,9 +15,13 @@ pub const MAX_MESSAGES: usize = 160;
 /// The text a reply built from Mail keeps in storage in place of its answer.
 pub const MAIL_ANSWER_NOT_SAVED: &str = "Answer built from Mail is not saved.";
 /// Most blocks one reply holds.
-pub const MAX_BLOCKS: usize = 24;
+pub const MAX_BLOCKS: usize = 200;
 /// Longest text block, in bytes.
 pub const MAX_TEXT_BYTES: usize = 24 * 1024;
+/// Most text the text blocks of one reply hold together, in bytes. A stored
+/// message may have 1 MiB (assist_sessions.rs, MAX_MESSAGE_BYTES); this bound
+/// leaves room for the tool cards and the rest of the message.
+pub const MAX_REPLY_TEXT_BYTES: usize = 640 * 1024;
 /// Longest title, in characters.
 pub const MAX_TITLE_CHARS: usize = 60;
 
@@ -46,6 +50,14 @@ pub fn has_mail(view: &View) -> bool {
             .any(|attachment| matches!(attachment, Attachment::Mail { .. })),
         Message::Reply { .. } => false,
     })
+}
+
+/// The bytes of a block's text; a card holds none.
+fn text_bytes(block: &Block) -> usize {
+    match block {
+        Block::Text { text, .. } => text.len(),
+        _ => 0,
+    }
 }
 
 fn mail_tool_block(block: &Block) -> bool {
@@ -378,6 +390,19 @@ impl Conversation {
             Event::Context { .. } | Event::Tabs { .. } | Event::SessionState { .. } => return None,
             Event::Text { block, delta } => {
                 let index = usize::from(*block);
+                // Every check runs before anything is pushed, so a refused
+                // delta leaves the reply as it was.
+                let held: usize = blocks.iter().map(text_bytes).sum();
+                let in_block = match blocks.get(index) {
+                    Some(Block::Text { text, .. }) => text.len(),
+                    Some(_) => return None,
+                    None => 0,
+                };
+                if held + delta.len() > MAX_REPLY_TEXT_BYTES
+                    || in_block + delta.len() > MAX_TEXT_BYTES
+                {
+                    return None;
+                }
                 if index == blocks.len() && index < MAX_BLOCKS {
                     blocks.push(Block::Text {
                         text: String::new(),
@@ -387,9 +412,6 @@ impl Conversation {
                 let Some(Block::Text { text, .. }) = blocks.get_mut(index) else {
                     return None;
                 };
-                if text.len() + delta.len() > MAX_TEXT_BYTES {
-                    return None;
-                }
                 text.push_str(delta);
             }
             Event::Cites { block, cites: next } => match blocks.get_mut(usize::from(*block)) {
@@ -516,6 +538,60 @@ mod tests {
         };
         assert!(c.apply(reply, forged).is_none());
         assert!(c.apply(99, Event::Cancelled).is_none());
+    }
+
+    #[test]
+    fn block_199_is_kept_and_block_200_is_refused() {
+        let mut c = conversation();
+        let (reply, _) = c.begin_reply();
+        let tool_at = |block: u16| Event::Block {
+            block,
+            value: Block::Tool {
+                tool: card(ToolSource::Browser, Some("page text")),
+            },
+        };
+        for block in 0..199 {
+            assert!(c.apply(reply, tool_at(block)).is_some(), "block {block}");
+        }
+        assert!(c.apply(reply, tool_at(199)).is_some(), "block 199 is kept");
+        assert!(
+            c.apply(reply, tool_at(200)).is_none(),
+            "block 200 is refused"
+        );
+        assert_eq!(c.blocks(reply).map(<[Block]>::len), Some(200));
+    }
+
+    #[test]
+    fn text_over_the_reply_total_is_refused_and_leaves_no_block() {
+        let mut c = conversation();
+        let (reply, _) = c.begin_reply();
+        let full = "x".repeat(MAX_TEXT_BYTES);
+        // 26 full blocks hold 624 KiB; the reply total is 640 KiB.
+        for block in 0..26u16 {
+            let delta = Event::Text {
+                block,
+                delta: full.clone(),
+            };
+            assert!(c.apply(reply, delta).is_some(), "block {block}");
+        }
+        let next = Event::Text {
+            block: 26,
+            delta: full.clone(),
+        };
+        assert!(c.apply(reply, next).is_none(), "a 27th full block is over");
+        assert_eq!(c.blocks(reply).map(<[Block]>::len), Some(26));
+        // Exactly the total is kept; one more byte is refused.
+        let fits = Event::Text {
+            block: 26,
+            delta: "y".repeat(16 * 1024),
+        };
+        assert!(c.apply(reply, fits).is_some());
+        let over = Event::Text {
+            block: 26,
+            delta: "z".into(),
+        };
+        assert!(c.apply(reply, over).is_none());
+        assert_eq!(c.blocks(reply).map(<[Block]>::len), Some(27));
     }
 
     #[test]

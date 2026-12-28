@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { render } from "svelte/server";
-import type { PageAssistChangedV1, PageAssistEventV1 } from "$shared/ipc/bindings";
+import type {
+  PageAssistBlockV1,
+  PageAssistChangedV1,
+  PageAssistEventV1,
+} from "$shared/ipc/bindings";
 import StepsBlock from "../components/blocks/StepsBlock.svelte";
 import { EMPTY, fold, latestReply, open, replyText, type Conversation } from "../lib/conversation";
 import { parse } from "../lib/markdown";
@@ -85,6 +89,28 @@ test("text creates its block, grows it, and cites replace; blocks set by index",
   expect(reply.blocks).toHaveLength(2);
   expect(replyText(reply.blocks)).toBe("Three stand out");
   expect(view.seq).toBe(8);
+});
+
+test("a reply keeps every block Rust folded, past the old limit of 24", () => {
+  const card = (index: number): PageAssistBlockV1 => ({
+    kind: "tool",
+    tool: {
+      name: "show_items",
+      source: "browser",
+      risk: "read",
+      label: `Card ${index}`,
+      rows: [],
+      body: null,
+      state: "done",
+    },
+  });
+  const blocks = Array.from({ length: 61 }, (_, block) =>
+    event(3 + block, 2, { type: "block", block, value: card(block) }),
+  );
+  const reply = latestReply(run(started, ...blocks))!;
+  expect(reply.blocks).toHaveLength(61);
+  expect(reply.blocks[24]).toMatchObject({ kind: "tool", tool: { label: "Card 24" } });
+  expect(reply.blocks[60]).toMatchObject({ kind: "tool", tool: { label: "Card 60" } });
 });
 
 test("an event already folded is skipped; a gap or a stranger reply goes back to the snapshot", () => {

@@ -12,9 +12,6 @@ export type Person = Extract<PageAssistMessageV1, { kind: "person" }>;
 
 export const EMPTY: Conversation = { id: "", title: null, messages: [], seq: 0 };
 
-/** Rust keeps the same bound; a block past it is refused there too. */
-const MAX_BLOCKS = 24;
-
 /**
  * Folds one event into the snapshot, as Rust folded it before sending it.
  * `reload` when it cannot be folded in order: a gap in `seq`, a reply this
@@ -63,14 +60,15 @@ function apply(view: Conversation, reply: number, kind: PageAssistEventV1): Conv
   }
 }
 
+// Rust sends only events it has folded itself, so the interface needs no limit
+// of its own: a block or text it has not kept never arrives here.
 function applyReply(reply: Reply, kind: PageAssistEventV1): Reply | null {
   switch (kind.type) {
     case "phase":
       return { ...reply, phase: kind.phase };
     case "text": {
       const blocks = [...reply.blocks];
-      if (kind.block === blocks.length && kind.block < MAX_BLOCKS)
-        blocks.push({ kind: "text", text: "", cites: [] });
+      if (kind.block === blocks.length) blocks.push({ kind: "text", text: "", cites: [] });
       const block = blocks[kind.block];
       if (block?.kind !== "text") return null;
       blocks[kind.block] = { ...block, text: block.text + kind.delta };
@@ -85,7 +83,7 @@ function applyReply(reply: Reply, kind: PageAssistEventV1): Reply | null {
       if (kind.value.kind === "text") return null;
       if (kind.block < reply.blocks.length)
         return { ...reply, blocks: reply.blocks.with(kind.block, kind.value) };
-      if (kind.block === reply.blocks.length && kind.block < MAX_BLOCKS)
+      if (kind.block === reply.blocks.length)
         return { ...reply, blocks: [...reply.blocks, kind.value] };
       return null;
     }

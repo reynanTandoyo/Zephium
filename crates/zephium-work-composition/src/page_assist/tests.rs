@@ -14,6 +14,10 @@ use super::*;
 use zephium_core::ports::store::MAX_CHAT_BODY_BYTES;
 use zephium_page_assist::actions::Verb;
 
+mod closed_panel;
+mod long_answers;
+mod lookups;
+
 const TAB: &str = "tab-1";
 const SPACE: &str = "space-1";
 const PASSWORD: &str = "hunter2-correct-horse-battery";
