@@ -91,6 +91,9 @@ const SETTING_SIGNATURE_FORMATS: &str = "mail.signature_formats";
 /// JSON array of account ids whose sign-in was refused, kept across restarts
 /// so watchers do not retry until the account is updated or manually synced.
 const SETTING_SIGN_IN_FAILED: &str = "mail.sign_in_failed";
+/// Fork: the account ids that may send without a card, one per line (the
+/// preference `assist.auto_send_accounts`).
+const SETTING_AUTO_SEND_ACCOUNTS: &str = "assist.auto_send_accounts";
 const EVENT_COMPOSE: &str = "zephium:mail-compose";
 const EVENT_SHOW_INBOX: &str = "zephium:mail-show-inbox";
 const MAX_IN_FLIGHT: usize = 8;
@@ -907,6 +910,37 @@ fn store_account_order(order: &[String]) -> bool {
     APP_STORE
         .get()
         .is_some_and(|store| store.set_app_setting(SETTING_ORDER.to_owned(), json))
+}
+
+/// Serializes the read-modify-write of the auto-send list.
+static AUTO_SEND_LOCK: Mutex<()> = Mutex::new(());
+
+/// Fork: the auto-send list (`assist.auto_send_accounts`) without `account`,
+/// or `None` when the list does not name it, so nothing needs storing. A
+/// list the rules refuse names no account and is left alone.
+fn auto_send_list_without(value: &str, account: &str) -> Option<String> {
+    let mut listed = zephium_core::preferences::auto_send_accounts(value);
+    if !listed.iter().any(|id| id == account) {
+        return None;
+    }
+    listed.retain(|id| id != account);
+    Some(listed.join("\n"))
+}
+
+/// Fork: a removed account loses its send-without-asking switch, so an
+/// account added later with the same id starts off (best effort).
+fn forget_auto_send(account: &str) {
+    use zephium_core::ports::store::Store;
+    let _guard = AUTO_SEND_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(store) = APP_STORE.get() else {
+        return;
+    };
+    let value = store
+        .app_setting(SETTING_AUTO_SEND_ACCOUNTS)
+        .unwrap_or_default();
+    if let Some(kept) = auto_send_list_without(&value, account) {
+        let _ = store.set_app_setting(SETTING_AUTO_SEND_ACCOUNTS.to_owned(), kept);
+    }
 }
 
 /// Puts `items` in the order of `order`; items the list does not name keep
@@ -3126,6 +3160,8 @@ pub(crate) async fn mail_remove_account(caller: WebviewWindow, account: String) 
         if !db(move |cache| cache.remove_account(&id)).await? {
             return Err(MailError::NotFound);
         }
+        // Forget its send-without-asking switch (best effort).
+        forget_auto_send(&account);
         emit(
             &app,
             &MailChanged {
@@ -8199,6 +8235,31 @@ mod tests {
         assert_eq!(sorted, ids(vec!["c", "a", "b", "d"]));
         let untouched = apply_order(ids(vec!["a", "b"]), &[], |id| id.as_str());
         assert_eq!(untouched, ids(vec!["a", "b"]));
+    }
+
+    #[test]
+    fn a_removed_account_leaves_the_auto_send_list_and_the_rest_stay() {
+        let some = |list: &str| Some(list.to_owned());
+        assert_eq!(
+            auto_send_list_without("acc-1\nacc-2", "acc-1"),
+            some("acc-2")
+        );
+        assert_eq!(
+            auto_send_list_without("acc-2\nacc-1", "acc-1"),
+            some("acc-2")
+        );
+        assert_eq!(auto_send_list_without("acc-1", "acc-1"), some(""));
+        // An id that only starts like the removed one stays.
+        assert_eq!(
+            auto_send_list_without("acc-10\nacc-1", "acc-1"),
+            some("acc-10")
+        );
+        // Not listed: nothing to store.
+        assert_eq!(auto_send_list_without("acc-2", "acc-1"), None);
+        assert_eq!(auto_send_list_without("", "acc-1"), None);
+        // A list the rules refuse names no account, so it is left alone.
+        assert_eq!(auto_send_list_without("acc-1\nacc-1", "acc-1"), None);
+        assert_eq!(auto_send_list_without("bad\u{7}id\nacc-1", "acc-1"), None);
     }
 
     #[test]
