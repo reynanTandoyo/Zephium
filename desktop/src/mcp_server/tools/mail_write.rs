@@ -74,7 +74,7 @@ pub(crate) struct McpMailWriteTools;
 /// that names none. An empty `to`, `cc` or subject of a reply or forward keeps
 /// what the original gives.
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Call {
+pub(crate) struct Call {
     account: Option<String>,
     kind: Kind,
     to: Vec<String>,
@@ -437,6 +437,55 @@ fn card(
     }
 }
 
+// -- send later --------------------------------------------------------------
+
+/// The spec of `mail_send`, which `mail_send_later` takes its arguments from.
+pub(crate) fn send_spec() -> Option<ToolSpec> {
+    tool_specs().into_iter().find(|spec| spec.def.name == SEND)
+}
+
+/// The arguments of `mail_send`, checked as for sending. No gate.
+pub(crate) fn parse_send(args: &Value) -> Result<Call, ToolRefusal> {
+    parse(SEND, args)
+}
+
+/// The card `mail_send` shows for this message.
+pub(crate) async fn send_card(call: Call) -> Result<ToolPreview, ToolRefusal> {
+    card_of(SEND, build(call).await?).await
+}
+
+/// The message `mail_send` would send, with its files, and its account.
+pub(crate) async fn send_message(call: Call) -> Result<(String, Draft), ToolRefusal> {
+    let built = with_files(build(call).await?).await?;
+    Ok((built.account, built.draft))
+}
+
+async fn card_of(tool: &str, built: Built) -> Result<ToolPreview, ToolRefusal> {
+    let files = match &built.files_from {
+        Some(reference) => ask_file_list(&reference.account, &reference.folder, reference.uid)
+            .await
+            .map_err(refusal_of)?,
+        None => Vec::new(),
+    };
+    Ok(card(
+        tool,
+        &built.from,
+        &built.draft,
+        built.original_subject.as_deref(),
+        &files,
+    ))
+}
+
+async fn with_files(mut built: Built) -> Result<Built, ToolRefusal> {
+    if let Some(reference) = &built.files_from {
+        built.draft.attachments =
+            ask_fetch_files(&reference.account, &reference.folder, reference.uid, None)
+                .await
+                .map_err(refusal_of)?;
+    }
+    Ok(built)
+}
+
 // -- specs -------------------------------------------------------------------
 
 fn spec(
@@ -551,24 +600,7 @@ impl AppTools for McpMailWriteTools {
         &'a self,
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
-        Box::pin(async move {
-            let built = build(live_check(request)?).await?;
-            let files = match &built.files_from {
-                Some(reference) => {
-                    ask_file_list(&reference.account, &reference.folder, reference.uid)
-                        .await
-                        .map_err(refusal_of)?
-                }
-                None => Vec::new(),
-            };
-            Ok(card(
-                &request.name,
-                &built.from,
-                &built.draft,
-                built.original_subject.as_deref(),
-                &files,
-            ))
-        })
+        Box::pin(async move { card_of(&request.name, build(live_check(request)?).await?).await })
     }
 
     fn run<'a>(
@@ -576,13 +608,7 @@ impl AppTools for McpMailWriteTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
-            let mut built = build(live_check(request)?).await?;
-            if let Some(reference) = &built.files_from {
-                built.draft.attachments =
-                    ask_fetch_files(&reference.account, &reference.folder, reference.uid, None)
-                        .await
-                        .map_err(refusal_of)?;
-            }
+            let built = with_files(build(live_check(request)?).await?).await?;
             let content = if request.name == SEND {
                 ask_send_draft(&built.account, &built.draft)
                     .await

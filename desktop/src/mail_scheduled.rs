@@ -151,6 +151,19 @@ pub(crate) async fn mail_schedule_send(
     send_at: u32,
 ) -> Reply<String> {
     let _permit = gate(&caller, "mail_schedule_send")?;
+    schedule_message(caller.app_handle(), account, draft, send_at)
+        .await
+        .map_err(Into::into)
+}
+
+/// The body of `mail_schedule_send`, shared with the AI tool, which has passed
+/// its own admission.
+async fn schedule_message(
+    app: &tauri::AppHandle,
+    account: String,
+    draft: MailDraftV1,
+    send_at: u32,
+) -> Result<String, MailError> {
     let outcome = async {
         let at = time_ok(send_at, now_secs()).ok_or(MailError::InvalidInput)?;
         if draft.calendar.is_some() || draft.to.len() + draft.cc.len() + draft.bcc.len() == 0 {
@@ -175,13 +188,65 @@ pub(crate) async fn mail_schedule_send(
         if !db(move |cache| cache.schedule(&record)).await? {
             return Err(MailError::TooLarge);
         }
-        changed(caller.app_handle(), &loaded.id);
+        changed(app, &loaded.id);
         wake().notify_one();
         Ok(id)
     }
     .await;
     log("schedule_send", outcome.is_ok());
-    outcome.map_err(Into::into)
+    outcome
+}
+
+/// Schedules a message the AI tools built (`mail_send_later`), the same way as
+/// `mail_schedule_send`.
+#[cfg(feature = "work-product")]
+pub(crate) async fn schedule_draft(
+    app: &tauri::AppHandle,
+    account: String,
+    draft: &Draft,
+    send_at: u32,
+) -> Result<(), MailErrorV1> {
+    let _permit = ADMISSION.try_acquire().map_err(|_| MailErrorV1::Busy)?;
+    schedule_message(app, account, stored_form(draft), send_at)
+        .await
+        .map(drop)
+        .map_err(Into::into)
+}
+
+/// A built message in the form that is stored. The AI tools make neither an
+/// invitation answer nor a signed or encrypted message.
+#[cfg(feature = "work-product")]
+fn stored_form(draft: &Draft) -> MailDraftV1 {
+    use base64::Engine as _;
+    let addresses = |list: &[zephium_mail::model::Address]| {
+        list.iter()
+            .map(|address| MailAddressV1 {
+                name: address.name.clone(),
+                email: address.email.clone(),
+            })
+            .collect()
+    };
+    MailDraftV1 {
+        to: addresses(&draft.to),
+        cc: addresses(&draft.cc),
+        bcc: addresses(&draft.bcc),
+        subject: draft.subject.clone(),
+        text: draft.text.clone(),
+        html: draft.html.clone(),
+        attachments: draft
+            .attachments
+            .iter()
+            .map(|attachment| MailOutgoingAttachmentV1 {
+                filename: attachment.filename.clone(),
+                content_type: attachment.content_type.clone(),
+                data_base64: base64::engine::general_purpose::STANDARD.encode(&attachment.data),
+            })
+            .collect(),
+        in_reply_to: draft.in_reply_to.clone(),
+        references: draft.references.clone(),
+        calendar: None,
+        protection: None,
+    }
 }
 
 /// Every scheduled message, soonest first.
@@ -401,6 +466,28 @@ mod tests {
             (0..6).map(retry_after).collect::<Vec<_>>(),
             vec![60, 120, 240, 480, 960, 960]
         );
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn a_built_message_is_stored_as_it_would_be_sent() {
+        let built = Draft {
+            to: vec![zephium_mail::model::Address {
+                name: None,
+                email: "a@example.test".to_owned(),
+            }],
+            subject: "Hi".to_owned(),
+            text: "line\n".to_owned(),
+            attachments: vec![zephium_mail::model::OutgoingAttachment {
+                filename: "a.txt".to_owned(),
+                content_type: "text/plain".to_owned(),
+                data: vec![0, 1, 255],
+            }],
+            in_reply_to: Some("x@y".to_owned()),
+            references: vec!["x@y".to_owned()],
+            ..Draft::default()
+        };
+        assert_eq!(draft_in(&stored_form(&built)).ok(), Some(built));
     }
 
     #[test]
