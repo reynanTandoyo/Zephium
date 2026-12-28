@@ -28760,8 +28760,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1447-claude): done — close() keeps a running reply and its marks; old stop-on-close test replaced; five closed-panel tests added, not yet run (TEST).
 
 ### T-1448 · Closed panel 2: a yes that comes late asks again instead of failing
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1448-claude
+- claimed: 2026-12-28T20:37+01:00
+- session: ece58555-85c7-4652-bc8d-830e08c6e4f1
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1440
 - why: A yes for sending or deleting is valid for 2 minutes. With a closed panel the person often answers later and would only see a refusal.
