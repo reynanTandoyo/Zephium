@@ -29054,6 +29054,36 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): done — Checklist ask-long.mjs is written. The checks themselves run in LIVE_TEST of this cycle; a fault found there gets its own task.
 
+### T-1454 · Mail folder counts stay old after mails are moved or deleted, so the AI calls a full folder empty
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-28T22:31+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P1 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-1444
+- why: reynan, 2026-12-28: Ask Zephium says my folders are empty although they hold mail. Showing the total (T-1442) does not help while the saved total is old.
+- summary: After mails are moved or deleted, Zephium keeps the old number of mails for the folders until the next full mail refresh. The AI reads the old number and says a folder with 16 mails is empty.
+- files: desktop/src/mail.rs,desktop/src/mcp_server/tools/mail.rs,scripts/fork/live/checklists/ask-long.mjs
+- read: crates/zephium-mail/src/engine.rs
+- problem: mail_move, mail_delete and move_to()/DeleteForGood of the AI tools remove the rows from the cache and announce it, but never count the folders again; only refresh_folders() does. ask_folders() reads the saved list only.
+- steps:
+  1. mail.rs: after every move or delete count the folders involved again in the background with engine.label_counts() and save only unread and total (never uid_next: an Inbox count would hide new mail from classify()), then announce Counts.
+  2. The folder list for the AI (FOLDERS tool) first refreshes from the server, bounded in time; other callers of ask_folders() stay on the saved list.
+  3. Tests: saving counts keeps uid_next; ask-long.mjs: compare the tools button only with the panel closed, no mail_sync after the move.
+- accept: ask-long.mjs passes without its own mail_sync after moving: checks 1 and 5 see the right numbers.
+- note (2026-12-28, reynan-claude): added
+
+### T-1455 · Outside AI app: a link that opens a new tab does nothing, but the app is told Done
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: ai-apps
+- why: DEC-144: opening ordinary links is normal use. Ask Zephium can do it, an outside app cannot.
+- summary: When an outside AI app clicks a link that opens a new tab, no tab opens and the page stays the same, yet the app reads 'Done'. In Ask Zephium the same link works.
+- read: scripts/fork/live/pages/ai-elements.html,docs/fork-ai-tools.md
+- problem: Live check 2026-12-28 with part 10 of scripts/fork/live/pages/ai-elements.html: browse_click answers Done, browse_read still shows the old page, no new tab exists.
+- accept: With part 10 of the test page an outside app reads the code 4711 and presses Confirm, or it is told clearly that the link opens a new tab and which address to open.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
