@@ -905,6 +905,7 @@ pub(crate) mod calls {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::mcp_server::tools::browse_act::Asked;
         use serde_json::json;
         use std::sync::Mutex;
         use zephium_core::mcp_server::McpAppKind;
