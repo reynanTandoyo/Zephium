@@ -10,6 +10,10 @@
 //! reminder stores), a note (the request the launcher sends) and a settings
 //! section (the UI command the menus send). Nothing opens one mail: a mail
 //! toast only shows the inboxes.
+//!
+//! `focus_timer` starts or stops a focus round with the `Command::Focus` the
+//! Focus card sends (`focus_control`). Without a length the setting
+//! `focus.minutes` counts, and the breaks are the setting `focus.breaks`.
 
 use serde_json::{json, Value};
 use tauri::Manager as _;
@@ -17,10 +21,11 @@ use zephium_app::{BrowserPage, Command};
 use zephium_calendar::jiff::{civil::Date, Span};
 use zephium_core::ids::ProfileId;
 use zephium_core::notes::{NoteCall, NoteError, NoteResponse};
+use zephium_ipc::FocusControl;
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
-    only_keys, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
-    ToolSpec,
+    only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
+    ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
@@ -32,6 +37,11 @@ const MAX_VIEW_CHARS: usize = 32;
 /// Longest calendar id or event uid asked for; the bound of an open request.
 const MAX_EVENT_CHARS: usize = 1024;
 const NOTE_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+/// The tool name of the focus timer.
+const FOCUS: &str = "focus_timer";
+/// The length of a focus round when the setting `focus.minutes` is missing or
+/// out of range: the Focus card's own fallback.
+const FOCUS_MINUTES_DEFAULT: u32 = 25;
 
 /// The settings pages of the frame (`PAGES` in `settings-state.svelte.ts`).
 const SECTIONS: &[&str] = &[
@@ -114,6 +124,79 @@ fn open_of(
         feature_gate(zephium_core::preferences::feature_enabled(stored, feature))?;
     }
     Ok((name, page))
+}
+
+/// The focus round `focus_timer` is asked for. The time feature is checked
+/// first. A start takes `minutes` (5 to 180), or else the setting
+/// `focus.minutes`, and the breaks of the setting `focus.breaks`, as the Focus
+/// card sends them. A stop takes no length.
+fn focus_of(
+    args: &Value,
+    stored: impl Fn(&str) -> Option<String>,
+) -> Result<FocusControl, ToolRefusal> {
+    feature_gate(zephium_core::preferences::feature_enabled(&stored, "time"))?;
+    if !only_keys(args, &["do", "minutes"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let given = |key: &str| args.get(key).is_some_and(|value| !value.is_null());
+    let action = str_arg(args, "do", 5).ok_or(ToolRefusal::Argument("do"))?;
+    let control = match action.as_str() {
+        "stop" if given("minutes") => return Err(ToolRefusal::Argument("minutes")),
+        "stop" => FocusControl::Stop,
+        "start" => {
+            let minutes = if given("minutes") {
+                let asked = uint_arg(
+                    args,
+                    "minutes",
+                    u64::from(zephium_core::time::MIN_FOCUS_MINUTES),
+                    u64::from(zephium_core::time::MAX_FOCUS_MINUTES),
+                )
+                .ok_or(ToolRefusal::Argument("minutes"))?;
+                u32::try_from(asked).map_err(|_| ToolRefusal::Argument("minutes"))?
+            } else {
+                stored("focus.minutes")
+                    .and_then(|value| value.parse::<u32>().ok())
+                    .filter(|minutes| {
+                        (u32::from(zephium_core::time::MIN_FOCUS_MINUTES)
+                            ..=u32::from(zephium_core::time::MAX_FOCUS_MINUTES))
+                            .contains(minutes)
+                    })
+                    .unwrap_or(FOCUS_MINUTES_DEFAULT)
+            };
+            FocusControl::Start {
+                minutes,
+                breaks: stored("focus.breaks").as_deref() == Some("true"),
+            }
+        }
+        _ => return Err(ToolRefusal::Argument("do")),
+    };
+    // The same check the focus_control command makes.
+    if control.validate() {
+        Ok(control)
+    } else {
+        Err(ToolRefusal::Argument("minutes"))
+    }
+}
+
+/// The preview rows of a focus round; the length and the breaks are the only
+/// text in them.
+fn focus_rows(control: &FocusControl) -> Vec<(String, String)> {
+    match control {
+        FocusControl::Start { minutes, breaks } => vec![
+            ("Action".to_owned(), "Start".to_owned()),
+            ("Minutes".to_owned(), minutes.to_string()),
+            (
+                "Breaks".to_owned(),
+                if *breaks {
+                    "Yes".to_owned()
+                } else {
+                    "No".to_owned()
+                },
+            ),
+        ],
+        // The only other control this tool makes is a stop.
+        _ => vec![("Action".to_owned(), "Stop".to_owned())],
+    }
 }
 
 /// What inside the view is to be shown.
@@ -234,15 +317,44 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         &["view"],
         Source::Browser,
         Risk::Change,
-    )]
+    ),
+    spec(
+        FOCUS,
+        "Start or stop the focus round of the app's Focus timer. A start takes a length from 5 to 180 minutes; without one, the length in Settings counts. Stop ends the running round.",
+        json!({
+            "do": {
+                "type": "string",
+                "enum": ["start", "stop"],
+                "description": "Start a focus round, or stop the running one."
+            },
+            "minutes": {
+                "type": "integer",
+                "minimum": zephium_core::time::MIN_FOCUS_MINUTES,
+                "maximum": zephium_core::time::MAX_FOCUS_MINUTES,
+                "description": "With start: the length of the round in minutes."
+            }
+        }),
+        &["do"],
+        Source::Browser,
+        Risk::Change,
+    ),
+    ]
 }
 
-pub(super) const ROWS: &[Row] = &[Row {
-    group: "app_control",
-    action: "open",
-    inner: OPEN,
-    outside: false,
-}];
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "app_control",
+        action: "open",
+        inner: OPEN,
+        outside: false,
+    },
+    Row {
+        group: "app_control",
+        action: "focus",
+        inner: FOCUS,
+        outside: false,
+    },
+];
 
 pub(crate) struct AppViewsTools {
     app: tauri::AppHandle,
@@ -305,15 +417,20 @@ impl AppViewsTools {
             .ok_or(ToolRefusal::NotFound)
     }
 
-    fn show_page(&self, page: Option<BrowserPage>) -> Result<(), ToolRefusal> {
+    /// Sends one command to the shell; an admitted command counts as sent.
+    fn send(&self, command: Command) -> Result<(), ToolRefusal> {
         let shell = self
             .app
             .try_state::<zephium_app::Handle>()
             .ok_or(ToolRefusal::Unavailable)?;
-        crate::dispatch_operation(&self.app, &shell, Command::ShowBrowserPage(page))
+        crate::dispatch_operation(&self.app, &shell, command)
             .accepted
             .then_some(())
             .ok_or(ToolRefusal::Unavailable)
+    }
+
+    fn show_page(&self, page: Option<BrowserPage>) -> Result<(), ToolRefusal> {
+        self.send(Command::ShowBrowserPage(page))
     }
 }
 
@@ -328,6 +445,15 @@ impl AppTools for AppViewsTools {
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
             private_now()?;
+            if request.name == FOCUS {
+                let control = focus_of(&request.args, crate::app_setting)?;
+                return Ok(ToolPreview {
+                    label: "Focus timer".to_owned(),
+                    rows: focus_rows(&control),
+                    body: None,
+                    items: 1,
+                });
+            }
             if request.name != OPEN {
                 return Err(ToolRefusal::Invalid);
             }
@@ -349,6 +475,24 @@ impl AppTools for AppViewsTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             private_now()?;
+            if request.name == FOCUS {
+                let control = focus_of(&request.args, crate::app_setting)?;
+                let content = match &control {
+                    FocusControl::Start { minutes, .. } => {
+                        format!("Asked the focus timer to start a round of {minutes} minutes.")
+                    }
+                    _ => "Asked the focus timer to stop.".to_owned(),
+                };
+                // The focus_control command refuses a new round while the app closes.
+                if crate::shutdown_started(&self.app) {
+                    return Err(ToolRefusal::Unavailable);
+                }
+                self.send(Command::Focus(control))?;
+                return Ok(ToolOutput {
+                    content,
+                    undo: None,
+                });
+            }
             if request.name != OPEN {
                 return Err(ToolRefusal::Invalid);
             }
@@ -514,17 +658,24 @@ mod tests {
         );
     }
 
+    /// The spec of the tool named `name`.
+    fn spec_of(name: &str) -> ToolSpec {
+        tool_specs()
+            .into_iter()
+            .find(|spec| spec.def.name == name)
+            .expect("spec")
+    }
+
     #[test]
     fn app_open_is_a_closed_change_in_the_browser_source() {
-        let specs = tool_specs();
-        assert_eq!(specs.len(), 1);
-        assert_eq!(specs[0].def.name, OPEN);
-        assert_eq!(specs[0].risk, Risk::Change);
-        assert_eq!(specs[0].source, Source::Browser);
-        assert_eq!(specs[0].def.schema["additionalProperties"], json!(false));
-        assert_eq!(specs[0].def.schema["required"], json!(["view"]));
+        let spec = spec_of(OPEN);
+        assert_eq!(spec.def.name, OPEN);
+        assert_eq!(spec.risk, Risk::Change);
+        assert_eq!(spec.source, Source::Browser);
+        assert_eq!(spec.def.schema["additionalProperties"], json!(false));
+        assert_eq!(spec.def.schema["required"], json!(["view"]));
         assert_eq!(
-            specs[0].def.schema["properties"]["view"]["enum"]
+            spec.def.schema["properties"]["view"]["enum"]
                 .as_array()
                 .map(Vec::len),
             Some(VIEWS.len())
@@ -532,12 +683,214 @@ mod tests {
     }
 
     #[test]
-    fn the_row_puts_app_open_in_app_control_for_ask_only() {
-        assert_eq!(ROWS.len(), 1);
+    fn focus_timer_is_a_closed_change_in_the_browser_source() {
+        let spec = spec_of(FOCUS);
+        assert_eq!(spec.def.name, FOCUS);
+        assert_eq!(spec.risk, Risk::Change);
+        assert_eq!(spec.source, Source::Browser);
+        assert_eq!(spec.def.schema["additionalProperties"], json!(false));
+        assert_eq!(spec.def.schema["required"], json!(["do"]));
+        assert_eq!(
+            spec.def.schema["properties"]["do"]["enum"],
+            json!(["start", "stop"])
+        );
+        assert_eq!(
+            spec.def.schema["properties"]["minutes"]["minimum"],
+            json!(5)
+        );
+        assert_eq!(
+            spec.def.schema["properties"]["minutes"]["maximum"],
+            json!(180)
+        );
+    }
+
+    #[test]
+    fn the_rows_put_both_tools_in_app_control_for_ask_only() {
+        assert_eq!(tool_specs().len(), 2);
+        assert_eq!(ROWS.len(), 2);
         assert_eq!(ROWS[0].group, "app_control");
         assert_eq!(ROWS[0].action, "open");
         assert_eq!(ROWS[0].inner, OPEN);
         assert!(!ROWS[0].outside);
+        assert_eq!(ROWS[1].group, "app_control");
+        assert_eq!(ROWS[1].action, "focus");
+        assert_eq!(ROWS[1].inner, FOCUS);
+        assert!(!ROWS[1].outside);
+    }
+
+    /// The stored settings a focus round reads: its length and its breaks.
+    fn focus_settings(
+        minutes: &'static str,
+        breaks: &'static str,
+    ) -> impl Fn(&str) -> Option<String> {
+        move |key: &str| match key {
+            "focus.minutes" => Some(minutes.to_owned()),
+            "focus.breaks" => Some(breaks.to_owned()),
+            _ => None,
+        }
+    }
+
+    fn start(minutes: u32, breaks: bool) -> FocusControl {
+        FocusControl::Start { minutes, breaks }
+    }
+
+    #[test]
+    fn a_start_takes_the_length_asked_or_the_setting() {
+        assert_eq!(
+            focus_of(&json!({"do": "start"}), nothing_stored),
+            Ok(start(25, false))
+        );
+        assert_eq!(
+            focus_of(&json!({"do": "start"}), focus_settings("45", "true")),
+            Ok(start(45, true))
+        );
+        assert_eq!(
+            focus_of(
+                &json!({"do": "start", "minutes": 90}),
+                focus_settings("45", "true")
+            ),
+            Ok(start(90, true))
+        );
+        assert_eq!(
+            focus_of(&json!({"do": "start", "minutes": 5}), nothing_stored),
+            Ok(start(5, false))
+        );
+        assert_eq!(
+            focus_of(&json!({"do": "start", "minutes": 180}), nothing_stored),
+            Ok(start(180, false))
+        );
+        assert_eq!(
+            focus_of(
+                &json!({"do": "start", "minutes": null}),
+                focus_settings("45", "false")
+            ),
+            Ok(start(45, false))
+        );
+    }
+
+    #[test]
+    fn a_setting_out_of_range_or_not_a_number_falls_back_to_the_default_length() {
+        for minutes in ["400", "4", "x", ""] {
+            assert_eq!(
+                focus_of(&json!({"do": "start"}), focus_settings(minutes, "false")),
+                Ok(start(25, false)),
+                "{minutes}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_length_outside_five_to_180_or_not_a_whole_number_is_refused_by_name() {
+        for args in [
+            json!({"do": "start", "minutes": 4}),
+            json!({"do": "start", "minutes": 181}),
+            json!({"do": "start", "minutes": 0}),
+            json!({"do": "start", "minutes": -5}),
+            json!({"do": "start", "minutes": 25.5}),
+            json!({"do": "start", "minutes": "25"}),
+            json!({"do": "start", "minutes": true}),
+        ] {
+            assert_eq!(
+                focus_of(&args, nothing_stored),
+                Err(ToolRefusal::Argument("minutes")),
+                "{args}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stop_takes_no_length_and_do_must_be_start_or_stop() {
+        assert_eq!(
+            focus_of(&json!({"do": "stop"}), nothing_stored),
+            Ok(FocusControl::Stop)
+        );
+        assert_eq!(
+            focus_of(&json!({"do": "stop", "minutes": 25}), nothing_stored),
+            Err(ToolRefusal::Argument("minutes"))
+        );
+        assert_eq!(
+            focus_of(&json!({}), nothing_stored),
+            Err(ToolRefusal::Argument("do"))
+        );
+        for action in ["skip", "allow", "Start", "pause", ""] {
+            assert_eq!(
+                focus_of(&json!({ "do": action }), nothing_stored),
+                Err(ToolRefusal::Argument("do")),
+                "{action}"
+            );
+        }
+        for args in [
+            json!({"do": 5}),
+            json!({"do": null}),
+            json!({"do": "x".repeat(20)}),
+        ] {
+            assert_eq!(
+                focus_of(&args, nothing_stored),
+                Err(ToolRefusal::Argument("do")),
+                "{args}"
+            );
+        }
+        assert_eq!(
+            focus_of(&json!({"do": "start", "breaks": true}), nothing_stored),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_start_or_a_stop_is_refused_as_disabled_when_the_time_feature_is_off() {
+        for args in [json!({"do": "start"}), json!({"do": "stop"})] {
+            assert_eq!(
+                focus_of(&args, only_off("time.enabled")),
+                Err(ToolRefusal::Disabled),
+                "{args}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_preview_names_the_action_and_the_length() {
+        assert_eq!(
+            focus_rows(&start(25, false)),
+            vec![
+                ("Action".to_owned(), "Start".to_owned()),
+                ("Minutes".to_owned(), "25".to_owned()),
+                ("Breaks".to_owned(), "No".to_owned()),
+            ]
+        );
+        assert_eq!(
+            focus_rows(&FocusControl::Stop),
+            vec![("Action".to_owned(), "Stop".to_owned())]
+        );
+    }
+
+    #[test]
+    fn no_setting_about_security_permissions_or_the_ai_is_in_ask_may_use() {
+        const FORBIDDEN: &[&str] = &[
+            "ai.",
+            "ask.",
+            "assist",
+            "mcp",
+            "permission",
+            "password",
+            "account",
+            "key",
+            "token",
+            "secret",
+            "sign",
+            "site",
+            "extension",
+            "blocker",
+            "privacy",
+            "security",
+            "private",
+            "clear",
+            "history",
+        ];
+        for key in super::super::settings::ASK_MAY_USE {
+            for &word in FORBIDDEN {
+                assert!(!key.contains(word), "{key} has {word}");
+            }
+        }
     }
 
     #[test]
