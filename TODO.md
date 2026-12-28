@@ -29413,10 +29413,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1525 · Mailboxes tab: each account's header is the shared account row
-- status: claimed
+- status: done
 - owner: phase-T-1525-claude
-- claimed: 2026-12-29T00:29+01:00
-- session: e723a3f1-9426-4403-b861-5cf6ca5682b7
 - priority: P2 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
@@ -29432,7 +29430,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Update tests that relied on removed classes (.name becomes strong); keep every behaviour assertion.
 - accept: Header shows provider logo with colour dot, name, address and kind, chevron; arrows, badge and collapsing work as before.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettingsSections.component.test.ts src/features/mail/tests/MailSettings.component.test.ts src/features/mail/tests/AccountEditorSignIn.component.test.ts src/features/mail/tests/AccountEditorLayout.component.test.ts
+- commit: df817e8a8bb2d7e3d8d105e6252981dd3933c3e4
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1525-claude): verify deferred
+- note (2026-12-29, phase-T-1525-claude): done — Mailboxes header is the shared AccountRow (T-1523): the order arrows go in its leading snippet (only with two or more accounts) and the sign-in badge in its badge snippet; the account card has no border or radius, and an open header keeps a divider. Test: the colour dot check now uses the shared mark, and a new test checks the shared row and the divider. Verified in CODE by prettier only; vitest runs in TEST via phase land.
 
 ### T-1526 · Mailboxes tab: one card, add row last, two settings as normal groups
 - status: open
