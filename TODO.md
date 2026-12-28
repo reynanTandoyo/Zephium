@@ -25906,8 +25906,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1350-claude): done — Tools (name | card title | class | row | undo): mail_folder_create | Create folder | Change | mail_manage create_folder | undo no; mail_folder_rename | Rename folder | Change | mail_manage rename_folder | undo no; mail_folder_mark_read | Mark folder as read | Change | mail_manage mark_folder_read | undo no. Named mail_folder_mark_read, not mail_folder_read, per coordinator decision (the reading-tool test would take mail_folder_read as a reading tool). mail_folders is missing in adapters() in desktop/src/assist_tools/contract_tests.rs, left alone per coordinator; T-1417 adds it, until then every_row_and_every_tool_fit_together fails. Code: mail_ask_folders.rs holds ask_create_folder, ask_rename_folder and ask_mark_folder_read, with ask_permit (a local copy of ask_tools::permit, since ask_tools needs work-product); the three commands keep gate() and call them; mod ask_folders is pub(crate) in mail.rs. Files: the three listed files only. Not run: no compile or test in CODE; the verify runs in TEST. Mark folder read is one engine call, so Stop cannot interrupt it and it has no undo.
 
 ### T-1351 · AI in Mail: delete a folder, always with a question
-- status: blocked
-- owner: —
+- status: claimed
+- owner: phase-T-1351-claude
+- claimed: 2026-12-28T04:30+01:00
+- session: 0cb6105e-4e58-4b0e-824b-d41d7831cab3
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1282
 - why: Deleting a folder takes its mails with it.
@@ -25929,6 +25931,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1351-claude): stuck — land conflict: desktop/src/mail.rs
+- note (2026-12-28, phase-T-1351-claude): unblocked — re-dispatched after the land conflict was resolved
 
 ### T-1352 · AI in Mail: snooze, end a snooze, list snoozed mails
 - status: open
@@ -26800,8 +26803,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): done — Test page with nine parts and the table in docs/fork-ai-tools.md. Works with both connections: date field, own calendar, late content. Missing: upload, slider, drag, hover, frame, pop-up; the engine can press keys but no step uses it.
 
 ### T-1384 · AI on web pages: keys, hover, drag and sliders
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1384-claude
+- claimed: 2026-12-28T04:30+01:00
+- session: e80d2e80-8aa9-4045-bda1-fa6a93ccdeeb
 - priority: P1 · difficulty: 3 · type: feature · area: browser
 - milestone: T-1289
 - why: The probe says which are missing.
