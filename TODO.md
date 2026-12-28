@@ -26083,8 +26083,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1356-claude): done — Code and tests written in CODE; cargo tests not run in CODE (verify runs in TEST). rustfmt --check passes on the three files. Files: desktop/src/assist_tools/mail_later.rs, desktop/src/mail_scheduled.rs (time_ok now pub(crate); command bodies moved to scheduled_list, listed, reschedule_message, cancel_scheduled_message), desktop/src/mail_ask_later.rs (ask_scheduled, ask_scheduled_one, ask_reschedule, ask_cancel_scheduled). mail.rs unchanged. New tools, one line each: mail_scheduled | List scheduled mail | ReadPrivate | mail_look scheduled | undo no. mail_reschedule | Move scheduled mail | Change | mail_manage reschedule | undo no. mail_cancel_scheduled | Cancel scheduled mail | Change | mail_manage cancel_scheduled | undo no. All three have outside true. The reschedule and cancel cards show Recipient (To addresses), Subject and Time, as the brief asks; fork rule 5 says no mail text, so the subject is a deliberate exception. Open for the closing task: cancel removes the draft for good, which fork rule 6 would make Destructive; the brief sets Change and this follows the brief. Budget risk: the mail_look and mail_manage groups gain actions, so each_outside_connection_fits_its_budget in contract_tests may need a look in TEST.
 
 ### T-1357 · AI in Mail: send later
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1357-claude
+- claimed: 2026-12-28T06:11+01:00
+- session: 00ee4659-5af2-4f2a-894d-7ecfd9d8bb00
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1283
 - why: It is in the approved list; planning is sending.
@@ -26104,6 +26106,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, reynan-claude): Orchestrator: mail_cancel_scheduled (mail_later.rs, landed by T-1356) removes the written mail for good, so make it Destructive in this task: it then always asks. Move its row to the group that holds the tools that always ask, mail_delete, action cancel_scheduled, and say in its card and description that the text of the mail is deleted. Adjust its tests.
 
 ### T-1284 · AI in Mail 3: attachments, contacts, rules, saved searches and search on the server
 - status: open
@@ -26824,8 +26827,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): dropped — done by T-1406 (note_delete and task_delete with undo); T-1331 gives them their rows
 
 ### T-1289 · AI in the browser 3: handle every kind of page element
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: browser
 - milestone: T-1279
 - goal: Each of the eight test pages is completed by both connections, or the document says plainly why not.
@@ -26833,8 +26836,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: On a page the AI can click, fill, select, check, scroll, expand and submit. Outside apps can only open, read, scroll, click, type and select.
 - depends: T-1281,T-1292
 - accept: Each of the eight test pages is completed by both connections, or the document says plainly why not.
+- commit: b43a6d42b
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1383, T-1384, T-1385, T-1386
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1383 · AI on web pages: probe with eight test pages
 - status: done
@@ -27975,6 +27981,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: bookmark_remove is class Change with undo after T-1420: take it out of ALWAYS_ASKS and add no delete name for it.
 - note (2026-12-28, reynan-claude): adapters() and grouped_specs() also lack downloads::tool_specs(), spaces and saved (reading_list*). reading_tools_are_read_or_read_private takes every name with list or read as a reading tool: reading_list_add, reading_list_read and reading_list_remove are changes, so make is_reading() exact for these three names; do not loosen it for others. mail_folder_delete belongs in ALWAYS_ASKS.
 - note (2026-12-28, reynan-claude): The browser connection seems to have 13 tools by a count of the source, the limit is 12 (CONNECTION_TOOLS). Count with contract_tests and put single tools into a group with actions; do not raise the limit. Also shorten the texts of act and browse_type (T-1384 made them longer) and app_open (its description repeats the list of views in the enum).
+- note (2026-12-28, reynan-claude): mail_cancel_scheduled is Destructive (mail_delete cancel_scheduled) after T-1357 and belongs in ALWAYS_ASKS.
 
 ### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
 - status: open
@@ -28037,10 +28044,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1421 · AI on web pages: hover, drag and ordinary sliders as real mouse steps
-- status: claimed
+- status: done
 - owner: phase-T-1421-claude
-- claimed: 2026-12-28T05:36+01:00
-- session: ddd6f2ea-dc88-4142-8cfa-275abccdaafb
 - priority: P2 · difficulty: 4 · type: feature · area: browser
 - milestone: T-1289
 - why: Menus that open on hover and things that are moved by dragging cannot be used by the AI yet (probe T-1383).
@@ -28057,10 +28062,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. When the engine cannot do one of the two safely, leave it out and write into docs/fork-ai-tools.md (Page elements) why.
 - accept: On the test page the hover menu opens and the dragged thing lands with both connections, or the document says plainly why not.
 - verify: cargo test -p zephium-agentic --lib --locked && cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
+- commit: b43a6d42ba83f0d756bef310bf9da82d2625ad13
+- by: Reynan Henry Tandoyo
 - final: Touches the safety-checked mouse path of the engine; cannot be cut into simple parts.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: an ordinary HTML slider (input type=range) is part of this task too: it ignores the script keys of T-1384, and set on a slider is refused today. Setting it to a number inside its own min and max through the page script (value plus input and change events, as Fill does for a date field) is the smallest way; try that first, it needs no mouse. Do the three parts one after the other and commit each: slider, hover, drag. When hover or drag needs more than the grammar in step 2, leave that part out and write why; do not hold back the others. Find where the compact script script lives with a search (scripts/compact-semantic-runtime.mjs).
 - note (2026-12-28, reynan-claude): Orchestrator: also bring the table Page elements in docs/fork-ai-tools.md up to date: keys and date fields work since T-1384, waiting since T-1385 (wait_text, wait_seconds); frames and pop-ups are a later task.
+- note (2026-12-28, phase-T-1421-claude): verify deferred
+- note (2026-12-28, phase-T-1421-claude): done — Slider DONE: an ordinary slider (input type=range) takes set in Ask and text in browse_type, only a number inside its min, max and steps; others are refused before any page event. The read now shows its live number. A slider a page scripts itself takes keys only. Shown in headless Chromium 156 with the real page script on ai-elements.html (part 4 done), not in the installed app. Hover and drag LEFT OUT: both reach the test page with real mouse events, but xtask/src/page_reader_boundary.rs forbids native input in the reader of a person's tab and fixes the person's step kinds to five; that file is not in this brief and is a safety rule, so reynan must decide. Reasons and next steps: docs/fork-ai-tools.md, Page elements (table updated). ALSO: T-1386 had pushed semantic-runtime-v1.js 624 bytes over its fixed 216 KiB limit, so a zephium-agentic test would have failed in TEST; repeated code folded, limit unchanged, about 370 bytes free. Clippy for the 5 changed crates and fmt pass; no tests run (CODE). eval/agentic-browsing/semantic-runtime-smoke-v1.js was not run and should be, because the page script was refactored.
 
 ### T-1422 · AI in the browser: the page reader never reads sensitive sites
 - status: done
