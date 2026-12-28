@@ -4619,6 +4619,119 @@ pub(crate) mod ask_tools {
         outcome.map_err(Into::into)
     }
 
+    /// The folders Gmail keeps for itself. A person cannot create a label there.
+    const GMAIL_ROOTS: [&str; 2] = ["[Gmail]/", "[Google Mail]/"];
+    /// The names of All Mail under those roots, in English and German. The
+    /// server's `\All` attribute is not kept, so the name is all there is.
+    const GMAIL_ALL_MAIL: [&str; 2] = ["All Mail", "Alle Nachrichten"];
+
+    fn is_gmail(account: &Account) -> bool {
+        account_kind(&account.auth) == "gmail"
+            || ["imap.gmail.com", "imap.googlemail.com"]
+                .iter()
+                .any(|host| account.imap.host.eq_ignore_ascii_case(host))
+    }
+
+    /// The All Mail folder to move to when `label` is taken off. `folders` are
+    /// the selectable folders with their role. `label` must be one of them,
+    /// without a role and not one of Gmail's own (`InvalidInput`); without an
+    /// All Mail folder nothing can be done (`Unsupported`).
+    fn unlabel_target(label: &str, folders: &[(&str, FolderRole)]) -> Result<String, MailError> {
+        let own = |path: &str| GMAIL_ROOTS.iter().any(|root| path.starts_with(root));
+        let is_label = !label.eq_ignore_ascii_case("INBOX")
+            && !own(label)
+            && folders
+                .iter()
+                .any(|(path, role)| *path == label && *role == FolderRole::Other);
+        if !is_label {
+            return Err(MailError::InvalidInput);
+        }
+        folders
+            .iter()
+            .map(|(path, _)| *path)
+            .find(|path| {
+                GMAIL_ROOTS.iter().any(|root| {
+                    path.strip_prefix(root)
+                        .is_some_and(|name| GMAIL_ALL_MAIL.contains(&name))
+                })
+            })
+            .map(str::to_owned)
+            .ok_or(MailError::Unsupported)
+    }
+
+    /// Takes the Gmail label `label` off messages listed in that folder
+    /// (T-1353). They are moved to All Mail, which on Gmail only removes the
+    /// label; nothing is removed from the mailbox. Answers like a move, so it
+    /// can be undone.
+    pub(crate) async fn ask_unlabel(
+        app: &tauri::AppHandle,
+        account: &str,
+        label: &str,
+        uids: &[u32],
+    ) -> Result<Option<(String, Vec<u32>)>, MailErrorV1> {
+        let _permit = permit()?;
+        let outcome = async {
+            folder_path_input(label)?;
+            if uids.is_empty() || uids.len() > ask::MAX_ASK_REFS || uids.contains(&0) {
+                return Err(MailError::InvalidInput);
+            }
+            let account = load_account(account).await?;
+            if !is_gmail(&account) {
+                return Err(MailError::Unsupported);
+            }
+            let id = account.id.clone();
+            let cached = db(move |cache| cache.folders(&id)).await?;
+            let folders: Vec<(&str, FolderRole)> = cached
+                .iter()
+                .filter(|record| record.selectable)
+                .map(|record| (record.path.as_str(), FolderRole::parse(&record.role)))
+                .collect();
+            let all_mail = unlabel_target(label, &folders)?;
+            move_noting(app, &account, label, uids, &all_mail).await
+        }
+        .await;
+        log("ask_unlabel", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
+    #[cfg(test)]
+    mod unlabel_tests {
+        use super::*;
+
+        const ALL: &str = "[Gmail]/All Mail";
+
+        #[test]
+        fn a_label_goes_to_all_mail_and_nothing_else_does() {
+            let folders = [
+                ("INBOX", FolderRole::Inbox),
+                ("Work", FolderRole::Other),
+                ("Work/2026", FolderRole::Other),
+                ("Bin", FolderRole::Trash),
+                ("[Gmail]/Starred", FolderRole::Other),
+                (ALL, FolderRole::Other),
+            ];
+            for label in ["Work", "Work/2026"] {
+                assert_eq!(unlabel_target(label, &folders), Ok(ALL.to_owned()));
+            }
+            for refused in ["INBOX", "Bin", "[Gmail]/Starred", ALL, "Missing"] {
+                assert_eq!(
+                    unlabel_target(refused, &folders),
+                    Err(MailError::InvalidInput),
+                    "{refused}"
+                );
+            }
+        }
+
+        #[test]
+        fn without_all_mail_nothing_is_done() {
+            let folders = [("Work", FolderRole::Other), ("All Mail", FolderRole::Other)];
+            assert_eq!(
+                unlabel_target("Work", &folders),
+                Err(MailError::Unsupported)
+            );
+        }
+    }
+
     /// The saved flags of the named messages as `(uid, seen, flagged)`, in the
     /// order of `refs` (no network). A message not in the cache is left out.
     pub(crate) async fn ask_flag_state(
