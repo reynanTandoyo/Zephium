@@ -25906,10 +25906,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1350-claude): done — Tools (name | card title | class | row | undo): mail_folder_create | Create folder | Change | mail_manage create_folder | undo no; mail_folder_rename | Rename folder | Change | mail_manage rename_folder | undo no; mail_folder_mark_read | Mark folder as read | Change | mail_manage mark_folder_read | undo no. Named mail_folder_mark_read, not mail_folder_read, per coordinator decision (the reading-tool test would take mail_folder_read as a reading tool). mail_folders is missing in adapters() in desktop/src/assist_tools/contract_tests.rs, left alone per coordinator; T-1417 adds it, until then every_row_and_every_tool_fit_together fails. Code: mail_ask_folders.rs holds ask_create_folder, ask_rename_folder and ask_mark_folder_read, with ask_permit (a local copy of ask_tools::permit, since ask_tools needs work-product); the three commands keep gate() and call them; mod ask_folders is pub(crate) in mail.rs. Files: the three listed files only. Not run: no compile or test in CODE; the verify runs in TEST. Mark folder read is one engine call, so Stop cannot interrupt it and it has no undo.
 
 ### T-1351 · AI in Mail: delete a folder, always with a question
-- status: claimed
+- status: done
 - owner: phase-T-1351-claude
-- claimed: 2026-12-28T04:30+01:00
-- session: 0cb6105e-4e58-4b0e-824b-d41d7831cab3
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1282
 - why: Deleting a folder takes its mails with it.
@@ -25926,12 +25924,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The card names the number of mails; without a yes nothing happens.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- commit: 0d71c6b9ccb619904dc8fe55f31233842a0d9d7e
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1351-claude): stuck — land conflict: desktop/src/mail.rs
 - note (2026-12-28, phase-T-1351-claude): unblocked — re-dispatched after the land conflict was resolved
+- note (2026-12-28, phase-T-1351-claude): verify deferred
+- note (2026-12-28, phase-T-1351-claude): done — Tool (name | card title | class | row | undo): mail_folder_delete | Delete folder | Destructive | mail_delete folder | undo no. Code: mail_ask_folders.rs has ask_folder_impact and ask_delete_folder (bodies moved from mail_folder_delete_impact and mail_delete_folder; both commands keep gate() and call them). mail_folders.rs adds the tool: the card shows Folder, Messages, Subfolders and items = messages, at least 1; a special folder (role in the saved list) is refused without a count, a folder with subfolders without with_subfolders is refused with the count shown, and the run answers the same text. In mail.rs the five folder commands use drop(gate(...)?) as on main. Files: the three listed files only. Checks: rustfmt and cargo fmt --check clean; phase land --check (cargo check --all-targets) passed. Not run: no tests in CODE; the verify runs in TEST. Known: every_row_and_every_tool_fit_together flags mail_folder_delete until T-1417 adds it to ALWAYS_ASKS. Folder delete is one server call per folder, so Stop cannot interrupt it mid-folder; no undo.
 
 ### T-1352 · AI in Mail: snooze, end a snooze, list snoozed mails
 - status: open
@@ -26821,7 +26823,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: New steps for both connections.
 - final: Input into foreign pages with a safety check for each step; what is needed is known only after the probe.
 - depends: T-1383
-- files: crates/zephium-page-assist/src/actions.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,crates/zephium-work-composition/src/page_assist/tools.rs
+- files: crates/zephium-engine/src/page_reader.rs,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/readout.rs,crates/zephium-work-composition/src/page_assist/steps.rs,crates/zephium-work-composition/src/page_assist/tools.rs,desktop/src/mcp_server/tools/browse.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,desktop/src/page_assist.rs,desktop/src/reader.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. Only what the probe shows as missing. Verbs press (a closed list of keys), hover, drag (from, to) and set (sliders and date fields).
