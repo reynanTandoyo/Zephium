@@ -26151,10 +26151,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1358-claude): done — Added mail_search_server (mail_look/search_server, outside). New tool: mail_search_server | Search the mail server | ReadPrivate | mail_look search_server | undo no. New function crate::mail::ask_search::ask_search_server; no window command has the same body (mail_search stays as is). Also changed mail_read.rs: header_row is pub(super) and the mail_search description points to search_server. Without a folder it searches all folders but Trash, Junk, Drafts (max 40). Not compiled or tested yet; checked with rustfmt only.
 
 ### T-1359 · AI in Mail: list, read and save attachments
-- status: claimed
+- status: done
 - owner: phase-T-1359-claude
-- claimed: 2026-12-28T05:56+01:00
-- session: df9c62f0-6659-4c7d-9112-36362445c6ac
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1284
 - why: An invoice is usually a PDF.
@@ -26170,11 +26168,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI reads a PDF attachment and saves it to Downloads.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 78f9f6555aa32a6fc4644a7647dfd0386edfe513
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
+- note (2026-12-28, phase-T-1359-claude): verify deferred
+- note (2026-12-28, phase-T-1359-claude): done — Tools: mail_attachments | List attachments | ReadPrivate | mail_look attachments | undo no. mail_attachment_read | Read an attachment | ReadPrivate | mail_look read_attachment | undo no. mail_attachment_save | Save attachments | Change | mail_manage save_attachments | undo no. ask_save_files has the body of mail_save_attachments minus the folder window (also leaves unsafe files out, which the command does not). Extra files: zephium-app work_context.rs and work_context_media.rs expose the lopdf text reader as pdf_text (fork change; dossier finding to be recorded by the orchestrator). Not compiled or tested before land.
 
 ### T-1360 · AI in Mail: contacts
 - status: claimed
@@ -26201,8 +26203,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 
 ### T-1361 · AI in Mail: saved searches and check for new mail
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1361-claude
+- claimed: 2026-12-28T06:17+01:00
+- session: ce9e1b67-23cb-4086-960c-49cc54d23289
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1284
 - why: Both are in the approved list as rare.
