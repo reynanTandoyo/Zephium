@@ -29124,22 +29124,56 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With one profile there is no 'This window'; a person who does not know profiles understands from the page what they are for.
 - note (2026-12-28, reynan-claude): added
 
-### T-1458 · Edit Profile: use Zephium's own colours, and replace the cartoon-like icons
+### T-1458 · Edit Profile: use Zephium's own colours and 12 new abstract icons
 - status: open
 - owner: —
 - priority: P3 · difficulty: 3 · type: ux · area: modes
 - why: reynan, 2026-12-28: we have our own colours, why use this old stale colour? And those icons look like a cartoon.
 - summary: The profile picture has its own ten fixed colours and sixteen small icons from the original Zephium. Mail and Calendar already use Zephium's own colour picker with the person's own colours; the profile should too.
-- files: frame/src/features/settings/components/profiles/AvatarPicker.svelte,frame/src/shared/ui/ProfileAvatar/ProfileAvatar.svelte,frame/src/shared/ui/ProfileAvatar/index.ts,crates/zephium-core/src/profiles.rs
+- files: frame/src/features/settings/components/profiles/AvatarPicker.svelte, frame/src/shared/ui/ProfileAvatar/ProfileAvatar.svelte, frame/src/shared/ui/ProfileAvatar/index.ts, crates/zephium-core/src/profiles.rs, docs/fork-profile-icons.svg
 - read: frame/src/shared/ui/SwatchPicker/SwatchPicker.svelte,frame/src/domain/colours/colours.svelte.ts,frame/src/features/mail/components/AccountEditor.svelte,frame/src/domain/profiles/avatar.ts,docs/fork-ui-rules.md
 - problem: AvatarPicker.svelte draws AVATAR_COLORS (10) by number and the profile stores that number, not a colour value, so the own colours cannot be chosen. AVATAR_SYMBOLS are 16 hugeicons, stored by position.
-- fix: Colours: the shared SwatchPicker, and a colour value stored beside the old number so saved profiles keep their colour. Icons, open question for reynan: recommended is to leave them out and keep the letter and a photo; the other way is a calmer icon set.
+- fix: Colours: the shared SwatchPicker, and a colour value stored beside the old number so saved profiles keep their colour. Icons: the 16 old ones go (reynan, 2026-12-28), the 12 of docs/fork-profile-icons.svg come.
 - steps:
-  1. Ask reynan about the icons before planning the code.
-  2. Store an optional colour value for a profile; old saved numbers keep working.
-  3. AvatarPicker.svelte: SwatchPicker instead of the ten dots; icons as decided. A profile that already has an icon keeps a sensible picture.
-  4. The picture is also drawn in the sidebar, the profile menu and Work: check all of them.
+  1. Store an optional colour value for a profile; old saved numbers keep working.
+  2. AvatarPicker.svelte: SwatchPicker instead of the ten dots.
+  3. Replace AVATAR_SYMBOLS by the 12 icons of docs/fork-profile-icons.svg under new stored numbers; a profile with an old icon shows its letter.
+  4. The picture is also drawn in the sidebar, the profile menu and Work: check all of them, large and small, light and dark.
+  5. Upstream files: small edits, record a Fork change finding.
 - accept: The profile colour can be any colour of Zephium's own list, also a custom one; existing profiles look as before until changed.
+- note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): files added: docs/fork-profile-icons.svg — reynan, 2026-12-28: remove the old icons, 12 new abstract, modern ones without a meaning. Drawn in docs/fork-profile-icons.svg (24x24, currentColor, depth by opacity; ids orbit to mosaic). The old 16 are stored by number 0 to 15: a profile that has one gets its letter, the new icons get new numbers.
+
+### T-1459 · Settings, Accounts: the tabs Accounts, Mailboxes and Calendars use one and the same style
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: ux · area: modes
+- why: reynan, 2026-12-28: these are under the same settings but they all look very different, please use the same style for all three.
+- summary: Three tabs of one page look like three different apps: plain rows in one card, outlined boxes in a card, filled boxes with buttons below. They should share one list style, one place for the add button and one way to write name, address and kind.
+- files: frame/src/features/accounts/components/AccountsList.svelte,frame/src/features/mail/components/MailSettings.svelte,frame/src/features/mail/components/AccountEditor.svelte,frame/src/features/calendar/components/AccountsPanel.svelte,frame/src/features/settings/components/sections/AccountsPage.svelte
+- read: docs/fork-ui-rules.md,frame/src/shared/ui
+- problem: Seen in reynan's three screenshots. Rows: no border / 1 px outline / own grey box. First line: address / name / name, second line in three patterns. Icon: provider logo / colour dot / none. Add: last row with a plus / white button on top / three buttons below, one white. Action: arrow / arrow / Remove. Notes: one in the card and one under it / none / none.
+- fix: The Accounts tab is the pattern: one card, plain rows with a thin line between, provider logo, name, below it address and kind, arrow at the end; the add row with a plus is always last. Mailboxes adds the colour dot and the order arrows, its two other settings become normal settings groups below. Calendars gets the arrow and has Remove inside; its three add choices move behind the one add row.
+- steps:
+  1. Look at the three tabs in the app in light and dark and list what each row must still be able to do.
+  2. One shared row and add row for accounts in shared/ui or features/accounts, used by all three tabs.
+  3. Move Mailboxes and Calendars over; nothing may get lost (DEC-086: each mail account stays its own collapsible section).
+  4. Switching the tab must not move the tabs or the card (docs/fork-ui-rules.md).
+  5. The panels are also shown inside Mail and Calendar: check them there.
+- accept: Side by side, the three tabs have the same card, rows, text sizes, icons and add row; every action of today still works.
+- note (2026-12-28, reynan-claude): added
+
+### T-1460 · Mail accounts: put the up and down arrows below each other
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: ux · area: mail
+- why: reynan, 2026-12-28: instead of ^ v side by side, isn't both of them in one column better?
+- summary: The arrows that change the order of the mail accounts stand side by side. Below each other they match the direction they move and take less room.
+- files: frame/src/features/mail/components/AccountEditor.svelte
+- steps:
+  1. AccountEditor.svelte, .order: one column, up above down, together centred in the row; each button at least 24 px high so it is easy to hit; the row keeps its height.
+  2. The focus still follows the moved account (orderBox).
+- accept: Up is above down, the row is as high as before, and both work with mouse and keyboard.
 - note (2026-12-28, reynan-claude): added
 
 ## Done
