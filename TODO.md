@@ -26820,10 +26820,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): done — Test page with nine parts and the table in docs/fork-ai-tools.md. Works with both connections: date field, own calendar, late content. Missing: upload, slider, drag, hover, frame, pop-up; the engine can press keys but no step uses it.
 
 ### T-1384 · AI on web pages: keys, hover, drag and sliders
-- status: claimed
+- status: done
 - owner: phase-T-1384-claude
-- claimed: 2026-12-28T04:30+01:00
-- session: e80d2e80-8aa9-4045-bda1-fa6a93ccdeeb
 - priority: P1 · difficulty: 3 · type: feature · area: browser
 - milestone: T-1289
 - why: The probe says which are missing.
@@ -26839,9 +26837,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests for the closed grammar and the classification.
 - accept: The parts for keys, hover, drag, slider and dates are done by both connections, or the document says why not.
 - verify: cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
+- commit: 62a5a9a9899a1720fad7559826a018af0ffe65b1
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
+- note (2026-12-28, phase-T-1384-claude): verify deferred
+- note (2026-12-28, phase-T-1384-claude): done — Ask Zephium act has press (enter, escape, up, down, left, right, home, end, page_up, page_down) and set (date, time or number). Enter is always the submit step and set is the fill step, so both pass their existing checks; password, code and payment fields stay refused. Outside apps: browse_type takes text or key; NO new tool, because the browser connection already seems to have 13 tools by a count of the source (limit 12), so T-1417 has no new name from here but should check that limit. Sliders are now readable (Role::Slider). NOT WORKING: an ordinary HTML slider still does not move. On a person's tab the page script sends script key events, which input type=range ignores, and the engine does not allow Fill on a slider; only sliders the page scripts itself react to keys. set on a slider is refused. This was read from the source, not tried live. No tests run yet (CODE); clippy for the 4 changed crates and fmt pass. Extra files: page_assist/port.rs, readout.rs, steps.rs, agent.rs, engine page_reader.rs, desktop page_assist.rs, reader.rs, mcp_server/tools/browse.rs. FOLLOW-UP engine task (hover, drag, native slider) must change: zephium-agentic src/semantic_action.rs (SemanticActionKind, SemanticActionIntent, BoundActionIntent, verification_matches), semantic.rs (SemanticOperationClass), semantic_wire.rs (allowed_operations: Fill for Slider), semantic_execute.rs (NativeRecipe), semantic_runtime.rs (semantic_action_kind_wire, wire fields, pinned digest), semantic_verify.rs, semantic_person.rs (PERSON_ACTION_KINDS), assets/semantic-runtime-v1.js (request check near line 469, operations near 1653, fillControlKind and FILL_FORMATS, press branch near 4416, pointerDown: script hover does not trigger CSS :hover) plus scripts/compact-semantic-runtime.mjs for the generated cdp files; exhaustive matches in agent_provider/*; zephium-engine platform/agent_semantic_cdp_protocol.rs (mouse grammar near line 860 allows only mousePressed and mouseReleased) and platform/windows/browse_reader.rs (uses the script path, not native input); then Verb in actions.rs with a second ref for drag, StepRequest in port.rs, steps.rs, agent.rs admissible, tools.rs, browse_act.rs, browse_classify.rs.
 
 ### T-1385 · AI on web pages: wait, embedded frames and pop-ups
 - status: open
@@ -27376,8 +27378,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1389-claude): done — app_open (Change, Source Browser, app_control open, outside false, undo no) shows browse or a full page (mail, calendar, work, notes, tasks, history, downloads, settings) through Command::ShowBrowserPage; a view of a switched-off feature is refused as Disabled. Bookmarks is NOT offered: BrowserPage has no bookmarks page (tool.bookmarks is a frame event), so it needs a BrowserPage in crates/zephium-app or a decision. New tool line: app_open | Open a view | Change | app_control open | undo no. Files changed: desktop/src/assist_tools/app_views.rs only. Formatted with rustfmt 2021 (check clean); cargo test not run in CODE. Expected failure: contract_tests every_row_and_every_tool_fit_together reports app_open as a row without a tool, because contract_tests adapters() does not list app_views (tab_* rows appear to have the same gap); the closing task adds those adapter entries.
 
 ### T-1390 · AI in the app: open a day, a mail, an event, a note or a settings page
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1390-claude
+- claimed: 2026-12-28T04:55+01:00
+- session: 6b9ec470-65eb-4f84-bd83-e28e566d5488
 - priority: P3 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1293
 - why: The view alone is often not enough.
