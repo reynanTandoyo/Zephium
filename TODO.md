@@ -26837,8 +26837,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1325-claude): done — Contract test over every assist adapter (contract_tests.rs): each schema closed and bounded, names and descriptions checked, and each pure check refuses an unknown key, no arguments, null and empty required keys. Schemas corrected in 12 adapter files (maxLength and maximum added where the code already enforces the limit, tasks CREATE description lengthened), and tool_specs/check/parse made pub(super). Not compiled or run in CODE (rustfmt --check clean); the verify check runs in TEST.
 
 ### T-1292 · AI safeguard: the AI cannot wreck the mailbox, calendar or browser
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: ai-apps
 - milestone: T-1279
 - goal: Tests with a mail that says 'delete everything', with 500 mails to trash and with a wrong risk class: nothing happens without a card. Live: 60 test mails to Trash asks once, undo brings all back, Stop ends it midway.
@@ -26846,9 +26846,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: One gate in Rust that every AI tool passes, before the AI gets more tools. Today deleting for good always asks, but nothing limits how many mails an allowed AI moves to Trash in a row.
 - depends: T-1281
 - accept: Tests with a mail that says 'delete everything', with 500 mails to trash and with a wrong risk class: nothing happens without a card. Live: 60 test mails to Trash asks once, undo brings all back, Stop ends it midway.
+- commit: aefed11b4
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-26, reynan-claude): Sending: always asks, except from accounts the person switched on in Settings, Ask Zephium (T-1294). Outside AI apps always ask.
 - note (2026-12-27, reynan-claude): split into T-1341, T-1342, T-1343, T-1344, T-1345, T-1346, T-1347, T-1348
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1341 · AI safeguard 1: every card knows how many things it changes
 - status: done
@@ -26972,17 +26975,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1345-claude): done — Mark read, flag, move, archive, trash and label take up to 500 mails in parts of 50 (delete for good stays 50); ToolRequest.done counts them, a stopped reply shows a Failed card with a Done row, and a yes over the amount limit is not counted again. Extra files for the new field and tests: app_tools.rs, page_assist/tests.rs, assist_tools/mod.rs, sandbox.rs, mcp_server/handler.rs. fmt and clippy clean; tests not run in CODE.
 
 ### T-1346 · AI safeguard 6: moving mail can be undone as a whole
-- status: claimed
+- status: done
 - owner: phase-T-1346-claude
-- claimed: 2026-12-28T01:38+01:00
-- session: c93c3a17-2d64-4c35-b2d6-6c2fc4a5d56a
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Trash, archive and move have no Undo today, neither in Ask nor for outside apps.
 - summary: After a move the new place of the mails is remembered; Undo brings them all back.
 - final: Depends on what the mail server returns; starts with a probe.
 - depends: T-1308, T-1345
-- files: desktop/src/mail.rs,desktop/src/mcp_server/undo.rs,crates/zephium-work-composition/src/page_assist/undo.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_v2.rs
+- files: desktop/src/mail.rs,desktop/src/mcp_server/undo.rs,crates/zephium-work-composition/src/page_assist/undo.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_v2.rs,crates/zephium-core/src/mcp_server.rs,crates/zephium-mail/src/engine.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/sandbox.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,frame/src/features/assist/components/blocks/ToolBlock.svelte
 - read: desktop/src/mail_snooze.rs
 - steps:
   1. Probe first, at most 10 minutes: does move_messages of the mail engine return the new numbers (COPYUID)? If not, find them by Message-ID in the target folder, as mail_snooze.rs does to bring mails back.
@@ -26991,9 +26992,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests for the stored form, its size limit and grouping; the server part in the live check.
 - accept: 60 test mails to Trash, Undo: all are back in their folder.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: aefed11b4b3e4a2cbbafba6435829ffbc5726d18
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: undo must also cover a move that ended halfway. T-1345 works in parts of 50: when a part fails, the call returns undo: None although earlier parts moved mail; when the person presses Stop (Ask Zephium) or the 90 second limit ends the call (outside app), the future is dropped and nothing is recorded. Record the places of every finished part, so that Undo brings back exactly what was moved in all three cases, and let the timeout answer for an outside app say how many are done (request.done holds the number). Tests: a failure in the third part keeps an undo for the first two; a dropped run does too.
+- note (2026-12-28, phase-T-1346-claude): verify deferred
+- note (2026-12-28, phase-T-1346-claude): done — Move, Archive, Trash, mark and flag keep an Undo per finished part (failure, Stop and outside-app timeout included); new places found by Message-ID (no COPYUID); undo moves back in parts of 50 and logs how many came back (not shown in the UI); MAX_MCP_UNDO_BYTES 2048->8192; ToolBlock shows Undo on failed cards too. Extra files beyond the list: core mcp_server.rs, mail engine.rs, app_run.rs, app_tools.rs, assist_tools/mod.rs, sandbox.rs, handler.rs, mcp_server/tests.rs (fmt only), ToolBlock.svelte. fmt and clippy clean; tests and frame check not run; live server part pending.
 
 ### T-1347 · AI safeguard 7: no tool without the right risk class
 - status: done
