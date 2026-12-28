@@ -26890,6 +26890,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Write a table into the document: part, Ask, outside app, reason. Name the engine function for each missing one.
 - accept: The table is complete.
 - verify: node -e "process.exit(require('fs').readFileSync('docs/fork-ai-tools.md','utf8').includes('## Page elements')?0:1)"
+- verified: 2026-12-28
 - commit: 804e7e27e
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26899,7 +26900,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1384 · AI on web pages: keys, hover, drag and sliders
 - status: done
-- owner: phase-T-1384-claude
+- owner: phase
 - priority: P1 · difficulty: 3 · type: feature · area: browser
 - milestone: T-1289
 - why: The probe says which are missing.
@@ -26915,17 +26916,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests for the closed grammar and the classification.
 - accept: The parts for keys, hover, drag, slider and dates are done by both connections, or the document says why not.
 - verify: cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
+- attempts: 1
+- verified: 2026-12-28
 - commit: 62a5a9a9899a1720fad7559826a018af0ffe65b1
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 - note (2026-12-28, phase-T-1384-claude): verify deferred
 - note (2026-12-28, phase-T-1384-claude): done — Ask Zephium act has press (enter, escape, up, down, left, right, home, end, page_up, page_down) and set (date, time or number). Enter is always the submit step and set is the fill step, so both pass their existing checks; password, code and payment fields stay refused. Outside apps: browse_type takes text or key; NO new tool, because the browser connection already seems to have 13 tools by a count of the source (limit 12), so T-1417 has no new name from here but should check that limit. Sliders are now readable (Role::Slider). NOT WORKING: an ordinary HTML slider still does not move. On a person's tab the page script sends script key events, which input type=range ignores, and the engine does not allow Fill on a slider; only sliders the page scripts itself react to keys. set on a slider is refused. This was read from the source, not tried live. No tests run yet (CODE); clippy for the 4 changed crates and fmt pass. Extra files: page_assist/port.rs, readout.rs, steps.rs, agent.rs, engine page_reader.rs, desktop page_assist.rs, reader.rs, mcp_server/tools/browse.rs. FOLLOW-UP engine task (hover, drag, native slider) must change: zephium-agentic src/semantic_action.rs (SemanticActionKind, SemanticActionIntent, BoundActionIntent, verification_matches), semantic.rs (SemanticOperationClass), semantic_wire.rs (allowed_operations: Fill for Slider), semantic_execute.rs (NativeRecipe), semantic_runtime.rs (semantic_action_kind_wire, wire fields, pinned digest), semantic_verify.rs, semantic_person.rs (PERSON_ACTION_KINDS), assets/semantic-runtime-v1.js (request check near line 469, operations near 1653, fillControlKind and FILL_FORMATS, press branch near 4416, pointerDown: script hover does not trigger CSS :hover) plus scripts/compact-semantic-runtime.mjs for the generated cdp files; exhaustive matches in agent_provider/*; zephium-engine platform/agent_semantic_cdp_protocol.rs (mouse grammar near line 860 allows only mousePressed and mouseReleased) and platform/windows/browse_reader.rs (uses the script path, not native input); then Verb in actions.rs with a second ref for drag, StepRequest in port.rs, steps.rs, agent.rs admissible, tools.rs, browse_act.rs, browse_classify.rs.
+- note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1385 · AI on web pages: wait, embedded frames and pop-ups
 - status: done
-- owner: phase-T-1385-claude
+- owner: phase
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1289
 - why: Many pages load late or open a second window.
@@ -26939,13 +26943,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Tests with a page that is ready on the third look.
 - accept: The late content, the frame and the pop-up part are done, or the document says why not.
 - verify: cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
+- attempts: 1
+- verified: 2026-12-28
 - commit: 1665e546874f00a31124ab2eddbe4e41574b10da
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 - note (2026-12-28, phase-T-1385-claude): verify deferred
 - note (2026-12-28, phase-T-1385-claude): done — wait_text/wait_seconds (max 15 s) added to read_page (Ask) and browse_read (outside apps); no new tool name, card title or coverage entry, so nothing for T-1417. Added agent.rs to files. Frames and pop-ups not done: the probe (docs/fork-ai-tools.md) showed no way within these files.
+- note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1386 · AI on web pages: upload a file the person picks
 - status: done
@@ -27572,6 +27579,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests for every combination, for a chat that has read mail and for the sixth mail.
 - accept: Main switch on, account A on, B off: A sends at once, B asks. After reading a mail A asks too.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: 38c2df8b22f9979af0b9331a00ede81843bf0335
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -27602,8 +27610,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1394-claude): done — Removing an account now drops its id from assist.auto_send_accounts, stored only when the list changed. Added pure auto_send_list_without, forget_auto_send and one test in desktop/src/mail.rs; rustfmt --check clean; tests not run in CODE, deferred to TEST.
 
 ### T-1395 · Send without asking 4: texts in 13 languages
-- status: done
-- owner: phase-T-1395-claude
+- status: blocked
+- owner: —
 - priority: P3 · difficulty: 1 · type: feature · area: features/settings
 - milestone: T-1294
 - why: The switches need words first.
@@ -27615,12 +27623,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Run `pnpm --dir frame run i18n`.
 - accept: All 13 catalogs have the three keys.
 - verify: pnpm --dir frame run check
+- attempts: 1
 - commit: da1167da13bc2aeba73a18531387fe1dac5d71a2
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1395-claude): verify deferred
 - note (2026-12-28, phase-T-1395-claude): done — Added assist_auto_send_accounts, assist_auto_send_accounts_help and assist_auto_send_none to all 13 catalogs (en, de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW), each parsed as valid JSON; pnpm --dir frame run i18n ran with exit 0 and the generated output has the new keys. The verify check (pnpm --dir frame run check) was not run in CODE and is deferred to land.
+- note (2026-12-28, phase): stuck — verify failed after done: Duration  43.28s (transform 20.75s, setup 1.65s, import 92.15s, tests 26.40s, environment 23ms) | [ELIFECYCLE] Test failed. See above for more details. | [ELIFECYCLE] Command failed with exit code 1.
 
 ### T-1396 · Send without asking 5: the switches in Settings
 - status: done
@@ -27718,7 +27727,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1397 · History for outside AI apps 1: store the permission for each app
 - status: done
-- owner: phase-T-1397-claude
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: reynan allows history and downloads for outside AI apps only with permission.
@@ -27733,12 +27742,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: a row written before the migration reads as Ask; set_mcp_app_past changes only its own app; a wrong text is refused by parse.
 - accept: Apps that are already connected have the value ask; nothing else changes.
 - verify: cargo test -p zephium-store --lib --locked && cargo test -p zephium-desktop --lib --locked
+- attempts: 1
+- verified: 2026-12-28
 - commit: c7cee6b08bb3870d004739d2d5f76f2f3f8186c2
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1397-claude): verify deferred
 - note (2026-12-28, phase-T-1397-claude): done — Store the history and downloads permission per outside AI app (off, ask, allowed) as FORK_META v17 mcp_server_apps.past, default ask; set_mcp_app_past through port, actor and hub. Also changed desktop/src/assist_tools/contract_tests.rs (one field). Pinned the v17 schema fingerprint 0xe38738ca5f5d03bb (replica matched the v1-v16 pins). fmt, clippy -D warnings for core, store, desktop (all targets) and the land check passed; tests not run in CODE.
+- note (2026-12-28, phase): stuck — verify failed after done: test mcp_server::tools::browse_act::tests::a_wait_ends_on_the_look_that_has_the_text ... ok | test oauth::tests::a_refused_token_request_names_its_cause_without_the_address ... ok | test blocker_service::tests::exact_production_release_seed_materializes_through_the_worker ... ok
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1398 · History for outside AI apps 2: search history and list downloads with permission
 - status: done
@@ -27760,6 +27772,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. docs/fork-mcp-server.md: move history and downloads from 'Never offered' into the table.
 - accept: With ask, Claude Code gets history only after a yes on the card; with off it does not see the action.
 - verify: cargo test -p zephium-mcp --lib --locked && cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 453d7892d39dd990eab739f2c973ecd270eeed3b
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -27771,8 +27784,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1398-claude): done — History, downloads and closed tabs are open to outside AI apps behind the Browse right and the per-app history permission (off, ask, allowed); policy::Past, catalog is_past, approval card rows, tests and docs. No new tool names; tabs_closed is now ReadPrivate. fmt and clippy -D warnings for zephium-mcp and zephium-desktop passed; tests not run in CODE.
 
 ### T-1399 · History for outside AI apps 3: the choice in Settings > AI access
-- status: done
-- owner: phase-T-1399-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: The person must be able to see and change it.
@@ -27788,16 +27801,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Component test: the row shows the value, a change sends it, it is disabled while Tabs and pages is Off.
 - accept: The choice is kept after a restart and works for the next request of the app.
 - verify: cargo test -p zephium-desktop --lib --locked && pnpm --dir frame run check
+- attempts: 1
 - commit: d6abcdaf1d8d5cda1c07fa6f50cd34caf6d46034
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1399-claude): verify deferred
 - note (2026-12-28, phase-T-1399-claude): done — Settings > AI access: each app has a History and downloads row (Off, Ask me, Allowed), disabled while Tabs and pages is Off; set_rights_now stores it; bindings regenerated by the allowed export test (passed). fmt and clippy -D warnings for zephium-ipc and zephium-desktop passed; tests not run in CODE. Added two fixture-only frame test files (session.test.ts, AiAccessSign.component.test.ts) with one past line each.
+- note (2026-12-28, phase): stuck — verify failed after done: Duration  42.52s (transform 21.04s, setup 1.47s, import 89.38s, tests 26.30s, environment 23ms) | [ELIFECYCLE] Test failed. See above for more details. | [ELIFECYCLE] Command failed with exit code 1.
 
 ### T-1400 · History for outside AI apps 4: texts in 12 more languages
-- status: done
-- owner: phase-T-1400-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: The page must not show English in other languages.
@@ -27810,12 +27824,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Run `pnpm --dir frame run i18n`.
 - accept: All 13 catalogs have the three keys.
 - verify: pnpm --dir frame run check
+- attempts: 1
 - commit: 7d2f145dc4bc8627390e113a9967d9caac5fcc31
-- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1400-claude): verify deferred
 - note (2026-12-28, phase-T-1400-claude): done — Added settings_mcp_server_past, settings_mcp_server_past_ask and settings_mcp_server_past_allowed to all 12 catalogs right after settings_mcp_server_right_change (same place as en.json), with translations; German uses the brief's wording. All 12 files parse as JSON and the keys are in place; pnpm --dir frame run i18n ran and compiled (output untracked). Only the 12 catalog files changed; the frame check runs in TEST.
+- note (2026-12-28, phase): stuck — verify failed after done: Duration  43.28s (transform 20.75s, setup 1.65s, import 92.15s, tests 26.40s, environment 23ms) | [ELIFECYCLE] Test failed. See above for more details. | [ELIFECYCLE] Command failed with exit code 1.
 
 ### T-1401 · Essentials 2a-2: a closed Essential gets a fitting title when its start page changes
 - status: done
@@ -28004,6 +28019,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: dropped while the first part runs, between the move and the lookup: the card ends as failed with Done 50 and an undo record; dropped before anything ran: failed with Done 0 and no Undo.
 - accept: Live: 60 test mails to Trash with Stop at any moment: the card shows the right number and Undo brings exactly those back. 60 mails move in clearly less than the 3.4 s of today.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: 30c441ac8f7aca8890c495f4d558cd4bc39cc893
 - by: Reynan Henry Tandoyo
 - final: Cancelling, a running server command and one card that is written once have to fit together.
@@ -28136,6 +28152,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. When the engine cannot do one of the two safely, leave it out and write into docs/fork-ai-tools.md (Page elements) why.
 - accept: On the test page the hover menu opens and the dragged thing lands with both connections, or the document says plainly why not.
 - verify: cargo test -p zephium-agentic --lib --locked && cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: b43a6d42ba83f0d756bef310bf9da82d2625ad13
 - by: Reynan Henry Tandoyo
 - final: Touches the safety-checked mouse path of the engine; cannot be cut into simple parts.
@@ -28185,6 +28202,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in translate-state.test.ts: the bar appears, a working pass is not replaced.
 - accept: After the AI translated a page the bar shows, and Show original restores the text.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/translate
+- verified: 2026-12-28
 - commit: 0ced8b7f51038bf90f361e200761c9fd64439077
 - by: Reynan Henry Tandoyo
 - final: Small, but goes from the native part to the interface.
@@ -28233,8 +28251,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): dropped — Little to gain: only five short reading commands share a body with an ask function. The ask files belong to the work-product feature while the commands exist in every build, so sharing would mean splitting three files. The writing commands differ on purpose (version check, folder window).
 
 ### T-1426 · Mail: lists the AI changed (saved searches, rules, contacts) show at once and are not overwritten
-- status: done
-- owner: phase-T-1426-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: bug · area: mail
 - milestone: T-1283
 - why: The window reads saved searches only when Mail starts and writes the whole list, so a search added by the AI does not show and is lost at the next change by the person; an open page of rules or contacts has the same problem.
@@ -28250,12 +28268,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests in frame/src/domain/mail/tests: after the event a new search is in the list, and the next change by the person keeps it; the same for rules and contacts.
 - accept: A saved search, a rule and a contact made by the AI show at once in the open window and stay after the person changes the list.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mail
+- attempts: 1
 - commit: 1216cd8b7329ea6bbfb60c009cddcb1cd2c60d5d
-- by: Reynan Henry Tandoyo
 - final: Goes from the native part to three lists of the interface.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1426-claude): verify deferred
 - note (2026-12-28, phase-T-1426-claude): done — Event zephium:mail-lists-changed after AI writes of searches, rules, contacts; frame reads them again and merges into open drafts; saved search add/remove under one lock. fmt and clippy zephium-desktop pass; frame typecheck, lint and tests not run in CODE (no node_modules).
+- note (2026-12-28, phase): stuck — verify failed after done: Errors  80 errors | Start at  09:11:26 | Duration  4.50s (transform 5.93s, setup 155ms, import 9.50s, tests 3.67s, environment 2ms)
 
 ## Done
 
