@@ -27413,8 +27413,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1390-claude): done — app_open also takes date, calendar_id+uid+date (event), note and settings section, using the existing calendar open request, the launcher's note request and the settings section UI command. Mail: no request opens one mail, so none added (noted in docs/fork-ai-tools.md, added to files). No new tool name. rustfmt clean; compile and tests not run in CODE.
 
 ### T-1391 · AI in the app: start and stop the focus timer
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1391-claude
+- claimed: 2026-12-28T05:16+01:00
+- session: 3c179c92-2c18-42fb-83bb-1f3b86f0720f
 - priority: P3 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1293
 - why: It is in the approved list as rare.
