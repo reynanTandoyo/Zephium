@@ -14,7 +14,7 @@ use zephium_mcp::server::limits::Amount;
 use zephium_page_assist::prompt;
 use zephium_page_assist::text;
 
-use super::agent::{decision, Reply, Text, ToolOutcome};
+use super::agent::{decision, Reply, Text, ToolOutcome, NOT_SHOWN};
 use super::app_groups::{self, Resolved, Row};
 use super::app_tools::{
     self, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
@@ -389,21 +389,23 @@ pub(super) async fn run(
         Verdict::Run => {
             let mut running = asking;
             running.state = PageAssistToolStateV1::Running;
-            (
-                reply.add_block(text, PageAssistBlockV1::Tool { tool: running }),
-                "run",
-            )
+            let Some(block) = reply.add_block(text, PageAssistBlockV1::Tool { tool: running })
+            else {
+                return Some(not_shown(reply, &spec));
+            };
+            (block, "run")
         }
         Verdict::Ask(kind) => {
             let mut approvals = ApprovalStore::default();
             let approval_id = matches!(spec.risk, Risk::Destructive | Risk::Outward)
                 .then(|| approvals.issue(&request.name, &request.args, Instant::now()));
-            let block = reply.add_block(
-                text,
-                PageAssistBlockV1::Tool {
-                    tool: asking.clone(),
-                },
-            );
+            let shown = PageAssistBlockV1::Tool {
+                tool: asking.clone(),
+            };
+            let Some(block) = reply.add_block(text, shown) else {
+                approvals.revoke_all();
+                return Some(not_shown(reply, &spec));
+            };
             let allowed = matches!(
                 decision(reply, block).await,
                 Ok(PageAssistDecisionV1::Approve)
@@ -510,6 +512,13 @@ pub(super) async fn run(
             Some(Err(refusal.message().into_owned()))
         }
     }
+}
+
+/// A call whose card found no place in the reply: nobody is asked and nothing
+/// runs.
+fn not_shown(reply: &Reply, spec: &ToolSpec) -> ToolOutcome {
+    log(reply, spec, "not_shown", false, None);
+    Err(NOT_SHOWN.to_owned())
 }
 
 /// A call the adapter refused before anything ran: a label-only Failed card

@@ -17,6 +17,7 @@ use zephium_core::work::model::{
 };
 use zephium_ipc::page_assist::*;
 use zephium_page_assist::actions::{Step, Verb, Wait};
+use zephium_page_assist::conversation::MAX_BLOCKS;
 use zephium_page_assist::outline::Outline;
 use zephium_page_assist::pacer::Pacer;
 use zephium_page_assist::refs::{self, Ref};
@@ -45,9 +46,19 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(12);
 const UNLISTED_TIMEOUT: Duration = Duration::from_millis(1_500);
 const TEXT_INTERVAL_MS: u64 = 50;
 /// Most model calls one reply makes.
-const MAX_CALLS: usize = 16;
+const MAX_CALLS: usize = 64;
 /// Most tool calls one reply runs.
-const MAX_TOOLS: usize = 40;
+const MAX_TOOLS: usize = 100;
+/// With fewer free blocks than this a reply runs no more tools and sums up.
+const MIN_ROOM: usize = 8;
+/// What the model is told when a tool's card found no place in the reply.
+pub(super) const NOT_SHOWN: &str = "This answer is full, so the person could not be shown this \
+and it did not run. Do not try it again; say what is left.";
+/// What the model is told about every tool call of a reply that is ending.
+const NO_MORE_TOOLS: &str = "This did not run: no more tools can run in this answer.";
+/// The request for the last text of a long reply.
+const SUM_UP: &str = "Stop using tools now. In two or three sentences tell the person what you \
+did and what is left, and that they can write \"continue\" to go on.";
 /// Most pages one reply reads.
 const MAX_READS: usize = 12;
 /// Longest transcript handed to Work, in characters.
@@ -151,14 +162,30 @@ impl Reply {
             .map_or(0, |live| live.conversation.next_block(self.reply))
     }
 
-    pub(super) fn add_block(&self, text: &mut Text, value: PageAssistBlockV1) -> u16 {
+    /// Blocks this reply can still take.
+    fn room(&self) -> usize {
+        MAX_BLOCKS.saturating_sub(usize::from(self.next_block()))
+    }
+
+    /// Ends the open text block; what follows starts a new one.
+    fn close_text(&self, text: &mut Text) {
         self.flush(text);
         text.block = None;
         text.cites.clear();
         text.sent_cites = 0;
+    }
+
+    /// Adds a block and returns its index, or `None` when the reply is full.
+    /// The person cannot see a refused block, so a caller must not wait on it
+    /// or run what it announces. The last place is kept for the closing text.
+    pub(super) fn add_block(&self, text: &mut Text, value: PageAssistBlockV1) -> Option<u16> {
+        self.close_text(text);
         let block = self.next_block();
-        self.apply(PageAssistEventV1::Block { block, value });
-        block
+        if self.room() > 1 && self.apply(PageAssistEventV1::Block { block, value }) {
+            return Some(block);
+        }
+        self.note(format_args!("block refused at={block}"));
+        None
     }
 
     pub(super) fn set_block(&self, block: u16, value: PageAssistBlockV1) {
@@ -971,7 +998,10 @@ async fn body(reply: &Reply) -> End {
         let mut stop = false;
         for call in calls {
             ran += 1;
-            let outcome = if ran > MAX_TOOLS {
+            // Checked before each tool: one tool may add several blocks.
+            let outcome = if calls_left == 1 || reply.room() < MIN_ROOM {
+                Err(NO_MORE_TOOLS.to_owned())
+            } else if ran > MAX_TOOLS {
                 Err("Too many tool calls in one reply; answer with what you have.".to_owned())
             } else if with_tools && call.name == MORE_TOOLS {
                 let outcome = more_tools(reply, &call.arguments);
@@ -1028,9 +1058,13 @@ async fn body(reply: &Reply) -> End {
             break;
         }
         calls_left -= 1;
-        if calls_left == 1 {
+        if calls_left == 1 || (calls_left > 1 && reply.room() < MIN_ROOM) {
+            calls_left = 1;
+            // The closing text gets a block of its own, never the rest of a
+            // full one.
+            reply.close_text(&mut text);
             messages.push(WorkModelMessage::User(vec![WorkModelPart::Text(
-                "Stop using tools now. In two or three sentences tell the person what you did and what is left.".to_owned(),
+                SUM_UP.to_owned(),
             )]));
         }
     }
@@ -1276,13 +1310,15 @@ async fn show_items(reply: &Reply, text: &mut Text, calls: Vec<ItemCall>) -> Too
         .as_ref()
         .map(|page| page.tab.clone())
         .unwrap_or_default();
-    let block = reply.add_block(
+    let Some(block) = reply.add_block(
         text,
         PageAssistBlockV1::Items {
             tab: tab.clone(),
             items: items.clone(),
         },
-    );
+    ) else {
+        return Err(NOT_SHOWN.to_owned());
+    };
     let Some(page) = page else {
         return Ok(format!(
             "Showed {} items; none could be marked on a page.",
@@ -1382,7 +1418,10 @@ async fn open_tabs(reply: &Reply, text: &mut Text, targets: Vec<String>) -> Tool
             state: PageAssistOpenStateV1::Queued,
         })
         .collect();
-    let block = reply.add_block(text, PageAssistBlockV1::Opened { tabs: rows.clone() });
+    let Some(block) = reply.add_block(text, PageAssistBlockV1::Opened { tabs: rows.clone() })
+    else {
+        return Err(NOT_SHOWN.to_owned());
+    };
     let ports = reply.service.ports().clone();
     let mut after = reply
         .with_data(|data| data.handles.first().cloned())
@@ -1499,7 +1538,9 @@ async fn approve_navigation(
             reason: None,
         }],
     };
-    let block = reply.add_block(text, proposal(PageAssistStepStateV1::Confirm));
+    let Some(block) = reply.add_block(text, proposal(PageAssistStepStateV1::Confirm)) else {
+        return Err(NOT_SHOWN.to_owned());
+    };
     let state = match decision(reply, block).await {
         Ok(PageAssistDecisionV1::Approve) if reply.cancel.reason().is_none() => {
             PageAssistStepStateV1::Done
@@ -1562,7 +1603,9 @@ async fn go_to(reply: &Reply, text: &mut Text, target: &str, new_tab: bool) -> T
             query: query.to_owned(),
             state,
         };
-        let block = reply.add_block(text, proposal(PageAssistStepStateV1::Confirm));
+        let Some(block) = reply.add_block(text, proposal(PageAssistStepStateV1::Confirm)) else {
+            return Err(NOT_SHOWN.to_owned());
+        };
         let state = match decision(reply, block).await {
             Ok(PageAssistDecisionV1::Approve) if reply.cancel.reason().is_none() => {
                 PageAssistStepStateV1::Running
@@ -1641,12 +1684,14 @@ async fn move_tab(
     };
     reply.phase(Some(PageAssistPhaseV1::Acting));
     reply.glow(tab, Glow::Working);
-    let block = reply.add_block(
+    let Some(block) = reply.add_block(
         text,
         PageAssistBlockV1::Steps {
             steps: vec![row.clone()],
         },
-    );
+    ) else {
+        return Err(NOT_SHOWN.to_owned());
+    };
     if !ports.tabs.navigate(&reply.profile, tab, url) {
         row.state = PageAssistStepStateV1::Failed;
         row.reason = Some(PageAssistStepReasonV1::Refused);
@@ -1691,12 +1736,14 @@ async fn open_in_front(
         tab: None,
         state: PageAssistOpenStateV1::Opening,
     };
-    let block = reply.add_block(
+    let Some(block) = reply.add_block(
         text,
         PageAssistBlockV1::Opened {
             tabs: vec![row.clone()],
         },
-    );
+    ) else {
+        return Err(NOT_SHOWN.to_owned());
+    };
     let Some(tab) = ports
         .tabs
         .open(&reply.profile, &reply.space, url, after.as_deref(), true)
@@ -1802,7 +1849,10 @@ async fn restyle(
         return Ok("The stylesheet does not fit beside this site's other styles.".to_owned());
     }
     let rules = guarded.rules;
-    let block = reply.add_block(text, proposal(PageStyleStateV1::Proposed, rules, None));
+    let Some(block) = reply.add_block(text, proposal(PageStyleStateV1::Proposed, rules, None))
+    else {
+        return Err(NOT_SHOWN.to_owned());
+    };
     reply.with_data(|data| {
         data.styles.insert(
             block,
@@ -1872,7 +1922,7 @@ async fn hand_off(
         "{title}\n\n{summary}\n\nFrom the sidebar conversation:\n{}",
         transcript(reply)
     );
-    let block = reply.add_block(
+    let Some(block) = reply.add_block(
         text,
         PageAssistBlockV1::Handoff {
             handoff: PageAssistHandoffV1 {
@@ -1882,7 +1932,9 @@ async fn hand_off(
                 state: PageAssistHandoffStateV1::Offered,
             },
         },
-    );
+    ) else {
+        return Err(NOT_SHOWN.to_owned());
+    };
     reply.with_data(|data| {
         data.handoffs.insert(
             block,
@@ -2183,10 +2235,18 @@ pub(super) async fn decision(
     reply.apply(PageAssistEventV1::State {
         state: PageAssistReplyStateV1::Waiting,
     });
+    reply.note(format_args!("waiting for the person block={block}"));
+    let since = reply.now();
     let decided = tokio::select! {
         reason = reply.cancel.cancelled() => Err(reason),
         decision = receiver => decision.map_err(|_| CancelReason::Gone),
     };
+    if decided.is_ok() {
+        reply.note(format_args!(
+            "answered after_ms={}",
+            reply.now().saturating_sub(since)
+        ));
+    }
     reply.apply(PageAssistEventV1::State {
         state: PageAssistReplyStateV1::Working,
     });
@@ -2239,12 +2299,14 @@ async fn act(reply: &Reply, text: &mut Text, steps: Vec<Step>) -> Result<ToolOut
             reason: None,
         })
         .collect();
-    let block = reply.add_block(
+    let Some(block) = reply.add_block(
         text,
         PageAssistBlockV1::Steps {
             steps: rows.clone(),
         },
-    );
+    ) else {
+        return Ok(Err(NOT_SHOWN.to_owned()));
+    };
     let mut plan = Plan {
         tab: record.tab.clone(),
         epoch: record.epoch,
@@ -2367,12 +2429,14 @@ async fn take_over(
     plan: &mut Plan,
     from: usize,
 ) -> Result<(), Option<End>> {
-    reply.add_block(
-        text,
-        PageAssistBlockV1::Paused {
-            reason: PageAssistPauseV1::TookOver,
-        },
-    );
+    let paused = PageAssistBlockV1::Paused {
+        reason: PageAssistPauseV1::TookOver,
+    };
+    if reply.add_block(text, paused).is_none() {
+        // Nobody could press Continue, so the steps end here.
+        plan.skip_from(reply, from);
+        return Err(None);
+    }
     reply.apply(PageAssistEventV1::State {
         state: PageAssistReplyStateV1::Paused,
     });
