@@ -146,7 +146,7 @@ fn check(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
             ..
         }
     ) {
-        mail_gate()?;
+        mail_gate(false, crate::mail::ask_tools::ask_enabled())?;
     }
     Ok(plan)
 }
