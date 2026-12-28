@@ -6,7 +6,7 @@
 //! it has an online link). Both are `ReadPrivate`. `calendar_copy` and
 //! `calendar_move` (T-1368) are changes, in the order of the interface: the new
 //! event is stored first, and a move deletes the original only after that. Events
-//! with guests are refused. The text of an event is untrusted;
+//! with guests, or organized by someone else, are refused. The text of an event is untrusted;
 //! the service frames a result before the model sees it. Both refuse while a private
 //! window is in front and while Calendar is off, in the preview and in the run.
 
@@ -245,20 +245,36 @@ fn target_calendar(
     Ok((source.clone(), target.clone()))
 }
 
+/// The person's own event: no organizer, `own` (the address of the account) as
+/// organizer, or a Google calendar itself, which Google names for the events of
+/// a shared or secondary calendar.
+fn own_organizer(event: &Event, own: &str) -> bool {
+    event.organizer.as_ref().is_none_or(|organizer| {
+        let email = organizer.email.to_ascii_lowercase();
+        (!own.is_empty() && email.eq_ignore_ascii_case(own))
+            || email.ends_with("@group.calendar.google.com")
+    })
+}
+
 /// The draft of the new event made from the stored `parts` of a uid. An event
-/// with guests or an organizer belongs to its calendar. A series is not moved;
-/// its copy keeps the rule but not the changes to single dates.
+/// with guests or another person as organizer belongs to its calendar. A series
+/// is not moved; its copy keeps the rule but not the changes to single dates.
 fn transfer_draft(
     tool: &str,
     parts: Vec<Event>,
     start: Option<&str>,
     viewer: &TimeZone,
+    own: &str,
 ) -> Result<(CalendarEventDraftV1, bool), ToolRefusal> {
     let mut parts = merge_parts(parts);
     if parts.is_empty() {
         return Err(ToolRefusal::NotFound);
     }
-    if has_guests(&parts) || parts.iter().any(|part| part.organizer.is_some()) {
+    let foreign = parts
+        .iter()
+        .flat_map(|part| std::iter::once(part).chain(part.overrides.iter()))
+        .any(|event| !own_organizer(event, own));
+    if has_guests(&parts) || foreign {
         return Err(ToolRefusal::Argument("uid"));
     }
     let series = repeats(&parts);
@@ -857,7 +873,13 @@ impl CalendarMoreTools {
             .map(|item| item.event)
             .collect();
         let viewer = zephium_calendar::tz::viewer_zone();
-        let (draft, series) = transfer_draft(tool, parts, asked.start.as_deref(), &viewer)?;
+        let own = service
+            .accounts()
+            .into_iter()
+            .find(|account| account.id == source.account_id)
+            .and_then(|account| account.username)
+            .unwrap_or_default();
+        let (draft, series) = transfer_draft(tool, parts, asked.start.as_deref(), &viewer, &own)?;
         let mut rows = vec![
             ("Event".to_owned(), one_line(&draft.summary, NAME_CHARS)),
             ("From".to_owned(), one_line(&source.name, NAME_CHARS)),
@@ -1557,7 +1579,8 @@ mod tests {
     #[test]
     fn a_copy_keeps_the_length_and_guests_and_series_moves_are_refused() {
         let draft = |tool, event: Event, start| {
-            transfer_draft(tool, vec![event], start, &TimeZone::UTC).map(|(draft, _)| draft)
+            transfer_draft(tool, vec![event], start, &TimeZone::UTC, "me@example.com")
+                .map(|(draft, _)| draft)
         };
         let copy = draft(COPY, event(), Some("2026-12-09T10:00")).unwrap();
         assert_eq!(
@@ -1578,5 +1601,22 @@ mod tests {
         );
         let copy = draft(COPY, series, Some("2026-12-08T08:00")).unwrap();
         assert_eq!(copy.rrule.as_deref(), Some("FREQ=WEEKLY;BYDAY=TU"));
+    }
+
+    #[test]
+    fn an_own_organizer_is_copied_and_moved_but_another_person_is_refused() {
+        for (organizer, own) in [
+            ("Me@Example.com", true),
+            ("abc123@group.calendar.google.com", true),
+            ("boss@example.com", false),
+        ] {
+            let mut organized = event();
+            organized.organizer = Some(person(organizer, None, PartStat::Accepted));
+            for tool in [COPY, MOVE] {
+                let parts = vec![organized.clone()];
+                let found = transfer_draft(tool, parts, None, &TimeZone::UTC, "me@example.com");
+                assert_eq!(found.is_ok(), own, "{tool} {organizer}");
+            }
+        }
     }
 }
