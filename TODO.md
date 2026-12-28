@@ -27635,7 +27635,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1288
 - why: reynan allows history and downloads for outside AI apps only with permission.
 - summary: Every connected app gets one more setting with three values: off, ask (the default) and allowed.
-- files: crates/zephium-core/src/mcp_server.rs,crates/zephium-core/src/ports/store.rs,crates/zephium-store/src/mcp_server_past.sql,crates/zephium-store/src/fork_migrations.rs,crates/zephium-store/src/hub/mcp_server.rs,crates/zephium-store/src/actor/mcp_server.rs,crates/zephium-store/src/actor.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs
+- files: crates/zephium-core/src/mcp_server.rs,crates/zephium-core/src/ports/store.rs,crates/zephium-store/src/mcp_server_past.sql,crates/zephium-store/src/fork_migrations.rs,crates/zephium-store/src/hub/mcp_server.rs,crates/zephium-store/src/actor/mcp_server.rs,crates/zephium-store/src/actor.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,desktop/src/assist_tools/contract_tests.rs
 - read: crates/zephium-store/src/mcp_server_v16.sql
 - steps:
   1. core/mcp_server.rs: `pub enum McpPast { Off, Ask, Allowed }` with as_str (off, ask, allowed) and parse, in the shape of McpRight. McpApp gets the field `past: McpPast` after browse.
@@ -27995,7 +27995,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1289
 - why: Menus that open on hover and things that are moved by dragging cannot be used by the AI yet (probe T-1383).
 - summary: The browser part gets two new mouse steps, hover and drag, for both connections.
-- depends: T-1384
+- depends: T-1384,T-1386
 - files: crates/zephium-agentic/src/,crates/zephium-agentic/assets/,scripts/compact-semantic-runtime.mjs,crates/zephium-engine/src/,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/tools.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/steps.rs,crates/zephium-work-composition/src/page_assist/agent.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,docs/fork-ai-tools.md
 - read: docs/fork-ai-tools.md,docs/agentic-browsing.md
 - steps:
