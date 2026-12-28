@@ -26293,8 +26293,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1363-claude): done — mail_conversation added to assist_tools/mail_read.rs: refs of one conversation (1 to 50, one account, duplicates merged), read with ask_text AskScope::Thread and cut to MAX_RESULT_BYTES; ReadPrivate, Source::Mail; row mail_find/conversation outside true. mail_invitation already has its mail_find/invitation row (mcp_server/tools/invitation.rs), so nothing changed there. Files: desktop/src/assist_tools/mail_read.rs only. Undo: no. Not run in CODE (rustfmt --check only).
 
 ### T-1285 · AI in Calendar 1: calendars, search, details, repeating events, move and copy
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: calendar
 - milestone: T-1279
 - goal: In a test calendar: weekly event, change one date, move the series, copy one, delete it. No other event changes.
@@ -26302,8 +26302,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI can create, change and delete only single events without repeats, and Ask Zephium cannot name the calendars.
 - depends: T-1281,T-1292
 - accept: In a test calendar: weekly event, change one date, move the series, copy one, delete it. No other event changes.
+- commit: 3197620de
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1364, T-1365, T-1366, T-1367, T-1368
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1364 · AI in Calendar: search and show all details of an event
 - status: done
@@ -28056,10 +28059,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1418-claude): done — calendar_holidays is Read in calendar_find with an optional year (last year to five ahead); calendar_import from a mail needs Mail Read for outside apps (second_area in handler.rs); tests added, clippy and land check pass, tests not run (CODE)
 
 ### T-1419 · AI in Calendar: Undo for created, copied, moved and changed events
-- status: claimed
+- status: done
 - owner: phase-T-1419-claude
-- claimed: 2026-12-28T07:10+01:00
-- session: dff3aa96-de11-4b2b-812f-342b289b02e5
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1285
 - why: Ask Zephium has no Undo for any calendar change, and outside apps only for a created event. What can be put back must have an Undo (docs/fork-ai-tools.md, rule 6).
@@ -28075,8 +28076,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: each tool's record, the size limit, an event changed since, a series with one changed date.
 - accept: In a test calendar every change by the AI can be undone once, and nothing else changes.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 3197620de911bb52c8e084a2022d36e205b112b2
+- by: Reynan Henry Tandoyo
 - final: Writing back and deleting must have the right order in several files.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1419-claude): verify deferred
+- note (2026-12-28, phase-T-1419-claude): done — Undo for created, copied, moved and changed events and one-date changes/deletions, Ask and outside apps. Refused if the event changed since (no separate message: reply types are outside the file list). Not compiled or tested (CODE).
 
 ### T-1420 · AI in the browser: Undo for removed, renamed and moved bookmarks
 - status: open
