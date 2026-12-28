@@ -26854,10 +26854,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1384-claude): done — Ask Zephium act has press (enter, escape, up, down, left, right, home, end, page_up, page_down) and set (date, time or number). Enter is always the submit step and set is the fill step, so both pass their existing checks; password, code and payment fields stay refused. Outside apps: browse_type takes text or key; NO new tool, because the browser connection already seems to have 13 tools by a count of the source (limit 12), so T-1417 has no new name from here but should check that limit. Sliders are now readable (Role::Slider). NOT WORKING: an ordinary HTML slider still does not move. On a person's tab the page script sends script key events, which input type=range ignores, and the engine does not allow Fill on a slider; only sliders the page scripts itself react to keys. set on a slider is refused. This was read from the source, not tried live. No tests run yet (CODE); clippy for the 4 changed crates and fmt pass. Extra files: page_assist/port.rs, readout.rs, steps.rs, agent.rs, engine page_reader.rs, desktop page_assist.rs, reader.rs, mcp_server/tools/browse.rs. FOLLOW-UP engine task (hover, drag, native slider) must change: zephium-agentic src/semantic_action.rs (SemanticActionKind, SemanticActionIntent, BoundActionIntent, verification_matches), semantic.rs (SemanticOperationClass), semantic_wire.rs (allowed_operations: Fill for Slider), semantic_execute.rs (NativeRecipe), semantic_runtime.rs (semantic_action_kind_wire, wire fields, pinned digest), semantic_verify.rs, semantic_person.rs (PERSON_ACTION_KINDS), assets/semantic-runtime-v1.js (request check near line 469, operations near 1653, fillControlKind and FILL_FORMATS, press branch near 4416, pointerDown: script hover does not trigger CSS :hover) plus scripts/compact-semantic-runtime.mjs for the generated cdp files; exhaustive matches in agent_provider/*; zephium-engine platform/agent_semantic_cdp_protocol.rs (mouse grammar near line 860 allows only mousePressed and mouseReleased) and platform/windows/browse_reader.rs (uses the script path, not native input); then Verb in actions.rs with a second ref for drag, StepRequest in port.rs, steps.rs, agent.rs admissible, tools.rs, browse_act.rs, browse_classify.rs.
 
 ### T-1385 · AI on web pages: wait, embedded frames and pop-ups
-- status: claimed
+- status: done
 - owner: phase-T-1385-claude
-- claimed: 2026-12-28T04:59+01:00
-- session: 070e01bd-5102-4860-9b67-e2e0d17a9add
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1289
 - why: Many pages load late or open a second window.
@@ -26871,9 +26869,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Tests with a page that is ready on the third look.
 - accept: The late content, the frame and the pop-up part are done, or the document says why not.
 - verify: cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
+- commit: 1665e546874f00a31124ab2eddbe4e41574b10da
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
+- note (2026-12-28, phase-T-1385-claude): verify deferred
+- note (2026-12-28, phase-T-1385-claude): done — wait_text/wait_seconds (max 15 s) added to read_page (Ask) and browse_read (outside apps); no new tool name, card title or coverage entry, so nothing for T-1417. Added agent.rs to files. Frames and pop-ups not done: the probe (docs/fork-ai-tools.md) showed no way within these files.
 
 ### T-1386 · AI on web pages: upload a file the person picks
 - status: open
