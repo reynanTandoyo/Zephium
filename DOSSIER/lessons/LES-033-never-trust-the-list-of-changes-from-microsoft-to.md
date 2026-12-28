@@ -2,13 +2,16 @@
 # LES-033 · Never trust the list of changes from Microsoft to be complete: read each incompl
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-28T16:20:26+01:00
 - author: reynan
 - via: reynan-claude
 - confidence: measured
 - topic: calendar
+- approved: 2026-12-28T16:29:46+01:00 by reynan
+- valid-from: 2026-12-28T16:29:46+01:00
 - history: 2026-12-28T16:20:26+01:00 reynan via reynan-claude: created
+- history: 2026-12-28T16:29:46+01:00 reynan via reynan-claude: approved
 
 ## Statement
 

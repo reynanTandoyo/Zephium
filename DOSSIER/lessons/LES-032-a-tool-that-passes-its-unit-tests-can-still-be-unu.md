@@ -2,14 +2,17 @@
 # LES-032 · A tool that passes its unit tests can still be unusable through the way the AI r
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-28T13:16:02+01:00
 - author: reynan
 - via: reynan-claude
 - confidence: measured
 - task: T-1427
 - topic: ai-apps
+- approved: 2026-12-28T16:29:46+01:00 by reynan
+- valid-from: 2026-12-28T16:29:46+01:00
 - history: 2026-12-28T13:16:02+01:00 reynan via reynan-claude: created
+- history: 2026-12-28T16:29:46+01:00 reynan via reynan-claude: approved
 
 ## Statement
 
