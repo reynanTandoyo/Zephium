@@ -305,6 +305,7 @@ mod tests {
             name: name.into(),
             args: json!({}),
             done: Default::default(),
+            changed: Default::default(),
         }
     }
 

@@ -348,6 +348,7 @@ mod tests {
             name: TOOL.into(),
             args,
             done: Default::default(),
+            changed: Default::default(),
         }
     }
 

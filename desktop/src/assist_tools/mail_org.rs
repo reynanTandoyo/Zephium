@@ -1,6 +1,7 @@
 //! Mail organizing for Ask Zephium (T-584): `mail_mark_read`, `mail_flag`,
 //! `mail_move`, `mail_archive`, `mail_trash` and `mail_delete` (T-1406), up to
-//! 500 messages per call (`mail_delete`: 50), in parts (T-1345). Only `mail_delete` cannot be undone: it is
+//! 500 messages per call (`mail_delete`: 50), in parts (T-1345). Only `mail_delete` cannot be undone (the
+//! others note what each part changed, T-1346): it is
 //! `Destructive`, so the person is always asked, and it removes only messages
 //! that are already in Trash (or of an account without a Trash folder). Trash
 //! moves to the account's Trash folder and refuses when there is none, Archive
@@ -9,7 +10,7 @@
 //! and in the run (`docs/fork-mail-ai.md`).
 
 use std::collections::HashSet;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{json, Value};
 use zephium_ipc::page_assist::MailRefV1;
@@ -19,6 +20,9 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::{
+    add_mail_change, MailChange, MailChanges, MailFlags, MovedMail,
+};
 
 use super::common::{join_bounded, one_line, spec};
 use super::mail_read::{id_text_ok, mail_gate, parse_ref, refusal_of};
@@ -295,6 +299,69 @@ fn done_text(done: usize) -> String {
     format!("Done: {done} message(s)")
 }
 
+/// [`in_parts`], noting what each finished part changed before the next runs.
+async fn noted_parts<T, E, Fut>(
+    parts: Vec<T>,
+    done: &AtomicUsize,
+    changed: &MailChanges,
+    size: fn(&T) -> usize,
+    mut part: impl FnMut(T) -> Fut,
+) -> Result<(), E>
+where
+    Fut: std::future::Future<Output = Result<Option<MailChange>, E>>,
+{
+    in_parts(parts, done, size, |item| {
+        let running = part(item);
+        async move {
+            if let Some(change) = running.await? {
+                add_mail_change(changed, change);
+            }
+            Ok(())
+        }
+    })
+    .await
+}
+
+/// The messages of one part whose mark the call changes, with the value before.
+/// A message whose state is not known is left out.
+async fn flags_before(
+    account: &str,
+    folder: &str,
+    uids: &[u32],
+    action: &AskOrg,
+) -> Option<MailFlags> {
+    let (flagged, target) = match action {
+        AskOrg::MarkRead(on) => (false, *on),
+        AskOrg::Flag(on) => (true, *on),
+        _ => return None,
+    };
+    let mut changing = Vec::new();
+    // One at a time: the lookup takes a bounded list.
+    for &uid in uids {
+        let reference = MailRefV1 {
+            account: account.to_owned(),
+            folder: folder.to_owned(),
+            uid,
+        };
+        let found = crate::mail::ask_tools::ask_flag_state(std::slice::from_ref(&reference))
+            .await
+            .ok()?;
+        if found
+            .first()
+            .is_some_and(|(_, seen, flag)| if flagged { *flag } else { *seen } != target)
+        {
+            changing.push(uid);
+        }
+    }
+    (!changing.is_empty()).then(|| MailFlags {
+        account: account.to_owned(),
+        folder: folder.to_owned(),
+        uids: changing,
+        flagged,
+        before: !target,
+    })
+}
+
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let refs = json!({
         "type": "array",
@@ -451,12 +518,26 @@ impl AppTools for MailOrgTools {
                 })
                 .collect::<Result<Vec<_>, ToolRefusal>>()?;
             let app = &self.app;
-            let result = in_parts(
+            let result = noted_parts(
                 parts,
                 &request.done,
+                &request.changed,
                 |(_, _, uids, _)| uids.len(),
                 |(account, folder, uids, action)| async move {
-                    crate::mail::ask_organize(app, &account, &folder, &uids, &action).await
+                    let marked = flags_before(&account, &folder, &uids, &action).await;
+                    let moved =
+                        crate::mail::ask_organize(app, &account, &folder, &uids, &action).await?;
+                    let moved_any = moved.as_ref().is_some_and(|(_, places)| !places.is_empty());
+                    Ok(match moved {
+                        Some((to, places)) => Some(MailChange::Moved(MovedMail {
+                            account,
+                            from: folder,
+                            to,
+                            places,
+                        }))
+                        .filter(|_| moved_any),
+                        None => marked.map(MailChange::Flags),
+                    })
                 },
             )
             .await;
@@ -540,6 +621,67 @@ mod tests {
         let sizes: Vec<usize> = jobs.iter().map(|(_, _, uids)| uids.len()).collect();
         assert_eq!(sizes, [50, 50, 20]);
         assert_eq!(jobs[2].2.first(), Some(&101));
+    }
+
+    fn moved_part(place: u32) -> Option<MailChange> {
+        Some(MailChange::Moved(MovedMail {
+            account: "m1".to_owned(),
+            from: "INBOX".to_owned(),
+            to: "Trash".to_owned(),
+            places: vec![place],
+        }))
+    }
+
+    fn places(changed: &MailChanges) -> Vec<u32> {
+        use zephium_work_composition::page_assist::undo::{mail_undo, UndoAction};
+        match mail_undo(changed) {
+            Some(UndoAction::MovedMail { moves }) => {
+                moves.into_iter().flat_map(|moved| moved.places).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failure_in_the_third_part_keeps_an_undo_for_the_first_two() {
+        let (done, changed) = (AtomicUsize::new(0), MailChanges::default());
+        let result = noted_parts(
+            vec![1, 2, 3, 4],
+            &done,
+            &changed,
+            |_| 50,
+            |part| async move {
+                if part == 3 {
+                    Err(())
+                } else {
+                    Ok(moved_part(part))
+                }
+            },
+        )
+        .await;
+        assert_eq!(result, Err(()));
+        assert_eq!(done.load(Ordering::Relaxed), 100);
+        assert_eq!(places(&changed), [1, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_dropped_run_keeps_an_undo_for_the_finished_parts() {
+        let (done, changed) = (AtomicUsize::new(0), MailChanges::default());
+        let run = noted_parts(
+            vec![1, 2, 3],
+            &done,
+            &changed,
+            |_| 50,
+            |part| async move {
+                if part == 3 {
+                    std::future::pending::<()>().await;
+                }
+                Ok::<_, ()>(moved_part(part))
+            },
+        );
+        let stopped = tokio::time::timeout(std::time::Duration::from_millis(50), run).await;
+        assert!(stopped.is_err());
+        assert_eq!(places(&changed), [1, 2]);
     }
 
     #[test]

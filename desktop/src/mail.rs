@@ -4323,14 +4323,16 @@ pub(crate) mod ask_tools {
     /// Marks, flags, moves, archives or trashes messages of one folder. Trash
     /// and Archive are moves into the account's own role folder; a missing
     /// Trash answers `NoTrash` and a missing Archive `Unsupported`. A message
-    /// already in the target folder is refused.
+    /// already in the target folder is refused. A move answers with the target
+    /// folder and the numbers the messages have there, as far as their
+    /// Message-IDs are known (T-1346).
     pub(crate) async fn ask_organize(
         app: &tauri::AppHandle,
         account: &str,
         folder: &str,
         uids: &[u32],
         action: &AskOrg,
-    ) -> Result<(), MailErrorV1> {
+    ) -> Result<Option<(String, Vec<u32>)>, MailErrorV1> {
         let _permit = permit()?;
         let outcome = async {
             folder_path_input(folder)?;
@@ -4339,43 +4341,41 @@ pub(crate) mod ask_tools {
             }
             let account = load_account(account).await?;
             match action {
-                AskOrg::MarkRead(on) => {
-                    set_flag_of(
-                        app,
-                        &account,
-                        folder,
-                        uids,
-                        (FlagKind::Seen, FLAG_SEEN),
-                        *on,
-                    )
-                    .await
-                }
-                AskOrg::Flag(on) => {
-                    set_flag_of(
-                        app,
-                        &account,
-                        folder,
-                        uids,
-                        (FlagKind::Flagged, FLAG_FLAGGED),
-                        *on,
-                    )
-                    .await
-                }
+                AskOrg::MarkRead(on) => set_flag_of(
+                    app,
+                    &account,
+                    folder,
+                    uids,
+                    (FlagKind::Seen, FLAG_SEEN),
+                    *on,
+                )
+                .await
+                .map(|()| None),
+                AskOrg::Flag(on) => set_flag_of(
+                    app,
+                    &account,
+                    folder,
+                    uids,
+                    (FlagKind::Flagged, FLAG_FLAGGED),
+                    *on,
+                )
+                .await
+                .map(|()| None),
                 AskOrg::Move(destination) => {
                     folder_path_input(destination)?;
-                    move_to(app, &account, folder, uids, destination).await
+                    move_noting(app, &account, folder, uids, destination).await
                 }
                 AskOrg::Archive => {
                     let target = role_folder(&account, FolderRole::Archive)
                         .await?
                         .ok_or(MailError::Unsupported)?;
-                    move_to(app, &account, folder, uids, &target).await
+                    move_noting(app, &account, folder, uids, &target).await
                 }
                 AskOrg::Trash => {
                     let target = role_folder(&account, FolderRole::Trash)
                         .await?
                         .ok_or(MailError::NoTrash)?;
-                    move_to(app, &account, folder, uids, &target).await
+                    move_noting(app, &account, folder, uids, &target).await
                 }
                 AskOrg::DeleteForGood => {
                     // The engine would move a message outside Trash instead.
@@ -4389,13 +4389,77 @@ pub(crate) mod ask_tools {
                     let (id, path, gone) = (account.id.clone(), folder.to_owned(), uids.to_vec());
                     let _ = db(move |cache| cache.remove_messages(&id, &path, &gone)).await;
                     announce_removed(app, &account.id, folder);
-                    Ok(())
+                    Ok(None)
                 }
             }
         }
         .await;
         log("ask_organize", outcome.is_ok());
         outcome.map_err(Into::into)
+    }
+
+    /// [`move_to`], then the numbers the moved messages have in `destination`.
+    /// A failed lookup does not fail the move; those cannot be undone.
+    async fn move_noting(
+        app: &tauri::AppHandle,
+        account: &Account,
+        folder: &str,
+        uids: &[u32],
+        destination: &str,
+    ) -> Result<Option<(String, Vec<u32>)>, MailError> {
+        // Read first: the move takes the messages out of the cache.
+        let (id, path, list) = (account.id.clone(), folder.to_owned(), uids.to_vec());
+        let ids = db(move |cache| {
+            let mut ids = Vec::with_capacity(list.len());
+            for uid in list {
+                let rows = cache.cached_headers(&id, &path, uid.checked_add(1), 1)?;
+                ids.extend(
+                    rows.into_iter()
+                        .filter(|row| row.uid == uid)
+                        .filter_map(|row| row.message_id)
+                        .filter_map(|id| zephium_mail::snooze::clean_message_id(&id)),
+                );
+            }
+            Ok(ids)
+        })
+        .await
+        .unwrap_or_default();
+        move_to(app, account, folder, uids, destination).await?;
+        let places = runtime()
+            .engine
+            .newest_uids_by_message_id(account, destination, &ids)
+            .await
+            .unwrap_or_default();
+        Ok(Some((destination.to_owned(), places)))
+    }
+
+    /// Undo of a move: `places` of `to` go back to `from`, in parts. Answers how
+    /// many came back.
+    pub(crate) async fn ask_move_back(
+        app: &tauri::AppHandle,
+        account: &str,
+        from: &str,
+        to: &str,
+        places: &[u32],
+    ) -> usize {
+        let Ok(_permit) = permit() else {
+            return 0;
+        };
+        let Ok(account) = load_account(account).await else {
+            return 0;
+        };
+        let mut back = 0;
+        for part in places.chunks(ask::MAX_ASK_REFS) {
+            if move_to(app, &account, to, part, from).await.is_ok() {
+                back += part.len();
+            }
+        }
+        // Counts only: how many of the moved messages came back.
+        write_diagnostic(format_args!(
+            "mail: command=ask_move_back back={back} of={}",
+            places.len()
+        ));
+        back
     }
 
     async fn set_flag_of(

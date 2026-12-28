@@ -923,6 +923,29 @@ impl MailEngine {
             .move_messages(folder, uids, dest))
     }
 
+    /// The newest UIDs in `folder` of these Message-IDs (T-1346), one for each
+    /// time an id is named. An id that is not there gives none.
+    pub async fn newest_uids_by_message_id(
+        &self,
+        account: &Account,
+        folder: &str,
+        message_ids: &[String],
+    ) -> Result<Vec<u32>> {
+        with_session!(self, account, |session| async move {
+            let mut found = Vec::with_capacity(message_ids.len());
+            for (index, id) in message_ids.iter().enumerate() {
+                if message_ids[..index].contains(id) {
+                    continue;
+                }
+                let wanted = message_ids.iter().filter(|other| *other == id).count();
+                let mut uids = session.uids_by_message_id(folder, id).await?;
+                uids.sort_unstable_by(|a, b| b.cmp(a));
+                found.extend(uids.into_iter().take(wanted));
+            }
+            Ok::<_, MailError>(found)
+        })
+    }
+
     /// The folder snoozed messages wait in (T-711): one named
     /// [`crate::snooze::SNOOZED_FOLDER`] at the top level, created when missing.
     pub async fn snoozed_folder(&self, account: &Account) -> Result<String> {

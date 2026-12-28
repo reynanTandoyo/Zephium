@@ -2,12 +2,89 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Ids are unique across chats, so one chat's id never names another's record.
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Maximum undo records retained per conversation in memory.
 pub const MAX_UNDO_RECORDS: usize = 64;
+
+/// Mail moved from `from` to `to`; `places` are the message numbers in `to`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MovedMail {
+    pub account: String,
+    pub from: String,
+    pub to: String,
+    pub places: Vec<u32>,
+}
+
+/// Messages whose seen (or, with `flagged`, flagged) mark was `before`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MailFlags {
+    pub account: String,
+    pub folder: String,
+    pub uids: Vec<u32>,
+    pub flagged: bool,
+    pub before: bool,
+}
+
+/// What one finished part of a mail call changed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MailChange {
+    Moved(MovedMail),
+    Flags(MailFlags),
+}
+
+/// The changes of the parts of one call that have finished. It is shared, so it
+/// is still there when the run fails halfway or is dropped.
+pub type MailChanges = Arc<Mutex<Vec<MailChange>>>;
+
+/// Adds one part's change; parts of the same folders are one entry.
+pub fn add_mail_change(log: &MailChanges, change: MailChange) {
+    let mut log = log.lock().unwrap_or_else(PoisonError::into_inner);
+    for known in log.iter_mut() {
+        match (known, &change) {
+            (MailChange::Moved(a), MailChange::Moved(b))
+                if a.account == b.account && a.from == b.from && a.to == b.to =>
+            {
+                a.places.extend_from_slice(&b.places);
+                return;
+            }
+            (MailChange::Flags(a), MailChange::Flags(b))
+                if a.account == b.account
+                    && a.folder == b.folder
+                    && a.flagged == b.flagged
+                    && a.before == b.before =>
+            {
+                a.uids.extend_from_slice(&b.uids);
+                return;
+            }
+            _ => {}
+        }
+    }
+    log.push(change);
+}
+
+/// The Undo of what `log` holds. One call either moves or marks.
+pub fn mail_undo(log: &MailChanges) -> Option<UndoAction> {
+    let log = log.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut moves = Vec::new();
+    let mut flags = Vec::new();
+    for change in log.iter() {
+        match change {
+            MailChange::Moved(moved) => moves.push(moved.clone()),
+            MailChange::Flags(marked) => flags.push(marked.clone()),
+        }
+    }
+    if !moves.is_empty() {
+        Some(UndoAction::MovedMail { moves })
+    } else if !flags.is_empty() {
+        Some(UndoAction::MailFlags { flags })
+    } else {
+        None
+    }
+}
 
 /// Reversible change recorded when a Change-class tool executes.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -34,6 +111,12 @@ pub enum UndoAction {
     TaskDelete {
         id: String,
     },
+    MovedMail {
+        moves: Vec<MovedMail>,
+    },
+    MailFlags {
+        flags: Vec<MailFlags>,
+    },
 }
 
 impl UndoAction {
@@ -46,6 +129,8 @@ impl UndoAction {
             Self::FocusTab { .. } => "focus_tab",
             Self::NoteDelete { .. } => "note_delete",
             Self::TaskDelete { .. } => "task_delete",
+            Self::MovedMail { .. } => "mail_move",
+            Self::MailFlags { .. } => "mail_flag",
         }
     }
 }
@@ -76,6 +161,9 @@ pub trait UndoExecutor: Send + Sync {
     fn restore_note(&self, id: &str) -> bool;
     /// Takes a deleted task back out of the trash.
     fn restore_task(&self, id: &str) -> bool;
+    /// Moves mail back where it came from; `true` when all of it came back.
+    fn move_mail_back(&self, moves: &[MovedMail]) -> bool;
+    fn restore_mail_flags(&self, flags: &[MailFlags]) -> bool;
 }
 
 /// Bounded in-memory undo stack for a single Ask conversation.
@@ -136,6 +224,8 @@ pub fn apply_undo(action: &UndoAction, executor: &dyn UndoExecutor) -> Result<()
         UndoAction::FocusTab { previous_tab } => executor.focus_tab(previous_tab),
         UndoAction::NoteDelete { id } => executor.restore_note(id),
         UndoAction::TaskDelete { id } => executor.restore_task(id),
+        UndoAction::MovedMail { moves } => executor.move_mail_back(moves),
+        UndoAction::MailFlags { flags } => executor.restore_mail_flags(flags),
     };
     if ok {
         Ok(())
@@ -192,6 +282,42 @@ mod tests {
                 .push(format!("restore-task:{id}"));
             true
         }
+        fn move_mail_back(&self, moves: &[MovedMail]) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("move:{}", moves.len()));
+            true
+        }
+        fn restore_mail_flags(&self, flags: &[MailFlags]) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("flags:{}", flags.len()));
+            true
+        }
+    }
+
+    #[test]
+    fn parts_of_the_same_folders_are_one_move() {
+        let log = MailChanges::default();
+        assert_eq!(mail_undo(&log), None);
+        let part = |to: &str, place| {
+            MailChange::Moved(MovedMail {
+                account: "a".into(),
+                from: "INBOX".into(),
+                to: to.into(),
+                places: vec![place],
+            })
+        };
+        for change in [part("Trash", 1), part("Trash", 2), part("Old", 3)] {
+            add_mail_change(&log, change);
+        }
+        let Some(UndoAction::MovedMail { moves }) = mail_undo(&log) else {
+            panic!("a move");
+        };
+        assert_eq!(moves.len(), 2);
+        assert_eq!(moves[0].places, [1, 2]);
     }
 
     #[test]

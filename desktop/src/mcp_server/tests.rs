@@ -158,8 +158,8 @@ mod refusals {
     use zephium_mcp::server::handshake::HandshakeRefusal;
     use zephium_mcp::server::keys::AppKey;
     use zephium_mcp::server::limits::{
-        AmountLimiter, InFlight, RateLimiter, MAX_MESSAGE_BYTES, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
-        RATE_CAPACITY,
+        AmountLimiter, InFlight, RateLimiter, MAX_MESSAGE_BYTES, MAX_SESSIONS_PER_APP,
+        MAX_SESSIONS_TOTAL, RATE_CAPACITY,
     };
     use zephium_mcp::server::policy::{Area, Refusal};
     use zephium_mcp::server::rmcp::model::{

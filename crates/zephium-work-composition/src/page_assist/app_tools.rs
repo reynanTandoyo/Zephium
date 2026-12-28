@@ -83,6 +83,8 @@ pub struct ToolRequest {
     /// How many things a run has changed so far; a tool that works in parts
     /// counts here, and the card of a stopped run reads it.
     pub done: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// What the finished parts of a mail call changed, for its Undo.
+    pub changed: super::undo::MailChanges,
 }
 
 /// What the person sees before an action runs.
@@ -419,6 +421,7 @@ mod tests {
             name: "mail_read".into(),
             args: json!({}),
             done: Default::default(),
+            changed: Default::default(),
         };
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()

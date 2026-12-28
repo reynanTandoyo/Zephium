@@ -615,6 +615,7 @@ pub(crate) mod calls {
             name: entry.inner.to_owned(),
             args,
             done: Default::default(),
+            changed: Default::default(),
         };
         let judged = if entry.area == Area::Browse {
             gate.records.judge_step(&request)
@@ -743,7 +744,11 @@ pub(crate) mod calls {
     /// Runs the Ask tool under the call deadline and frames its result as data.
     async fn run(gate: &Gate<'_>, entry: &Entry, request: &ToolRequest, verdict: &str) -> Outcome {
         let undo = gate.records.undo_before(entry.name, &request.args).await;
-        match tokio::time::timeout(gate.deadline, gate.tools.run(request)).await {
+        let result = tokio::time::timeout(gate.deadline, gate.tools.run(request)).await;
+        // A move's Undo comes from the parts that finished, however the call ended.
+        let done = request.done.load(std::sync::atomic::Ordering::Relaxed);
+        let undo = undo::moved(&request.changed).or(undo);
+        match result {
             Ok(Ok(output)) => {
                 let (answer, undo) = if entry.name == "calendar_create" {
                     let (answer, op) = undo::created(&output.content);
@@ -765,7 +770,14 @@ pub(crate) mod calls {
                 &format!("refused:{}", tool_code(refusal)),
                 &refusal.message(),
             ),
-            Err(_) => Outcome::failed(verdict, "timeout", TOO_SLOW),
+            Err(_) => {
+                let mut outcome = Outcome::failed(verdict, "timeout", TOO_SLOW);
+                if done > 0 {
+                    outcome.text = format!("{TOO_SLOW} Done: {done} message(s).");
+                    outcome.undo = undo;
+                }
+                outcome
+            }
         }
     }
 

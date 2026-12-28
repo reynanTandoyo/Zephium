@@ -70,7 +70,10 @@
   /** Rust names an undo record in a row of its own, which is never shown. */
   const undoId = $derived(block.tool.rows.find((row) => row.label === "undo_id")?.value);
   const rows = $derived(block.tool.rows.filter((row) => row.label !== "undo_id"));
-  const canUndo = $derived(block.tool.state === "done" && undoId !== undefined);
+  // A failed or stopped call that changed something names an undo record too.
+  const canUndo = $derived(
+    (block.tool.state === "done" || block.tool.state === "failed") && undoId !== undefined,
+  );
   const heading = $derived(sendCard ? m.ask2_send_title() : toolName(block.tool.name));
   const tag = $derived(RISK[block.tool.risk]?.() ?? null);
   const word = $derived(STATE[block.tool.state]?.() ?? null);

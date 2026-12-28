@@ -12,7 +12,7 @@ pub const MAX_MCP_ACTIVITY_PER_PROFILE: usize = 2000;
 pub const MAX_MCP_LABEL_BYTES: usize = 64;
 
 /// Maximum UTF-8 byte length of an internal undo operation.
-pub const MAX_MCP_UNDO_BYTES: usize = 2048;
+pub const MAX_MCP_UNDO_BYTES: usize = 8192;
 
 /// Maximum UTF-8 byte length of a category code such as an area, tool or result.
 pub const MAX_MCP_CODE_BYTES: usize = 64;

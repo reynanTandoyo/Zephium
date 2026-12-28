@@ -202,7 +202,9 @@ mod undo {
     use zephium_core::resources::{
         ResourceCall, ResourceCommand, ResourceIntent, ResourceResponse,
     };
-    use zephium_work_composition::page_assist::undo::UndoExecutor;
+    use zephium_work_composition::page_assist::undo::{MailFlags, MovedMail, UndoExecutor};
+
+    use crate::mail::AskOrg;
 
     const WAIT: Duration = Duration::from_secs(8);
 
@@ -326,6 +328,49 @@ mod undo {
                 self.resource(ResourceCall::Mutate { command }),
                 Some(ResourceResponse::Applied { .. })
             )
+        }
+
+        fn move_mail_back(&self, moves: &[MovedMail]) -> bool {
+            tauri::async_runtime::block_on(async {
+                let (mut back, mut all) = (0, 0);
+                for moved in moves {
+                    all += moved.places.len();
+                    back += crate::mail::ask_tools::ask_move_back(
+                        &self.app,
+                        &moved.account,
+                        &moved.from,
+                        &moved.to,
+                        &moved.places,
+                    )
+                    .await;
+                }
+                back == all
+            })
+        }
+
+        fn restore_mail_flags(&self, flags: &[MailFlags]) -> bool {
+            tauri::async_runtime::block_on(async {
+                let mut ok = true;
+                for marked in flags {
+                    let action = if marked.flagged {
+                        AskOrg::Flag(marked.before)
+                    } else {
+                        AskOrg::MarkRead(marked.before)
+                    };
+                    for part in marked.uids.chunks(crate::mcp_server::tools::mail::PART) {
+                        ok &= crate::mail::ask_organize(
+                            &self.app,
+                            &marked.account,
+                            &marked.folder,
+                            part,
+                            &action,
+                        )
+                        .await
+                        .is_ok();
+                    }
+                }
+                ok
+            })
         }
 
         fn focus_tab(&self, tab_id: &str) -> bool {

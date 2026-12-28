@@ -132,6 +132,7 @@ struct Stopped<'a> {
     spec: &'a ToolSpec,
     preview: &'a ToolPreview,
     done: &'a AtomicUsize,
+    request: &'a ToolRequest,
     /// A yes to the total already started a new hour, so nothing is added.
     over_limit: bool,
     armed: bool,
@@ -151,9 +152,18 @@ impl Drop for Stopped<'_> {
                 .done(&self.reply.conversation, done, Instant::now());
         }
         let mut preview = self.preview.clone();
-        preview.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 1);
+        preview.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 2);
         preview.rows.push((DONE_ROW.to_owned(), done.to_string()));
-        if let Some(tool) = card(self.spec, Some(&preview), PageAssistToolStateV1::Failed) {
+        // What the finished parts changed can still be put back.
+        let undo_id = super::undo::mail_undo(&self.request.changed)
+            .and_then(|action| record(self.reply, self.request, action));
+        if let Some(mut tool) = card(self.spec, Some(&preview), PageAssistToolStateV1::Failed) {
+            if let Some(id) = undo_id {
+                tool.rows.push(PageAssistPreviewRowV1 {
+                    label: UNDO_ROW.to_owned(),
+                    value: id,
+                });
+            }
             self.reply
                 .set_block(self.block, PageAssistBlockV1::Tool { tool });
         }
@@ -260,6 +270,7 @@ pub(super) async fn run(
         name: spec.def.name.clone(),
         args,
         done: Default::default(),
+        changed: Default::default(),
     };
     let mut preview = match tools.preview(&request).await {
         Ok(preview) => preview,
@@ -366,6 +377,7 @@ pub(super) async fn run(
         spec: &spec,
         preview: &preview,
         done: &request.done,
+        request: &request,
         over_limit,
         armed: true,
     };
@@ -380,6 +392,7 @@ pub(super) async fn run(
             let content = app_tools::cut(&output.content, app_tools::MAX_RESULT_BYTES);
             let undo_id = output
                 .undo
+                .or_else(|| super::undo::mail_undo(&request.changed))
                 .and_then(|action| record(reply, &request, action));
             if let Some(mut done) = finish(PageAssistToolStateV1::Done) {
                 if let (PageAssistBlockV1::Tool { tool }, Some(id)) = (&mut done, undo_id) {

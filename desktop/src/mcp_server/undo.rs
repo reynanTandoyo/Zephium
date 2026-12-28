@@ -1,12 +1,14 @@
 //! Undo for the changes of outside AI apps (T-1074): read or unread, flags and
+//! moved mail and
 //! a created event. The operation that puts things back is stored in the activity row and
-//! runs once, only when the person asks for it. Moves keep no Undo yet.
+//! runs once, only when the person asks for it.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use tauri::AppHandle;
 use zephium_core::mcp_server::{McpActivity, MAX_MCP_UNDO_BYTES};
 use zephium_ipc::page_assist::MailRefV1;
+use zephium_work_composition::page_assist::undo::{mail_undo, MailChanges, UndoAction};
 
 use crate::mail::AskOrg;
 
@@ -27,6 +29,69 @@ pub(super) enum UndoOp {
         calendar: String,
         uid: String,
     },
+    /// Account, folder before, folder after and the numbers there as ranges.
+    MovedMail {
+        moves: Vec<(String, String, String, String)>,
+    },
+}
+
+/// Sorted numbers as `1-50,60`: moved mail mostly gets numbers in a row.
+fn to_ranges(places: &[u32]) -> String {
+    let mut sorted = places.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let mut ranges: Vec<(u32, u32)> = Vec::new();
+    for place in sorted {
+        match ranges.last_mut() {
+            Some((_, end)) if end.checked_add(1) == Some(place) => *end = place,
+            _ => ranges.push((place, place)),
+        }
+    }
+    ranges
+        .into_iter()
+        .map(|(start, end)| {
+            if start == end {
+                start.to_string()
+            } else {
+                format!("{start}-{end}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Reads [`to_ranges`] back; a part that is not valid is left out, and no more
+/// numbers than one call moves are read.
+fn from_ranges(text: &str) -> Vec<u32> {
+    text.split(',')
+        .filter_map(|range| {
+            let (start, end) = range.split_once('-').unwrap_or((range, range));
+            Some(start.parse::<u32>().ok()?..=end.parse::<u32>().ok()?)
+        })
+        .flatten()
+        .filter(|place| *place != 0)
+        .take(MAX_UNDO_MESSAGES)
+        .collect()
+}
+
+/// Most messages one call changes.
+const MAX_UNDO_MESSAGES: usize = 500;
+
+/// The Undo text of the moves the finished parts of a call made.
+pub(super) fn moved(changed: &MailChanges) -> Option<String> {
+    let Some(UndoAction::MovedMail { moves }) = mail_undo(changed) else {
+        return None;
+    };
+    UndoOp::MovedMail {
+        moves: moves
+            .into_iter()
+            .map(|moved| {
+                let places = to_ranges(&moved.places);
+                (moved.account, moved.from, moved.to, places)
+            })
+            .collect(),
+    }
+    .to_text()
 }
 
 impl UndoOp {
@@ -127,7 +192,7 @@ pub(super) async fn before(tool: &str, args: &Value) -> Option<UndoOp> {
     let target = args.get(key)?.as_bool()?;
     let refs: Vec<MailRefV1> = serde_json::from_value(args.get("refs")?.clone()).ok()?;
     // The tool takes no more than this; do not read the cache for a longer list.
-    if refs.len() > zephium_ipc::page_assist::PAGE_ASSIST_MAX_MAIL_REFS {
+    if refs.len() > MAX_UNDO_MESSAGES {
         return None;
     }
     let mut states = Vec::with_capacity(refs.len());
@@ -174,9 +239,11 @@ async fn organize(app: &AppHandle, refs: &[MailRefV1], action: AskOrg) -> bool {
     let mut ok = true;
     for (account, folder, uids) in grouped(refs) {
         // A failed group does not stop the others from being put back.
-        ok &= crate::mail::ask_tools::ask_organize(app, &account, &folder, &uids, &action)
-            .await
-            .is_ok();
+        for part in uids.chunks(crate::mcp_server::tools::mail::PART) {
+            ok &= crate::mail::ask_tools::ask_organize(app, &account, &folder, part, &action)
+                .await
+                .is_ok();
+        }
     }
     ok
 }
@@ -214,6 +281,16 @@ pub(super) async fn apply(app: &AppHandle, op: &UndoOp) -> bool {
         UndoOp::MarkRead { refs, read } => organize(app, refs, AskOrg::MarkRead(*read)).await,
         UndoOp::Flag { refs, flagged } => organize(app, refs, AskOrg::Flag(*flagged)).await,
         UndoOp::DeleteCreated { calendar, uid } => delete_created(app, calendar, uid).await,
+        UndoOp::MovedMail { moves } => {
+            let (mut back, mut all) = (0, 0);
+            for (account, from, to, ranges) in moves {
+                let places = from_ranges(ranges);
+                all += places.len();
+                back +=
+                    crate::mail::ask_tools::ask_move_back(app, account, from, to, &places).await;
+            }
+            back == all
+        }
     }
 }
 
@@ -253,7 +330,7 @@ mod tests {
             assert_eq!(UndoOp::from_text(&text), Some(op));
         }
         let long = UndoOp::MarkRead {
-            refs: (1..=50)
+            refs: (1..=100)
                 .map(|uid| reference(&format!("{uid}{}", "f".repeat(100)), uid))
                 .collect(),
             read: true,
@@ -271,6 +348,43 @@ mod tests {
         };
         let text = op.to_text().expect("fits");
         assert_eq!(UndoOp::from_text(&text), Some(op));
+    }
+
+    #[test]
+    fn moved_mail_is_grouped_stored_as_ranges_and_bounded() {
+        use zephium_work_composition::page_assist::undo::{add_mail_change, MailChange, MovedMail};
+        let changed = MailChanges::default();
+        assert_eq!(moved(&changed), None);
+        for part in [(1..=50).collect::<Vec<u32>>(), (51..=100).collect()] {
+            add_mail_change(
+                &changed,
+                MailChange::Moved(MovedMail {
+                    account: "account".to_owned(),
+                    from: "INBOX".to_owned(),
+                    to: "Trash".to_owned(),
+                    places: part,
+                }),
+            );
+        }
+        let text = moved(&changed).expect("fits");
+        assert_eq!(
+            UndoOp::from_text(&text),
+            Some(UndoOp::MovedMail {
+                moves: vec![(
+                    "account".to_owned(),
+                    "INBOX".to_owned(),
+                    "Trash".to_owned(),
+                    "1-100".to_owned(),
+                )],
+            })
+        );
+        // The worst case of one call: 500 numbers with gaps between them.
+        let apart: Vec<u32> = (0..500).map(|index| 1_000_000 + index * 2).collect();
+        let ranges = to_ranges(&apart);
+        assert_eq!(from_ranges(&ranges), apart);
+        assert!(ranges.len() < MAX_MCP_UNDO_BYTES);
+        assert_eq!(from_ranges("0,x,3-4,9-1"), [3, 4]);
+        assert_eq!(from_ranges("1-4000000000").len(), MAX_UNDO_MESSAGES);
     }
 
     #[test]
