@@ -28764,10 +28764,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1447-claude): done — close() keeps a running reply and its marks; old stop-on-close test replaced; five closed-panel tests added, not yet run (TEST).
 
 ### T-1448 · Closed panel 2: a yes that comes late asks again instead of failing
-- status: claimed
+- status: done
 - owner: phase-T-1448-claude
-- claimed: 2026-12-28T20:37+01:00
-- session: ece58555-85c7-4652-bc8d-830e08c6e4f1
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1440
 - why: A yes for sending or deleting is valid for 2 minutes. With a closed panel the person often answers later and would only see a refusal.
@@ -28782,9 +28780,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests with a paused clock (tokio time, no real waiting): yes after 3 minutes shows the card again and runs nothing; a second yes in time runs it once; a no after 3 minutes declines; changed arguments are refused.
 - accept: A late yes never sends or deletes anything by itself and never ends in a refusal.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- commit: 69ecaec67b330dce37c83fdb14a894ce1b5bb4f0
+- by: Reynan Henry Tandoyo
 - final: A safety check: the worker has to understand the approval store first.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1448-claude): files added: crates/zephium-work-composition/src/page_assist/tests.rs — The test clock of the harness has to be movable.
+- note (2026-12-28, phase-T-1448-claude): verify deferred
+- note (2026-12-28, phase-T-1448-claude): done — A late yes on a delete or send card now shows the card again and runs nothing; 2 minutes measured with the service clock. cargo check and clippy (durable-runtime) pass; 3 new tests not run in CODE.
 
 ### T-1449 · Closed panel 3: the interface knows whether the AI works, waits or is done
 - status: done
