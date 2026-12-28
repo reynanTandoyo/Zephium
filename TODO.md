@@ -26039,7 +26039,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Files come only from the mail itself, from Downloads or from a window in which the person picks them.
 - final: Files of the person leave the computer; what the AI may name has to be decided carefully.
 - depends: T-1354
-- files: desktop/src/assist_tools/mail_files.rs,desktop/src/mail_ask_files.rs,desktop/src/mail_upload.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mail.rs
+- files: desktop/src/assist_tools/mail_files.rs,desktop/src/mail_ask_files.rs,desktop/src/mail_upload.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mail.rs,desktop/src/mail_ask_drafts.rs,desktop/src/assist_tools/mail_drafts.rs,desktop/src/assist_tools/mod.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. mail_attach {draft ref, from: "mail" | "download" | "pick", ref and part or download id}. pick opens the file window of the system; the AI learns only the names.
@@ -27432,10 +27432,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1390-claude): done — app_open also takes date, calendar_id+uid+date (event), note and settings section, using the existing calendar open request, the launcher's note request and the settings section UI command. Mail: no request opens one mail, so none added (noted in docs/fork-ai-tools.md, added to files). No new tool name. rustfmt clean; compile and tests not run in CODE.
 
 ### T-1391 · AI in the app: start and stop the focus timer
-- status: claimed
+- status: done
 - owner: phase-T-1391-claude
-- claimed: 2026-12-28T05:16+01:00
-- session: 3c179c92-2c18-42fb-83bb-1f3b86f0720f
 - priority: P3 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1293
 - why: It is in the approved list as rare.
@@ -27450,10 +27448,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: Asked to start 25 minutes of focus, the timer runs.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 5e0a5515f904be040be6dc528ab53a89b469f869
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1391-claude): verify deferred
+- note (2026-12-28, phase-T-1391-claude): done — focus_timer | Start or stop the focus timer | Change | app_control focus | undo no. Files: desktop/src/assist_tools/app_views.rs only. Start takes minutes 5 to 180, else setting focus.minutes (25 if missing or out of range), breaks from focus.breaks; stop takes no minutes; time feature off is refused as disabled; sends Command::Focus after validate() and the shutdown check that focus_control makes. Test added: no ASK_MAY_USE key names security, permissions, passwords, sites, the AI or its own rights. Static checks run in CODE on Windows, all clean: cargo fmt --all --check; cargo check -p zephium-desktop --lib --tests --locked; cargo clippy -p zephium-desktop --lib --tests --locked -- -D warnings. cargo test not run in CODE; it runs in TEST. Not verified: contract_tests every_row_and_every_tool_fit_together probably reports focus_timer and app_open as rows without adapters until the closing task adds them.
 
 ### T-1294 · Send mail without asking: a switch for each mail account
 - status: open
@@ -27672,8 +27674,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1397-claude): done — Store the history and downloads permission per outside AI app (off, ask, allowed) as FORK_META v17 mcp_server_apps.past, default ask; set_mcp_app_past through port, actor and hub. Also changed desktop/src/assist_tools/contract_tests.rs (one field). Pinned the v17 schema fingerprint 0xe38738ca5f5d03bb (replica matched the v1-v16 pins). fmt, clippy -D warnings for core, store, desktop (all targets) and the land check passed; tests not run in CODE.
 
 ### T-1398 · History for outside AI apps 2: search history and list downloads with permission
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1398-claude
+- claimed: 2026-12-28T05:44+01:00
+- session: 3d12f635-ccb6-4bd6-bd69-088435c49553
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: Outside AI apps may look at history and downloads, but only when the person allows it.
