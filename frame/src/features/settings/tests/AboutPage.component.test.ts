@@ -182,20 +182,11 @@ test.each(["macOS 26.1.0", "Windows 11", null])(
   },
 );
 
-test("the links open Zephium's own pages in a tab", async () => {
+test("About has no links to the original Zephium pages", async () => {
   native.status = { state: "upToDate" };
   const screen = await render(AboutPage);
-  const links = screen.getByRole("navigation", { name: "Zephium on the web" });
-  for (const [name, url] of [
-    ["Website", "https://zephium.app"],
-    [IS_MAC ? "Docs" : "Help", "https://zephium.app/docs"],
-    ["GitHub", "https://github.com/zephium-browser/Zephium"],
-    ["Discord", "https://discord.gg/tyveTUyEp7"],
-    ["YouTube", "https://www.youtube.com/@crynta"],
-  ] as const) {
-    await links.getByRole("link", { name }).click();
-    expect(native.openUrl).toHaveBeenLastCalledWith(url, true);
-  }
+  await expect.element(screen.getByText("Zephium is up to date")).toBeVisible();
+  expect(screen.getByRole("navigation", { name: "Zephium on the web" }).query()).toBeNull();
 });
 
 /** What the clipboard does: the item's text is awaited, and a failure there rejects the write. */

@@ -12,7 +12,6 @@
   import SettingsRow from "$shared/ui/SettingsRow";
   import Button from "$shared/ui/Button";
   import ZephiumTile from "$shared/ui/ZephiumTile";
-  import AboutLinks from "../about/AboutLinks.svelte";
   import { WEBSITE } from "../../lib/links";
   import { fields } from "../../lib/catalog";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
@@ -162,7 +161,6 @@
     </p>
     <p class="platform">{platform}</p>
   </div>
-  <AboutLinks />
 </header>
 <SettingsGroup title={m.about_group_software()}>
   <SettingsRow settingId="about.updates" title={m.pref_about_updates()} description={updateLine}>
@@ -315,7 +313,7 @@
 <style>
   .hero {
     gap: 20px;
-    padding-block: 18px 40px;
+    padding-block: 18px 28px;
   }
 
   .identity {
