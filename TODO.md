@@ -26345,15 +26345,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1367-claude): done — calendar_update/delete take scope one|all + date; a repeating event without scope is refused (argument scope); no this-and-later (app has none); delete card shows Dates; scope all moves the series with the occurrence on date (weekly single weekday follows, other day rules refuse a day change); guests refused. No new tool name, no undo. Not compiled or tested yet.
 
 ### T-1368 · AI in Calendar: move and copy an event to another calendar
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1368-claude
+- claimed: 2026-12-28T04:02+01:00
+- session: 3212cd86-5551-47ba-a105-c52ea2555cdb
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1285
 - why: It is in the approved list.
 - summary: Copy creates a second event; move creates it there and then deletes the first.
 - final: A failure between creating and deleting must never lose an event.
 - depends: T-1364
-- files: desktop/src/assist_tools/calendar_more.rs
+- files: desktop/src/assist_tools/calendar_more.rs,desktop/src/assist_tools/calendar_write.rs
 - read: docs/fork-ai-tools.md,desktop/src/assist_tools/calendar_write.rs,frame/src/features/calendar
 - steps:
   1. Look how the interface does "Move to calendar" and "Copy to calendar" and use the same order of steps and the same refusals.
@@ -26490,10 +26492,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1373, T-1374, T-1375, T-1376, T-1377
 
 ### T-1373 · AI in the browser: reload, back, forward, duplicate, mute, sleep, Essentials, split view
-- status: claimed
+- status: done
 - owner: phase-T-1373-claude
-- claimed: 2026-12-28T03:25+01:00
-- session: 051f67c1-c0ab-4cbd-a745-58dbbfa4e689
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1287
 - why: Tidying up tabs is a typical request.
@@ -26508,10 +26508,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: Each action works once on a test tab and shows at once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 7ea6517b87b5d74fc2f144240a2e38176d2a9fab
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1373-claude): verify deferred
+- note (2026-12-28, phase-T-1373-claude): done — T-1373: nine tab tools in desktop/src/assist_tools/tabs.rs: tab_reload, tab_back, tab_forward, tab_duplicate, tab_mute (on), tab_sleep, tab_essential (on), tab_split, tab_unsplit; rows in tabs_change with outside true. Split first shows a tab of another Space in its Space; the other actions answer with the step to take first (focus_tab) when the tab is in another Space and then do nothing. Checks run on Windows: cargo fmt clean; cargo clippy -p zephium-desktop --lib and --tests with -D warnings exit 0. cargo test was not run here (TEST phase). New tools (name | card title | class | group and action | undo): tab_reload | Reload a tab | Change | tabs_change reload | no tab_back | Go back in a tab | Change | tabs_change back | no tab_forward | Go forward in a tab | Change | tabs_change forward | no tab_duplicate | Duplicate a tab | Change | tabs_change duplicate | no tab_mute | Mute a tab | Change | tabs_change mute | no tab_sleep | Put a tab to sleep | Change | tabs_change sleep | no tab_essential | Keep a tab in Essentials | Change | tabs_change essential | no tab_split | Show a tab side by side | Change | tabs_change split | no tab_unsplit | Take a tab out of the split view | Change | tabs_change unsplit | no Notes: parse_tab, resolve and tab_rows are copied from browser.rs because they are private there. The brief said tab_focus; the existing tool is focus_tab, and the answer names focus_tab. Token budget tests were not measured. tabs.rs is not in the SOURCES of ai_coverage.rs, so the closing task adds these rows there.
 
 ### T-1374 · AI in the browser: tab groups
 - status: open
@@ -26676,7 +26680,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1288
 - why: The AI can only list them.
 - summary: Small actions on a download by its id.
-- files: desktop/src/assist_tools/downloads.rs,desktop/src/lib.rs
+- files: desktop/src/assist_tools/downloads.rs,desktop/src/lib.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/mod.rs
 - read: docs/fork-ai-tools.md,desktop/src/assist_tools/data.rs,crates/zephium-core/src/downloads.rs
 - steps:
   1. Move the part of download_call in lib.rs that sends a DownloadCall to the shell and waits into a function without the window.
@@ -27849,6 +27853,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: No tool lets an app see mail without the Mail right.
 - verify: cargo test -p zephium-desktop --lib --locked
 - final: It is an access check for programs outside Zephium.
+- note (2026-12-28, reynan-claude): added
+
+### T-1419 · AI in Calendar: Undo for created, copied, moved and changed events
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: calendar
+- milestone: T-1285
+- why: Ask Zephium has no Undo for any calendar change, and outside apps only for a created event. What can be put back must have an Undo (docs/fork-ai-tools.md, rule 6).
+- summary: One undo entry that holds what to delete and what to write back, used by all calendar tools.
+- depends: T-1367, T-1368, T-1416
+- files: crates/zephium-work-composition/src/page_assist/undo.rs,desktop/src/assist_v2.rs,desktop/src/mcp_server/undo.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/assist_tools/calendar_more.rs,desktop/src/assist_tools/calendar_series.rs
+- read: docs/fork-ai-tools.md,desktop/src/mcp_server/undo.rs
+- steps:
+  1. UndoAction::CalendarChange { delete: Vec<(calendar, uid)>, restore: Vec<(calendar, the event as iCalendar text)> }: undo first writes back what is in restore, then deletes what is in delete.
+  2. calendar_create and calendar_copy fill delete; calendar_move fills both; calendar_update and the change or deletion of one date of a series fill restore with the event as it was read right before the change. Only events without guests, as the tools allow.
+  3. Undo is refused when the event was changed since (compare its revision or etag); the answer says so.
+  4. The same record serves the outside server (UndoOp); its present DeleteCreated stays readable. A record that is larger than the limit gives no Undo, never a cut one.
+  5. Tests: each tool's record, the size limit, an event changed since, a series with one changed date.
+- accept: In a test calendar every change by the AI can be undone once, and nothing else changes.
+- verify: cargo test -p zephium-desktop --lib --locked
+- final: Writing back and deleting must have the right order in several files.
 - note (2026-12-28, reynan-claude): added
 
 ## Done
