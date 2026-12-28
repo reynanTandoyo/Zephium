@@ -28754,6 +28754,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: In one chat, 'list my folders' and then 'look inside Receipts' runs mail_accounts and mail_folders only once in the log, also when the first answer was stopped.
 - final: The history sent to the model, the size limits and the rules for untrusted data change together.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): Seen again on 2026-12-28: after a stopped answer the AI said 180 mails were moved, although the card of the next 20 said Done. The results of the stopped answer were missing for it.
 
 ### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
 - status: open
@@ -28772,6 +28773,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Asked 'which of my mail folders are empty?', Ask Zephium names only folders with no messages; Receipts (all read) is not among them.
 - verify: cargo test -p zephium-desktop --lib --locked mcp_server::tools::mail
 - note (2026-12-28, reynan-claude): added
+
+### T-1443 · Ask Zephium hangs in long answers: the approval card is not shown after 24 blocks
+- status: open
+- owner: —
+- priority: P0 · difficulty: 3 · type: bug · area: ai-apps
+- why: reynan, 2026-12-28: the AI gets stuck every couple of prompts, shows nothing, but still looks like it is running.
+- summary: One answer can hold at most 24 parts (texts and tool cards). In a longer job the next card that asks for a yes is dropped without a word, so the AI waits forever for an answer to a question nobody can see. Later texts and cards are lost too.
+- files: crates/zephium-page-assist/src/conversation.rs,crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,frame/src/features/assist/lib/conversation.ts
+- read: crates/zephium-work-composition/src/page_assist/steps.rs,frame/src/features/assist/components/Reply.svelte,docs/fork-ui-rules.md
+- problem: MAX_BLOCKS = 24 in conversation.rs and conversation.ts: a block with index 24 or more is ignored, but add_block() still returns its number and app_run.rs then waits in decision() without a time limit. Log 2026-12-28, conversation c1a2bde0534d-1: replies 30 and 32 both stopped at text_blocks=24 right after a model call with stop=ToolUse, with no app_tool line, until the person pressed Stop after 70 s and 31 s. Reply 10 also reached 24 blocks; its last text (929 bytes) came after that.
+- steps:
+  1. First a test that shows the hang: 13 rounds of text plus a tool that asks; the 13th card must be visible.
+  2. A long job must fit: raise the limit clearly (size and memory stay bounded), or let finished tool cards of the same kind fold into one line. Rust and the interface use the same number, given by Rust.
+  3. Never wait for a card that was not stored: add_block() reports a refused block. Then nothing runs, and the answer ends with a clear text ('This answer got too long; write continue').
+  4. Nothing may run without its card: a tool that needs no question must not run hidden after the limit either.
+  5. The last text of an answer always has room.
+  6. One log line when a block is refused and one when the AI starts to wait for a yes, so a wait can be seen in the log.
+  7. Check the other waits with the same pattern (page steps, take-over, hand-off).
+- accept: A job with 30 rounds of 'search, then move 20 to Trash' runs to its end in the installed app; every question is visible; the last text is shown.
+- verify: cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-work-composition --lib --locked page_assist
+- note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): Second limit, same place: MAX_CALLS = 16 model calls and MAX_TOOLS = 40 per answer (agent.rs). After 15 calls the AI is told to stop and sum up, so 30 rounds in one answer need this limit too: raise it, or end with a clear 'write continue' (a button). The 24 blocks are reached first (about 12 rounds of text plus card).
 
 ## Done
 
