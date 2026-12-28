@@ -14,7 +14,8 @@ use zephium_core::work::model::WorkModelTool;
 use zephium_mcp::server::policy::Area;
 use zephium_work_composition::page_assist::agent::{more_tools_definition, unloaded};
 use zephium_work_composition::page_assist::app_groups::{self, kinds_ok, GROUPS};
-use zephium_work_composition::page_assist::app_tools::{AppTools as _, ToolSpec};
+use zephium_work_composition::page_assist::app_tools::{AppTools as _, Risk, ToolSpec};
+use zephium_work_composition::page_assist::permission::{self, Ask, Inputs, Mode, Verdict};
 use zephium_work_composition::page_assist::tools::definitions as page_tool_definitions;
 
 use super::{
@@ -469,5 +470,154 @@ fn each_outside_connection_fits_its_budget() {
             "{area}: about {total} tokens, the limit is {CONNECTION_TOKENS}. Largest first: {}",
             largest_first(&sizes)
         );
+    }
+}
+
+/// Tools that always ask, whatever the chat allows (T-1347): every Destructive
+/// and Outward tool. `bookmark_remove` stays Destructive, because nothing puts a
+/// bookmark back (`page_assist/undo.rs` has no entry for it). `mail_send` is
+/// listed too: it runs only when the send setting is on (`permission::decide`).
+const ALWAYS_ASKS: &[&str] = &[
+    "bookmark_remove",
+    "calendar_delete",
+    "calendar_respond",
+    "mail_delete",
+    "mail_send",
+];
+
+/// Names the delete rule leaves Change, because the app can put them back
+/// (`page_assist/undo.rs`). `reading_list_remove` names no tool yet.
+const UNDOABLE: &[&str] = &["note_delete", "reading_list_remove", "task_delete"];
+
+/// The class a tool's name gives it (T-1347): a name with `delete`,
+/// `remove_series` or `rule` is Destructive, and one with `send`, `respond`,
+/// `invite` or `cancel_meeting` is Outward, except `cancel_scheduled`. `None`
+/// when the name says nothing.
+fn class_from_name(name: &str) -> Option<Risk> {
+    let deletes =
+        name.contains("delete") || name.contains("remove_series") || name.contains("rule");
+    if deletes && !UNDOABLE.contains(&name) {
+        return Some(Risk::Destructive);
+    }
+    let sends = ["send", "respond", "invite", "cancel_meeting"]
+        .iter()
+        .any(|word| name.contains(*word));
+    if sends && !name.contains("cancel_scheduled") {
+        return Some(Risk::Outward);
+    }
+    None
+}
+
+/// A reading tool has `list`, `search` or `read` as a word of its name.
+/// `mail_mark_read` marks mail as read, so it is a change and not a reading tool.
+fn is_reading(name: &str) -> bool {
+    let words: Vec<&str> = name.split('_').collect();
+    words.contains(&"list")
+        || words.contains(&"search")
+        || (words.contains(&"read") && !words.contains(&"mark"))
+}
+
+#[test]
+fn a_name_that_says_delete_or_send_has_that_class() {
+    let specs = outside_specs();
+    for spec in &specs {
+        let name = spec.def.name.as_str();
+        if let Some(class) = class_from_name(name) {
+            assert_eq!(spec.risk, class, "{name}: its name says {class:?}");
+        }
+    }
+    for name in UNDOABLE {
+        if let Some(spec) = specs.iter().find(|spec| spec.def.name == *name) {
+            assert_eq!(
+                spec.risk,
+                Risk::Change,
+                "{name} can be put back, so it is Change"
+            );
+        }
+    }
+}
+
+#[test]
+fn reading_tools_are_read_or_read_private() {
+    for spec in outside_specs() {
+        let name = spec.def.name.as_str();
+        if is_reading(name) {
+            assert!(
+                matches!(spec.risk, Risk::Read | Risk::ReadPrivate),
+                "{name}: a reading tool is {:?}",
+                spec.risk
+            );
+        }
+    }
+}
+
+#[test]
+fn always_asks_is_exactly_the_destructive_and_outward_tools() {
+    let specs = outside_specs();
+    let mut seen = HashSet::new();
+    for name in ALWAYS_ASKS {
+        assert!(seen.insert(*name), "{name} is listed twice");
+        assert!(
+            specs.iter().any(|spec| spec.def.name == *name),
+            "{name} is listed, but no tool has that name"
+        );
+    }
+    for spec in &specs {
+        let name = spec.def.name.as_str();
+        let risky = matches!(spec.risk, Risk::Destructive | Risk::Outward);
+        let listed = ALWAYS_ASKS.contains(&name);
+        assert_eq!(
+            risky,
+            listed,
+            "{name} is {:?}; it must{} be in ALWAYS_ASKS",
+            spec.risk,
+            if risky { "" } else { " not" }
+        );
+    }
+}
+
+#[test]
+fn always_allow_still_asks_for_every_always_asks_tool() {
+    let specs = outside_specs();
+    for name in ALWAYS_ASKS {
+        let spec = specs
+            .iter()
+            .find(|spec| spec.def.name == *name)
+            .expect("a listed tool");
+        // Every other input as loose as it gets: always allow, an untainted chat,
+        // the source allowed, the Mail notice accepted and the send setting on.
+        let send = *name == "mail_send";
+        let inputs = Inputs {
+            mode: Mode::AlwaysAllow,
+            source: spec.source,
+            risk: spec.risk,
+            tainted: false,
+            source_allowed: true,
+            mail_notice_accepted: true,
+            auto_send_email: true,
+            is_mail_send: send,
+            over_limit: false,
+        };
+        let expected = if send {
+            Verdict::Run
+        } else {
+            Verdict::Ask(Ask::Action)
+        };
+        assert_eq!(
+            permission::decide(&inputs),
+            expected,
+            "{name} with the loosest inputs"
+        );
+        if send {
+            let setting_off = Inputs {
+                auto_send_email: false,
+                ..inputs
+            };
+            assert_eq!(
+                permission::decide(&setting_off),
+                Verdict::Ask(Ask::Action),
+                "{name} with the send setting off"
+            );
+        }
     }
 }
