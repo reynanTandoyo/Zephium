@@ -5,7 +5,7 @@
 //! step, and the frame never decides (`docs/fork-ask-zephium.md`, D6 and D9).
 
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use zephium_core::work::model::WorkModelToolCall;
@@ -19,7 +19,7 @@ use super::app_groups::{self, Resolved, Row};
 use super::app_tools::{
     self, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
 };
-use super::permission::{self, ApprovalStore, Ask, Verdict};
+use super::permission::{self, ApprovalError, ApprovalStore, Ask, Verdict};
 use super::undo::{PartedRun, UndoAction};
 use super::PageAssist;
 
@@ -315,6 +315,39 @@ fn wrong_action(reply: &Reply, group: &str, allowed: &[&str]) -> ToolOutcome {
     ))
 }
 
+/// What a card shows before its call runs.
+struct Previewed {
+    preview: ToolPreview,
+    /// How many things the call would change.
+    items: usize,
+    /// The amount limit makes the card ask and show the total.
+    over_limit: bool,
+}
+
+async fn previewed(
+    reply: &Reply,
+    tools: &dyn AppTools,
+    request: &ToolRequest,
+) -> Result<Previewed, ToolRefusal> {
+    let mut preview = tools.preview(request).await?;
+    // A call that changes nothing is never counted and never asks for it.
+    let items = usize::try_from(preview.items).unwrap_or(usize::MAX);
+    let mut over_limit = false;
+    if items > 0 {
+        let amounts = reply.service.amounts();
+        if let Amount::Ask { total } = amounts.check(&reply.conversation, items, Instant::now()) {
+            over_limit = true;
+            preview.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 1);
+            preview.rows.push((TOTAL_ROW.to_owned(), total.to_string()));
+        }
+    }
+    Ok(Previewed {
+        preview,
+        items,
+        over_limit,
+    })
+}
+
 /// Runs the app tool `call` names, directly or through its group, or returns
 /// `None` when the name is not an app tool.
 pub(super) async fn run(
@@ -354,22 +387,16 @@ pub(super) async fn run(
     if let Some(account) = &account {
         pin_account(&mut request.args, account);
     }
-    let mut preview = match tools.preview(&request).await {
-        Ok(preview) => preview,
+    let Previewed {
+        mut preview,
+        mut items,
+        mut over_limit,
+    } = match previewed(reply, tools.as_ref(), &request).await {
+        Ok(previewed) => previewed,
         Err(refusal) => return Some(refuse(reply, text, &spec, refusal)),
     };
-    // A call that changes nothing is never counted and never asks for it.
-    let items = usize::try_from(preview.items).unwrap_or(usize::MAX);
     let amounts = reply.service.amounts();
-    let mut over_limit = false;
-    if items > 0 {
-        if let Amount::Ask { total } = amounts.check(&reply.conversation, items, Instant::now()) {
-            over_limit = true;
-            preview.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 1);
-            preview.rows.push((TOTAL_ROW.to_owned(), total.to_string()));
-        }
-    }
-    let Some(asking) = card(&spec, Some(&preview), PageAssistToolStateV1::Asking) else {
+    let Some(mut asking) = card(&spec, Some(&preview), PageAssistToolStateV1::Asking) else {
         return Some(refuse(reply, text, &spec, ToolRefusal::Invalid));
     };
     let auto_send_email = account
@@ -397,38 +424,71 @@ pub(super) async fn run(
         }
         Verdict::Ask(kind) => {
             let mut approvals = ApprovalStore::default();
-            let approval_id = matches!(spec.risk, Risk::Destructive | Risk::Outward)
-                .then(|| approvals.issue(&request.name, &request.args, Instant::now()));
             let shown = PageAssistBlockV1::Tool {
                 tool: asking.clone(),
             };
             let Some(block) = reply.add_block(text, shown) else {
-                approvals.revoke_all();
                 return Some(not_shown(reply, &spec));
             };
-            let allowed = matches!(
-                decision(reply, block).await,
-                Ok(PageAssistDecisionV1::Approve)
-            ) && reply.cancel.reason().is_none();
-            if !allowed {
-                approvals.revoke_all();
-                let mut declined = asking;
-                declined.state = PageAssistToolStateV1::Declined;
-                reply.set_block(block, PageAssistBlockV1::Tool { tool: declined });
-                log(reply, &spec, "declined", false, None);
-                return Some(Err(NOT_ALLOWED.to_owned()));
-            }
-            if let Some(id) = approval_id.as_deref() {
-                if approvals
-                    .consume(id, &request.name, &request.args, Instant::now())
-                    .is_err()
-                {
-                    let mut refused = asking;
-                    refused.state = PageAssistToolStateV1::Refused;
-                    reply.set_block(block, PageAssistBlockV1::Tool { tool: refused });
-                    log(reply, &spec, "approval_refused", false, None);
+            // One round for each card shown: a late yes asks again.
+            loop {
+                let (opened, from) = (Instant::now(), reply.service.ports().clock.now_ms());
+                let approval_id = matches!(spec.risk, Risk::Destructive | Risk::Outward)
+                    .then(|| approvals.issue(&request.name, &request.args, opened));
+                let allowed = matches!(
+                    decision(reply, block).await,
+                    Ok(PageAssistDecisionV1::Approve)
+                ) && reply.cancel.reason().is_none();
+                if !allowed {
+                    approvals.revoke_all();
+                    let mut declined = asking;
+                    declined.state = PageAssistToolStateV1::Declined;
+                    reply.set_block(block, PageAssistBlockV1::Tool { tool: declined });
+                    log(reply, &spec, "declined", false, None);
                     return Some(Err(NOT_ALLOWED.to_owned()));
                 }
+                let Some(id) = approval_id.as_deref() else {
+                    break;
+                };
+                // The service's clock measures how long the card waited.
+                let waited = reply.service.ports().clock.now_ms().saturating_sub(from);
+                let now = opened + Duration::from_millis(waited);
+                match approvals.consume(id, &request.name, &request.args, now) {
+                    Ok(()) => break,
+                    Err(ApprovalError::Expired) => {}
+                    Err(_) => {
+                        let mut refused = asking;
+                        refused.state = PageAssistToolStateV1::Refused;
+                        reply.set_block(block, PageAssistBlockV1::Tool { tool: refused });
+                        log(reply, &spec, "approval_refused", false, None);
+                        return Some(Err(NOT_ALLOWED.to_owned()));
+                    }
+                }
+                log(reply, &spec, "expired_asked_again", false, None);
+                // What the person is asked about may have changed meanwhile.
+                let again = previewed(reply, tools.as_ref(), &request)
+                    .await
+                    .and_then(|again| {
+                        card(&spec, Some(&again.preview), PageAssistToolStateV1::Asking)
+                            .map(|shown| (again, shown))
+                            .ok_or(ToolRefusal::Invalid)
+                    });
+                let (again, shown) = match again {
+                    Ok(again) => again,
+                    Err(refusal) => {
+                        if let Some(failed) = failed_card(&spec, refusal) {
+                            reply.set_block(block, failed);
+                        }
+                        log(reply, &spec, "refused", false, Some(refusal));
+                        return Some(Err(refusal.message().into_owned()));
+                    }
+                };
+                (preview, items, over_limit) = (again.preview, again.items, again.over_limit);
+                asking = shown;
+                let value = PageAssistBlockV1::Tool {
+                    tool: asking.clone(),
+                };
+                reply.set_block(block, value);
             }
             if over_limit {
                 // The person saw the total: the hour starts again.

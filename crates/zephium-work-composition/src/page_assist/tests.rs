@@ -351,20 +351,24 @@ impl EventSink for Sink {
 /// test never mint the same chat id.
 static CLOCKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-struct RealClock(Instant, u64);
+/// The real time, plus what a test skipped ahead.
+struct RealClock(Instant, u64, Arc<std::sync::atomic::AtomicU64>);
 
 impl RealClock {
     fn new() -> Self {
         Self(
             Instant::now(),
             CLOCKS.fetch_add(10_000_000, Ordering::Relaxed),
+            Arc::default(),
         )
     }
 }
 
 impl Clock for RealClock {
     fn now_ms(&self) -> u64 {
-        u64::try_from(self.0.elapsed().as_millis()).unwrap_or(u64::MAX)
+        u64::try_from(self.0.elapsed().as_millis())
+            .unwrap_or(u64::MAX)
+            .saturating_add(self.2.load(Ordering::Relaxed))
     }
     fn unix_ms(&self) -> u64 {
         1_760_000_000_000 + self.1 + self.now_ms()
@@ -645,6 +649,8 @@ impl MailPort for FakeMail {
 }
 
 struct Harness {
+    /// Milliseconds added to the service's clock.
+    skipped: Arc<std::sync::atomic::AtomicU64>,
     mail: Arc<FakeMail>,
     meta: Arc<Meta>,
     notes: Arc<Notes>,
@@ -760,6 +766,8 @@ fn harness_with(turns: Vec<Turn>, tools: bool) -> Harness {
 }
 
 fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
+    let clock = RealClock::new();
+    let skipped = clock.2.clone();
     let page = Arc::new(FakePage::default());
     {
         let mut state = page.lock();
@@ -812,7 +820,7 @@ fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
         tabs: tabs.clone(),
         models: models.clone(),
         events: sink.clone(),
-        clock: Arc::new(RealClock::new()),
+        clock: Arc::new(clock),
         settings: ai.clone(),
         work: work.clone(),
         styles: styles.clone(),
@@ -825,6 +833,7 @@ fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
         service.set_sessions(sessions.clone());
     }
     Harness {
+        skipped,
         mail,
         meta,
         notes,
@@ -893,6 +902,11 @@ impl Harness {
             .await?;
         tokio::spawn(task);
         Ok(reply)
+    }
+
+    /// Moves the service's clock past an approval's lifetime.
+    fn skip_three_minutes(&self) {
+        self.skipped.fetch_add(180_000, Ordering::Relaxed);
     }
 
     async fn settle(&self) {

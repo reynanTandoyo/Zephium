@@ -90,3 +90,65 @@ async fn a_running_chat_of_a_closed_panel_stays_in_memory() {
     assert!(h.service.state().running.contains_key(&first));
     h.service.global_stop();
 }
+
+/// A delete card, answered with yes after its approval ran out.
+async fn late_yes() -> (Harness, Arc<FakeAppTools>) {
+    let h = harness(vec![tool("notes_delete", tool_args()), say("Done.")]);
+    let tools = fake_tools(&h);
+    ask_in(&h, SPACE, TAB, "Delete it").await.unwrap();
+    asking(&h, 0).await;
+    h.service.close(SPACE);
+    h.skip_three_minutes();
+    assert!(answer(&h, 0, PageAssistDecisionV1::Approve).await);
+    // The second preview marks the new round.
+    for _ in 0..400 {
+        if tools.previews().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(tools.previews().len(), 2);
+    asking(&h, 0).await;
+    assert!(tools.runs().is_empty());
+    (h, tools)
+}
+
+#[tokio::test]
+async fn a_late_yes_asks_again_and_a_yes_in_time_runs_once() {
+    let (h, tools) = late_yes().await;
+    assert!(answer(&h, 0, PageAssistDecisionV1::Approve).await);
+    h.settle().await;
+    assert_eq!(tools.runs().len(), 1);
+    assert_eq!(card_at(&h, 0).await.state, PageAssistToolStateV1::Done);
+}
+
+#[tokio::test]
+async fn a_late_no_declines() {
+    let h = harness(vec![tool("notes_delete", tool_args()), say("Fine.")]);
+    let tools = fake_tools(&h);
+    ask_in(&h, SPACE, TAB, "Delete it").await.unwrap();
+    asking(&h, 0).await;
+    h.service.close(SPACE);
+    h.skip_three_minutes();
+    assert!(answer(&h, 0, PageAssistDecisionV1::Decline).await);
+    h.settle().await;
+    assert!(tools.runs().is_empty());
+    assert_eq!(card_at(&h, 0).await.state, PageAssistToolStateV1::Declined);
+}
+
+#[test]
+fn a_new_approval_after_a_late_yes_refuses_changed_arguments() {
+    let mut approvals = permission::ApprovalStore::default();
+    let now = std::time::Instant::now();
+    let late = now + permission::APPROVAL_TTL + Duration::from_secs(60);
+    let first = approvals.issue("notes_delete", &tool_args(), now);
+    assert_eq!(
+        approvals.consume(&first, "notes_delete", &tool_args(), late),
+        Err(permission::ApprovalError::Expired)
+    );
+    let second = approvals.issue("notes_delete", &tool_args(), late);
+    assert_eq!(
+        approvals.consume(&second, "notes_delete", &json!({"title": "Other"}), late),
+        Err(permission::ApprovalError::ArgsMismatch)
+    );
+}
