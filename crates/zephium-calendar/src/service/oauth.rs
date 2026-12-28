@@ -116,6 +116,35 @@ fn apply_items(
     Ok((changed.into_iter().collect(), removed.into_iter().collect()))
 }
 
+fn is_of(resource: &CachedResource, uid: &str) -> bool {
+    resource
+        .events
+        .first()
+        .is_some_and(|event| event.uid == uid)
+}
+
+/// The Microsoft series the changes in `items` take dates from. When none of its
+/// dates is left the series was deleted, and a date moved before may stay behind:
+/// it is cached as an event of its own that no change names (T-1438).
+fn dropped_series(
+    kind: CalendarAccountKindV1,
+    resources: &HashMap<String, CachedResource>,
+    items: &[Item],
+) -> HashSet<String> {
+    if kind != CalendarAccountKindV1::Microsoft {
+        return HashSet::new();
+    }
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Gone { href } => resources.get(href)?.events.first(),
+            _ => None,
+        })
+        .filter(|event| event.recurrence_id.is_some())
+        .map(|event| event.uid.clone())
+        .collect()
+}
+
 /// A new sign-in fits an account that exists (T-779): it covers the calendar,
 /// comes from the account's provider and, when both are known, the address
 /// the provider named is the account's owner (letter case aside).
@@ -409,8 +438,17 @@ impl CalendarService {
             cache.synced_at = Some(now);
             self.save_all(&calendar.id, cache);
         } else {
+            let dropped = dropped_series(account.kind, &cache.resources, &delta.items);
             let (changed, removed) = apply_items(&mut cache.resources, delta.items, now)?;
-            cache.sync_token = delta.next_token.or(known);
+            let ended = dropped
+                .iter()
+                .any(|uid| !cache.resources.values().any(|kept| is_of(kept, uid)));
+            // Without a token the next sync reads in full, see `dropped_series`.
+            cache.sync_token = if ended {
+                None
+            } else {
+                delta.next_token.or(known)
+            };
             cache.synced_at = Some(now);
             self.save_delta(&calendar.id, cache, &changed, &removed);
         }

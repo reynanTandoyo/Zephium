@@ -1590,6 +1590,56 @@ async fn deleting_a_graph_series_also_drops_a_date_moved_before() {
     assert!(summaries(&rig, "2026-01-19T00:00:00Z", "2026-01-29T00:00:00Z").is_empty());
 }
 
+#[tokio::test]
+async fn a_graph_series_deleted_elsewhere_also_drops_a_date_moved_before() {
+    let rig = graph_rig().await;
+    let date = |id: &str, kind: &str, day: &str| {
+        let mut event = graph_event(
+            id,
+            "Standup",
+            &format!("{day}T09:00:00"),
+            &format!("{day}T09:30:00"),
+        );
+        event["type"] = json!(kind);
+        event["seriesMasterId"] = json!("s1");
+        if kind == "occurrence" {
+            event["originalStart"] = json!(format!("{day}T09:00:00Z"));
+        }
+        event
+    };
+    let listed = || summaries(&rig, "2026-01-12T00:00:00Z", "2026-01-29T00:00:00Z").len();
+    let first = [
+        date("i1", "occurrence", "2026-01-13"),
+        date("i2", "occurrence", "2026-01-20"),
+        date("e1", "exception", "2026-01-28"),
+    ];
+    let gone = |id: &str| json!({"id": id, "@removed": {"reason": "deleted"}});
+    for (value, link) in [
+        (json!(first), "d1"),
+        (json!([gone("i1")]), "d2"),
+        (json!([gone("i2")]), "d3"),
+    ] {
+        rig.http.push(
+            200,
+            &json!({"value": value, "@odata.deltaLink": delta_link(link)}),
+        );
+        rig.service.sync_all().await;
+    }
+    // One date taken out was an ordinary change: the next sync went on from it.
+    let last = rig.http.url(rig.http.requests().len() - 1);
+    assert!(!last.contains("startDateTime="), "{last}");
+    assert_eq!(listed(), 1);
+    // The series has no date left, so this sync reads in full.
+    rig.http.push(
+        200,
+        &json!({"value": [], "@odata.deltaLink": delta_link("d4")}),
+    );
+    rig.service.sync_all().await;
+    let last = rig.http.url(rig.http.requests().len() - 1);
+    assert!(last.contains("startDateTime="), "{last}");
+    assert_eq!(listed(), 0);
+}
+
 #[test]
 fn graph_exceptions_without_original_start_stay_single_events() {
     let mut exc = graph_event(

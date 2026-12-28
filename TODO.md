@@ -28679,6 +28679,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1438-claude): verify deferred
 - note (2026-12-28, phase-T-1438-claude): done — After a Microsoft series delete the calendar is read again in full, so a moved date is dropped; new test deleting_a_graph_series_also_drops_a_date_moved_before. fmt and clippy clean; tests run in TEST.
+- note (2026-12-28, reynan-claude): Extended by the orchestrator: a series deleted in Outlook itself too (dropped_series): when no date of it is left the next sync reads in full.
 
 ## Done
 
