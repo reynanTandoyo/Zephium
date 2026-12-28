@@ -248,7 +248,7 @@ fn date_text(seconds: Option<i64>) -> String {
 /// `<account>|<folder>|<uid> | <from> | <subject> | <date> | <unread or read>`
 /// on one line. The ids are exactly what `mail_read` takes; sender and subject
 /// are mail text, so they are put on one line and cut.
-fn header_row(header: &AskHeader) -> String {
+pub(super) fn header_row(header: &AskHeader) -> String {
     format!(
         "{}|{}|{} | {} | {} | {} | {}",
         header.account,
@@ -386,7 +386,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             SEARCH,
-            "Search the person's mail already stored on this computer. Give query to search by words, or folder or unread_only true to list the newest mail with no words; at least one of them is needed. Headers only, one per line as: account|folder|uid | from | subject | date | unread or read. Use those three ids with mail_read.",
+            "Search the person's mail already stored on this computer. Give query to search by words, or folder or unread_only true to list the newest mail with no words; at least one of them is needed. Headers only, one per line as: account|folder|uid | from | subject | date | unread or read. Use those three ids with mail_read. If nothing is found, use mail_look search_server.",
             json!({
                 "query": {"type": "string", "maxLength": MAX_QUERY},
                 "account": {"type": "string", "maxLength": MAX_ACCOUNT},
