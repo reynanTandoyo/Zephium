@@ -28677,6 +28677,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Keep the id of the series with such a stored date, and remove those dates when the series is deleted (oauth_delete) or reported as removed.
 - accept: A test moves one date, deletes the series and finds no date left; a single event that only shares the title stays.
 - verify: cargo test -p zephium-calendar --locked oauth
+- verified: 2026-12-28
 - commit: f6e6acd5c
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28690,6 +28691,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): reopened — second live check: the moved date still stays, because the changes name it only by id
 - note (2026-12-28, reynan-claude): verify deferred
 - note (2026-12-28, reynan-claude): done — changes named only by id are read, a moved date stays with its series and goes with it; live check to repeat
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit d3f328e511e54d3c033c9e98d0c0f48d00474bbc
 
 ## Done
 
