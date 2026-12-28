@@ -29,6 +29,7 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 use url::Url;
 
 /// Root of the API; every address this module builds starts here.
@@ -39,7 +40,7 @@ const WINDOW_PAST_DAYS: i64 = 180;
 const WINDOW_FUTURE_DAYS: i64 = 365;
 /// A saved delta link whose window ends sooner than this is dropped.
 const RESYNC_BEFORE_END_DAYS: i64 = 270;
-const TOKEN_PREFIX: &str = "g1";
+const TOKEN_PREFIX: &str = "g2";
 const PREFER: &str =
     "odata.maxpagesize=100, outlook.timezone=\"UTC\", outlook.body-content-type=\"text\"";
 
@@ -756,7 +757,8 @@ pub async fn sync(
             .and_then(|end| end.parse::<i64>().ok())
             .and_then(|end| Timestamp::from_second(end).ok())
             .unwrap_or(to);
-        if let Ok(delta) = pages(api, link, end, true).await? {
+        if let Ok(mut delta) = pages(api, link, end, true).await? {
+            name_occurrences(api, &mut delta.items).await;
             return Ok(delta);
         }
     }
@@ -777,8 +779,88 @@ pub async fn sync(
                 .to_string(),
         );
     match pages(api, url, to, false).await? {
-        Ok(delta) => Ok(delta),
+        Ok(mut delta) => {
+            name_occurrences(api, &mut delta.items).await;
+            Ok(delta)
+        }
         Err(Expired) => Err(CalendarError::Server),
+    }
+}
+
+/// Series read per sync to name their occurrences.
+const MAX_SERIES_READS: usize = 64;
+
+/// The delta of a calendar view sends the occurrences of a series stripped
+/// (id, type, times and series only) and usually without the series itself
+/// (T-1433). Each such series is read once and its occurrences take what they
+/// lack from it. A series that cannot be read leaves them as they are.
+async fn name_occurrences(api: &Api<'_>, items: &mut [Item]) {
+    let sent: HashSet<String> = items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Event { href, event, .. } if event.is_recurring() => Some(href.clone()),
+            _ => None,
+        })
+        .collect();
+    let mut read: HashMap<String, Option<Event>> = HashMap::new();
+    for item in items {
+        let Item::Event { event, .. } = item else {
+            continue;
+        };
+        if event.recurrence_id.is_none()
+            || !event.summary.is_empty()
+            || sent.contains(&event.uid)
+        {
+            continue;
+        }
+        if !read.contains_key(&event.uid) {
+            if read.len() >= MAX_SERIES_READS {
+                continue;
+            }
+            let series = read_series(api, &event.uid).await.ok();
+            read.insert(event.uid.clone(), series);
+        }
+        if let Some(Some(series)) = read.get(&event.uid) {
+            take_from_series(event, series);
+        }
+    }
+}
+
+async fn read_series(api: &Api<'_>, id: &str) -> Result<Event> {
+    match item_of(&api.call(get(event_url(id)?)).await?)? {
+        Item::Event { event, .. } => Ok(event),
+        _ => Err(CalendarError::NotFound),
+    }
+}
+
+/// Fills what a stripped occurrence lacks. Its own times stay, except that a
+/// day of an all-day series sent as midnight-to-midnight UTC is all-day again.
+fn take_from_series(event: &mut Event, series: &Event) {
+    event.summary.clone_from(&series.summary);
+    if event.description.is_empty() {
+        event.description.clone_from(&series.description);
+    }
+    if event.location.is_empty() {
+        event.location.clone_from(&series.location);
+    }
+    if event.organizer.is_none() {
+        event.organizer.clone_from(&series.organizer);
+    }
+    if event.attendees.is_empty() {
+        event.attendees.clone_from(&series.attendees);
+    }
+    if event.url.is_none() {
+        event.url.clone_from(&series.url);
+    }
+    if event.alarms.is_empty() {
+        event.alarms.clone_from(&series.alarms);
+    }
+    let midnight = |time: &EventTime| {
+        time.kind == TimeKind::Utc && time.local.time() == jiff::civil::Time::MIN
+    };
+    if series.start.is_date() && midnight(&event.start) && midnight(&event.end) {
+        event.start = EventTime::date(event.start.local.date());
+        event.end = EventTime::date(event.end.local.date());
     }
 }
 

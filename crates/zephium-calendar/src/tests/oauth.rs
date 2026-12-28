@@ -902,6 +902,58 @@ async fn a_google_delete_conflict_stays_a_conflict_when_the_re_read_fails() {
     assert!(planning_is_cached(&rig, "Planning"));
 }
 
+#[tokio::test]
+async fn a_google_series_update_conflict_over_a_locally_deleted_date_is_sent_again() {
+    let (rig, calendar) = google_rig_with_created_event().await;
+    rig.http.push(204, &Value::Null);
+    rig.service
+        .delete_occurrence(&calendar, "wk", "2026-02-02T08:00:00Z")
+        .await
+        .expect("delete occurrence");
+    // The server's series does not name the date Zephium deleted.
+    let series = |etag: &str, summary: &str| {
+        json!({"id": "wk", "summary": summary, "etag": format!("\"{etag}\""),
+               "start": berlin("2026-01-12T09:00:00+01:00"),
+               "end": berlin("2026-01-12T09:30:00+01:00"),
+               "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=MO",
+                              "EXDATE;TZID=Europe/Berlin:20260126T090000"]})
+    };
+    let before = rig.http.requests().len();
+    rig.http.push(412, &json!({}));
+    rig.http.push(200, &series("w9", "Standup"));
+    rig.http.push(200, &series("w10", "Daily"));
+    let mut renamed = draft("Daily", Some("FREQ=WEEKLY;BYDAY=MO"));
+    renamed.start = "2026-01-12T09:00:00".to_owned();
+    renamed.end = "2026-01-12T09:30:00".to_owned();
+    rig.service
+        .update_event(&calendar, "wk", &renamed)
+        .await
+        .expect("update after an ETag-only change");
+    let requests = rig.http.requests();
+    assert_eq!(requests.len(), before + 3);
+    assert_eq!(requests[before + 1].method, Method::Get);
+    assert_eq!(requests[before + 2].method, Method::Patch);
+    assert!(requests[before + 2]
+        .headers
+        .contains(&("if-match", "\"w9\"".to_owned())));
+}
+
+#[tokio::test]
+async fn a_google_update_conflict_with_a_new_title_stays_a_conflict() {
+    let (rig, calendar) = google_rig_with_created_event().await;
+    let before = rig.http.requests().len();
+    rig.http.push(412, &json!({}));
+    rig.http
+        .push(200, &created_event_json("c9", "Planning renamed by Bo"));
+    let result = rig
+        .service
+        .update_event(&calendar, "created1", &draft("Mine", None))
+        .await;
+    assert_eq!(result.unwrap_err(), CalendarError::Conflict);
+    assert_eq!(rig.http.requests().len(), before + 2);
+    assert!(planning_is_cached(&rig, "Planning renamed by Bo"));
+}
+
 // -- Microsoft Graph service ------------------------------------------------------
 
 const GRAPH_CAL: &str = "https://graph.microsoft.com/v1.0/me/calendars/AAA%3D";
@@ -1052,6 +1104,35 @@ async fn a_graph_occurrence_without_its_series_is_still_listed() {
     let listed = summaries(&rig, "2027-01-05T00:00:00Z", "2027-01-08T00:00:00Z");
     assert_eq!(listed.len(), 1, "{listed:?}");
     assert!(listed[0].ends_with("2027-01-06T00:00:00Z"), "{listed:?}");
+}
+
+#[tokio::test]
+async fn a_graph_series_sent_stripped_is_named_from_the_series_read_once() {
+    let rig = graph_rig().await;
+    let stripped = |id: &str, day: &str| {
+        json!({"id": id, "type": "occurrence", "seriesMasterId": "s1",
+               "start": {"dateTime": format!("{day}T09:00:00.0000000"), "timeZone": "UTC"},
+               "end": {"dateTime": format!("{day}T10:00:00.0000000"), "timeZone": "UTC"}})
+    };
+    rig.http.push(
+        200,
+        &json!({"value": [stripped("i1", "2026-01-13"), stripped("i2", "2026-01-20")],
+                "@odata.deltaLink": delta_link("d1")}),
+    );
+    let mut master = graph_event("s1", "Weekly", "2026-01-13T09:00:00", "2026-01-13T10:00:00");
+    master["type"] = json!("seriesMaster");
+    rig.http.push(200, &master);
+    let before = rig.http.requests().len();
+    rig.service.sync_all().await;
+    assert_eq!(rig.http.requests().len(), before + 2);
+    assert!(rig.http.url(before + 1).ends_with("/me/events/s1"));
+    assert_eq!(
+        summaries(&rig, "2026-01-12T00:00:00Z", "2026-01-22T00:00:00Z"),
+        [
+            "Weekly 2026-01-13T09:00:00Z",
+            "Weekly 2026-01-20T09:00:00Z"
+        ]
+    );
 }
 
 #[tokio::test]
