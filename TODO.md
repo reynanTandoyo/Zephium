@@ -26558,6 +26558,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1375-claude): verify deferred
 - note (2026-12-28, phase-T-1375-claude): done — Six Spaces tools in assist_tools/spaces.rs (spaces_list, space_create, space_rename, space_switch, tab_to_space, space_delete) and desktop/src/spaces.rs keeps the list of the profile in front (none when private), replaced on every projection. Built and tested only by phase in TEST; rustfmt --check clean here. space_delete is Destructive but not yet in ALWAYS_ASKS (contract_tests.rs, closing task), so always_asks_is_exactly_the_destructive_and_outward_tools will fail until it is added.
+- note (2026-12-28, phase-T-1375-claude): Tools for the closing task (name | card title | class | row group and action | undo): spaces_list | List the Spaces | Read | tabs_find spaces | no space_create | Make a Space | Change | browser_manage create_space | no space_rename | Rename a Space | Change | browser_manage rename_space | no space_switch | Show a Space | Change | browser_manage switch_space | no tab_to_space | Move a tab to a Space (or N tabs) | Change | tabs_change move_to_space | no space_delete | Delete a Space and its tabs | Destructive | browser_delete space | no Not done: space_delete is not in ALWAYS_ASKS (contract_tests.rs, closing task). Tests were not run in CODE; the land check was cargo check only.
 
 ### T-1376 · AI in the browser: reopen closed tabs
 - status: open
@@ -26665,8 +26666,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 
 ### T-1380 · AI in the browser: pause, resume, cancel and show downloads
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1380-claude
+- claimed: 2026-12-28T03:59+01:00
+- session: b9e81280-2dee-488c-b267-f20c7a1ca18c
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1288
 - why: The AI can only list them.
@@ -27826,6 +27829,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --lib --locked
 - final: It has to compare the notes, the code and four lists.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): Orchestrator: adapters() in contract_tests.rs needs a block for every adapter file that got tools in this cycle (calendar_files, calendar_more, mail_folders, spaces and the others), with its pure check; every_row_and_every_tool_fit_together shows what is missing. Also check ask_starts_within_its_token_budget: count the sizes by hand (bytes of name, description and schema divided by 4) and, when over 3,900, first shorten texts, then make whole groups on demand that a normal chat seldom needs. Never raise the limits.
 
 ### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
 - status: open
