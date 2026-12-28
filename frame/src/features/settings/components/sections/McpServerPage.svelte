@@ -112,6 +112,7 @@
   const offered = (app: McpServerAppV1 | undefined) =>
     areaIds.filter((area) => !!app && app[area] !== "off" && !skipped[area]);
   const setupApp = $derived(apps.find((app) => app.id === setup?.app_id));
+  // The last one stays on: with none the app would get every area at once.
   const picked = $derived(offered(setupApp));
   /** What the shown setup text was last asked for. */
   let asked = { app: "", areas: "" };
@@ -311,7 +312,7 @@
                     label={areas[area]()}
                     labelHidden
                     checked={picked.includes(area)}
-                    disabled={!setupApp || setupApp[area] === "off"}
+                    disabled={!setupApp || setupApp[area] === "off" || picked.join() === area}
                     onchange={(on) => (skipped[area] = !on)}
                   />
                 </div>

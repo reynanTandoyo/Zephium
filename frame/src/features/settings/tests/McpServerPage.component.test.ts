@@ -165,6 +165,10 @@ test("the setup offers a switch per area that is not Off", async () => {
   await expect.element(screen.getByRole("switch", { name: "Mail" })).toBeDisabled();
   await screen.getByRole("switch", { name: "Calendar" }).click();
   await expect.poll(() => native.snippet.mock.lastCall).toEqual(["app-1", ["browse"]]);
+  // The last area stays on: none would mean every area.
+  await expect
+    .element(screen.getByRole("switch", { name: m.settings_mcp_server_area_browse() }))
+    .toBeDisabled();
   await screen.getByRole("button", { name: "Set up for me" }).click();
   expect(native.setUp).toHaveBeenCalledWith("app-1", ["browse"]);
 });
