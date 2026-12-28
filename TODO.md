@@ -28701,7 +28701,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Live check passed on the build of 958adcf8: moved date goes with its series, a single event stays; the changes named only by id were read (by_id single=2).
 
 ### T-1439 · Test page: an ordinary link that opens a new tab
-- status: blocked
+- status: open
 - owner: —
 - priority: P2 · difficulty: 1 · type: test · area: ai-apps
 - milestone: T-1444
@@ -28718,6 +28718,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - attempts: 1
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1439-claude): stuck — Commit 1ae8e3720 holds the two page changes (ai-next.html new, part 10 added to ai-elements.html). phase land failed in the land check cargo check --all-targets (exit 101) after rebasing onto main, so nothing was merged: the errors are in vendor/wry/build.rs and proptest (commit-limit exit 0xc000012d, 'metadata stub found for rlib dependency core'), not in my files. Needs a rerun of the land check on a host with free commit memory, or a look at the shared phase-land-check target.
+- note (2026-12-28, reynan-claude): unblocked
 
 ### T-1440 · Ask Zephium: closing the panel must not stop a running answer
 - status: open
