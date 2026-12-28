@@ -26641,7 +26641,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: One undo for a whole request on tabs.
 - final: Has to restore an order that may have changed in between.
 - depends: T-1374, T-1375, T-1376
-- files: desktop/src/assist_tools/tabs.rs,crates/zephium-work-composition/src/page_assist/undo.rs,desktop/src/assist_v2.rs,desktop/src/mcp_server/undo.rs
+- files: desktop/src/assist_tools/tabs.rs,crates/zephium-work-composition/src/page_assist/undo.rs,desktop/src/assist_v2.rs,desktop/src/mcp_server/undo.rs,desktop/src/assist_tools/browser.rs,desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/spaces.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/handler.rs,desktop/src/page_assist.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. Before a call that groups, moves or closes tabs, remember for each tab its Space, group and the tab behind it.
@@ -27388,10 +27388,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1389-claude): done — app_open (Change, Source Browser, app_control open, outside false, undo no) shows browse or a full page (mail, calendar, work, notes, tasks, history, downloads, settings) through Command::ShowBrowserPage; a view of a switched-off feature is refused as Disabled. Bookmarks is NOT offered: BrowserPage has no bookmarks page (tool.bookmarks is a frame event), so it needs a BrowserPage in crates/zephium-app or a decision. New tool line: app_open | Open a view | Change | app_control open | undo no. Files changed: desktop/src/assist_tools/app_views.rs only. Formatted with rustfmt 2021 (check clean); cargo test not run in CODE. Expected failure: contract_tests every_row_and_every_tool_fit_together reports app_open as a row without a tool, because contract_tests adapters() does not list app_views (tab_* rows appear to have the same gap); the closing task adds those adapter entries.
 
 ### T-1390 · AI in the app: open a day, a mail, an event, a note or a settings page
-- status: claimed
+- status: done
 - owner: phase-T-1390-claude
-- claimed: 2026-12-28T04:55+01:00
-- session: 6b9ec470-65eb-4f84-bd83-e28e566d5488
 - priority: P3 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1293
 - why: The view alone is often not enough.
@@ -27406,9 +27404,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The rules for every inner tool in the document apply.
 - accept: Asked to open the calendar on Friday, it shows that day.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 979dfc7dfa901d691d815a6eb11b4b0f8c2c9a13
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
+- note (2026-12-28, phase-T-1390-claude): verify deferred
+- note (2026-12-28, phase-T-1390-claude): done — app_open also takes date, calendar_id+uid+date (event), note and settings section, using the existing calendar open request, the launcher's note request and the settings section UI command. Mail: no request opens one mail, so none added (noted in docs/fork-ai-tools.md, added to files). No new tool name. rustfmt clean; compile and tests not run in CODE.
 
 ### T-1391 · AI in the app: start and stop the focus timer
 - status: open
@@ -27619,8 +27621,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1397 · History for outside AI apps 1: store the permission for each app
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1397-claude
+- claimed: 2026-12-28T05:13+01:00
+- session: 82d61632-ab42-43bb-bda2-505236062c99
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: reynan allows history and downloads for outside AI apps only with permission.
