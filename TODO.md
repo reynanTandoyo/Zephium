@@ -28755,6 +28755,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: The history sent to the model, the size limits and the rules for untrusted data change together.
 - note (2026-12-28, reynan-claude): added
 
+### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: ai-apps
+- why: reynan, 2026-12-28: Ask Zephium said the mail folders are all empty (0), although they hold mail. The AI may act on that, for example suggest deleting a folder.
+- summary: The folder list for the AI has one bare number, the unread count. A folder whose mails are all read shows 0 and the AI takes it as empty. It should show how many mails there are and how many are unread.
+- files: desktop/src/mail.rs,desktop/src/mcp_server/tools/mail.rs
+- read: desktop/src/assist_tools/mail_folders.rs,desktop/src/assist_tools/mail_drafts.rs,docs/fork-ai-tools.md
+- problem: folders_text() writes 'path | role | unread' without saying what the number is; only the tool description does. The total is stored (MailFolderRecord.total) but AskFolder leaves it out. ask_folders also gives Some(unread) for a folder that was never counted (counts_known false), so unknown looks like 0 too. Affects Ask Zephium and outside AI apps: same tool.
+- steps:
+  1. Add total to AskFolder. While the counts of a folder are not known yet (Runtime mark, counts_known false) give None for both, never 0.
+  2. Write each line with words: 'path | role or - | 12 messages, 0 unread'; unknown: 'count not known yet'. Say the same in the tool description, and that only '0 messages' means empty.
+  3. ask_recent: cached_headers(...).unwrap_or_default() turns a failed read into 'No messages.'; return the error instead.
+  4. Tests: all read gives '3 messages, 0 unread'; empty gives '0 messages'; not counted is not 0; a failed cache read is an error. Existing tests of the line format change with the format.
+- accept: Asked 'which of my mail folders are empty?', Ask Zephium names only folders with no messages; Receipts (all read) is not among them.
+- verify: cargo test -p zephium-desktop --lib --locked mcp_server::tools::mail
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
