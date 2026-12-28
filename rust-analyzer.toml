@@ -1,0 +1,7 @@
+# Fork: rust-analyzer only answers questions about the code. It must not compile
+# the workspace by itself: every agent worktree starts one, and eight of them
+# together filled the memory of the PC (2026-12-29). Checks run through `phase`.
+checkOnSave = false
+
+[cachePriming]
+enable = false

@@ -29131,8 +29131,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1456 · Ask Windows itself whether Zephium is the default browser
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1456-claude
+- claimed: 2026-12-29T00:10+01:00
+- session: e8450076-0881-459d-aec0-15f8a29f1b39
 - priority: P2 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1482
 - why: reynan, 2026-12-28: I just set this as default now, why is it still like that?
@@ -29164,8 +29166,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1515, T-1516, T-1517
 
 ### T-1515 · Add all new interface texts for the settings, account and extension changes
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1515-claude
+- claimed: 2026-12-29T00:10+01:00
+- session: 99fc3d7c-7e63-4345-b4fb-c08051beb3be
 - priority: P2 · difficulty: 1 · type: chore · area: modes
 - milestone: T-1457
 - why: Message files are shared by six tasks, so all new texts go in at once.
@@ -29235,8 +29239,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1518, T-1519, T-1520, T-1521, T-1522
 
 ### T-1518 · Profile colour: store an optional own colour beside the old number
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1518-claude
+- claimed: 2026-12-29T00:10+01:00
+- session: 3cd75f61-5050-47b7-a9ef-b0bceeb75438
 - priority: P3 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
@@ -29355,8 +29361,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1523, T-1524, T-1525, T-1526, T-1527
 
 ### T-1523 · Accounts: one shared account row and add row
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1523-claude
+- claimed: 2026-12-29T00:11+01:00
+- session: 7779b2b9-726e-4383-ab7a-f5baa0e04605
 - priority: P2 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
@@ -29459,8 +29467,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1460 · Mail accounts: put the up and down arrows below each other
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1460-claude
+- claimed: 2026-12-29T00:12+01:00
+- session: 01cabf2c-a2fe-49f9-9f2d-5dbf6907fad6
 - priority: P3 · difficulty: 1 · type: ux · area: mail
 - milestone: T-1482
 - why: reynan, 2026-12-28: instead of ^ v side by side, isn't both of them in one column better?
@@ -29574,8 +29584,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1538, T-1539, T-1540
 
 ### T-1538 · Recognise mail links, webcal links and .ics files among launch arguments
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1538-claude
+- claimed: 2026-12-29T00:13+01:00
+- session: 7ff261b7-4030-4681-a163-695124c17cb1
 - priority: P2 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1463
 - why: Outside links arrive as command line arguments that are dropped today.
@@ -30139,8 +30151,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1494, T-1495, T-1496, T-1497
 
 ### T-1494 · Address bar: localhost without https, file paths are not searched
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1494-claude
+- claimed: 2026-12-29T00:16+01:00
+- session: 8095da30-d034-4e7a-93f3-77205bef2cb8
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1474
 - why: Typing localhost:3000 or a file path did the wrong thing.
@@ -30648,8 +30662,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1529 · A short notice can offer Undo
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1529-claude
+- claimed: 2026-12-29T00:14+01:00
+- session: 80d19d78-7f21-4918-8759-01aee7e42488
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
