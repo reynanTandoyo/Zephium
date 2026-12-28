@@ -70,6 +70,19 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Calendar,
         risk: Risk::ReadPrivate,
     },
+    // What the person did before: see [`is_past`].
+    Entry {
+        name: "history_search",
+        inner: "history_search",
+        area: Area::Browse,
+        risk: Risk::ReadPrivate,
+    },
+    Entry {
+        name: "downloads_list",
+        inner: "downloads_list",
+        area: Area::Browse,
+        risk: Risk::ReadPrivate,
+    },
     // The MCP-only adapters of `tools/*`: the MCP name is the inner name.
     Entry {
         name: "mail_accounts",
@@ -241,6 +254,16 @@ pub(super) const CATALOG: &[Entry] = &[
     },
 ];
 
+/// The tools that show what the person did before (history, downloads, closed
+/// tabs). Beside the right of their area they need the app's history and
+/// downloads permission.
+const PAST: &[&str] = &["history_search", "downloads_list", "tabs_closed"];
+
+/// Whether `entry` needs the history and downloads permission.
+pub(super) fn is_past(entry: &Entry) -> bool {
+    PAST.contains(&entry.inner)
+}
+
 /// Everything the server offers: [`CATALOG`], then one entry for every other
 /// tool whose group row is marked `outside`.
 pub(super) fn entries() -> &'static [Entry] {
@@ -389,6 +412,8 @@ mod tests {
         "mail_read",
         "calendar_list",
         "calendar_free_slots",
+        "history_search",
+        "downloads_list",
         "mail_accounts",
         "mail_folders",
         "mail_list",
@@ -427,6 +452,7 @@ mod tests {
         include_str!("../assist_tools/calendar_read.rs"),
         include_str!("../assist_tools/mail_org.rs"),
         include_str!("../assist_tools/calendar_write.rs"),
+        include_str!("../assist_tools/data.rs"),
         include_str!("tools/browse.rs"),
         include_str!("tools/calendar.rs"),
         include_str!("tools/invitation.rs"),
@@ -560,8 +586,23 @@ mod tests {
         for name in ["focus_tab", "close_tab", "bookmark_remove"] {
             assert_eq!(entry(name).map(|e| e.area), Some(Area::Browse), "{name}");
         }
-        assert!(entry("history_search").is_none());
-        assert!(entry("downloads_list").is_none());
+        for name in ["history_search", "downloads_list", "tabs_closed"] {
+            let row = entry(name).expect("row");
+            assert!(is_past(row), "{name}");
+            assert_eq!(row.area, Area::Browse, "{name}");
+        }
+        assert!(entries()
+            .iter()
+            .filter(|entry| is_past(entry))
+            .all(|entry| PAST.contains(&entry.name)));
+        for name in [
+            "download_pause",
+            "download_resume",
+            "download_cancel",
+            "download_show",
+        ] {
+            assert!(entry(name).is_none(), "{name}");
+        }
         let mut seen = HashSet::new();
         assert!(entries().iter().all(|entry| seen.insert(entry.name)));
     }
@@ -798,6 +839,8 @@ mod tests {
                 "mail_read",
                 "calendar_list",
                 "calendar_free_slots",
+                "history_search",
+                "downloads_list",
                 "mail_accounts",
                 "mail_folders",
                 "mail_list",

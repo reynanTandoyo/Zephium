@@ -1230,10 +1230,10 @@ mod refusals {
 
     #[tokio::test]
     async fn a_tool_that_is_not_in_the_catalog_is_unknown_even_when_the_tool_layer_has_it() {
-        let extra = ["history_search", "sandbox_run", "list_all_tabs"];
+        let extra = ["notes_read", "sandbox_run", "list_all_tabs"];
         let (server, key) = Server::ready((Change, Change, Change), FakeTools::with_extra(&extra));
         let names = [
-            "history_search",
+            "notes_read",
             "sandbox_run",
             "list_all_tabs",
             "MAIL_READ",
@@ -1268,7 +1268,7 @@ mod refusals {
                 continue;
             }
             assert!(line.starts_with("mcp: call tool=unknown "), "{line}");
-            assert!(!line.contains("history_search"), "{line}");
+            assert!(!line.contains("notes_read"), "{line}");
         }
         server.assert_clean(&key);
     }

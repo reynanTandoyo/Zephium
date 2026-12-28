@@ -164,6 +164,8 @@ apps start at Off everywhere.
 | Switch off, or Stop all pressed | refused `off` |
 | Private window in front | refused `private_window` |
 | Area right is Off | refused `not_allowed` (and the tool is hidden from `tools/list`) |
+| History or downloads tool, the app's permission is Off | refused `not_allowed` (and hidden) |
+| History or downloads tool, the permission is Ask | asks for each request |
 | Read / ReadPrivate | runs |
 | Change | runs if the right is *Read and change*, otherwise refused `changes_not_allowed` |
 | Destructive or Outward | asks with a preview if the right is *Read and change*, otherwise refused; **never automatic** |
@@ -205,6 +207,9 @@ Browse), are not listed here.
 | 1 | `mail_list` (account, folder, before, limit ≤ 50, unread_only) | Mail | Read | new `ask_recent` (cache) |
 | 1 | `mail_search` | Mail | Read | Ask adapter |
 | 1 | `mail_read` (account, folder, uid) | Mail | Read | Ask adapter (`ask_text`) |
+| 1 | `history_search` (query, days ≤ 90, limit ≤ 20) | Browse | Read (history permission) | Ask adapter |
+| 1 | `downloads_list` (limit ≤ 20) | Browse | Read (history permission) | Ask adapter |
+| 1 | `tabs_closed` (limit ≤ 30) | Browse | Read (history permission) | Ask adapter |
 | 1 | `calendar_calendars` | Calendar | Read | new adapter (`CalendarService::calendars`) |
 | 1 | `calendar_list` (≤ 62 days), `calendar_free_slots` | Calendar | Read | Ask adapters |
 | 2 | `mail_mark_read`, `mail_flag` | Mail | Change | Ask adapters; **Undo** in Activity |
@@ -222,7 +227,16 @@ Browse), are not listed here.
 | 4 | a click that submits a form, signs in or buys | Browse | **Outward** | always asks; payment pages are refused |
 | 5 | `work_start`, `work_status`, `work_answer` | Work (new area) | Change or Outward, as Work's own cards | later, when Work is ready |
 
-Never offered: notes, tasks, history, downloads, settings, the sandbox, PDF,
+**History and downloads.** `history_search`, `downloads_list` and `tabs_closed`
+need the Browse right and also the app's own permission for history and
+downloads: *Off*, *Ask* (the default) or *Allowed*. With *Ask*, a card names the
+app, the words searched for and the number of days, or the number of downloads or
+closed tabs; one yes counts for one request. An answer holds at most 20 history
+lines or downloads (30 closed tabs), a title and an address without its query
+string or only the site, and never a local folder. Pausing, resuming, cancelling
+and showing downloads stay with Ask Zephium.
+
+Never offered: notes, tasks, settings, the sandbox, PDF,
 empty Trash, mail rules, accounts, raw source and attachments, Bcc, other
 profiles and private windows. A test checks that any tool without an entry is
 refused.

@@ -193,13 +193,13 @@ pub(crate) mod calls {
 
     use serde_json::Value;
     use zephium_core::ids::ProfileId;
-    use zephium_core::mcp_server::{McpActivity, McpApp, McpRight};
+    use zephium_core::mcp_server::{McpActivity, McpApp, McpPast, McpRight};
     use zephium_core::ports::store::Store as _;
     use zephium_mcp::server::approvals::{self, Broker, ConsumeError, Decision, Preview};
     use zephium_mcp::server::limits::{
         Amount, AmountLimiter, InFlight, RateLimiter, MAX_MESSAGE_BYTES,
     };
-    use zephium_mcp::server::policy::{self, Area, Inputs, Right, Risk, Verdict};
+    use zephium_mcp::server::policy::{self, Area, Inputs, Past, Right, Risk, Verdict};
     use zephium_mcp::server::rmcp::model::{CallToolResult, ContentBlock, JsonObject, Tool};
     use zephium_store::SqliteStore;
     use zephium_work_composition::page_assist::app_groups::{self, Resolved, Row, GROUPS};
@@ -360,6 +360,15 @@ pub(crate) mod calls {
         }
     }
 
+    /// The app's history and downloads permission, when `entry` needs it.
+    fn past_of(app: &McpApp, entry: &Entry) -> Option<Past> {
+        catalog::is_past(entry).then_some(match app.past {
+            McpPast::Off => Past::Off,
+            McpPast::Ask => Past::Ask,
+            McpPast::Allowed => Past::Allowed,
+        })
+    }
+
     /// The group rows outside apps may use: marked for them and run by a
     /// catalog entry.
     fn outside_rows() -> Vec<Row> {
@@ -382,7 +391,7 @@ pub(crate) mod calls {
             }
             let spec = catalog::inner_spec(entry, specs);
             let risk = spec.map_or(entry.risk, |spec| catalog::risk(entry, spec));
-            if !policy::visible(right_of(app, entry.area), risk) {
+            if !policy::visible(right_of(app, entry.area), risk, past_of(app, entry)) {
                 continue;
             }
             // `spec_for` also logs a missing or unusable Ask tool.
@@ -636,6 +645,7 @@ pub(crate) mod calls {
             private_in_front: live.private,
             right: right_of(&app, entry.area),
             risk,
+            past: past_of(&app, entry),
         });
         match (verdict, judged) {
             (Verdict::Refuse(refusal), _) => Outcome::refused(refusal.code(), refusal.message()),
@@ -923,7 +933,7 @@ pub(crate) mod calls {
         use crate::mcp_server::tools::browse_act::Asked;
         use serde_json::json;
         use std::sync::Mutex;
-        use zephium_core::mcp_server::{McpAppKind, McpPast};
+        use zephium_core::mcp_server::McpAppKind;
         use zephium_core::work::model::WorkModelTool;
         use zephium_mcp::server::limits::{MAX_IN_FLIGHT_PER_APP, RATE_CAPACITY};
         use zephium_work_composition::page_assist::app_tools::{
@@ -1251,8 +1261,6 @@ pub(crate) mod calls {
         #[tokio::test]
         async fn tools_not_in_the_catalog_are_unknown() {
             let names = [
-                "history_search",
-                "downloads_list",
                 "sandbox",
                 "sandbox_run",
                 "notes_read",
@@ -1659,6 +1667,104 @@ pub(crate) mod calls {
             assert_eq!(names(Area::Mail), ["mail_find"]);
             assert_eq!(names(Area::Calendar), ["calendar_find"]);
             assert_eq!(names(Area::Browse), ["tabs_find", "page_read"]);
+        }
+
+        /// The tools that show what the person did before.
+        const PASTS: [&str; 3] = ["history_search", "downloads_list", "tabs_closed"];
+        /// The line a history tool would answer with.
+        const HISTORY_LINE: &str = "Secret page | https://a.example/";
+
+        fn past_rig(browse: McpRight, past: McpPast) -> Rig {
+            let mut app = app(McpRight::Off, McpRight::Off, browse);
+            app.past = past;
+            let specs = PASTS.map(|name| (name, app_tools::Risk::ReadPrivate));
+            Rig::new(Some(app), FakeTools::new(&specs, HISTORY_LINE))
+        }
+
+        #[tokio::test]
+        async fn history_and_downloads_follow_both_permissions() {
+            for right in [McpRight::Off, McpRight::Read, McpRight::Change] {
+                for past in [McpPast::Off, McpPast::Ask, McpPast::Allowed] {
+                    for name in PASTS {
+                        let rig = past_rig(right, past);
+                        let result = rig.call(name, json!({"query": NEEDLE})).await;
+                        let case = format!("{name} {right:?} {past:?}");
+                        let expected = match (right, past) {
+                            (McpRight::Off, _) | (_, McpPast::Off) => "refused:not_allowed",
+                            // Nobody answers the card.
+                            (_, McpPast::Ask) => "timeout",
+                            (_, McpPast::Allowed) => "ok",
+                        };
+                        assert_eq!(rig.last_result(), expected, "{case}");
+                        assert_eq!(
+                            text(&result).contains(HISTORY_LINE),
+                            expected == "ok",
+                            "{case}"
+                        );
+                        assert_eq!(rig.tools.ran().is_empty(), expected != "ok", "{case}");
+                        for line in rig.lines() {
+                            assert!(!line.contains(NEEDLE), "{line}");
+                        }
+                        let row = &rig.records.rows()[0];
+                        for field in [&row.area, &row.tool, &row.risk, &row.result] {
+                            assert!(!field.contains(NEEDLE), "{field}");
+                        }
+                    }
+                }
+            }
+        }
+
+        #[tokio::test]
+        async fn one_yes_counts_for_one_request_and_a_no_returns_nothing() {
+            for approve in [true, false] {
+                let mut rig = past_rig(McpRight::Read, McpPast::Ask);
+                rig.ttl = Duration::from_secs(5);
+                let answer = async {
+                    loop {
+                        if let Some(card) = rig.broker.pending(Instant::now()).pop() {
+                            let _ = rig.broker.decide(&card.id, approve, Instant::now());
+                            return;
+                        }
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                };
+                let args = json!({"query": NEEDLE});
+                let (result, ()) = tokio::join!(rig.call("history_search", args.clone()), answer);
+                assert_eq!(text(&result).contains(HISTORY_LINE), approve);
+                if !approve {
+                    assert_eq!(text(&result), DENIED);
+                }
+                // The next request asks again.
+                rig.ttl = Duration::from_millis(50);
+                assert_eq!(text(&rig.call("history_search", args).await), NO_ANSWER);
+                assert_eq!(rig.tools.ran().len(), usize::from(approve));
+            }
+        }
+
+        #[tokio::test]
+        async fn a_private_window_refuses_history() {
+            let rig = past_rig(McpRight::Read, McpPast::Allowed);
+            *rig.live.lock().unwrap() = Live {
+                private: true,
+                ..ON
+            };
+            rig.call("history_search", json!({"query": "x"})).await;
+            assert_eq!(rig.last_result(), "refused:private_window");
+            assert!(rig.tools.ran().is_empty());
+        }
+
+        #[test]
+        fn history_is_listed_by_permission_and_never_for_mail_alone() {
+            let specs = past_rig(McpRight::Read, McpPast::Ask).tools.specs();
+            let count = |past: McpPast, only: Option<Area>| {
+                let mut app = all(McpRight::Read);
+                app.past = past;
+                offered(&app, &specs, only).len()
+            };
+            assert_eq!(count(McpPast::Off, None), 0);
+            assert!(count(McpPast::Ask, None) > 0);
+            assert!(count(McpPast::Allowed, Some(Area::Browse)) > 0);
+            assert_eq!(count(McpPast::Allowed, Some(Area::Mail)), 0);
         }
 
         #[test]

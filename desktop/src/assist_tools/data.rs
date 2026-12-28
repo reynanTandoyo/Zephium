@@ -60,13 +60,13 @@ pub(super) const ROWS: &[Row] = &[
         group: "saved_find",
         action: "history",
         inner: "history_search",
-        outside: false,
+        outside: true,
     },
     Row {
         group: "saved_find",
         action: "downloads",
         inner: "downloads_list",
-        outside: false,
+        outside: true,
     },
 ];
 
@@ -351,15 +351,20 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
             preview.items = 1;
         }
         HISTORY_SEARCH => {
-            parse_history(args)?;
+            let search = parse_history(args)?;
             preview.label = "Search your history".to_owned();
+            preview.rows = vec![
+                ("Search for".to_owned(), one_line(&search.query, MAX_QUERY)),
+                ("Days".to_owned(), search.days.to_string()),
+            ];
         }
         DOWNLOADS_LIST => {
             if !only_keys(args, &["limit"]) && !no_arguments(args) {
                 return Err(ToolRefusal::Invalid);
             }
-            limit_arg(args, 20, 10)?;
+            let limit = limit_arg(args, 20, 10)?;
             preview.label = "List your downloads".to_owned();
+            preview.rows = vec![("Downloads".to_owned(), limit.to_string())];
         }
         _ => return Err(ToolRefusal::Invalid),
     }
@@ -770,6 +775,18 @@ mod tests {
         assert_eq!(
             check(DOWNLOADS_LIST, &json!({"path": "C:\\"})),
             Err(ToolRefusal::Invalid)
+        );
+        let history = check(HISTORY_SEARCH, &json!({"query": "tax", "days": 7})).unwrap();
+        assert_eq!(
+            history.rows,
+            [
+                ("Search for".to_owned(), "tax".to_owned()),
+                ("Days".to_owned(), "7".to_owned())
+            ]
+        );
+        assert_eq!(
+            check(DOWNLOADS_LIST, &json!({})).unwrap().rows,
+            [("Downloads".to_owned(), "10".to_owned())]
         );
         let add = check(
             BOOKMARK_ADD,

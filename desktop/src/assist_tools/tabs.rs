@@ -1169,9 +1169,10 @@ async fn closed_preview(
     request: &ToolRequest,
 ) -> Result<ToolPreview, ToolRefusal> {
     if request.name == CLOSED {
-        closed_limit(&request.args)?;
+        let limit = closed_limit(&request.args)?;
         return Ok(ToolPreview {
             label: "List closed tabs".to_owned(),
+            rows: vec![("Closed tabs".to_owned(), limit.to_string())],
             ..Default::default()
         });
     }
@@ -1361,7 +1362,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             json!({"limit": {"type": "integer", "minimum": 1, "maximum": MAX_CLOSED}}),
             &[],
             Source::Browser,
-            Risk::Read,
+            Risk::ReadPrivate,
         ),
         spec(
             REOPEN,
@@ -1567,7 +1568,7 @@ mod tests {
         }
         for spec in tool_specs() {
             let risk = if spec.def.name == CLOSED {
-                Risk::Read
+                Risk::ReadPrivate
             } else {
                 Risk::Change
             };
@@ -1754,7 +1755,7 @@ mod tests {
             .iter()
             .map(|name| {
                 let risk = if *name == CLOSED {
-                    Risk::Read
+                    Risk::ReadPrivate
                 } else {
                     Risk::Change
                 };

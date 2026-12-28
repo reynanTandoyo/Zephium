@@ -8,14 +8,18 @@
 //! | 1 | the feature is off, or Stop all was pressed        | refused `off`                             |
 //! | 2 | a private window is in front                       | refused `private_window`                  |
 //! | 3 | the area right is Off                              | refused `not_allowed`                     |
-//! | 4 | risk Read or ReadPrivate                           | runs                                      |
-//! | 5 | risk Change, right Read and change                 | runs                                      |
-//! | 6 | risk Change, right Read                            | refused `changes_not_allowed`             |
-//! | 7 | risk Destructive or Outward, right Read and change | asks the person (never automatic)         |
-//! | 8 | risk Destructive or Outward, right Read            | refused `changes_not_allowed`             |
+//! | 4 | history or downloads tool, permission Off          | refused `not_allowed`                     |
+//! | 5 | history or downloads tool, permission Ask          | asks the person                           |
+//! | 6 | risk Read or ReadPrivate                           | runs                                      |
+//! | 7 | risk Change, right Read and change                 | runs                                      |
+//! | 8 | risk Change, right Read                            | refused `changes_not_allowed`             |
+//! | 9 | risk Destructive or Outward, right Read and change | asks the person (never automatic)         |
+//! | 10 | risk Destructive or Outward, right Read           | refused `changes_not_allowed`             |
 //!
-//! `visible` decides which tools `tools/list` shows for a right: Off shows
-//! nothing, Read shows only the read tools, Read and change shows all.
+//! A history or downloads tool with the permission Allowed goes on with rules 6
+//! to 10. `visible` decides which tools `tools/list` shows for a right: Off shows
+//! nothing, Read shows only the read tools, Read and change shows all. A history
+//! or downloads tool with the permission Off is not shown.
 
 /// A part of Zephium the person can allow per connected app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -75,6 +79,14 @@ impl Risk {
     }
 }
 
+/// What the person allowed an app to do with the history and the downloads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Past {
+    Off,
+    Ask,
+    Allowed,
+}
+
 /// Everything `decide` needs to know about one call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inputs {
@@ -87,6 +99,9 @@ pub struct Inputs {
     /// The app's right in the tool's area.
     pub right: Right,
     pub risk: Risk,
+    /// The app's history and downloads permission, only for a tool that shows
+    /// what the person did before; `None` for every other tool.
+    pub past: Option<Past>,
 }
 
 /// Why a call is refused.
@@ -145,6 +160,11 @@ pub fn decide(inputs: &Inputs) -> Verdict {
     if inputs.right == Right::Off {
         return Verdict::Refuse(Refusal::NotAllowed);
     }
+    match inputs.past {
+        Some(Past::Off) => return Verdict::Refuse(Refusal::NotAllowed),
+        Some(Past::Ask) => return Verdict::Ask,
+        Some(Past::Allowed) | None => {}
+    }
     match inputs.risk {
         Risk::Read | Risk::ReadPrivate => Verdict::Run,
         Risk::Change => {
@@ -164,8 +184,12 @@ pub fn decide(inputs: &Inputs) -> Verdict {
     }
 }
 
-/// Whether `tools/list` shows a tool of this risk to an app with this right.
-pub fn visible(right: Right, risk: Risk) -> bool {
+/// Whether `tools/list` shows a tool of this risk to an app with this right and,
+/// for a history or downloads tool, this permission.
+pub fn visible(right: Right, risk: Risk, past: Option<Past>) -> bool {
+    if past == Some(Past::Off) {
+        return false;
+    }
     match right {
         Right::Off => false,
         Right::Read => matches!(risk, Risk::Read | Risk::ReadPrivate),
@@ -186,8 +210,17 @@ mod tests {
         Risk::Outward,
     ];
 
+    const PASTS: [Option<Past>; 4] = [None, Some(Past::Off), Some(Past::Ask), Some(Past::Allowed)];
+
     /// The table written by hand, in a different shape than `decide`.
-    fn expected(enabled: bool, stopped: bool, private: bool, right: Right, risk: Risk) -> Verdict {
+    fn expected(
+        enabled: bool,
+        stopped: bool,
+        private: bool,
+        right: Right,
+        risk: Risk,
+        past: Option<Past>,
+    ) -> Verdict {
         use Refusal::*;
         use Verdict::*;
         if !enabled || stopped {
@@ -195,6 +228,12 @@ mod tests {
         }
         if private {
             return Refuse(PrivateWindow);
+        }
+        match (right, past) {
+            (Right::Off, _) => return Refuse(NotAllowed),
+            (_, Some(Past::Off)) => return Refuse(NotAllowed),
+            (_, Some(Past::Ask)) => return Ask,
+            _ => {}
         }
         match (right, risk) {
             (Right::Off, _) => Refuse(NotAllowed),
@@ -219,26 +258,30 @@ mod tests {
                 for private_in_front in [false, true] {
                     for right in RIGHTS {
                         for risk in RISKS {
-                            let got = decide(&Inputs {
-                                enabled,
-                                stopped,
-                                private_in_front,
-                                right,
-                                risk,
-                            });
-                            assert_eq!(
-                                got,
-                                expected(enabled, stopped, private_in_front, right, risk),
-                                "enabled={enabled} stopped={stopped} private={private_in_front} \
-                                 right={right:?} risk={risk:?}"
-                            );
-                            count += 1;
+                            for past in PASTS {
+                                let got = decide(&Inputs {
+                                    enabled,
+                                    stopped,
+                                    private_in_front,
+                                    right,
+                                    risk,
+                                    past,
+                                });
+                                assert_eq!(
+                                    got,
+                                    expected(enabled, stopped, private_in_front, right, risk, past),
+                                    "enabled={enabled} stopped={stopped} \
+                                     private={private_in_front} right={right:?} risk={risk:?} \
+                                     past={past:?}"
+                                );
+                                count += 1;
+                            }
                         }
                     }
                 }
             }
         }
-        assert_eq!(count, 120);
+        assert_eq!(count, 480);
     }
 
     #[test]
@@ -254,6 +297,7 @@ mod tests {
                                 private_in_front,
                                 right,
                                 risk,
+                                past: None,
                             });
                             assert_ne!(got, Verdict::Run);
                         }
@@ -266,14 +310,19 @@ mod tests {
     #[test]
     fn visible_table() {
         for risk in RISKS {
-            assert!(!visible(Right::Off, risk));
-            assert!(visible(Right::Change, risk));
+            for past in PASTS {
+                assert!(!visible(Right::Off, risk, past));
+            }
+            assert!(visible(Right::Change, risk, None));
+            assert!(visible(Right::Change, risk, Some(Past::Ask)));
+            assert!(visible(Right::Change, risk, Some(Past::Allowed)));
+            assert!(!visible(Right::Change, risk, Some(Past::Off)));
         }
-        assert!(visible(Right::Read, Risk::Read));
-        assert!(visible(Right::Read, Risk::ReadPrivate));
-        assert!(!visible(Right::Read, Risk::Change));
-        assert!(!visible(Right::Read, Risk::Destructive));
-        assert!(!visible(Right::Read, Risk::Outward));
+        assert!(visible(Right::Read, Risk::Read, None));
+        assert!(visible(Right::Read, Risk::ReadPrivate, None));
+        assert!(!visible(Right::Read, Risk::Change, None));
+        assert!(!visible(Right::Read, Risk::Destructive, None));
+        assert!(!visible(Right::Read, Risk::Outward, None));
     }
 
     #[test]
