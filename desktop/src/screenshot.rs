@@ -256,7 +256,7 @@ mod for_tools {
     use tokio::sync::oneshot;
     use zephium_core::ids::{ItemId, ProfileId};
     use zephium_core::ports::engine::{Engine as _, NativeDispatch};
-    use zephium_ipc::{ItemsState, ScreenshotCapturedView, ScreenshotModeView};
+    use zephium_ipc::{ItemsState, ScreenshotCapturedView, ScreenshotModeView, TabView};
 
     /// Longest wait for the engine's picture; a full page takes up to 20 s.
     const CAPTURE_WAIT: std::time::Duration = std::time::Duration::from_secs(25);
@@ -273,26 +273,58 @@ mod for_tools {
         pub(crate) sensitive: bool,
     }
 
-    static FRONT: Mutex<Option<FrontPage>> = Mutex::new(None);
+    /// What the last sidebar projection put in front. The tab's own updates
+    /// keep `page` current: a page that loads in the tab already in front
+    /// brings no new sidebar projection.
+    #[derive(Debug, Default)]
+    pub(super) struct Front {
+        /// `None` for a private window.
+        profile: Option<ProfileId>,
+        active: Option<String>,
+        pub(super) page: Option<FrontPage>,
+    }
+
+    impl Front {
+        pub(super) fn items(&mut self, state: &ItemsState) {
+            self.profile = state
+                .profile
+                .as_ref()
+                .filter(|profile| profile.kind != zephium_ipc::ProfileKindView::Incognito)
+                .and_then(|profile| ProfileId::parse(&profile.id));
+            self.active.clone_from(&state.active);
+            self.page = state
+                .tabs
+                .iter()
+                .find(|tab| Some(&tab.id) == state.active.as_ref())
+                .and_then(|tab| page_of(self.profile?, tab));
+        }
+
+        /// One tab's update; only the tab in front matters.
+        pub(super) fn tab(&mut self, tab: &TabView) {
+            if self.active.as_ref() == Some(&tab.id) {
+                self.page = self.profile.and_then(|profile| page_of(profile, tab));
+            }
+        }
+    }
+
+    static FRONT: Mutex<Front> = Mutex::new(Front {
+        profile: None,
+        active: None,
+        page: None,
+    });
     /// Who waits for a picture: whether a full page, and where it goes.
     type Waiter = (bool, oneshot::Sender<Option<String>>);
     static WAITER: Mutex<Option<Waiter>> = Mutex::new(None);
 
-    /// `None` for a private window and for Zephium's own pages.
-    pub(super) fn front_of(state: &ItemsState) -> Option<FrontPage> {
-        let profile = state
-            .profile
-            .as_ref()
-            .filter(|profile| profile.kind != zephium_ipc::ProfileKindView::Incognito)?;
-        let active = state.active.as_ref()?;
-        let tab = state.tabs.iter().find(|tab| &tab.id == active)?;
+    /// `None` for Zephium's own pages and for a tab with no web address yet.
+    fn page_of(profile: ProfileId, tab: &TabView) -> Option<FrontPage> {
         let url = tab.url.as_deref()?;
         let web = tab.content == zephium_ipc::TabContentView::Web
             && (url.starts_with("http://") || url.starts_with("https://"));
         let sensitive = zephium_app::work_sites::site_of(url)
             .is_none_or(|site| zephium_app::work_sites::is_sensitive(&site));
-        web.then_some(FrontPage {
-            profile: ProfileId::parse(&profile.id)?,
+        web.then(|| FrontPage {
+            profile,
             tab: tab.id.clone(),
             sensitive,
         })
@@ -300,11 +332,26 @@ mod for_tools {
 
     /// Follows each sidebar projection.
     pub(crate) fn observe_front(state: &ItemsState) {
-        *FRONT.lock().unwrap_or_else(PoisonError::into_inner) = front_of(state);
+        FRONT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .items(state);
+    }
+
+    /// Follows each tab's own update.
+    pub(crate) fn observe_front_tab(tab: &TabView) {
+        FRONT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .tab(tab);
     }
 
     pub(crate) fn front_page() -> Option<FrontPage> {
-        FRONT.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        FRONT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .page
+            .clone()
     }
 
     /// Takes the engine's picture when a tool waits for it; the interface then
@@ -398,7 +445,9 @@ mod for_tools {
 }
 
 #[cfg(feature = "work-product")]
-pub(crate) use for_tools::{claimed, front_page, observe_front, save_to_downloads, FrontPage};
+pub(crate) use for_tools::{
+    claimed, front_page, observe_front, observe_front_tab, save_to_downloads, FrontPage,
+};
 
 #[cfg(not(feature = "work-product"))]
 pub(crate) fn claimed(_: &zephium_ipc::ScreenshotCapturedView) -> bool {
@@ -576,8 +625,52 @@ mod tests {
     fn a_page_on_a_sensitive_site_is_marked_in_front() {
         let bank = front_state("https://www.chase.com/accounts");
         let normal = front_state("https://example.com/");
-        assert!(for_tools::front_of(&bank).is_some_and(|front| front.sensitive));
-        assert!(for_tools::front_of(&normal).is_some_and(|front| !front.sensitive));
+        assert!(front_of(&bank).is_some_and(|front| front.sensitive));
+        assert!(front_of(&normal).is_some_and(|front| !front.sensitive));
+    }
+
+    #[cfg(feature = "work-product")]
+    fn front_of(state: &zephium_ipc::ItemsState) -> Option<for_tools::FrontPage> {
+        let mut front = for_tools::Front::default();
+        front.items(state);
+        front.page
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn a_page_that_loads_in_the_tab_in_front_is_found() {
+        let mut blank = front_state("https://example.com/");
+        let loaded = blank.tabs[0].clone();
+        blank.tabs[0].url = None;
+        let mut front = for_tools::Front::default();
+        front.items(&blank);
+        assert!(front.page.is_none());
+
+        let mut other = loaded.clone();
+        other.id = "other".into();
+        front.tab(&other);
+        assert!(front.page.is_none());
+
+        front.tab(&loaded);
+        assert!(front.page.as_ref().is_some_and(|page| page.tab == "tab"));
+
+        let mut left = loaded;
+        left.url = None;
+        front.tab(&left);
+        assert!(front.page.is_none());
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn a_private_window_has_no_page_in_front() {
+        let mut state = front_state("https://example.com/");
+        if let Some(profile) = state.profile.as_mut() {
+            profile.kind = zephium_ipc::ProfileKindView::Incognito;
+        }
+        let mut front = for_tools::Front::default();
+        front.items(&state);
+        front.tab(&state.tabs[0]);
+        assert!(front.page.is_none());
     }
 
     #[test]

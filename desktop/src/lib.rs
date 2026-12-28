@@ -8516,6 +8516,8 @@ fn finish_browser_setup(
             #[cfg(feature = "adblock-qa")]
             blocker_bench::tab(&tab);
             page_assist::observe_tab(&tab);
+            #[cfg(feature = "work-product")]
+            screenshot::observe_front_tab(&tab);
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_TAB, &tab)
         }
         Projection::Favicons(favicons) => emit_to_privileged(
