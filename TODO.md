@@ -26851,8 +26851,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1341, T-1342, T-1343, T-1344, T-1345, T-1346, T-1347, T-1348
 
 ### T-1341 · AI safeguard 1: every card knows how many things it changes
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1341-claude
+- claimed: 2026-12-28T01:14+01:00
+- session: 6a86a87d-ae8b-4e4c-94ca-268d27dd5b46
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1292
 - why: The amount limit needs a number.
@@ -26869,8 +26871,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1342 · AI safeguard 2: the amount limit
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1342-claude
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1292
 - why: Nothing limits how many mails an allowed AI moves to Trash in a row.
@@ -26884,8 +26886,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests with fixed times: 50 is fine, 51 asks, 4 times 50 is fine and the next one asks, after an hour it is fine again, a yes starts again.
 - accept: The counter is complete and tested; nobody uses it yet.
 - verify: cargo test -p zephium-mcp --lib --locked
+- commit: 903a8bc606198bdfb5d45fb1c73e4ceaef197e56
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1342-claude): verify deferred
+- note (2026-12-28, phase-T-1342-claude): done — AmountLimiter added in crates/zephium-mcp/src/server/limits.rs: check (50 per call, 200 per hour, asks with the total), done, allowed (new hour after a yes), forget, 256 keys with least recently used out. Seven tests with fixed times. Only that file changed; no other file touched. Not run by me (CODE rule); the verify check runs in TEST.
 
 ### T-1343 · AI safeguard 3: Ask Zephium keeps the amount limit
 - status: open
