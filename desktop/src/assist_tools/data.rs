@@ -199,7 +199,7 @@ fn parse_remove(args: &Value) -> Result<i64, ToolRefusal> {
     i64::try_from(id).map_err(|_| ToolRefusal::Argument("id"))
 }
 
-fn bookmark_line(id: i64, title: &str, url: &str) -> String {
+pub(super) fn bookmark_line(id: i64, title: &str, url: &str) -> String {
     format!(
         "{id} | {} | {}",
         one_line(title, TITLE_CHARS),
@@ -372,10 +372,7 @@ impl DataTools {
         profile: ProfileId,
         request: BookmarkRequest,
     ) -> Result<BookmarkReply, ToolRefusal> {
-        let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.bookmarks(profile, request))
-            .await
-            .map_err(|_| ToolRefusal::Unavailable)
+        super::saved::bookmark_request(Arc::clone(&self.store), profile, request).await
     }
 
     /// The link `id` names: a folder or a missing bookmark is `NotFound`.
