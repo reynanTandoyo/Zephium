@@ -26117,14 +26117,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1358, T-1359, T-1360, T-1361, T-1362, T-1363
 
 ### T-1358 · AI in Mail: search on the mail server
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1358-claude
+- claimed: 2026-12-28T05:56+01:00
+- session: 48195f6e-aae5-4d8e-b293-b257f285d9c8
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1284
 - why: Questions such as "find the invoice of last year" fail, because only stored mails are searched.
 - summary: A second search asks the server and takes sender, dates, attachment and star.
 - final: Which filters the server search takes is not known yet.
-- files: desktop/src/assist_tools/mail_more.rs,desktop/src/mail.rs
+- files: desktop/src/assist_tools/mail_more.rs,desktop/src/mail_ask_search.rs,desktop/src/assist_tools/mail_read.rs
 - read: docs/fork-ai-tools.md,desktop/src/mail.rs
 - steps:
   1. mail_search_server {account, folder?, query?, from?, since?, before?, has_attachment?, flagged?, unread_only?, offset?}: at least one of them. Use the search of the engine behind mail_search with its own permits (SEARCH_ADMISSION).
@@ -26139,16 +26141,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 
 ### T-1359 · AI in Mail: list, read and save attachments
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1359-claude
+- claimed: 2026-12-28T05:56+01:00
+- session: df9c62f0-6659-4c7d-9112-36362445c6ac
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1284
 - why: An invoice is usually a PDF.
 - summary: The AI lists the attachments, reads text and PDF, and saves files to Downloads.
 - final: Reading PDF bytes outside the PDF tab may need a new way in.
-- files: desktop/src/assist_tools/mail_files.rs,desktop/src/mail_ask_files.rs,desktop/src/mail.rs
+- files: desktop/src/assist_tools/mail_files.rs,desktop/src/mail_ask_files.rs
 - read: docs/fork-ai-tools.md,desktop/src/assist_tools/pdf.rs
 - steps:
   1. mail_attachments {ref}: part, name, type and size. mail_attachment_read {ref, part, from_char?}: only text files and PDF, at most 10 MB, at most 24 KB of text per call; the text is untrusted like mail text.
@@ -26162,6 +26167,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 
 ### T-1360 · AI in Mail: contacts
 - status: open
@@ -26170,7 +26176,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1284
 - why: "Write to Anna" needs the address.
 - summary: Find, save and remove a contact.
-- files: desktop/src/assist_tools/mail_people.rs,desktop/src/mail_ask_people.rs,desktop/src/mail.rs
+- files: desktop/src/assist_tools/mail_people.rs,desktop/src/mail_ask_people.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. ask_contacts(prefix, limit) from the body of mail_contacts; ask_saved_contacts and ask_set_saved_contacts from the bodies of the two commands.
@@ -26183,6 +26189,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 
 ### T-1361 · AI in Mail: saved searches and check for new mail
 - status: open
@@ -26192,7 +26199,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Both are in the approved list as rare.
 - summary: List, save and remove a saved search; refresh an account.
 - depends: T-1358
-- files: desktop/src/assist_tools/mail_more.rs,desktop/src/mail.rs
+- files: desktop/src/assist_tools/mail_more.rs,desktop/src/mail_ask_saved.rs
 - read: docs/fork-ai-tools.md,desktop/src/mail.rs
 - steps:
   1. Take the bodies of mail_saved_searches, mail_set_saved_searches and mail_sync into ask functions in the module ask_tools of mail.rs.
@@ -26205,6 +26212,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 
 ### T-1362 · AI in Mail: filter rules, always with a question
 - status: open
@@ -26214,7 +26222,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: A wrong rule moves mail for weeks.
 - summary: List, add, change and delete rules; every change shows the rule in plain words.
 - final: The words for a rule and what must not be allowed need judgement.
-- files: desktop/src/assist_tools/mail_rules.rs,desktop/src/mail.rs
+- files: desktop/src/assist_tools/mail_rules.rs,desktop/src/mail_ask_rules.rs
 - read: docs/fork-ai-tools.md,crates/zephium-mail/src
 - steps:
   1. mail_rules {}: number, on or off, conditions and action, one per line. mail_rule_add, mail_rule_change and mail_rule_delete work on the whole list as mail_set_rules does and refuse when it changed since it was read.
@@ -26228,6 +26236,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 
 ### T-1363 · AI in Mail: read a conversation
 - status: done
@@ -28069,8 +28078,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1422-claude): done — page_reader answers the sensitive sentence and reads nothing on bank and other sensitive sites; the tab is checked again after the read (NotFound if it moved or is sensitive); screenshots stay allowed. Checks in CODE: cargo fmt --check, cargo check --lib --tests, cargo clippy -D warnings for zephium-desktop, all passed; tests run in TEST.
 
 ### T-1423 · Translate: the bar with Show original also appears after the AI translated the page
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1423-claude
+- claimed: 2026-12-28T05:55+01:00
+- session: 3e72e89f-cbdb-4b07-821c-ca98f8c7b617
 - priority: P1 · difficulty: 2 · type: bug · area: browser
 - milestone: T-1288
 - why: After page_translate the page is changed, but the person has no Show original button.
@@ -28105,6 +28116,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Parts 7 and 9 of scripts/fork/live/pages/ai-elements.html work with both connections, or the document says why not.
 - verify: cargo test -p zephium-agentic --lib --locked && cargo test -p zephium-desktop --lib --locked
 - final: Security boundary between sites; cannot be cut into simple parts.
+- note (2026-12-28, reynan-claude): added
+
+### T-1425 · Mail: the commands of the window use the same functions as the AI tools
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: mail
+- milestone: T-1283
+- why: The same work must not be written twice.
+- summary: The commands for contacts, saved searches, rules, server search and attachments call the functions in the mail_ask files.
+- depends: T-1356,T-1358,T-1359,T-1360,T-1361,T-1362,T-1394,T-1416
+- files: desktop/src/mail.rs
+- read: desktop/src/mail_ask_folders.rs,docs/fork-ai-tools.md
+- steps:
+  1. Read the done notes of T-1358, T-1359, T-1360, T-1361 and T-1362: each names the commands with the same body as a function in desktop/src/mail_ask_*.rs.
+  2. Replace the body of each such command by a call of that function, as mail_create_folder does it (drop the permit of gate first). Keep gate, name, arguments and answer of every command.
+  3. Leave a command alone where the behaviour differs, and say so.
+- accept: No command and ask function share the same body; the behaviour of the window is unchanged.
+- verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-28, reynan-claude): added
 
 ## Done

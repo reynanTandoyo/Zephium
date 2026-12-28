@@ -43,8 +43,18 @@ pub(crate) mod ask_folders;
 #[cfg(feature = "work-product")]
 #[path = "mail_ask_later.rs"]
 pub(crate) mod ask_later;
+#[cfg(feature = "work-product")]
 #[path = "mail_ask_people.rs"]
-mod ask_people;
+pub(crate) mod ask_people;
+#[cfg(feature = "work-product")]
+#[path = "mail_ask_rules.rs"]
+pub(crate) mod ask_rules;
+#[cfg(feature = "work-product")]
+#[path = "mail_ask_saved.rs"]
+pub(crate) mod ask_saved;
+#[cfg(feature = "work-product")]
+#[path = "mail_ask_search.rs"]
+pub(crate) mod ask_search;
 #[path = "mail_crypto.rs"]
 pub(crate) mod crypto;
 #[path = "mail_dkim.rs"]
