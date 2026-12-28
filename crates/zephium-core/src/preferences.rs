@@ -82,6 +82,7 @@ pub const KEYS: &[&str] = &[
     "assist.auto_compact_tokens",
     "assist.sandbox_python",
     "assist.auto_send_email",
+    "assist.auto_send_accounts",
     "assist.font-size",
     "calendar.reminders",
     "calendar.quick_create",
@@ -148,6 +149,20 @@ pub const MAX_KEEP_ALIVE_ESSENTIALS: usize = 4;
 /// only shorten the list.
 pub fn keep_alive_sites(value: &str) -> Vec<String> {
     if value_allowed("essentials.keep_alive", value) {
+        value.lines().map(str::to_owned).collect()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Fork: at most twenty mail accounts may send without a card.
+pub const MAX_AUTO_SEND_ACCOUNTS: usize = 20;
+
+/// Fork: the mail accounts a stored `assist.auto_send_accounts` value names,
+/// one account id per line. A value that is not allowed names none, so a
+/// hand-edited store can only shorten the list.
+pub fn auto_send_accounts(value: &str) -> Vec<String> {
+    if value_allowed("assist.auto_send_accounts", value) {
         value.lines().map(str::to_owned).collect()
     } else {
         Vec::new()
@@ -582,6 +597,20 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "focus.breaks" => {
             matches!(value, "true" | "false")
         }
+        // Fork: the mail accounts that send without a card, one account id per
+        // line: at most twenty, each 1 to 64 characters with no control
+        // characters, none repeated. Empty means none.
+        "assist.auto_send_accounts" => {
+            value.is_empty() || {
+                let ids: Vec<&str> = value.split('\n').collect();
+                ids.len() <= MAX_AUTO_SEND_ACCOUNTS
+                    && ids.iter().enumerate().all(|(index, id)| {
+                        (1..=64).contains(&id.chars().count())
+                            && !id.chars().any(char::is_control)
+                            && !ids[..index].contains(id)
+                    })
+            }
+        }
         "calendar.default_reminder" => matches!(value, "none" | "5" | "10" | "15" | "30"),
         // The span of Calendar's N-day view (T-720).
         "calendar.custom_days" => value
@@ -825,6 +854,35 @@ mod tests {
         );
         assert!(keep_alive_sites("teams.microsoft.com\nteams.microsoft.com").is_empty());
         assert!(keep_alive_sites("").is_empty());
+    }
+    #[test]
+    fn auto_send_accounts_are_one_bounded_id_per_line() {
+        let key = "assist.auto_send_accounts";
+        assert!(KEYS.contains(&key));
+        assert!(value_allowed(key, ""));
+        assert!(auto_send_accounts("").is_empty());
+        assert!(value_allowed(key, "acc-1\nacc-2"));
+        assert_eq!(auto_send_accounts("acc-1\nacc-2"), ["acc-1", "acc-2"]);
+        let many = (0..21).map(|n| format!("acc-{n}")).collect::<Vec<_>>();
+        assert!(value_allowed(key, &many[..20].join("\n")));
+        assert_eq!(auto_send_accounts(&many[..20].join("\n")).len(), 20);
+        assert!(!value_allowed(key, &many.join("\n")));
+        assert!(auto_send_accounts(&many.join("\n")).is_empty());
+        for value in [
+            "acc-1\n",
+            "acc-1\n\nacc-2",
+            "acc-1\nacc-1",
+            "acc\t1",
+            "acc\u{7}1",
+            "acc-1\r\nacc-2",
+            "\n",
+            &"x".repeat(65),
+        ] {
+            assert!(!value_allowed(key, value), "{value:?}");
+            assert!(auto_send_accounts(value).is_empty(), "{value:?}");
+        }
+        assert!(value_allowed(key, &"x".repeat(64)));
+        assert!(value_allowed(key, "ünïcode-acc"));
     }
     #[test]
     fn focus_settings_hold_normalized_sites_and_bounded_numbers() {
