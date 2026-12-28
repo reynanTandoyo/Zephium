@@ -29361,10 +29361,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1523, T-1524, T-1525, T-1526, T-1527
 
 ### T-1523 · Accounts: one shared account row and add row
-- status: claimed
+- status: done
 - owner: phase-T-1523-claude
-- claimed: 2026-12-29T00:11+01:00
-- session: 7779b2b9-726e-4383-ab7a-f5baa0e04605
 - priority: P2 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
@@ -29381,7 +29379,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Component test: a row without expanded has no aria-expanded and clicking anywhere in it calls onselect; with expanded=false aria-expanded is 'false'; a button passed as aside is clickable and does not call onselect; two rows (with and without colour) have the same height; AddAccountRow calls onclick.
 - accept: The three components exist, are exported and tested.
 - verify: pnpm --dir frame exec vitest run --project component src/features/accounts/tests/AccountRow.component.test.ts
+- commit: 614ca1abd568c2e14fa9e85552e76ff58fd432a7
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1523-claude): verify deferred
+- note (2026-12-29, phase-T-1523-claude): done — Shared AccountRow and AddAccountRow, with AccountMark (provider mark plus account colour dot), exported from the accounts feature; AccountsList left unchanged. Verified in CODE only by prettier and a Svelte compile of the new components; vitest runs in TEST.
 
 ### T-1524 · Accounts tab: use the shared rows with a thin line between
 - status: open
