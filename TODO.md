@@ -28666,8 +28666,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): blocked — Larger than written: about 18 functions of the undo executor, two IPC answers, the panel, the activity list and 13 languages. A refused Undo already says that it did not work. Not a fault of the live test; kept for later.
 
 ### T-1438 · Outlook: after deleting a whole series, a date that was moved before stays visible
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: bug · area: calendar
 - why: The person thinks the event still takes place.
 - summary: Move one date of an Outlook series, then delete all dates: the moved one is still shown.
@@ -28677,12 +28677,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Keep the id of the series with such a stored date, and remove those dates when the series is deleted (oauth_delete) or reported as removed.
 - accept: A test moves one date, deletes the series and finds no date left; a single event that only shares the title stays.
 - verify: cargo test -p zephium-calendar --locked oauth
-- commit: a78d6aa4d5f371690d462b93960c2b14d1a39c17
+- commit: d2f324022
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1438-claude): verify deferred
 - note (2026-12-28, phase-T-1438-claude): done — After a Microsoft series delete the calendar is read again in full, so a moved date is dropped; new test deleting_a_graph_series_also_drops_a_date_moved_before. fmt and clippy clean; tests run in TEST.
 - note (2026-12-28, reynan-claude): Extended by the orchestrator: a series deleted in Outlook itself too (dropped_series): when no date of it is left the next sync reads in full.
 - note (2026-12-28, reynan-claude): reopened — live check of cycle 5: the full re-read after a series delete loses single events
+- note (2026-12-28, reynan-claude): verify deferred
+- note (2026-12-28, reynan-claude): done — moved dates belong to their series, no full re-read; full read lists calendarView; tests to run in TEST, live check to repeat
 
 ## Done
 
