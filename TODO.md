@@ -30647,10 +30647,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1480 · Official fixes 8: the newest Claude models with an own API key refuse a forced tool
-- status: claimed
+- status: done
 - owner: phase-T-1480-claude
-- claimed: 2026-12-29T00:38+01:00
-- session: 1852fcba-c80a-481a-ac65-d412a4d9a869
 - priority: P2 · difficulty: 3 · type: bug · area: upstream-sync
 - milestone: T-1472
 - why: Whoever uses Claude with an API key may get an error; the way through the Claude Code app is not affected.
@@ -30662,7 +30660,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Take the request form of 3d5fa5a23: tool_choice auto and the tool asked for in words, for these models only; not its model list (DEC-130).
   2. Tests for the request of an old and a new model.
 - accept: The request for a new Claude model never forces a tool.
+- commit: 4b563b4215f7c258ee1aeb0e432e0ac67b62a562
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, phase-T-1480-claude): done — Claude Opus, Sonnet and Fable after 5.0 get tool_choice auto and are asked for the tool in words; older models and Haiku keep the forced tool. Tests for old and new models written, not run yet (CODE).
 
 ### T-1481 · Extensions: 'Hide' in the icon menu, without switching the extension off
 - status: open
