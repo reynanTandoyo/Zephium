@@ -837,15 +837,15 @@ mod tests {
 
     #[test]
     fn an_area_that_is_off_is_not_offered() {
-        // Mail is Off, calendar and the browser are not.
+        // The calendar is Off, mail and the browser are not.
         let row = app(McpAppKind::ClaudeCode, "0123456789abcdef");
         let all = [
             McpServerAreaV1::Browse,
             McpServerAreaV1::Mail,
             McpServerAreaV1::Calendar,
         ];
-        assert_eq!(offered_areas(&row, &all), [Area::Calendar, Area::Browse]);
-        assert_eq!(offered_areas(&row, &[McpServerAreaV1::Mail]), []);
+        assert_eq!(offered_areas(&row, &all), [Area::Mail, Area::Browse]);
+        assert_eq!(offered_areas(&row, &[McpServerAreaV1::Calendar]), []);
         assert_eq!(offered_areas(&row, &[]), []);
     }
 

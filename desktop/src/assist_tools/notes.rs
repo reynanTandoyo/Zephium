@@ -224,7 +224,7 @@ fn error_outcome(error: NoteError) -> Result<String, ToolRefusal> {
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let id =
         json!({"type": "string", "maxLength": 64, "description": "A note id from notes_search."});
-    let markdown = json!({"type": "string", "maxLength": MAX_MARKDOWN, "description": "The note text. The first line is the title."});
+    let markdown = json!({"type": "string", "maxLength": MAX_MARKDOWN, "description": "The first line is the title."});
     vec![
         spec(
             SEARCH,
@@ -255,7 +255,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             "Replace the text of a note. base_revision must be the revision note_read printed; the edit is refused if the note changed since.",
             json!({
                 "id": id.clone(),
-                "base_revision": {"type": "string", "maxLength": 64, "description": "The revision note_read printed."},
+                "base_revision": {"type": "string", "maxLength": 64, "description": "As printed when the note was read."},
                 "markdown": markdown
             }),
             &["id", "base_revision", "markdown"],

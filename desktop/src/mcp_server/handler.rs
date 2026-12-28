@@ -1248,8 +1248,8 @@ pub(crate) mod calls {
         #[tokio::test]
         async fn tools_not_in_the_catalog_are_unknown() {
             let names = [
-                "close_tab",
-                "focus_tab",
+                "history_search",
+                "downloads_list",
                 "sandbox",
                 "sandbox_run",
                 "notes_read",

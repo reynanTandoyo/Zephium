@@ -357,7 +357,8 @@ fn error_outcome(error: ResourceError) -> Result<String, ToolRefusal> {
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let id =
         json!({"type": "string", "maxLength": 64, "description": "A task id from tasks_list."});
-    let revision = json!({"type": "string", "maxLength": 32, "description": "The revision tasks_list printed for this task."});
+    let revision =
+        json!({"type": "string", "maxLength": 32, "description": "As listed for this task."});
     let date = json!({"type": "string", "maxLength": 10, "description": "YYYY-MM-DD"});
     vec![
         spec(

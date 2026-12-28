@@ -215,7 +215,7 @@ fn group_tool(group: &Group, actions: &[(&'static str, &ToolSpec)]) -> WorkModel
     WorkModelTool {
         name: group.name.to_owned(),
         description: format!(
-            "{} Actions and their arguments (? is optional): {}.",
+            "{} Actions (? is optional): {}.",
             group.description,
             signatures.join("; ")
         ),

@@ -394,10 +394,15 @@ test("reversible Change tool shows Undo without shifting neighbours and refuses 
     source: "bookmarks",
     risk: "change",
     label: "Add bookmark",
-    rows: [{ label: "Site", value: "example.com" }],
+    rows: [
+      { label: "Site", value: "example.com" },
+      { label: "undo_id", value: "undo-7" },
+    ],
     body: null,
     state: "done",
   });
+  // The id is for the button, never for the person.
+  expect(screen.container.textContent).not.toContain("undo-7");
   const { above, below } = beside(screen.container);
   await frame();
   const beforeAbove = rect(above);
@@ -406,11 +411,7 @@ test("reversible Change tool shows Undo without shifting neighbours and refuses 
   const undoBtn = button("Undo");
   await expect.element(undoBtn).toBeVisible();
   await userEvent.click(undoBtn);
-  expect(undoCommand).toHaveBeenCalledExactlyOnceWith(
-    "space-1",
-    "conversation",
-    "bookmark_add-2-1",
-  );
+  expect(undoCommand).toHaveBeenCalledExactlyOnceWith("space-1", "conversation", "undo-7");
 
   await expect.element(button("Undone")).toBeDisabled();
   expect(rect(above)).toEqual(beforeAbove);
@@ -427,4 +428,27 @@ test("reversible Change tool shows Undo without shifting neighbours and refuses 
     state: "done",
   });
   expect(destructive.container.querySelector("[data-tool-undo]")).toBeNull();
+});
+
+test("only a call that names an undo record offers Undo, also when it stopped halfway", async () => {
+  const card = (state: "done" | "failed", rows: { label: string; value: string }[]) =>
+    mount({
+      name: "mail_trash",
+      source: "mail",
+      risk: "change",
+      label: "Move to Trash",
+      rows,
+      body: null,
+      state,
+    });
+  const plain = await card("done", [{ label: "Messages", value: "2" }]);
+  expect(plain.container.querySelector("[data-tool-undo]")).toBeNull();
+  await plain.unmount();
+
+  await card("failed", [
+    { label: "Done", value: "50" },
+    { label: "undo_id", value: "undo-8" },
+  ]);
+  await userEvent.click(button("Undo"));
+  expect(undoCommand).toHaveBeenCalledExactlyOnceWith("space-1", "conversation", "undo-8");
 });
