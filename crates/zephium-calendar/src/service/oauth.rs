@@ -116,32 +116,28 @@ fn apply_items(
     Ok((changed.into_iter().collect(), removed.into_iter().collect()))
 }
 
-fn is_of(resource: &CachedResource, uid: &str) -> bool {
-    resource
-        .events
-        .first()
-        .is_some_and(|event| event.uid == uid)
-}
-
-/// The Microsoft series the changes in `items` take dates from. When none of its
-/// dates is left the series was deleted, and a date moved before may stay behind:
-/// it is cached as an event of its own that no change names (T-1438).
-fn dropped_series(
-    kind: CalendarAccountKindV1,
-    resources: &HashMap<String, CachedResource>,
-    items: &[Item],
-) -> HashSet<String> {
-    if kind != CalendarAccountKindV1::Microsoft {
-        return HashSet::new();
-    }
-    items
+/// The Microsoft series that lose a date with `items` but keep another one in
+/// the cache. A deleted series looks like this when a date was moved before:
+/// the server does not name that date among the changes (T-1438).
+fn shrunk_series(resources: &HashMap<String, CachedResource>, items: &[Item]) -> HashSet<String> {
+    let gone: HashSet<&str> = items
         .iter()
         .filter_map(|item| match item {
-            Item::Gone { href } => resources.get(href)?.events.first(),
+            Item::Gone { href } => Some(href.as_str()),
             _ => None,
         })
-        .filter(|event| event.recurrence_id.is_some())
-        .map(|event| event.uid.clone())
+        .collect();
+    let of_series = |href: &str| {
+        let event = resources.get(href)?.events.first()?;
+        event.recurrence_id.as_ref()?;
+        Some(event.uid.clone())
+    };
+    let shrunk: HashSet<String> = gone.iter().filter_map(|href| of_series(href)).collect();
+    resources
+        .keys()
+        .filter(|href| !gone.contains(href.as_str()))
+        .filter_map(|href| of_series(href))
+        .filter(|uid| shrunk.contains(uid))
         .collect()
 }
 
@@ -422,12 +418,28 @@ impl CalendarService {
                 .and_then(|cache| cache.sync_token.clone())
         };
         let now = self.now();
-        let delta = match account.kind {
+        let mut delta = match account.kind {
             CalendarAccountKindV1::Google => {
                 google::sync(&api, &calendar.url, known.as_deref()).await?
             }
             _ => graph::sync(&api, &calendar.url, known.as_deref(), now).await?,
         };
+        if account.kind == CalendarAccountKindV1::Microsoft && !delta.full {
+            let shrunk = self
+                .lock()
+                .caches
+                .get(&calendar.id)
+                .map(|cache| shrunk_series(&cache.resources, &delta.items))
+                .unwrap_or_default();
+            for uid in shrunk {
+                if graph::series_is_gone(&api, &uid).await {
+                    let left = self.graph_series_instances(&calendar.id, &uid);
+                    delta
+                        .items
+                        .extend(left.into_iter().map(|(href, _)| Item::Gone { href }));
+                }
+            }
+        }
         let mut inner = self.lock();
         let cache = inner.caches.entry(calendar.id.clone()).or_default();
         if delta.full {
@@ -438,17 +450,8 @@ impl CalendarService {
             cache.synced_at = Some(now);
             self.save_all(&calendar.id, cache);
         } else {
-            let dropped = dropped_series(account.kind, &cache.resources, &delta.items);
             let (changed, removed) = apply_items(&mut cache.resources, delta.items, now)?;
-            let ended = dropped
-                .iter()
-                .any(|uid| !cache.resources.values().any(|kept| is_of(kept, uid)));
-            // Without a token the next sync reads in full, see `dropped_series`.
-            cache.sync_token = if ended {
-                None
-            } else {
-                delta.next_token.or(known)
-            };
+            cache.sync_token = delta.next_token.or(known);
             cache.synced_at = Some(now);
             self.save_delta(&calendar.id, cache, &changed, &removed);
         }
@@ -473,19 +476,6 @@ impl CalendarService {
     /// the next periodic sync.
     async fn refresh_after_write(&self, calendar_id: &str) {
         let _gate = self.sync_gate.lock().await;
-        let _ = self.sync_one(calendar_id, true).await;
-    }
-
-    /// Reads the whole window of a calendar again after a Microsoft series
-    /// was deleted: a date moved before is cached as an event of its own,
-    /// which neither the delete nor a delta names (T-1438). A failed read
-    /// leaves no sync token, so the next sync reads in full.
-    async fn read_again_in_full(&self, calendar_id: &str) {
-        let _gate = self.sync_gate.lock().await;
-        if let Some(cache) = self.lock().caches.get_mut(calendar_id) {
-            cache.sync_token = None;
-            self.save_delta(calendar_id, cache, &[], &[]);
-        }
         let _ = self.sync_one(calendar_id, true).await;
     }
 
@@ -899,28 +889,19 @@ impl CalendarService {
                 self.apply_written(&calendar.id, vec![Item::Gone { href }])
             }
             _ => {
-                if let Some((href, resource)) = self.locate(&calendar.id, uid) {
-                    let series = resource.events.first().is_some_and(Event::is_recurring);
-                    graph::delete(&api, uid).await?;
-                    self.apply_written(&calendar.id, vec![Item::Gone { href }])?;
-                    if series {
-                        self.read_again_in_full(&calendar.id).await;
-                    }
-                    Ok(())
-                } else {
-                    let instances = self.graph_series_instances(&calendar.id, uid);
-                    if instances.is_empty() {
-                        return Err(CalendarError::NotFound);
-                    }
-                    graph::delete(&api, uid).await?;
-                    let gone = instances
-                        .into_iter()
-                        .map(|(href, _)| Item::Gone { href })
-                        .collect();
-                    self.apply_written(&calendar.id, gone)?;
-                    self.read_again_in_full(&calendar.id).await;
-                    Ok(())
+                let mut gone: Vec<Item> = self
+                    .graph_series_instances(&calendar.id, uid)
+                    .into_iter()
+                    .map(|(href, _)| Item::Gone { href })
+                    .collect();
+                if let Some((href, _)) = self.locate(&calendar.id, uid) {
+                    gone.push(Item::Gone { href });
                 }
+                if gone.is_empty() {
+                    return Err(CalendarError::NotFound);
+                }
+                graph::delete(&api, uid).await?;
+                self.apply_written(&calendar.id, gone)
             }
         }
     }

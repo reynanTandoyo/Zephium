@@ -40,7 +40,7 @@ const WINDOW_PAST_DAYS: i64 = 180;
 const WINDOW_FUTURE_DAYS: i64 = 365;
 /// A saved delta link whose window ends sooner than this is dropped.
 const RESYNC_BEFORE_END_DAYS: i64 = 270;
-const TOKEN_PREFIX: &str = "g2";
+const TOKEN_PREFIX: &str = "g3";
 const PREFER: &str =
     "odata.maxpagesize=100, outlook.timezone=\"UTC\", outlook.body-content-type=\"text\"";
 
@@ -686,7 +686,7 @@ fn window(now: Timestamp) -> (Timestamp, Timestamp) {
     )
 }
 
-/// A stored token is `g1|<window end, unix seconds>|<delta link>`; it is used
+/// A stored token is `g3|<window end, unix seconds>|<delta link>`; it is used
 /// while the window still reaches far enough ahead.
 fn saved_link(token: Option<&str>, now: Timestamp) -> Option<Url> {
     let mut parts = token?.splitn(3, '|');
@@ -702,12 +702,58 @@ fn saved_link(token: Option<&str>, now: Timestamp) -> Option<Url> {
 
 struct Expired;
 
+/// What one read brought, by kind: written to the diagnostic log, so a live
+/// check shows whether an event was never sent or could not be read.
+#[derive(Default)]
+struct Counts {
+    single: usize,
+    of_series: usize,
+    removed: usize,
+    unreadable: usize,
+}
+
+impl Counts {
+    fn add(&mut self, value: &Value) {
+        if parse_event(value).is_none() {
+            self.unreadable += 1;
+        } else if value.get("@removed").is_some() {
+            self.removed += 1;
+        } else if value.get("seriesMasterId").is_some_and(Value::is_string) {
+            self.of_series += 1;
+        } else {
+            self.single += 1;
+        }
+    }
+
+    fn note(&self, read: &str) {
+        crate::diagnostics::note(format_args!(
+            "calendar: microsoft read={read} single={} of_series={} removed={} unreadable={}",
+            self.single, self.of_series, self.removed, self.unreadable
+        ));
+    }
+}
+
+/// The id of a moved date the server sent without its original start, so
+/// without its place in the series.
+fn unplaced(value: &Value) -> Option<String> {
+    let text = |key: &str| value.get(key).and_then(Value::as_str);
+    (text("type") == Some("exception")
+        && text("seriesMasterId").is_some()
+        && text("originalStart").is_none())
+    .then(|| text("id").map(str::to_owned))
+    .flatten()
+}
+
+/// Reads all pages from `url`. The second value names the moved dates that
+/// came without their place in the series.
 async fn pages(
     api: &Api<'_>,
     mut url: Url,
     window_end: Timestamp,
     incremental: bool,
-) -> Result<std::result::Result<Delta, Expired>> {
+) -> Result<std::result::Result<(Delta, HashSet<String>), Expired>> {
+    let mut moved = HashSet::new();
+    let mut counts = Counts::default();
     let mut delta = Delta {
         full: !incremental,
         ..Delta::default()
@@ -720,9 +766,11 @@ async fn pages(
         }
         check_status(response.status)?;
         let page: Page = parse_json(&response)?;
-        delta
-            .items
-            .extend(page.value.iter().filter_map(parse_event));
+        for value in &page.value {
+            counts.add(value);
+            moved.extend(unplaced(value));
+            delta.items.extend(parse_event(value));
+        }
         if delta.items.len() > ical::MAX_EVENTS {
             return Err(CalendarError::Limit);
         }
@@ -735,7 +783,8 @@ async fn pages(
             let token = format!("{TOKEN_PREFIX}|{}|{link}", window_end.as_second());
             delta.next_token = (token.len() <= MAX_TOKEN_BYTES).then_some(token);
         }
-        return Ok(Ok(delta));
+        counts.note(if incremental { "changes" } else { "window" });
+        return Ok(Ok((delta, moved)));
     }
     Err(CalendarError::Limit)
 }
@@ -743,6 +792,11 @@ async fn pages(
 /// Reads the changes since `token`, or the expanded window when there is no
 /// usable token. A delta link the provider no longer knows (`410`) falls back
 /// to reading the window again; the result is then marked [`Delta::full`].
+///
+/// A full read takes its events from the plain `calendarView`: the first round
+/// of the delta was seen to leave out single events (FND-358), so it only
+/// gives the link the next sync goes on from. It is read first, so a change
+/// between the two reads comes again with that link.
 pub async fn sync(
     api: &Api<'_>,
     calendar_url: &str,
@@ -757,13 +811,29 @@ pub async fn sync(
             .and_then(|end| end.parse::<i64>().ok())
             .and_then(|end| Timestamp::from_second(end).ok())
             .unwrap_or(to);
-        if let Ok(mut delta) = pages(api, link, end, true).await? {
+        if let Ok((mut delta, moved)) = pages(api, link, end, true).await? {
+            place_moved(api, &mut delta.items, &moved).await;
             name_occurrences(api, &mut delta.items).await;
             return Ok(delta);
         }
     }
-    let mut url = Url::parse(&format!("{calendar_url}/calendarView/delta"))
-        .map_err(|_| CalendarError::InvalidInput)?;
+    let first = window_url(&format!("{calendar_url}/calendarView/delta"), from, to)?;
+    let Ok((start, _)) = pages(api, first, to, false).await? else {
+        return Err(CalendarError::Server);
+    };
+    let mut view = window_url(&format!("{calendar_url}/calendarView"), from, to)?;
+    view.query_pairs_mut().append_pair("$top", "100");
+    let Ok((mut delta, moved)) = pages(api, view, to, false).await? else {
+        return Err(CalendarError::Server);
+    };
+    delta.next_token = start.next_token;
+    place_moved(api, &mut delta.items, &moved).await;
+    name_occurrences(api, &mut delta.items).await;
+    Ok(delta)
+}
+
+fn window_url(address: &str, from: Timestamp, to: Timestamp) -> Result<Url> {
+    let mut url = Url::parse(address).map_err(|_| CalendarError::InvalidInput)?;
     url.query_pairs_mut()
         .append_pair(
             "startDateTime",
@@ -778,16 +848,41 @@ pub async fn sync(
                 .strftime("%Y-%m-%dT%H:%M:%SZ")
                 .to_string(),
         );
-    match pages(api, url, to, false).await? {
-        Ok(mut delta) => {
-            name_occurrences(api, &mut delta.items).await;
-            Ok(delta)
+    Ok(url)
+}
+
+/// Reads each moved date in `moved` once, because only the event itself names
+/// its original start. With it the date belongs to its series and goes with it
+/// (T-1438). One that cannot be read stays an event of its own.
+async fn place_moved(api: &Api<'_>, items: &mut [Item], moved: &HashSet<String>) {
+    let unplaced = items.iter_mut().filter_map(|item| match item {
+        Item::Event { href, event, .. } if moved.contains(href) => Some((href, event)),
+        _ => None,
+    });
+    for (href, event) in unplaced.take(MAX_SERIES_READS) {
+        if let Ok(read) = read_event(api, href).await {
+            if read.recurrence_id.is_some() {
+                *event = read;
+            }
         }
-        Err(Expired) => Err(CalendarError::Server),
     }
 }
 
-/// Series read per sync to name their occurrences.
+/// Whether the server no longer has the series `id`. Anything but a clear
+/// answer counts as still there.
+pub async fn series_is_gone(api: &Api<'_>, id: &str) -> bool {
+    let Ok(url) = event_url(id) else {
+        return false;
+    };
+    match api.call(get(url)).await {
+        Ok(response) if matches!(response.status, 404 | 410) => true,
+        Ok(response) => matches!(item_of(&response), Ok(Item::Gone { .. })),
+        Err(_) => false,
+    }
+}
+
+/// Series read per sync to name their occurrences, and moved dates read to
+/// find their place.
 const MAX_SERIES_READS: usize = 64;
 
 /// The delta of a calendar view sends the occurrences of a series stripped
@@ -814,7 +909,7 @@ async fn name_occurrences(api: &Api<'_>, items: &mut [Item]) {
             if read.len() >= MAX_SERIES_READS {
                 continue;
             }
-            let series = read_series(api, &event.uid).await.ok();
+            let series = read_event(api, &event.uid).await.ok();
             read.insert(event.uid.clone(), series);
         }
         if let Some(Some(series)) = read.get(&event.uid) {
@@ -823,7 +918,7 @@ async fn name_occurrences(api: &Api<'_>, items: &mut [Item]) {
     }
 }
 
-async fn read_series(api: &Api<'_>, id: &str) -> Result<Event> {
+async fn read_event(api: &Api<'_>, id: &str) -> Result<Event> {
     match item_of(&api.call(get(event_url(id)?)).await?)? {
         Item::Event { event, .. } => Ok(event),
         _ => Err(CalendarError::NotFound),

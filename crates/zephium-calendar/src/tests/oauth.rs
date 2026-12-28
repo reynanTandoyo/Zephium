@@ -30,6 +30,10 @@ use zeroize::Zeroizing;
 struct Script {
     queue: Mutex<VecDeque<HttpResponse>>,
     seen: Mutex<Vec<HttpRequest>>,
+    /// What the plain Microsoft window lists: the events of the last full
+    /// round of the delta, and the ones a test adds with `only_in_window`.
+    window: Mutex<Vec<Value>>,
+    only_in_window: Mutex<Vec<Value>>,
 }
 
 impl Script {
@@ -64,13 +68,27 @@ impl Script {
 #[async_trait]
 impl HttpClient for Script {
     async fn execute(&self, request: HttpRequest) -> Result<HttpResponse> {
+        let url = request.url.clone();
         self.seen.lock().unwrap().push(request);
-        Ok(self
+        let mut window = self.window.lock().unwrap();
+        if url.path().ends_with("/calendarView") {
+            window.extend(self.only_in_window.lock().unwrap().iter().cloned());
+            return Ok(response(200, &[], &json!({"value": *window}).to_string()));
+        }
+        let answer = self
             .queue
             .lock()
             .unwrap()
             .pop_front()
-            .unwrap_or_else(|| response(404, &[], "")))
+            .unwrap_or_else(|| response(404, &[], ""));
+        if url.path().ends_with("/calendarView/delta") {
+            if url.query_pairs().any(|(key, _)| key == "startDateTime") {
+                window.clear();
+            }
+            let page: Value = serde_json::from_slice(&answer.body).unwrap_or_default();
+            window.extend(page["value"].as_array().into_iter().flatten().cloned());
+        }
+        Ok(answer)
     }
 }
 
@@ -1124,8 +1142,9 @@ async fn a_graph_series_sent_stripped_is_named_from_the_series_read_once() {
     rig.http.push(200, &master);
     let before = rig.http.requests().len();
     rig.service.sync_all().await;
-    assert_eq!(rig.http.requests().len(), before + 2);
-    assert!(rig.http.url(before + 1).ends_with("/me/events/s1"));
+    assert_eq!(rig.http.requests().len(), before + 3);
+    assert!(rig.http.url(before + 1).contains("/calendarView?"));
+    assert!(rig.http.url(before + 2).ends_with("/me/events/s1"));
     assert_eq!(
         summaries(&rig, "2026-01-12T00:00:00Z", "2026-01-22T00:00:00Z"),
         ["Weekly 2026-01-13T09:00:00Z", "Weekly 2026-01-20T09:00:00Z"]
@@ -1523,15 +1542,11 @@ async fn graph_occurrences_are_changed_one_by_one_or_as_their_series() {
     assert_eq!(rig.http.requests().len(), before_bad);
 
     rig.http.push(204, &Value::Null);
-    rig.http.push(
-        200,
-        &json!({"value": [], "@odata.deltaLink": delta_link("d3")}),
-    );
     rig.service
         .delete_event(&calendar, "s1")
         .await
         .expect("delete series");
-    let at = rig.http.requests().len() - 2;
+    let at = rig.http.requests().len() - 1;
     assert_eq!(rig.http.requests()[at].method, Method::Delete);
     assert_eq!(
         rig.http.url(at),
@@ -1545,99 +1560,124 @@ async fn graph_occurrences_are_changed_one_by_one_or_as_their_series() {
         .is_empty());
 }
 
+/// A date of the series `s1`. A moved one (`exception`) comes without its
+/// original start, as the delta sends it.
+fn series_date(id: &str, kind: &str, day: &str) -> Value {
+    let mut event = graph_event(
+        id,
+        "Standup",
+        &format!("{day}T09:00:00"),
+        &format!("{day}T09:30:00"),
+    );
+    event["type"] = json!(kind);
+    event["seriesMasterId"] = json!("s1");
+    if kind == "occurrence" {
+        event["originalStart"] = json!(format!("{day}T09:00:00Z"));
+    }
+    event
+}
+
+/// An Outlook calendar with a series of two dates, one of them moved, and a
+/// single event; the moved date was read once for its place in the series.
+async fn graph_rig_with_a_moved_date() -> Rig {
+    let rig = graph_rig().await;
+    let moved = series_date("e1", "exception", "2026-01-28");
+    let single = graph_event(
+        "one",
+        "Dentist",
+        "2026-01-22T09:00:00",
+        "2026-01-22T10:00:00",
+    );
+    rig.http.push(
+        200,
+        &json!({"value": [series_date("i1", "occurrence", "2026-01-20"), moved, single],
+                "@odata.deltaLink": delta_link("d1")}),
+    );
+    let mut placed = moved.clone();
+    placed["originalStart"] = json!("2026-01-27T09:00:00Z");
+    rig.http.push(200, &placed);
+    rig.service.sync_all().await;
+    let last = rig.http.url(rig.http.requests().len() - 1);
+    assert!(last.ends_with("/me/events/e1"), "{last}");
+    assert_eq!(january(&rig).len(), 3);
+    rig
+}
+
+fn january(rig: &Rig) -> Vec<String> {
+    summaries(rig, "2026-01-12T00:00:00Z", "2026-01-30T00:00:00Z")
+}
+
 #[tokio::test]
 async fn deleting_a_graph_series_also_drops_a_date_moved_before() {
-    let rig = graph_rig().await;
-    let mut occurrence = graph_event(
-        "i1",
-        "Standup",
-        "2026-01-20T09:00:00",
-        "2026-01-20T09:30:00",
-    );
-    occurrence["type"] = json!("occurrence");
-    occurrence["seriesMasterId"] = json!("s1");
-    occurrence["originalStart"] = json!("2026-01-20T09:00:00Z");
-    // A moved date comes without its original start.
-    let mut moved = graph_event(
-        "e1",
-        "Standup",
-        "2026-01-28T11:00:00",
-        "2026-01-28T11:30:00",
-    );
-    moved["type"] = json!("exception");
-    moved["seriesMasterId"] = json!("s1");
-    rig.http.push(
-        200,
-        &json!({"value": [occurrence, moved], "@odata.deltaLink": delta_link("d1")}),
-    );
-    rig.service.sync_all().await;
+    let rig = graph_rig_with_a_moved_date().await;
     let calendar = rig.service.calendars()[0].id.clone();
-
+    let before = rig.http.requests().len();
     rig.http.push(204, &Value::Null);
-    rig.http.push(
-        200,
-        &json!({"value": [], "@odata.deltaLink": delta_link("d2")}),
-    );
     rig.service
         .delete_event(&calendar, "s1")
         .await
         .expect("delete series");
-    let last = rig.http.url(rig.http.requests().len() - 1);
-    assert!(
-        last.contains("/calendarView/delta?startDateTime="),
-        "{last}"
-    );
-    assert!(summaries(&rig, "2026-01-19T00:00:00Z", "2026-01-29T00:00:00Z").is_empty());
+    assert_eq!(rig.http.requests().len(), before + 1);
+    assert_eq!(january(&rig), ["Dentist 2026-01-22T09:00:00Z"]);
 }
 
 #[tokio::test]
 async fn a_graph_series_deleted_elsewhere_also_drops_a_date_moved_before() {
-    let rig = graph_rig().await;
-    let date = |id: &str, kind: &str, day: &str| {
-        let mut event = graph_event(
-            id,
-            "Standup",
-            &format!("{day}T09:00:00"),
-            &format!("{day}T09:30:00"),
-        );
-        event["type"] = json!(kind);
-        event["seriesMasterId"] = json!("s1");
-        if kind == "occurrence" {
-            event["originalStart"] = json!(format!("{day}T09:00:00Z"));
-        }
-        event
-    };
-    let listed = || summaries(&rig, "2026-01-12T00:00:00Z", "2026-01-29T00:00:00Z").len();
-    let first = [
-        date("i1", "occurrence", "2026-01-13"),
-        date("i2", "occurrence", "2026-01-20"),
-        date("e1", "exception", "2026-01-28"),
-    ];
-    let gone = |id: &str| json!({"id": id, "@removed": {"reason": "deleted"}});
-    for (value, link) in [
-        (json!(first), "d1"),
-        (json!([gone("i1")]), "d2"),
-        (json!([gone("i2")]), "d3"),
-    ] {
-        rig.http.push(
-            200,
-            &json!({"value": value, "@odata.deltaLink": delta_link(link)}),
-        );
-        rig.service.sync_all().await;
-    }
-    // One date taken out was an ordinary change: the next sync went on from it.
-    let last = rig.http.url(rig.http.requests().len() - 1);
-    assert!(!last.contains("startDateTime="), "{last}");
-    assert_eq!(listed(), 1);
-    // The series has no date left, so this sync reads in full.
+    let rig = graph_rig_with_a_moved_date().await;
     rig.http.push(
         200,
-        &json!({"value": [], "@odata.deltaLink": delta_link("d4")}),
+        &json!({"value": [{"id": "i1", "@removed": {"reason": "deleted"}}],
+                "@odata.deltaLink": delta_link("d2")}),
+    );
+    rig.http
+        .push(404, &json!({"error": {"code": "ErrorItemNotFound"}}));
+    rig.service.sync_all().await;
+    let last = rig.http.url(rig.http.requests().len() - 1);
+    assert!(last.ends_with("/me/events/s1"), "{last}");
+    assert_eq!(january(&rig), ["Dentist 2026-01-22T09:00:00Z"]);
+}
+
+#[tokio::test]
+async fn one_graph_date_deleted_elsewhere_leaves_the_rest_of_its_series() {
+    let removed = json!({"value": [{"id": "i1", "@removed": {"reason": "deleted"}}],
+                         "@odata.deltaLink": delta_link("d2")});
+    // The series is still there, or the server gives no clear answer.
+    for (status, body) in [
+        (200, series_date("s1", "seriesMaster", "2026-01-20")),
+        (503, Value::Null),
+    ] {
+        let rig = graph_rig_with_a_moved_date().await;
+        rig.http.push(200, &removed);
+        rig.http.push(status, &body);
+        rig.service.sync_all().await;
+        assert_eq!(january(&rig).len(), 2, "{status}");
+    }
+}
+
+#[tokio::test]
+async fn a_full_graph_read_keeps_an_event_the_first_delta_leaves_out() {
+    let rig = graph_rig().await;
+    rig.http.only_in_window.lock().unwrap().push(graph_event(
+        "one",
+        "Dentist",
+        "2026-01-22T09:00:00",
+        "2026-01-22T10:00:00",
+    ));
+    rig.http.push(
+        200,
+        &json!({"value": [], "@odata.deltaLink": delta_link("d1")}),
+    );
+    rig.service.sync_all().await;
+    assert_eq!(january(&rig), ["Dentist 2026-01-22T09:00:00Z"]);
+    // The next sync goes on from the link the delta gave.
+    rig.http.push(
+        200,
+        &json!({"value": [], "@odata.deltaLink": delta_link("d2")}),
     );
     rig.service.sync_all().await;
     let last = rig.http.url(rig.http.requests().len() - 1);
-    assert!(last.contains("startDateTime="), "{last}");
-    assert_eq!(listed(), 0);
+    assert_eq!(last, delta_link("d1"));
+    assert_eq!(january(&rig).len(), 1);
 }
 
 #[test]
@@ -2454,7 +2494,7 @@ async fn accepting_an_invitation_into_microsoft_answers_the_stored_copy_or_creat
     let inv = crate::invite::parse(GOOGLE_INVITE_REQUEST.as_bytes()).expect("parse");
     let own = vec!["ann@example.com".to_owned()];
 
-    // Found -> POST .../accept with sendResponse false then one delta GET, Updated.
+    // Found -> POST .../accept with sendResponse false then a first full read, Updated.
     rig.http.push(200, &json!({"value": [{"id": "AAMk1"}]}));
     rig.http.push(202, &Value::Null);
     rig.http.push(
@@ -2474,11 +2514,11 @@ async fn accepting_an_invitation_into_microsoft_answers_the_stored_copy_or_creat
         .expect("graph accept");
     assert_eq!(reply.calendar_action, CalendarInvitationActionV1::Updated);
     let reqs = rig.http.requests();
-    let accept_idx = reqs.len() - 2;
+    let accept_idx = reqs.len() - 3;
     assert_eq!(reqs[accept_idx].method, Method::Post);
     assert!(rig.http.url(accept_idx).ends_with("/AAMk1/accept"));
     assert_eq!(rig.http.body(accept_idx), json!({"sendResponse": false}));
-    let delta_idx = reqs.len() - 1;
+    let delta_idx = reqs.len() - 2;
     assert_eq!(reqs[delta_idx].method, Method::Get);
     assert!(rig.http.url(delta_idx).contains("/calendarView/delta"));
 
