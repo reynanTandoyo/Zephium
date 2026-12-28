@@ -32,8 +32,9 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::oauth::{self, OAuthProviderV1};
 
+#[cfg(feature = "work-product")]
 #[path = "mail_ask_drafts.rs"]
-mod ask_drafts;
+pub(crate) mod ask_drafts;
 #[path = "mail_ask_files.rs"]
 mod ask_files;
 #[path = "mail_ask_folders.rs"]
