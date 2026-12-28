@@ -728,7 +728,7 @@ fn every_wire_forces_the_tool_it_is_told_to() {
     assert_eq!(body["thinking"], json!({"type": "disabled"}));
     assert!(body.get("reasoning_effort").is_none());
 
-    let mut required = request(WorkModelWire::AnthropicMessages, "claude-sonnet-5-5");
+    let mut required = request(WorkModelWire::AnthropicMessages, "claude-opus-5");
     required.tool_choice = WorkModelToolChoice::Required;
     let body = anthropic::body(&required, &anthropic).unwrap();
     assert_eq!(body["tool_choice"]["type"], "any");
@@ -748,6 +748,56 @@ fn every_wire_forces_the_tool_it_is_told_to() {
         chat::body(&required, &chat).unwrap()["tool_choice"],
         "required"
     );
+}
+
+#[test]
+fn newer_claude_models_are_asked_for_the_tool_in_words() {
+    let anthropic = LeadTarget::direct(WorkModelProvider::Anthropic).unwrap();
+    let named = WorkModelToolChoice::Named("web_fetch".into());
+    for (model, forced) in [
+        ("claude-3-7-sonnet-20250219", true),
+        ("claude-haiku-4-5-20251001", true),
+        ("claude-opus-4-8", true),
+        ("claude-opus-5", true),
+        ("claude-opus-5-20260301", true),
+        ("claude-haiku-5-5", true),
+        ("claude-fable-5-1", false),
+        ("claude-sonnet-5-5", false),
+        ("claude-opus-5-6", false),
+        ("claude-opus-6", false),
+    ] {
+        let mut request = request(WorkModelWire::AnthropicMessages, model);
+        let plain = anthropic::body(&request, &anthropic).unwrap();
+        for (choice, kind, wish) in [
+            (&named, "tool", "Answer by calling the tool web_fetch."),
+            (
+                &WorkModelToolChoice::Required,
+                "any",
+                "Answer by calling one of the tools.",
+            ),
+        ] {
+            request.tool_choice = choice.clone();
+            let body = anthropic::body(&request, &anthropic).unwrap();
+            if forced {
+                assert_eq!(body["tool_choice"]["type"], kind, "{model}");
+                assert_eq!(body["messages"], plain["messages"], "{model}");
+                assert!(body.get("thinking").is_none(), "{model}");
+                continue;
+            }
+            // Only the closing words differ from an unforced request, so the
+            // cached part and the thinking stay as they are.
+            let mut expected = plain.clone();
+            expected["messages"]
+                .as_array_mut()
+                .unwrap()
+                .last_mut()
+                .unwrap()["content"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"type": "text", "text": wish}));
+            assert_eq!(body, expected, "{model}");
+        }
+    }
 }
 
 #[test]

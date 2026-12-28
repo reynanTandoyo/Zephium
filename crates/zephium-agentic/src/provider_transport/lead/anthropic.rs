@@ -27,6 +27,30 @@ pub(super) fn budget_thinking(model: &str) -> bool {
     .any(|prefix| model.starts_with(prefix))
 }
 
+/// Every family after version 5.0 except Haiku refuses a forced tool. Names
+/// read `claude-<family>-<major>[-<minor>][-<date>]`; any other name keeps it.
+fn forces_tools(model: &str) -> bool {
+    let mut parts = model.split('-');
+    if parts.next() != Some("claude") {
+        return true;
+    }
+    let family = parts.next().unwrap_or_default();
+    if family == "haiku" || family.parse::<u32>().is_ok() {
+        return true;
+    }
+    // A date is no version number.
+    let mut number = || {
+        parts
+            .next()
+            .filter(|part| part.len() < 3)
+            .and_then(|part| part.parse::<u8>().ok())
+    };
+    let Some(major) = number() else {
+        return true;
+    };
+    (major, number().unwrap_or(0)) <= (5, 0)
+}
+
 /// Direct search without dynamic filtering. The filtering versions run search
 /// from provisioned code execution, whose blocks a replay must carry exactly.
 const SEARCH_TOOL: &str = "web_search_20250305";
@@ -134,6 +158,22 @@ pub(super) fn body(
     if target.native_search(request) {
         tools.push(json!({"type": SEARCH_TOOL, "name": "web_search", "max_uses": SEARCH_MAX_USES}));
     }
+    let mut choice = tool_choice(request)?;
+    let mut forced = !request.tools.is_empty() && *choice != WorkModelToolChoice::Auto;
+    if forced && !forces_tools(model) {
+        // Asked for in words, after everything that is cached.
+        let wish = match choice {
+            WorkModelToolChoice::Named(name) => format!("Answer by calling the tool {name}."),
+            _ => "Answer by calling one of the tools.".to_owned(),
+        };
+        push(
+            &mut messages,
+            "user",
+            vec![json!({"type": "text", "text": wish})],
+        );
+        choice = &WorkModelToolChoice::Auto;
+        forced = false;
+    }
     let mut body = Map::new();
     body.insert("model".into(), json!(model));
     body.insert("max_tokens".into(), json!(request.max_output_tokens));
@@ -143,7 +183,7 @@ pub(super) fn body(
     }
     body.insert("messages".into(), Value::Array(messages));
     if !tools.is_empty() {
-        let mut choice = match tool_choice(request)? {
+        let mut choice = match choice {
             WorkModelToolChoice::Auto => json!({"type": "auto"}),
             WorkModelToolChoice::Required => json!({"type": "any"}),
             WorkModelToolChoice::Named(name) => json!({"type": "tool", "name": name}),
@@ -152,7 +192,6 @@ pub(super) fn body(
         body.insert("tools".into(), Value::Array(tools));
         body.insert("tool_choice".into(), choice);
     }
-    let forced = !request.tools.is_empty() && request.tool_choice != WorkModelToolChoice::Auto;
     if let Some(reasoning) = request.reasoning.filter(|_| !forced) {
         if budget_thinking(model) {
             let budget: u32 = match reasoning {
