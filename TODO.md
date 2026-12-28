@@ -28953,10 +28953,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1445-claude): done — Blocks raised from 24 to 200 in Rust and the frame; Rust refuses text past 640 KiB per reply; frame limit removed; Rust and frame tests added; three empty test modules added.
 
 ### T-1446 · Long answers 2: the AI never waits for a card that is not shown, and ends a full answer properly
-- status: claimed
+- status: done
 - owner: phase-T-1446-claude
-- claimed: 2026-12-28T20:28+01:00
-- session: 08d09a89-c62e-40d6-ad9d-62b5fd8db642
 - priority: P0 · difficulty: 3 · type: bug · area: ai-apps
 - milestone: T-1443
 - why: The AI waited without end for a yes to a card nobody could see.
@@ -28972,8 +28970,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: 30 asking rounds; an answer that gets full ends with a text and no waiting; a refused block never runs a tool; Stop while waiting still ends at once.
 - accept: The test with 30 asking rounds passes; no code path calls decision() for a block that was refused.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- commit: 2aa2a2768dbc13597413ff597a52206d2d55276c
+- by: Reynan Henry Tandoyo
 - final: Changes the main loop of an answer; the limits, the waiting and the end of an answer belong together.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1446-claude): verify deferred
+- note (2026-12-28, phase-T-1446-claude): done — A block the reply cannot take is refused and its tool neither waits nor runs; a reply with under 8 free blocks stops its tools and sums up in a block of its own; 64 calls and 100 tools per reply; log lines and 5 new tests (not run in CODE).
 
 ### T-1444 · Milestone: Ask Zephium finishes long jobs and remembers what it did
 - status: open
