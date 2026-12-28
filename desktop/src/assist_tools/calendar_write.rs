@@ -924,6 +924,18 @@ fn failed_line(op: &str, kind: Option<CalendarAccountKindV1>, error: CalendarErr
     )
 }
 
+/// The kind of the account `calendar` belongs to; `None` for a local one.
+fn account_kind(
+    service: &zephium_calendar::service::CalendarService,
+    calendar: &zephium_calendar::api::CalendarV1,
+) -> Option<CalendarAccountKindV1> {
+    service
+        .accounts()
+        .into_iter()
+        .find(|account| account.id == calendar.account_id)
+        .map(|account| account.kind)
+}
+
 /// Logs a failed write of `calendar` and gives the refusal of it.
 pub(super) fn write_failed(
     service: &zephium_calendar::service::CalendarService,
@@ -931,12 +943,7 @@ pub(super) fn write_failed(
     calendar: &zephium_calendar::api::CalendarV1,
     error: CalendarError,
 ) -> ToolRefusal {
-    let kind = service
-        .accounts()
-        .into_iter()
-        .find(|account| account.id == calendar.account_id)
-        .map(|account| account.kind);
-    let line = failed_line(op, kind, error);
+    let line = failed_line(op, account_kind(service, calendar), error);
     crate::write_diagnostic(format_args!("{line}"));
     ToolRefusal::Unavailable
 }
@@ -1453,7 +1460,12 @@ impl AppTools for CalendarWriteTools {
                             event,
                             ..
                         } => {
-                            earlier = before_text(vec![event])
+                            // Microsoft has no way to bring a deleted date back.
+                            let kept = account_kind(&service, &calendar)
+                                != Some(CalendarAccountKindV1::Microsoft);
+                            earlier = kept
+                                .then(|| before_text(vec![event]))
+                                .flatten()
                                 .map(|ics| (ics, Some(recurrence_id.clone())));
                             service
                                 .delete_occurrence(&calendar.id, &uid, &recurrence_id)

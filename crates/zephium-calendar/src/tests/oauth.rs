@@ -762,6 +762,29 @@ async fn google_writes_use_the_api_and_update_the_cache() {
     let at = rig.http.requests().len() - 1;
     assert_eq!(rig.http.requests()[at].method, Method::Delete);
     assert!(rig.http.url(at).ends_with("/events/wk_20260119T080000Z"));
+    let on_19 = || summaries(&rig, "2026-01-19T00:00:00Z", "2026-01-20T00:00:00Z");
+    let back = "Standup again 2026-01-19T08:00:00Z".to_owned();
+    assert!(!on_19().iter().any(|line| line.starts_with("Standup")));
+
+    // Writing the deleted occurrence brings it back: Google needs its status.
+    rig.http.push(
+        200,
+        &json!({"id": "wk_20260119T080000Z", "summary": "Standup again",
+                "recurringEventId": "wk", "status": "confirmed",
+                "originalStartTime": berlin("2026-01-19T09:00:00+01:00"),
+                "start": berlin("2026-01-19T09:00:00+01:00"),
+                "end": berlin("2026-01-19T09:15:00+01:00")}),
+    );
+    let mut again = draft("Standup again", None);
+    again.start = "2026-01-19T09:00:00".to_owned();
+    again.end = "2026-01-19T09:15:00".to_owned();
+    rig.service
+        .update_occurrence(&calendar, "wk", "2026-01-19T08:00:00Z", &again)
+        .await
+        .expect("occurrence back");
+    let at = rig.http.requests().len() - 1;
+    assert_eq!(rig.http.body(at)["status"], "confirmed");
+    assert!(on_19().contains(&back));
     rig.http.push(204, &Value::Null);
     rig.service
         .delete_event(&calendar, "created1")

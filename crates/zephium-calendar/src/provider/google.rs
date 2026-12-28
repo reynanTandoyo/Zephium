@@ -726,12 +726,14 @@ pub async fn update_occurrence(
     include_description: bool,
 ) -> Result<Vec<Item>> {
     let url = event_url(calendar_url, &instance_id(series, all_day, instance))?;
-    let request = json_request(
-        Method::Patch,
-        url,
-        &patch_body(item, false, include_description),
-        None,
-    )?;
+    let mut body = patch_body(item, false, include_description);
+    // A deleted occurrence is a cancelled exception; only a status brings it back.
+    body["status"] = json!(if item.status == EventStatus::Tentative {
+        "tentative"
+    } else {
+        "confirmed"
+    });
+    let request = json_request(Method::Patch, url, &body, None)?;
     single_item(&api.call(request).await?)
 }
 
