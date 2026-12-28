@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 // T-793: the side panel and Ask in full share one session per profile. A host
 // that hands it over keeps it alive for the next; any other last release closes
-// it at once, as closing the panel always has (which stops a running answer).
+// it at once, as closing the panel always has (a running answer goes on in Rust, T-1440).
 const made = vi.hoisted(() => [] as { profile: string; start: number; dispose: number }[]);
 vi.mock("../lib/assist-session.svelte", () => ({
   AssistSession: class {

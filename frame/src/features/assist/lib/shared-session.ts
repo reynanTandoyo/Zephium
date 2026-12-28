@@ -4,7 +4,8 @@ import { AssistSession } from "./assist-session.svelte";
  * One Ask Zephium session per profile, shared by the side panel and the full
  * page (T-793). Switching between them hands the session over instead of
  * closing it, so the chat, its scroll place and a running answer carry on:
- * closing a session tells Rust to stop the Space's answer.
+ * closing a session tells Rust to close the Space, and a running answer goes
+ * on in Rust (T-1440).
  *
  * A host takes the session with `acquire` and gives it back with `release`.
  * The last release closes it at once, unless a host said with `handOff` that
@@ -70,8 +71,9 @@ export function handOff(session: AssistSession) {
 /**
  * A panel left the screen. While its tool stays open it only moves, from the tool
  * column to the sheet over Mail, Calendar or Work or back, and the new place takes
- * the session a moment later: closing it in between would stop a running answer
- * (T-1435). A tool that is closed closes the session at once. `stays` is asked again
+ * the session a moment later: closing it in between does not stop a running
+ * answer, which Rust lets go on (T-1440; T-1435). A tool that is closed closes the
+ * session at once. `stays` is asked again
  * after the teardown, because inside it a signal may still answer its old value.
  */
 export function releaseMoving(session: AssistSession, stays: () => boolean) {
