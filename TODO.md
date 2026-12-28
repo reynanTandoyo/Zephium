@@ -29336,6 +29336,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The About page shows logo, name, version and the Windows line, then directly 'Software'; no button leads to the original project's pages.
 - note (2026-12-28, reynan-claude): added
 
+### T-1471 · Extensions: on Microsoft's Edge add-on store say that Zephium uses the Chrome Web Store
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: ux · area: modes
+- why: reynan, 2026-12-28: wanted Keepa, ended up on the Edge store and read 'Incompatible with your browser'.
+- summary: The Edge store shows 'Incompatible' for every extension, because Zephium installs only from the Chrome Web Store. Nothing tells the person that the same extension works from there.
+- read: frame/src/features/webext,docs/extensions-user-guide.md
+- fix: On an add-on page of the Edge store show the known 'Add to Zephium' place with 'Zephium installs from the Chrome Web Store' and a button that searches the name there. Never install from the Edge store.
+- steps:
+  1. Find out how the button on Chrome Web Store pages is shown and whether the same place can be used on microsoftedge.microsoft.com/addons.
+  2. Check why keepa.com and others send Zephium to the Edge store (probably the browser name Zephium reports); do not change that name only for this.
+  3. The button opens the Chrome Web Store search with the add-on's name.
+- accept: On the Keepa page of the Edge store one click leads to Keepa in the Chrome Web Store.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
