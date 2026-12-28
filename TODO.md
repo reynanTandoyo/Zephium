@@ -26730,10 +26730,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1380-claude): done — Added download_pause, download_resume, download_cancel and download_show (browser_manage, Change, outside false; Ask only). download_call's send-and-wait moved into crate::download_send (lib.rs); tools call the same function. downloads_list prints the id as its first field (data.rs). Files: downloads.rs, lib.rs, data.rs, mod.rs. Not run in CODE. Contract tests (adapters, grouped_specs) do not list downloads::tool_specs yet, as with spaces; the closing task must add them. New tool lines: download_pause | Pause a download | Change | browser_manage pause_download | undo no; download_resume | Resume a download | Change | browser_manage resume_download | undo no; download_cancel | Cancel a download | Change | browser_manage cancel_download | undo no; download_show | Show a download in its folder | Change | browser_manage show_download | undo no.
 
 ### T-1381 · AI in the browser: reader text, translation and screenshot of the page in front
-- status: claimed
+- status: done
 - owner: phase-T-1381-claude
-- claimed: 2026-12-28T04:22+01:00
-- session: 9412fe8c-3beb-4f99-99ba-b8ba36328f9d
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1288
 - why: They are in the approved list as rare.
@@ -26748,10 +26746,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: Each of the three works once on a test page.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 38855e53dd852ea95e9ca39067b8ae0a17dbd1df
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1381-claude): verify deferred
+- note (2026-12-28, phase-T-1381-claude): done — page_reader, page_translate, page_screenshot added. New tools: page_reader | Read the page | ReadPrivate | page_tools reader | undo no; page_translate | Translate the page | Change | browser_manage translate | undo no; page_screenshot | Save a screenshot | Change | browser_manage screenshot | undo no. lib.rs got two small hooks (front page, picture claim). The translate bar does not show for an AI translation.
 
 ### T-1382 · AI: delete a note or a task, with undo
 - status: dropped
@@ -27340,8 +27342,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1389, T-1390, T-1391
 
 ### T-1389 · AI in the app: open a view, a settings page or a panel
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1389-claude
+- claimed: 2026-12-28T04:38+01:00
+- session: 733f1419-9968-42f7-a65b-1fe494c9d65c
 - priority: P3 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1293
 - why: "Open the calendar on Friday" fails today.
