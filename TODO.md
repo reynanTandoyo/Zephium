@@ -25853,10 +25853,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1349, T-1350, T-1351, T-1352, T-1353
 
 ### T-1349 · AI in Mail: spam, not spam, restore and copy
-- status: claimed
+- status: done
 - owner: phase-T-1349-claude
-- claimed: 2026-12-28T03:23+01:00
-- session: 6c74b2ca-68aa-4ca2-9ac8-4f87ad1b1d39
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1282
 - why: Sorting a mailbox needs them.
@@ -25871,10 +25869,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: In a test folder each of the four does what its name says and the Mail list shows it at once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: e6e42d169ff156f89ed1bd2b896aaef91bd5ebca
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1349-claude): verify deferred
+- note (2026-12-28, phase-T-1349-claude): done — Added mail_junk (Mark as junk, Change, mail_sort junk, undo yes), mail_not_junk (Not junk, Change, mail_sort not_junk, undo yes), mail_restore (Restore from Trash, Change, mail_sort restore, undo yes), mail_copy (Copy mail, Change, mail_sort copy, undo no, originals stay). Files: desktop/src/mail.rs, desktop/src/assist_tools/mail_org.rs. cargo check -p zephium-desktop --locked --tests passed with no warnings; cargo test not run (CODE). Expected in TEST: ai_coverage.rs every_tool_is_named_by_a_row_or_listed_in_extra lists the four new names until T-1417 (Copy to folder and Mark as junk rows are still By::Open T-1282). Token budget tests may grow by the four mail_sort actions; not measured.
 
 ### T-1350 · AI in Mail: create, rename and move folders, mark a folder as read
 - status: open
