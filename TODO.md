@@ -26057,8 +26057,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1355-claude): done — mail_attach (mail/download/pick; download not for outside apps), forward and mail_send get with_attachments (default true), cards name files with sizes. Not compiled or tested in CODE (cargo fmt only). Closing task entry: mail_attach | Attach to a draft | Change | mail_write attach | undo no. Extra files: mail_ask_drafts.rs, assist_tools/mail_drafts.rs, assist_tools/mod.rs
 
 ### T-1356 · AI in Mail: list, move and cancel mails that are sent later
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1356-claude
+- claimed: 2026-12-28T05:53+01:00
+- session: a43d7c6a-e4da-4f5e-90bf-7da4f5e990ed
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1283
 - why: The person asks what is still waiting.
@@ -28044,10 +28046,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: also bring the table Page elements in docs/fork-ai-tools.md up to date: keys and date fields work since T-1384, waiting since T-1385 (wait_text, wait_seconds); frames and pop-ups are a later task.
 
 ### T-1422 · AI in the browser: the page reader never reads sensitive sites
-- status: claimed
+- status: done
 - owner: phase-T-1422-claude
-- claimed: 2026-12-28T05:31+01:00
-- session: 6d686e64-332b-481c-8317-c6f0af29f06f
 - priority: P0 · difficulty: 1 · type: bug · area: browser
 - milestone: T-1288
 - why: page_reader (T-1381) hands the text of a bank page to the model; every other page reading refuses such sites.
@@ -28062,7 +28062,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Unit test: front_of with a sensitive address (chase.com) sets the field, a normal one does not.
 - accept: On a sensitive site page_reader gives no page text.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 9e99c2aef41adb377324e67318c13d01e661e3fc
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1422-claude): verify deferred
+- note (2026-12-28, phase-T-1422-claude): done — page_reader answers the sensitive sentence and reads nothing on bank and other sensitive sites; the tab is checked again after the read (NotFound if it moved or is sensitive); screenshots stay allowed. Checks in CODE: cargo fmt --check, cargo check --lib --tests, cargo clippy -D warnings for zephium-desktop, all passed; tests run in TEST.
 
 ### T-1423 · Translate: the bar with Show original also appears after the AI translated the page
 - status: open
