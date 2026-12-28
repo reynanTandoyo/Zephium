@@ -158,7 +158,7 @@ mod refusals {
     use zephium_mcp::server::handshake::HandshakeRefusal;
     use zephium_mcp::server::keys::AppKey;
     use zephium_mcp::server::limits::{
-        InFlight, RateLimiter, MAX_MESSAGE_BYTES, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
+        AmountLimiter, InFlight, RateLimiter, MAX_MESSAGE_BYTES, MAX_SESSIONS_PER_APP, MAX_SESSIONS_TOTAL,
         RATE_CAPACITY,
     };
     use zephium_mcp::server::policy::{Area, Refusal};
@@ -398,6 +398,7 @@ mod refusals {
         tools: FakeTools,
         broker: Broker,
         rate: RateLimiter,
+        amounts: AmountLimiter,
         in_flight: InFlight,
         switch: Switch,
         private: AtomicBool,
@@ -462,6 +463,7 @@ mod refusals {
                 tools,
                 broker: &self.broker,
                 rate: &self.rate,
+                amounts: &self.amounts,
                 in_flight: &self.in_flight,
                 live: &live,
                 log: &log,
@@ -547,6 +549,7 @@ mod refusals {
                     tools,
                     broker: Broker::new(),
                     rate: RateLimiter::new(),
+                    amounts: AmountLimiter::new(),
                     in_flight: InFlight::new(),
                     switch,
                     private: AtomicBool::new(false),
@@ -1214,9 +1217,10 @@ mod refusals {
         assert_eq!(rows[1].risk, "outward");
         assert_eq!(rows[2].risk, "change");
         assert_eq!(server.shared.tools.ran(), [CHANGE]);
-        assert!(
-            server.shared.tools.previewed().is_empty(),
-            "a refused outward call shows no preview"
+        assert_eq!(
+            server.shared.tools.previewed(),
+            [CHANGE],
+            "a refused outward call shows no preview; a change is counted"
         );
         server.assert_clean(&key);
     }
@@ -2319,7 +2323,12 @@ mod refusals {
             &'a self,
             _request: &'a ToolRequest,
         ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
-            Box::pin(async { Err(ToolRefusal::Unavailable) })
+            Box::pin(async {
+                Ok(ToolPreview {
+                    items: 1,
+                    ..ToolPreview::default()
+                })
+            })
         }
 
         fn run<'a>(

@@ -94,6 +94,8 @@ struct State {
     switch: Switch,
     broker: Broker,
     rate: RateLimiter,
+    /// The amount limit per app.
+    amounts: zephium_mcp::server::limits::AmountLimiter,
     // Without the Ask tool layer no call gets this far.
     #[cfg(feature = "work-product")]
     in_flight: zephium_mcp::server::limits::InFlight,
@@ -183,6 +185,7 @@ pub(crate) fn install(app: &AppHandle, store: Arc<SqliteStore>) {
         switch: Switch::default(),
         broker: Broker::new(),
         rate: RateLimiter::new(),
+        amounts: Default::default(),
         #[cfg(feature = "work-product")]
         in_flight: zephium_mcp::server::limits::InFlight::new(),
         sessions: Sessions::default(),

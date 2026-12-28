@@ -249,6 +249,15 @@ refused.
 - Rust decides. The frame only shows the card and posts `{id, approve}`. A stale
   or reused id is refused.
 
+- **Amount limit** (DEC-112 stays: below it nothing asks, also after reading
+  mail). A change that would run without a card is previewed first, and the
+  preview says how many things it changes. More than 50 in one call, or more
+  than 200 in one hour by one app, shows the card with the row "Changes this
+  hour". The count is checked and recorded in one locked step, so calls that
+  arrive together cannot all pass. A refused run is taken back; a run that
+  timed out or was stopped stays counted. A yes to such a card starts the hour
+  again, and Disconnect forgets the app's count.
+
 ## 6. Activity, Stop all and the AI access page
 
 - **Store:** `mcp_server_activity` in `fork.sqlite`, at most 2000 rows per
@@ -299,6 +308,7 @@ refused.
 | Sessions | 3 per app, 8 in total |
 | Apps | 10 per profile |
 | Mail sending | ≤ 20 recipients (To + Cc), no Bcc, no attachments, subject ≤ 200 characters, body ≤ 20 000 characters, plain text |
+| Changes without a yes | 50 things per call, 200 per hour and app |
 | Call deadline | 90 s (mail search keeps its own 75 s) |
 | Approval | 120 s, then No |
 

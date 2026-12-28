@@ -374,6 +374,7 @@ fn disconnect_now(
         .store
         .add_mcp_activity(activity_row(profile, &app.id, "disconnect_app"));
     state.rate.forget(&app.id);
+    state.amounts.forget(&app.id);
     line(format_args!(
         "mcp: disconnect_app kind={} sessions={sessions} approvals={approvals} key_deleted={key_deleted}",
         app.kind.as_str()

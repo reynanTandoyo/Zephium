@@ -125,6 +125,7 @@ impl Handler {
             tools: &state.tools,
             broker: &state.broker,
             rate: &state.rate,
+            amounts: &state.amounts,
             in_flight: &state.in_flight,
             live: &live,
             log: &log,
@@ -195,13 +196,15 @@ pub(crate) mod calls {
     use zephium_core::mcp_server::{McpActivity, McpApp, McpRight};
     use zephium_core::ports::store::Store as _;
     use zephium_mcp::server::approvals::{self, Broker, ConsumeError, Decision, Preview};
-    use zephium_mcp::server::limits::{InFlight, RateLimiter, MAX_MESSAGE_BYTES};
+    use zephium_mcp::server::limits::{
+        Amount, AmountLimiter, InFlight, RateLimiter, MAX_MESSAGE_BYTES,
+    };
     use zephium_mcp::server::policy::{self, Area, Inputs, Right, Risk, Verdict};
     use zephium_mcp::server::rmcp::model::{CallToolResult, ContentBlock, JsonObject, Tool};
     use zephium_store::SqliteStore;
     use zephium_work_composition::page_assist::app_groups::{self, Resolved, Row, GROUPS};
     use zephium_work_composition::page_assist::app_tools::{
-        cut, AppTools, ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
+        cut, AppTools, ToolPreview, ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
     };
     use zephium_work_composition::page_assist::core::prompt::tool_block;
     use zephium_work_composition::page_assist::port::BoxFuture;
@@ -209,7 +212,7 @@ pub(crate) mod calls {
     use super::{DATA_LINE, UNKNOWN_TOOL};
     use crate::mcp_server::approvals_ui;
     use crate::mcp_server::catalog::{self, Entry};
-    use crate::mcp_server::tools::browse_act::{self, Asked, Judged};
+    use crate::mcp_server::tools::browse_act::{self, Judged, Pinned};
     use crate::mcp_server::undo;
 
     const RATE_LIMITED: &str = "Too many calls in a short time. Wait a moment and try again.";
@@ -287,6 +290,8 @@ pub(crate) mod calls {
         pub(in crate::mcp_server) tools: &'a dyn AppTools,
         pub(in crate::mcp_server) broker: &'a Broker,
         pub(in crate::mcp_server) rate: &'a RateLimiter,
+        /// How much each app has changed in the last hour.
+        pub(in crate::mcp_server) amounts: &'a AmountLimiter,
         pub(in crate::mcp_server) in_flight: &'a InFlight,
         pub(in crate::mcp_server) live: &'a (dyn Fn() -> Live + Sync),
         /// Writes one diagnostics line.
@@ -633,11 +638,105 @@ pub(crate) mod calls {
             (Verdict::Refuse(refusal), _) => Outcome::refused(refusal.code(), refusal.message()),
             (_, Judged::Payment) => Outcome::refused("payment_page", PAYMENT),
             (Verdict::Ask, Judged::Ask(asked)) => {
-                ask(gate, caller, entry, &request, Some(*asked)).await
+                let asked = *asked;
+                let total = over(gate, caller, &asked.preview);
+                ask(
+                    gate,
+                    caller,
+                    entry,
+                    &request,
+                    asked.preview,
+                    Some(asked.pinned),
+                    total,
+                )
+                .await
             }
-            (Verdict::Ask, Judged::Plain) => ask(gate, caller, entry, &request, None).await,
+            (Verdict::Ask, Judged::Plain) => match preview_of(gate, &request).await {
+                Ok(preview) => {
+                    let total = over(gate, caller, &preview);
+                    ask(gate, caller, entry, &request, preview, None, total).await
+                }
+                Err(outcome) => outcome,
+            },
+            (Verdict::Run, _) if risk == Risk::Change => {
+                change(gate, caller, entry, &request).await
+            }
             (Verdict::Run, _) => run(gate, entry, &request, "run").await,
         }
+    }
+
+    /// The preview under the call deadline, or how the call ends without one.
+    async fn preview_of(gate: &Gate<'_>, request: &ToolRequest) -> Result<ToolPreview, Outcome> {
+        match tokio::time::timeout(gate.deadline, gate.tools.preview(request)).await {
+            Ok(Ok(preview)) => Ok(preview),
+            Ok(Err(refusal)) => {
+                let result = format!("refused:{}", tool_code(refusal));
+                Err(Outcome::failed("ask", &result, &refusal.message()))
+            }
+            Err(_) => Err(Outcome::failed("ask", "timeout", TOO_SLOW)),
+        }
+    }
+
+    fn items_of(preview: &ToolPreview) -> usize {
+        usize::try_from(preview.items).unwrap_or(usize::MAX)
+    }
+
+    /// The hour's total with this call, when the amount limit wants a yes.
+    fn over(gate: &Gate<'_>, caller: &Caller<'_>, preview: &ToolPreview) -> Option<usize> {
+        let items = items_of(preview);
+        if items == 0 {
+            return None;
+        }
+        match gate.amounts.check(caller.app_id, items, Instant::now()) {
+            Amount::Fine => None,
+            Amount::Ask { total } => Some(total),
+        }
+    }
+
+    /// A change the rules let run: the amount limit counts it first, and asks
+    /// when it is too much.
+    async fn change(
+        gate: &Gate<'_>,
+        caller: &Caller<'_>,
+        entry: &Entry,
+        request: &ToolRequest,
+    ) -> Outcome {
+        let preview = match preview_of(gate, request).await {
+            Ok(preview) => preview,
+            Err(mut outcome) => {
+                outcome.verdict = "run".to_owned();
+                return outcome;
+            }
+        };
+        let items = items_of(&preview);
+        if items == 0 {
+            return run(gate, entry, request, "run").await;
+        }
+        let at = Instant::now();
+        match gate.amounts.reserve(caller.app_id, items, at) {
+            Amount::Fine => counted(gate, caller, entry, request, "run", items, at).await,
+            Amount::Ask { total } => {
+                ask(gate, caller, entry, request, preview, None, Some(total)).await
+            }
+        }
+    }
+
+    /// Runs a call already counted at `at`; a refusal changed nothing, so it
+    /// is taken back.
+    async fn counted(
+        gate: &Gate<'_>,
+        caller: &Caller<'_>,
+        entry: &Entry,
+        request: &ToolRequest,
+        verdict: &str,
+        items: usize,
+        at: Instant,
+    ) -> Outcome {
+        let outcome = run(gate, entry, request, verdict).await;
+        if outcome.result.starts_with("refused:") {
+            gate.amounts.release(caller.app_id, items, at);
+        }
+        outcome
     }
 
     /// Runs the Ask tool under the call deadline and frames its result as data.
@@ -713,31 +812,29 @@ pub(crate) mod calls {
         }
     }
 
-    /// Previews the call, waits for the person and runs it only when they
-    /// approved exactly this tool with exactly these arguments. A step in the
-    /// agent tab comes with its card, `asked`, and runs only on the element the
-    /// card showed.
+    /// Waits for the person and runs the call only when they approved exactly
+    /// this tool with exactly these arguments. A step in the agent tab comes
+    /// with `pinned` and runs only on the element the card showed. `total` is
+    /// set when the amount limit is why, or also why, the person is asked.
     async fn ask(
         gate: &Gate<'_>,
         caller: &Caller<'_>,
         entry: &Entry,
         request: &ToolRequest,
-        asked: Option<Asked>,
+        preview: ToolPreview,
+        pinned: Option<Pinned>,
+        total: Option<usize>,
     ) -> Outcome {
-        let (preview, pinned) = match asked {
-            Some(asked) => (asked.preview, Some(asked.pinned)),
-            None => match tokio::time::timeout(gate.deadline, gate.tools.preview(request)).await {
-                Ok(Ok(preview)) => (preview, None),
-                Ok(Err(refusal)) => {
-                    let result = format!("refused:{}", tool_code(refusal));
-                    return Outcome::failed("ask", &result, &refusal.message());
-                }
-                Err(_) => return Outcome::failed("ask", "timeout", TOO_SLOW),
-            },
-        };
+        let items = items_of(&preview);
+        let mut rows = preview.rows;
+        if let Some(total) = total {
+            // A card shows at most 12 rows.
+            rows.truncate(11);
+            rows.push(("Changes this hour".to_owned(), total.to_string()));
+        }
         let preview = Preview {
             label: preview.label,
-            rows: preview.rows,
+            rows,
             body: preview.body,
         };
         let Ok((id, answer)) = gate.broker.request(
@@ -781,7 +878,16 @@ pub(crate) mod calls {
         approvals_ui::emit();
         match approval {
             Approval::Approved => {
-                let run = run(gate, entry, request, "ask");
+                let run = async {
+                    let at = Instant::now();
+                    if total.is_some() {
+                        gate.amounts.allowed(caller.app_id, at);
+                        run(gate, entry, request, "ask").await
+                    } else {
+                        gate.amounts.done(caller.app_id, items, at);
+                        counted(gate, caller, entry, request, "ask", items, at).await
+                    }
+                };
                 match pinned {
                     Some(pinned) => browse_act::approved(pinned, run).await,
                     None => run.await,
@@ -821,6 +927,10 @@ pub(crate) mod calls {
             previewed: Mutex<Vec<String>>,
             /// `run` never answers, like a slow mail search.
             hang: bool,
+            /// What every preview says it changes.
+            items: u32,
+            /// `run` refuses, so nothing changed.
+            refuses: bool,
         }
 
         impl FakeTools {
@@ -831,6 +941,8 @@ pub(crate) mod calls {
                     ran: Mutex::new(Vec::new()),
                     previewed: Mutex::new(Vec::new()),
                     hang: false,
+                    items: 0,
+                    refuses: false,
                 }
             }
 
@@ -886,9 +998,11 @@ pub(crate) mod calls {
                 request: &'a ToolRequest,
             ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
                 self.previewed.lock().unwrap().push(request.name.clone());
-                Box::pin(async {
+                let items = self.items;
+                Box::pin(async move {
                     Ok(ToolPreview {
                         label: "Send".to_owned(),
+                        items,
                         ..ToolPreview::default()
                     })
                 })
@@ -901,9 +1015,13 @@ pub(crate) mod calls {
                 self.ran.lock().unwrap().push(request.name.clone());
                 let content = self.output.clone();
                 let hang = self.hang;
+                let refuses = self.refuses;
                 Box::pin(async move {
                     if hang {
                         std::future::pending::<()>().await;
+                    }
+                    if refuses {
+                        return Err(ToolRefusal::Unavailable);
                     }
                     Ok(ToolOutput {
                         content,
@@ -978,6 +1096,7 @@ pub(crate) mod calls {
             tools: FakeTools,
             broker: Broker,
             rate: RateLimiter,
+            amounts: AmountLimiter,
             in_flight: InFlight,
             live: Mutex<Live>,
             lines: Mutex<Vec<String>>,
@@ -991,6 +1110,7 @@ pub(crate) mod calls {
                     tools,
                     broker: Broker::new(),
                     rate: RateLimiter::new(),
+                    amounts: AmountLimiter::new(),
                     in_flight: InFlight::new(),
                     live: Mutex::new(ON),
                     lines: Mutex::new(Vec::new()),
@@ -1016,6 +1136,7 @@ pub(crate) mod calls {
                     tools: &self.tools,
                     broker: &self.broker,
                     rate: &self.rate,
+                    amounts: &self.amounts,
                     in_flight: &self.in_flight,
                     live: &live,
                     log: &log,
@@ -1374,6 +1495,72 @@ pub(crate) mod calls {
             let result = rig.call("tabs_list", json!({})).await;
             assert_eq!(text(&result), RATE_LIMITED);
             assert_eq!(rig.last_result(), "refused:rate_limited");
+        }
+
+        /// A rig whose one change tool changes `items` things per call.
+        fn trash(items: u32) -> Rig {
+            let mut tools = FakeTools::new(&[("mail_list", app_tools::Risk::Change)], "done");
+            tools.items = items;
+            Rig::new(Some(all(McpRight::Change)), tools)
+        }
+
+        /// One `mail_list` call, past the call rate.
+        async fn one(rig: &Rig) -> CallToolResult {
+            rig.rate.forget(APP);
+            rig.call("mail_list", json!({})).await
+        }
+
+        #[tokio::test]
+        async fn single_changes_run_up_to_the_limit_and_then_ask() {
+            let rig = trash(1);
+            for call in 0..200 {
+                assert!(!failed(&one(&rig).await), "call {call}");
+            }
+            assert!(rig.tools.previewed.lock().unwrap().len() == 200);
+            assert!(!rig.lines().iter().any(|line| line.contains("approval")));
+            // Nobody answers the card: it does not run.
+            assert!(failed(&one(&rig).await));
+            assert_eq!(rig.last_result(), "timeout");
+            assert_eq!(rig.tools.ran().len(), 200);
+        }
+
+        #[tokio::test]
+        async fn a_refused_run_is_not_counted() {
+            let mut rig = trash(50);
+            rig.tools.refuses = true;
+            for _ in 0..10 {
+                assert!(failed(&one(&rig).await));
+                assert_eq!(rig.last_result(), "refused:unavailable");
+            }
+            assert_eq!(rig.tools.ran().len(), 10);
+            assert_eq!(rig.amounts.check(APP, 50, Instant::now()), Amount::Fine);
+        }
+
+        #[tokio::test]
+        async fn a_second_app_has_its_own_count() {
+            let rig = trash(50);
+            rig.amounts.done("other", 200, Instant::now());
+            assert!(!failed(&one(&rig).await));
+            assert_eq!(rig.tools.ran().len(), 1);
+        }
+
+        #[tokio::test]
+        async fn calls_checked_before_any_finished_stay_within_the_limit() {
+            let mut rig = trash(50);
+            rig.tools.hang = true;
+            rig.amounts.done(APP, 100, Instant::now());
+            let ended = || tokio::time::sleep(Duration::from_millis(200));
+            tokio::join!(
+                rig.call_ended("mail_list", json!({}), ended()),
+                rig.call_ended("mail_list", json!({}), ended()),
+                rig.call_ended("mail_list", json!({}), ended()),
+            );
+            // Two fit into the hour; the third asked instead of running.
+            assert_eq!(rig.tools.ran().len(), 2);
+            assert!(rig
+                .lines()
+                .iter()
+                .any(|line| line == "mcp: approval result=timeout"));
         }
 
         #[tokio::test]

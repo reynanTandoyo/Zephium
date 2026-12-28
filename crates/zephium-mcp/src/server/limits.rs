@@ -180,6 +180,31 @@ impl AmountLimiter {
         }
     }
 
+    /// `check` and `done` in one locked step: a call that may run is counted
+    /// at once, so calls that arrive together cannot all pass. A call that must
+    /// ask is not counted.
+    pub fn reserve(&self, key: &str, items: usize, now: Instant) -> Amount {
+        let mut table = lock(&self.table);
+        let changes = table.touch(key);
+        changes.prune(now);
+        let total = changes.within_hour(now).saturating_add(items);
+        if items > MAX_ITEMS_PER_CALL || total > MAX_ITEMS_PER_HOUR {
+            return Amount::Ask { total };
+        }
+        changes.entries.push_back((now, items));
+        Amount::Fine
+    }
+
+    /// Takes back what `reserve` or `done` counted at `at`, for a run that
+    /// changed nothing.
+    pub fn release(&self, key: &str, items: usize, at: Instant) {
+        if let Some(changes) = lock(&self.table).keys.get_mut(key) {
+            if let Some(index) = changes.entries.iter().rposition(|e| *e == (at, items)) {
+                changes.entries.remove(index);
+            }
+        }
+    }
+
     /// Records `items` things that were really changed.
     pub fn done(&self, key: &str, items: usize, now: Instant) {
         let mut table = lock(&self.table);
