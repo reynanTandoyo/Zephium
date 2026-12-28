@@ -4848,6 +4848,8 @@ fn execute_command_or(
             | "page.copyLink"
             | "page.qr"
             | "page.reader"
+            | "page.readAloud"
+            | "page.stopReading"
             | "page.translate"
             | "page.screenshot"
             | "find.show"

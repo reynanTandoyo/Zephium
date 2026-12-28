@@ -78,6 +78,7 @@
   import { loadHistoryPage } from "$features/history";
   import { loadSourcePage } from "$features/source";
   import { loadReaderView, readerState, toggleReader } from "$features/reader";
+  import { requestReadAloud, requestStopReading } from "$session/reader.svelte";
   import { loadTranslateBar, translateActiveTab, translateState } from "$features/translate";
   import { bookmarkReveal } from "$features/bookmarks";
   import { loadTasksPage } from "$features/tasks";
@@ -597,6 +598,8 @@
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
       if (command.id === "page.qr") qrRequest.open(tabs.activeTab()?.url);
       if (command.id === "page.reader") toggleReader(tabs.activeId());
+      if (command.id === "page.readAloud") requestReadAloud(tabs.activeId());
+      if (command.id === "page.stopReading") requestStopReading();
       if (command.id === "page.translate")
         void translateActiveTab(tabs.activeId(), tabs.activeTab()?.url ?? null);
       if (command.id === "page.screenshot") requestScreenshot("region");

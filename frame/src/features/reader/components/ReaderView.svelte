@@ -11,6 +11,7 @@
     closeReader,
     followReaderTab,
     readerState,
+    speechRequestDone,
     updateReaderPrefs,
     type ReaderFont,
     type ReaderSize,
@@ -114,6 +115,18 @@
     }
     speaking = "idle";
   }
+
+  // A command does what the buttons do, once the article is there.
+  $effect(() => {
+    const request = readerState.speech();
+    if (!request || (request === "toggle" && loading)) return;
+    untrack(() => {
+      speechRequestDone();
+      if (request === "stop") stopSpeech();
+      else if (speaking === "playing") pauseSpeech();
+      else startOrResumeSpeech();
+    });
+  });
 
   function stepSize(delta: -1 | 1) {
     const idx = SIZES.indexOf(prefs.size);

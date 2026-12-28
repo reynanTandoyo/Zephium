@@ -66,6 +66,8 @@ let article = $state<ReaderArticleV1 | null>(null);
 let error = $state<string | null>(null);
 let prefs = $state<ReaderPrefs>(loadPrefs());
 let requestSeq = 0;
+/** What a command asked of the speech, until the reader view has done it. */
+let speech = $state<"toggle" | "stop" | null>(null);
 /** The document the reader was opened on, learnt from the tab's address. */
 let openedDocument: string | null = null;
 
@@ -110,6 +112,7 @@ export function closeReader(): void {
   if (activeTabId !== null) cover(activeTabId, false);
   activeTabId = null;
   openedDocument = null;
+  speech = null;
   loading = false;
   article = null;
   error = null;
@@ -119,6 +122,21 @@ export function closeReader(): void {
 export function toggleReader(tabId: string | null | undefined): void {
   if (readerState.isOpenFor(tabId)) closeReader();
   else void openReader(tabId);
+}
+
+/** The Read aloud command: play or pause, opening the reader first if needed. */
+export function requestReadAloud(tabId: string | null | undefined): void {
+  if (!tabId) return;
+  if (!readerState.isOpenFor(tabId)) void openReader(tabId);
+  speech = "toggle";
+}
+
+export function requestStopReading(): void {
+  if (activeTabId !== null) speech = "stop";
+}
+
+export function speechRequestDone(): void {
+  speech = null;
 }
 
 /**
@@ -161,4 +179,5 @@ export const readerState = {
   article: (): ReaderArticleV1 | null => article,
   error: (): string | null => error,
   prefs: (): ReaderPrefs => prefs,
+  speech: (): "toggle" | "stop" | null => speech,
 };

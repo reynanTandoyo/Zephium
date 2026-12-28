@@ -1,7 +1,13 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import ReaderView from "../components/ReaderView.svelte";
-import { closeReader, openReader, readerState } from "$session/reader.svelte";
+import {
+  closeReader,
+  openReader,
+  readerState,
+  requestReadAloud,
+  requestStopReading,
+} from "$session/reader.svelte";
 
 const mocks = vi.hoisted(() => ({
   pageReaderExtract: vi.fn(),
@@ -90,6 +96,33 @@ describe("ReaderView", () => {
     expect(order).toEqual(["First", "A cat", "Second", "Its tail"]);
     expect(document.querySelector("figcaption")?.textContent).toBe("The <b>cat</b>");
     expect(document.querySelectorAll("figcaption")).toHaveLength(1);
+  });
+
+  it("reads aloud, pauses and stops by command, opening the reader first", async () => {
+    mocks.pageReaderExtract.mockResolvedValue({
+      tab: "tab-5",
+      title: "Spoken",
+      site: null,
+      url: null,
+      word_count: 2,
+      readable: true,
+      blocks: [{ kind: "paragraph", level: 0, text: "Hello", runs: [] }],
+      pictures: [],
+    });
+    requestReadAloud("tab-5");
+    expect(readerState.isOpenFor("tab-5")).toBe(true);
+    render(ReaderView);
+    await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+
+    requestReadAloud("tab-5");
+    await vi.waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
+
+    requestReadAloud("tab-5");
+    await vi.waitFor(() => expect(resume).toHaveBeenCalledTimes(1));
+
+    cancel.mockClear();
+    requestStopReading();
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
   });
 
   it("renders extracted article as plain text (never raw HTML), switches theme, and reads aloud", async () => {
