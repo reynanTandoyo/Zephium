@@ -28735,8 +28735,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): split into T-1447, T-1448, T-1449, T-1450
 
 ### T-1447 · Closed panel 1: closing the panel no longer stops the answer
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1447-claude
+- claimed: 2026-12-28T20:28+01:00
+- session: 362d975d-5e69-4c2d-ba20-9829e5265096
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1440
 - why: reynan: closing Ask Zephium must not end the work of the AI.
@@ -28886,10 +28888,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): From T-1451: an undo is marked with Lookups::mark_undone(reply, tool, args); app is the label of the AI app.
 
 ### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
-- status: claimed
+- status: done
 - owner: phase-T-1442-claude
-- claimed: 2026-12-28T20:15+01:00
-- session: 25e2dd62-c233-4d23-a887-d468cb81f5a7
 - priority: P1 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1444
 - why: reynan, 2026-12-28: Ask Zephium said the mail folders are all empty (0), although they hold mail. The AI may act on that, for example suggest deleting a folder.
@@ -28907,7 +28907,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. In mail.rs add a test for ask_folders_with() with a pending path if the existing tests there have a cache to use; otherwise test the mapping of one record in a small function.
 - accept: Asked 'which of my mail folders are empty?', Ask Zephium names only folders with no messages; Receipts (all read) is not among them.
 - verify: cargo test -p zephium-desktop --lib --locked mail
+- commit: 01cc7126bf92b2eb7f10d8806db67d8381ee05d2
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1442-claude): verify deferred
+- note (2026-12-28, phase-T-1442-claude): done — Folder lines now show total and unread, or 'not counted yet' while a folder is being counted; a failed cache read in Ask Zephium's mail list is now an error. Code and unit tests written in CODE; tests not run here, they run in TEST.
 
 ### T-1443 · Ask Zephium hangs in long answers: the approval card is not shown after 24 blocks
 - status: open
