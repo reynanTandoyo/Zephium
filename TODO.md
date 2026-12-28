@@ -27971,7 +27971,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Menus that open on hover and things that are moved by dragging cannot be used by the AI yet (probe T-1383).
 - summary: The browser part gets two new mouse steps, hover and drag, for both connections.
 - depends: T-1384
-- files: crates/zephium-agentic/src/,crates/zephium-agentic/assets/,crates/zephium-agentic/scripts/,crates/zephium-engine/src/,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/tools.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/steps.rs,crates/zephium-work-composition/src/page_assist/agent.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,docs/fork-ai-tools.md
+- files: crates/zephium-agentic/src/,crates/zephium-agentic/assets/,scripts/compact-semantic-runtime.mjs,crates/zephium-engine/src/,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/tools.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/steps.rs,crates/zephium-work-composition/src/page_assist/agent.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,docs/fork-ai-tools.md
 - read: docs/fork-ai-tools.md,docs/agentic-browsing.md
 - steps:
   1. Read the done note of T-1384: it names the exact places.
