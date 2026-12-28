@@ -29089,6 +29089,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With part 10 of the test page an outside app reads the code 4711 and presses Confirm, or it is told clearly that the link opens a new tab and which address to open.
 - note (2026-12-28, reynan-claude): added
 
+### T-1456 · Settings still says 'Set as default' although Zephium is the default browser (Windows 11)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: modes
+- why: reynan, 2026-12-28: I just set this as default now, why is it still like that?
+- summary: Windows already opens links with Zephium, but the General page in Settings still shows 'Make Zephium your everyday browser' with the button. Zephium looks at an old place in Windows that this Windows version no longer updates.
+- files: desktop/src/default_browser/windows.rs
+- read: desktop/src/default_browser.rs,desktop/src/oauth.rs,frame/src/domain/default-browser/default-browser.svelte.ts,frame/src/features/settings/components/sections/GeneralPage.svelte
+- problem: is_default() reads only ...\UrlAssociations\<scheme>\UserChoice\ProgId. On this PC that still says ChromeHTML, while the new choice is in ...\UserChoiceLatest\ProgId (value ProgId). Measured 2026-12-28: AssocQueryString and IApplicationAssociationRegistration::QueryCurrentDefault both answer Zephium's own ProgId for http and https. The same wrong answer reaches oauth.rs (is_default_blocking), which decides whether a sign-in page opens in a Zephium tab.
+- fix: Ask Windows itself (QueryCurrentDefault for http and https) instead of reading the registry key, so it stays right when Windows moves the place again.
+- steps:
+  1. windows.rs: is_default() asks IApplicationAssociationRegistration::QueryCurrentDefault for both schemes and compares with registration().prog_id; COM is started on the blocking thread that calls it.
+  2. Test the comparison in a small function that takes the two answers: both ours, one ours, none, no answer.
+  3. It is an upstream file: keep the edit small and record a Fork change finding.
+  4. Live check: the General page shows the default state at once, also after changing the default in Windows Settings and coming back.
+- accept: With Zephium as the Windows default, the General page shows the tick and no 'Set as default' button; with another browser as default it shows the button.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
