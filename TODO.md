@@ -30005,8 +30005,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1546, T-1547
 
 ### T-1546 · Work out the Chrome Web Store search for an Edge add-on page
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1546-claude
+- claimed: 2026-12-29T00:22+01:00
+- session: 85296a28-631e-45e0-bea3-3ea40376ea2e
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1471
 - why: reynan wanted Keepa, ended up on the Edge store and read 'Incompatible with your browser'.
@@ -30085,8 +30087,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1491 · Downloads 2: a short lock by a virus scanner does not break a finished download
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1491-claude
+- claimed: 2026-12-29T00:23+01:00
+- session: f6734883-5846-43b1-8b48-bac80cb61ebc
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1473
 - why: A virus scanner holds the finished file for a moment and the download fails.
