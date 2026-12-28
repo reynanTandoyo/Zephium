@@ -1,7 +1,8 @@
-//! Tools for events with guests (`docs/fork-ai-tools.md`, T-1369):
-//! `calendar_invite` and `calendar_change_meeting`. Both write through the same
-//! service calls as the event editor of the window, so the account's server
-//! sends the invitations. Only events the person organises are changed.
+//! Tools for events with guests (`docs/fork-ai-tools.md`, T-1369,
+//! T-1370): `calendar_invite`, `calendar_change_meeting` and
+//! `calendar_cancel_meeting`. They write through the same service calls as the
+//! window, so the account's server tells the guests. Only events the person
+//! organises are changed or cancelled.
 
 use std::sync::Arc;
 
@@ -27,6 +28,12 @@ use super::mail_send::address_list;
 
 const INVITE: &str = "calendar_invite";
 const CHANGE: &str = "calendar_change_meeting";
+const CANCEL: &str = "calendar_cancel_meeting";
+/// Longest note of a cancellation, in characters.
+const MAX_NOTE: usize = 1000;
+/// Cancelling is for the organizer; others answer the invitation.
+const NOT_ORGANIZER: &str =
+    "uid: the person does not organise this meeting, so answer it with calendar_respond";
 /// Most guests of a meeting; the card lists every one.
 const MAX_GUESTS: usize = 20;
 
@@ -41,6 +48,12 @@ pub(super) const ROWS: &[Row] = &[
         group: "calendar_invite",
         action: "change",
         inner: "calendar_change_meeting",
+        outside: true,
+    },
+    Row {
+        group: "calendar_invite",
+        action: "cancel",
+        inner: "calendar_cancel_meeting",
         outside: true,
     },
 ];
@@ -134,11 +147,47 @@ fn parse_change(args: &Value) -> Result<ChangeArgs, ToolRefusal> {
     Ok(ChangeArgs { update, guests })
 }
 
+/// The note goes into `update.notes`, alone until the plan adds the old notes.
+fn parse_cancel(args: &Value) -> Result<ChangeArgs, ToolRefusal> {
+    let Some(object) = args.as_object() else {
+        return Err(ToolRefusal::Invalid);
+    };
+    if !only_keys(args, &["uid", "calendar", "note", "scope", "date"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let note = match args.get("note") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .map(str::trim)
+                .filter(|note| {
+                    !note.is_empty()
+                        && note.chars().count() <= MAX_NOTE
+                        && !note
+                            .chars()
+                            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                })
+                .ok_or(ToolRefusal::Argument("note"))?
+                .to_owned(),
+        ),
+    };
+    let mut rest = object.clone();
+    rest.remove("note");
+    let mut update = parse_changes(&Value::Object(rest))?;
+    update.notes = note;
+    Ok(ChangeArgs {
+        update,
+        guests: None,
+    })
+}
+
 /// Validates the arguments against `zone`; no gate, no service.
 pub(super) fn check(tool: &str, args: &Value, zone: &TimeZone) -> Result<(), ToolRefusal> {
     match tool {
         INVITE => parse_invite(args, zone).map(|_| ()),
         CHANGE => parse_change(args).map(|_| ()),
+        CANCEL => parse_cancel(args).map(|_| ()),
         _ => Err(ToolRefusal::Invalid),
     }
 }
@@ -231,6 +280,40 @@ fn plan_change(
     })
 }
 
+/// A cancellation of a meeting; with a note, `draft` has it above the old notes.
+fn plan_cancel(
+    parts: Vec<Event>,
+    mut cancel: ChangeArgs,
+    own: &str,
+    zone: &TimeZone,
+) -> Result<Plan, ToolRefusal> {
+    if parts.is_empty() {
+        return Err(ToolRefusal::NotFound);
+    }
+    if !organised_by(&parts, own) {
+        return Err(ToolRefusal::Argument(NOT_ORGANIZER));
+    }
+    let note = cancel.update.notes.take();
+    let mut plan = plan_change(parts, &cancel, own, zone)?;
+    if let Some(note) = note {
+        plan.draft.description = if plan.draft.description.is_empty() {
+            note
+        } else {
+            format!("{note}\n\n{}", plan.draft.description)
+        };
+    }
+    Ok(plan)
+}
+
+/// What the guests receive, for the card.
+fn gets_text(noted: bool) -> &'static str {
+    if noted {
+        "Your note as an update, then the cancellation"
+    } else {
+        "The cancellation"
+    }
+}
+
 /// Who sends the invitation for a calendar of this kind of account.
 fn sends_text(kind: CalendarAccountKindV1) -> &'static str {
     match kind {
@@ -292,6 +375,20 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             Source::Calendar,
             Risk::Outward,
         ),
+        spec(
+            CANCEL,
+            "Cancel a meeting the person organises. note is sent to the guests first. A repeating one needs scope, and date for one.",
+            json!({
+                "uid": {"type": "string", "maxLength": MAX_UID},
+                "calendar": {"type": "string", "maxLength": 64},
+                "note": {"type": "string", "maxLength": MAX_NOTE},
+                "scope": {"type": "string", "enum": ["one", "all"]},
+                "date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD"}
+            }),
+            &["uid", "calendar"],
+            Source::Calendar,
+            Risk::Outward,
+        ),
     ]
 }
 
@@ -344,7 +441,66 @@ fn planned_change(
     Ok((change, calendar, kind, plan))
 }
 
+fn planned_cancel(
+    service: &CalendarService,
+    args: &Value,
+    zone: &TimeZone,
+) -> Result<(ChangeArgs, CalendarV1, Plan), ToolRefusal> {
+    let cancel = parse_cancel(args)?;
+    let calendar = CalendarWriteTools::calendar_for(service, Some(&cancel.update.calendar))?;
+    let (_, own) = account_of(service, &calendar)?;
+    let parts = CalendarWriteTools::parts(service, &calendar.id, &cancel.update.uid);
+    let plan = plan_cancel(parts, parse_cancel(args)?, &own, zone)?;
+    Ok((cancel, calendar, plan))
+}
+
 impl CalendarGuestsTools {
+    /// Sends the note as an update of the meeting, when there is one, then
+    /// deletes as the window does. A failed note deletes nothing.
+    async fn cancel(
+        &self,
+        service: &CalendarService,
+        args: &Value,
+        zone: &TimeZone,
+    ) -> Result<&'static str, ToolRefusal> {
+        let (cancel, calendar, plan) = planned_cancel(service, args, zone)?;
+        let uid = &cancel.update.uid;
+        let noted = cancel.update.notes.is_some();
+        if noted {
+            let sent = match &plan.target {
+                Target::One { recurrence_id, .. } => {
+                    service
+                        .update_occurrence(&calendar.id, uid, recurrence_id, &plan.draft)
+                        .await
+                }
+                _ => service.update_event(&calendar.id, uid, &plan.draft).await,
+            };
+            if let Err(error) = sent {
+                write_failed(service, "cancel_note", &calendar, error);
+                return Ok("The note could not be added, so nothing was deleted. The meeting still stands.");
+            }
+        }
+        let deleted = match &plan.target {
+            Target::One { recurrence_id, .. } => {
+                service
+                    .delete_occurrence(&calendar.id, uid, recurrence_id)
+                    .await
+            }
+            _ => service.delete_event(&calendar.id, uid).await,
+        };
+        match deleted {
+            Ok(()) => Ok("Meeting cancelled."),
+            Err(error) => {
+                let refusal = write_failed(service, "cancel_meeting", &calendar, error);
+                if noted {
+                    Ok("The note was sent to the guests, but the meeting could not be deleted and still stands.")
+                } else {
+                    Err(refusal)
+                }
+            }
+        }
+    }
+
     fn gate(&self) -> Result<(), ToolRefusal> {
         private_now()?;
         feature_gate(crate::calendar::ask_enabled())
@@ -431,6 +587,33 @@ impl CalendarGuestsTools {
                 }
                 "Change a meeting with guests"
             }
+            CANCEL => {
+                let (cancel, calendar, plan) = planned_cancel(&service, args, zone)?;
+                let summary = match &plan.target {
+                    Target::Single(event) | Target::One { event, .. } => &event.summary,
+                    Target::All { master, .. } => &master.summary,
+                };
+                row("Title", one_line(summary, 100));
+                let when = invitation_when(&plan.draft.start, &plan.draft.end, zone);
+                row("When", one_line(&when, 100));
+                row(
+                    "Dates",
+                    dates_text(&plan.target).unwrap_or_else(|| "1 date".to_owned()),
+                );
+                row(
+                    "Guests",
+                    one_line(&plan.guests.join(", "), MAX_GUESTS * 256),
+                );
+                row(
+                    "Guests get",
+                    gets_text(cancel.update.notes.is_some()).to_owned(),
+                );
+                if let Some(note) = &cancel.update.notes {
+                    row("Note", one_line(note, MAX_NOTE * 4));
+                }
+                row("Calendar", one_line(&calendar.name, 100));
+                "Cancel a meeting"
+            }
             _ => return Err(ToolRefusal::Invalid),
         };
         preview.label = label.to_owned();
@@ -489,6 +672,7 @@ impl AppTools for CalendarGuestsTools {
                     .map_err(|error| write_failed(&service, "change_meeting", &calendar, error))?;
                     "Meeting changed."
                 }
+                CANCEL => self.cancel(&service, &request.args, &zone).await?,
                 _ => return Err(ToolRefusal::Invalid),
             };
             crate::calendar::ask_changed(&self.app);
@@ -621,6 +805,43 @@ mod tests {
         // Without new guests the service keeps the stored ones.
         assert_eq!(kept.draft.attendees, None);
         assert_eq!(kept.draft.summary, "New");
+    }
+
+    #[test]
+    fn a_cancel_checks_its_arguments() {
+        let ok = |extra| check(CANCEL, &change(extra), &TimeZone::UTC);
+        assert_eq!(ok(json!({})), Ok(()));
+        assert_eq!(ok(json!({"note": "x".repeat(1000)})), Ok(()));
+        for bad in [
+            json!({"note": "x".repeat(1001)}),
+            json!({"note": " "}),
+            json!({"note": 1}),
+        ] {
+            assert_eq!(ok(bad), Err(ToolRefusal::Argument("note")));
+        }
+        assert_eq!(ok(json!({"title": "New"})), Err(ToolRefusal::Invalid));
+        for missing in ["uid", "calendar"] {
+            assert_eq!(
+                ok(json!({ missing: null })),
+                Err(ToolRefusal::Argument(missing))
+            );
+        }
+    }
+
+    #[test]
+    fn a_cancel_is_for_the_organizer_and_puts_the_note_first() {
+        let plan = |organizer: &str, extra| {
+            let args = parse_cancel(&change(extra)).unwrap();
+            plan_cancel(vec![meeting(organizer)], args, OWN, &TimeZone::UTC)
+        };
+        assert_eq!(
+            plan("boss@example.com", json!({})).err(),
+            Some(ToolRefusal::Argument(NOT_ORGANIZER))
+        );
+        let noted = plan(OWN, json!({"note": "Sick today"})).unwrap();
+        assert_eq!(noted.draft.description, "Sick today");
+        assert_eq!(noted.guests, ["ann@example.com"]);
+        assert_eq!(noted.draft.attendees, None);
     }
 
     #[test]
