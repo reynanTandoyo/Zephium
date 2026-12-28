@@ -29972,8 +29972,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1470 · About page: remove the buttons Website, Help, GitHub, Discord and YouTube
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1470-claude
+- claimed: 2026-12-29T00:25+01:00
+- session: 0e7b5122-9a85-49b5-92c6-75d0947821f1
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1482
 - why: reynan, 2026-12-28: they lead to the original Zephium, not to this version.
