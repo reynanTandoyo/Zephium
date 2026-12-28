@@ -29208,7 +29208,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1457
 - why: The changes leave old texts behind.
 - summary: The words no screen uses any more are removed from all 13 languages.
-- depends: T-1516,T-1522,T-1524,T-1527,T-1470,T-1531,T-1532,T-1489,T-1537,T-1547,T-1543,T-1551
+- depends: T-1516,T-1522,T-1524,T-1527,T-1470,T-1531,T-1532,T-1537,T-1547,T-1543,T-1551
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
 - read: frame/messages/en.json
 - steps:
@@ -30736,25 +30736,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): Planned on 2026-12-29. The orchestrator writes one dossier finding 'Fork change' per topic after the code is in (workers write none). Open question to reynan: hide 'accept or pay' cookie walls too, or leave them visible. T-1486 leaves them visible until there is an answer.
 - note (2026-12-29, reynan-claude): Answered by reynan on 2026-12-29: accept-or-pay cookie walls are hidden too (T-1486).
 
-### T-1548 · Live checklist for everything of 28 December
+### T-1548 · Live checklist, first cycle: settings, default apps, extensions, official fixes
 - status: open
 - owner: —
 - priority: P1 · difficulty: 3 · type: chore · area: testing
 - milestone: T-1482
 - why: One pass in the installed app after the build, instead of trying things one by one.
 - summary: A written checklist, with a script where a script can check it, for all points of the milestone.
-- depends: T-1483,T-1484,T-1485,T-1486,T-1487,T-1488,T-1489,T-1490,T-1491,T-1492,T-1493,T-1494,T-1495,T-1496,T-1497,T-1498,T-1499,T-1500,T-1501,T-1502,T-1503,T-1504,T-1505,T-1506,T-1507,T-1508,T-1509,T-1510,T-1511,T-1512,T-1513,T-1514,T-1515,T-1516,T-1517,T-1518,T-1519,T-1520,T-1521,T-1522,T-1523,T-1524,T-1525,T-1526,T-1527,T-1460,T-1470,T-1528,T-1529,T-1530,T-1531,T-1532,T-1456,T-1533,T-1534,T-1535,T-1536,T-1537,T-1538,T-1539,T-1540,T-1541,T-1542,T-1543,T-1544,T-1545,T-1546,T-1547,T-1480,T-1550,T-1551
+- depends: T-1490,T-1491,T-1492,T-1493,T-1494,T-1495,T-1496,T-1497,T-1498,T-1499,T-1504,T-1505,T-1506,T-1507,T-1508,T-1509,T-1510,T-1511,T-1512,T-1513,T-1514,T-1515,T-1516,T-1518,T-1519,T-1520,T-1521,T-1522,T-1523,T-1524,T-1525,T-1526,T-1527,T-1460,T-1470,T-1528,T-1529,T-1530,T-1531,T-1532,T-1517,T-1456,T-1533,T-1534,T-1535,T-1536,T-1537,T-1538,T-1539,T-1540,T-1541,T-1542,T-1543,T-1544,T-1545,T-1546,T-1547,T-1480,T-1550,T-1551
 - files: scripts/fork/live/checklists/december.mjs
 - read: scripts/fork/live/checklists/ask-long.mjs,scripts/fork/live/lib/checklist.mjs
 - steps:
   1. Settings: profile text, 12 icons, own colour, three Accounts tabs side by side, arrows, About page, Hide with Undo and showing again.
   2. Default apps: the true state for browsing; a mailto link, an .ics test file and a webcal link given to the running and to the closed app. Nothing is sent, imported or subscribed without a click. Windows defaults are not changed; reynan chooses them.
-  3. Cookie banners: 15 websites with an empty test profile, among them web.de, dhl.de, ikea.com, wetter.com, a sign-in page and a shop basket; page scrolls, count goes up, switch per website and Off work, nothing accepted.
-  4. Outside AI app: a link that needs a new tab gives the address, in the background and with Zephium in front.
-  5. Edge store page of Keepa leads to the Chrome Web Store.
-  6. Official fixes: normal, large and resumed download, localhost, search in page, sleeping tabs, Bitwarden and passkey windows, picture-in-picture, YouTube, 15 usual websites for the new block rules, import with the other browser open.
-  7. An existing profile opens unchanged; memory before and after.
-  8. No unread mail is opened, no address or mail text is written down, test data is removed at the end.
+  3. Outside AI app: a link that needs a new tab gives the address, in the background and with Zephium in front.
+  4. Edge store page of Keepa leads to the Chrome Web Store.
+  5. Official fixes: normal, large and resumed download, localhost, search in page, sleeping tabs, Bitwarden and passkey windows, picture-in-picture, YouTube, import with the other browser open.
+  6. An existing profile opens unchanged; memory before and after.
+  7. No unread mail is opened, no address or mail text is written down, test data is removed at the end.
+  8. Free copy: a research article with a free copy opens it, one without says so, and nothing is sent before the click.
 - accept: Every point has passed or has its own new task.
 - verify: node --check scripts/fork/live/checklists/december.mjs
 - final: Drives the installed app through many areas and must not harm the person's data.
@@ -30822,6 +30822,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): dropped with T-1549 — Misunderstood: reynan does not want a search for free copies of research articles (2026-12-29).
 - note (2026-12-29, reynan-claude): reopened — reynan wants the search for free copies of research articles after all (2026-12-29).
+
+### T-1552 · Live checklist, second cycle: cookie banners and the new ad blocker rules
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: chore · area: testing
+- milestone: T-1482
+- why: One pass in the installed app after the build, instead of trying things one by one.
+- summary: A written checklist, with a script where a script can check it, for all points of the milestone.
+- depends: T-1500, T-1486, T-1502, T-1483, T-1484, T-1488, T-1485, T-1501, T-1503, T-1487, T-1489, T-1548
+- files: scripts/fork/live/checklists/consent.mjs
+- read: scripts/fork/live/checklists/ask-long.mjs,scripts/fork/live/lib/checklist.mjs
+- steps:
+  1. Cookie banners: 15 websites with an empty test profile, among them web.de, dhl.de, ikea.com, wetter.com, a sign-in page and a shop basket; page scrolls, count goes up, switch per website and Off work, nothing accepted.
+  2. New ad blocker rules: sign-in, shop, video and bank start pages on 15 usual websites; memory before and after a list update.
+  3. No unread mail is opened, no address or mail text is written down, test data is removed at the end.
+- accept: Every point has passed or has its own new task.
+- verify: node --check scripts/fork/live/checklists/consent.mjs
+- final: Drives the installed app through many areas and must not harm the person's data.
+- note (2026-12-29, reynan-claude): added
 
 ## Done
 
