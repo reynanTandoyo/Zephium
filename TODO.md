@@ -28056,8 +28056,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1418-claude): done — calendar_holidays is Read in calendar_find with an optional year (last year to five ahead); calendar_import from a mail needs Mail Read for outside apps (second_area in handler.rs); tests added, clippy and land check pass, tests not run (CODE)
 
 ### T-1419 · AI in Calendar: Undo for created, copied, moved and changed events
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1419-claude
+- claimed: 2026-12-28T07:10+01:00
+- session: dff3aa96-de11-4b2b-812f-342b289b02e5
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1285
 - why: Ask Zephium has no Undo for any calendar change, and outside apps only for a created event. What can be put back must have an Undo (docs/fork-ai-tools.md, rule 6).
@@ -28192,8 +28194,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1425 · Mail: the commands of the window use the same functions as the AI tools
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1425-claude
+- claimed: 2026-12-28T07:10+01:00
+- session: e8eeab2f-ef42-4b14-8baf-99f941a93fae
 - priority: P2 · difficulty: 1 · type: chore · area: mail
 - milestone: T-1283
 - why: The same work must not be written twice.

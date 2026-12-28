@@ -133,8 +133,8 @@ fn properties(spec: &ToolSpec) -> impl Iterator<Item = (&String, &Value)> {
         .flatten()
 }
 
-/// `action(needed, optional?)`.
-fn signature(action: &str, spec: &ToolSpec) -> String {
+/// The arguments of a tool: `needed, optional?`.
+fn arguments(spec: &ToolSpec) -> String {
     let required: Vec<&str> = spec
         .def
         .schema
@@ -148,12 +148,30 @@ fn signature(action: &str, spec: &ToolSpec) -> String {
         .map(|(name, _)| name.as_str())
         .filter(|name| !required.contains(name))
         .map(|name| format!("{name}?"));
-    let arguments: Vec<String> = required
+    required
         .iter()
         .map(|name| (*name).to_owned())
         .chain(optional)
-        .collect();
-    format!("{action}({})", arguments.join(", "))
+        .collect::<Vec<String>>()
+        .join(", ")
+}
+
+/// `copy, move(uid, to); flag(uid, to?)`: actions with the same arguments
+/// share one entry, at the place of the first.
+fn signatures(actions: &[(&'static str, &ToolSpec)]) -> String {
+    let mut entries: Vec<(Vec<&str>, String)> = Vec::new();
+    for (action, spec) in actions {
+        let arguments = arguments(spec);
+        match entries.iter_mut().find(|(_, known)| *known == arguments) {
+            Some((names, _)) => names.push(action),
+            None => entries.push((vec![action], arguments)),
+        }
+    }
+    entries
+        .iter()
+        .map(|(names, arguments)| format!("{}({arguments})", names.join(", ")))
+        .collect::<Vec<String>>()
+        .join("; ")
 }
 
 /// How much a schema lets through; the greater one is the wider one.
@@ -208,16 +226,12 @@ fn group_tool(group: &Group, actions: &[(&'static str, &ToolSpec)]) -> WorkModel
             }
         }
     }
-    let signatures: Vec<String> = actions
-        .iter()
-        .map(|(action, spec)| signature(action, spec))
-        .collect();
     WorkModelTool {
         name: group.name.to_owned(),
         description: format!(
             "{} Actions (? is optional): {}.",
             group.description,
-            signatures.join("; ")
+            signatures(actions)
         ),
         schema: json!({
             "type": "object",
@@ -472,6 +486,21 @@ mod tests {
         assert_eq!(
             tools[0].schema["properties"]["action"]["enum"],
             json!(["copy"])
+        );
+    }
+
+    #[test]
+    fn actions_with_the_same_arguments_share_one_entry() {
+        let specs = specs();
+        let actions = [
+            ("copy", &specs[1]),
+            ("flag", &specs[2]),
+            ("move", &specs[1]),
+            ("page", &specs[0]),
+        ];
+        assert_eq!(
+            signatures(&actions),
+            "copy, move(uid, to); flag(uid, to?); page()"
         );
     }
 
