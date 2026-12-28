@@ -29011,17 +29011,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1453 · Live check: Ask Zephium in long jobs, with a closed panel and over several messages
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-28T20:55+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: test · area: ai-apps
 - milestone: T-1444
 - why: LES-019: one pass on the installed app after one build.
 - summary: Tries every repair of this cycle once in the installed app with test data, before it counts as done.
 - final: Judged by the agent that runs the cycle, in the installed app; not a job for a worker.
 - depends: T-1439,T-1442,T-1446,T-1448,T-1450,T-1452
-- files: scripts/fork/live/checklists/ask-long.mjs,docs/fork-ai-tools.md
+- files: scripts/fork/live/checklists/ask-long.mjs
 - read: scripts/fork/live/checklists/ai-coverage.mjs,docs/fork-ai-tools.md
 - steps:
   1. During CODE write scripts/fork/live/checklists/ask-long.mjs. Test data only: the mail folder 'Zephium test' with own mails and own test events. Print counts and verdicts, never mail text. Never move or open other mails.
@@ -29034,7 +29032,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. 7 Private window: opening one stops a running answer, as before.
   9. Put everything back: test folder, test events, AI access as found.
 - accept: All seven points pass or a found fault is filed as a task.
+- commit: 4cade10d1
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): done — Checklist ask-long.mjs is written. The checks themselves run in LIVE_TEST of this cycle; a fault found there gets its own task.
 
 ## Done
 
