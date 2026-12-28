@@ -27,7 +27,9 @@ use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
     ToolRequest, ToolSpec,
 };
-use zephium_work_composition::page_assist::core::actions::{press, Direction, Key, Verb};
+use zephium_work_composition::page_assist::core::actions::{
+    press, Direction, Key, Verb, Wait, MAX_VALUE_CHARS, MAX_WAIT_SECONDS,
+};
 use zephium_work_composition::page_assist::port::{
     BoxFuture, FieldKind, PagePort, Passage, ReadFailure, Readout, Role, StepEffect, StepFailure,
     StepRequest, TabFacts,
@@ -61,6 +63,8 @@ const LOAD_WAIT: Duration = Duration::from_secs(10);
 const LOAD_POLL: Duration = Duration::from_millis(100);
 /// Pause before a page that did not give a readout is read again.
 const READ_RETRY: Duration = Duration::from_millis(200);
+/// Pause between two looks for a text a read waits for.
+const WAIT_POLL: Duration = Duration::from_millis(500);
 
 /// The browsing tools of the agent tab. It needs no app handle.
 pub(crate) struct McpBrowseActTools;
@@ -69,7 +73,7 @@ pub(crate) struct McpBrowseActTools;
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Call {
     Open { url: String },
-    Read,
+    Read { wait: Option<Wait> },
     Scroll { direction: Direction, amount: u64 },
     Act(Act),
 }
@@ -284,7 +288,7 @@ fn ref_line(passage: &Passage) -> Option<String> {
 fn parse(name: &str, args: &Value) -> Result<Call, ToolRefusal> {
     let keys: &[&str] = match name {
         OPEN => &["url"],
-        READ => &[],
+        READ => &["wait_text", "wait_seconds"],
         SCROLL => &["direction", "amount"],
         CLICK => &["ref"],
         TYPE => &["ref", "text", "key"],
@@ -308,7 +312,7 @@ fn parse(name: &str, args: &Value) -> Result<Call, ToolRefusal> {
     };
     match name {
         OPEN => str_arg(args, "url", MAX_URL_CHARS).map(|url| Call::Open { url }),
-        READ => Some(Call::Read),
+        READ => wait_of(args).map(|wait| Call::Read { wait }),
         SCROLL => {
             let direction = match args.get("direction").and_then(Value::as_str) {
                 Some("up") => Direction::Up,
@@ -341,6 +345,24 @@ fn parse(name: &str, args: &Value) -> Result<Call, ToolRefusal> {
         _ => act(Verb::Select, Some(("option", MAX_OPTION_CHARS))),
     }
     .ok_or(ToolRefusal::Invalid)
+}
+
+/// The wait a read asks for, if any; outside its limits is none at all.
+fn wait_of(args: &Value) -> Option<Option<Wait>> {
+    let text = args.get("wait_text");
+    let seconds = args.get("wait_seconds");
+    if text.is_none() && seconds.is_none() {
+        return Some(None);
+    }
+    let text = match text {
+        Some(text) => Some(text.as_str()?),
+        None => None,
+    };
+    let seconds = match seconds {
+        Some(seconds) => Some(seconds.as_u64()?),
+        None => None,
+    };
+    Wait::new(text, seconds).map(Some)
 }
 
 /// The step `act` asks for, when its ref is one of the last readout and that
@@ -632,6 +654,40 @@ async fn read_page(
     Ok(readout)
 }
 
+/// Reads the tab once `wait` is over; false when its text never showed.
+async fn read_when(
+    page: &dyn PagePort,
+    app_id: &str,
+    tab: &str,
+    profile: ProfileId,
+    wait: Option<&Wait>,
+) -> Result<(Readout, bool), Stop> {
+    let Some(wait) = wait else {
+        return Ok((read_page(page, app_id, tab, profile).await?, true));
+    };
+    let limit = Duration::from_secs(wait.seconds);
+    if !wait.has_text() {
+        tokio::time::sleep(limit).await;
+        return Ok((read_page(page, app_id, tab, profile).await?, true));
+    }
+    let end = Instant::now() + limit;
+    loop {
+        let over = Instant::now() >= end;
+        match read_page(page, app_id, tab, profile).await {
+            Ok(readout) => {
+                let found = wait.found(readout.passages.iter().map(|it| it.text.as_str()));
+                if found || over {
+                    return Ok((readout, found));
+                }
+            }
+            // The page may be moving to the next one.
+            Err(Stop::Changed | Stop::Unavailable) if !over => {}
+            Err(stop) => return Err(stop),
+        }
+        tokio::time::sleep(WAIT_POLL).await;
+    }
+}
+
 async fn open(
     page: &dyn PagePort,
     app_id: &str,
@@ -769,9 +825,15 @@ pub(crate) async fn run_on(
             scroll(page, app_id, tab, profile, *direction, *amount).await
         }
         Call::Act(step) => act(page, app_id, tab, profile, step).await,
-        Call::Read => read_page(page, app_id, tab, profile)
+        Call::Read { wait } => read_when(page, app_id, tab, profile, wait.as_ref())
             .await
-            .map(|readout| render_with(&readout, ref_line)),
+            .map(|(readout, shown)| {
+                let mut text = render_with(&readout, ref_line);
+                if !shown {
+                    text.push_str("\n(The text did not appear while waiting.)");
+                }
+                text
+            }),
         Call::Open { .. } => return Err(ToolRefusal::Invalid),
     };
     settled(&request.name, result)
@@ -781,7 +843,7 @@ pub(crate) async fn run_on(
 fn describe(call: &Call, host: &str) -> ToolPreview {
     let label = match call {
         Call::Open { .. } => "Open a page in the app's tab",
-        Call::Read => "Read the page in the app's tab",
+        Call::Read { .. } => "Read the page in the app's tab",
         Call::Scroll { .. } => "Scroll the page in the app's tab",
         Call::Act(Act {
             verb: Verb::Click, ..
@@ -876,8 +938,17 @@ reuse that tab.",
             "Read the page in your tab as text. Links, buttons and form fields start with a ref \
 such as e12 for browse_click, browse_type and browse_select. Form values are never included. It \
 covers the part of the page in view, and some of the main text below it; use browse_scroll and \
-read again for the rest. If nothing is found: Open a page with browse_open first.",
-            json!({}),
+read again for the rest. For a page that is still loading, give wait_text (it reads as soon as \
+that text is there) or wait_seconds. If nothing is found: Open a page with browse_open first.",
+            json!({
+                "wait_text": {"type": "string", "maxLength": MAX_VALUE_CHARS},
+                "wait_seconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MAX_WAIT_SECONDS,
+                    "description": "Longest wait; 15 if only wait_text is given."
+                }
+            }),
             json!([]),
             Risk::ReadPrivate,
         ),
@@ -1024,6 +1095,8 @@ mod tests {
     /// A page that is not ready for its first `waits` reads.
     struct SlowPage {
         waits: Mutex<u32>,
+        /// Readouts that still lack the late content.
+        early: Mutex<u32>,
     }
 
     impl PagePort for SlowPage {
@@ -1051,7 +1124,13 @@ mod tests {
         ) -> BoxFuture<'a, Result<Readout, ReadFailure>> {
             let mut waits = lock(&self.waits);
             let result = if *waits == 0 {
-                Ok(page())
+                let mut early = lock(&self.early);
+                let mut readout = page();
+                if *early > 0 {
+                    *early -= 1;
+                    readout.passages.retain(|it| it.id != 2);
+                }
+                Ok(readout)
             } else {
                 *waits -= 1;
                 Err(ReadFailure::NotReady)
@@ -1150,10 +1229,31 @@ mod tests {
     async fn a_page_not_ready_is_read_again() {
         let slow = SlowPage {
             waits: Mutex::new(2),
+            early: Mutex::new(0),
         };
         let readout = read_page(&slow, "slow-app", "t1", ProfileId::from(1)).await;
         assert_eq!(readout.expect("readout").read, 40);
         assert_eq!(*lock(&slow.waits), 0);
+    }
+
+    #[tokio::test]
+    async fn a_wait_ends_on_the_look_that_has_the_text() {
+        let late = SlowPage {
+            waits: Mutex::new(0),
+            early: Mutex::new(2),
+        };
+        let wait = Wait::new(Some("more"), None);
+        let (readout, shown) =
+            read_when(&late, "late-app", "t1", ProfileId::from(1), wait.as_ref())
+                .await
+                .expect("readout");
+        assert!(shown && readout.passages.iter().any(|it| it.id == 2));
+        assert_eq!(*lock(&late.early), 0);
+        let never = Wait::new(Some("not on this page"), Some(1));
+        let (_, shown) = read_when(&late, "late-app", "t1", ProfileId::from(1), never.as_ref())
+            .await
+            .expect("readout");
+        assert!(!shown);
     }
 
     #[test]
@@ -1167,6 +1267,9 @@ mod tests {
             (OPEN, json!({"url": "https://a.example", "tab": "t1"})),
             (READ, json!({"tab": "t1"})),
             (READ, json!([])),
+            (READ, json!({"wait_seconds": 16})),
+            (READ, json!({"wait_seconds": "3"})),
+            (READ, json!({"wait_text": ""})),
             (SCROLL, json!({})),
             (SCROLL, json!({"direction": "left"})),
             (SCROLL, json!({"direction": "up", "amount": 0})),
@@ -1194,7 +1297,13 @@ mod tests {
 
     #[test]
     fn arguments_inside_the_schema_are_taken() {
-        assert_eq!(parse(READ, &json!({})), Ok(Call::Read));
+        assert_eq!(parse(READ, &json!({})), Ok(Call::Read { wait: None }));
+        assert_eq!(
+            parse(READ, &json!({"wait_seconds": 15})),
+            Ok(Call::Read {
+                wait: Wait::new(None, Some(15))
+            })
+        );
         assert_eq!(
             parse(SCROLL, &json!({"direction": "down"})),
             Ok(Call::Scroll {

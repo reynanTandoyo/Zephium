@@ -3,7 +3,7 @@
 //! by the service against what was actually read.
 use serde_json::{json, Value};
 use zephium_core::work::model::WorkModelTool;
-use zephium_page_assist::actions::{self, Step, MAX_STEPS};
+use zephium_page_assist::actions::{self, Step, Wait, MAX_STEPS, MAX_WAIT_SECONDS};
 
 use super::port::BringRequest;
 
@@ -29,6 +29,7 @@ pub(crate) enum Call {
     ListTabs,
     ReadPage {
         tab: String,
+        wait: Option<Wait>,
     },
     ShowItems {
         items: Vec<ItemCall>,
@@ -77,10 +78,14 @@ pub fn definitions() -> Vec<WorkModelTool> {
         ),
         tool(
             "read_page",
-            "Reads one open tab by its handle from list_tabs and returns it as a lettered page.",
+            "Reads one open tab by its handle from list_tabs and returns it as a lettered page. For a page that is still loading, give wait_text (it reads as soon as that text is there) or wait_seconds.",
             json!({
                 "type": "object",
-                "properties": {"tab": {"type": "string", "description": "Handle such as t2."}},
+                "properties": {
+                    "tab": {"type": "string", "description": "Handle such as t2."},
+                    "wait_text": {"type": "string", "description": "Text to wait for before reading."},
+                    "wait_seconds": {"type": "integer", "minimum": 1, "maximum": MAX_WAIT_SECONDS, "description": "Longest wait; 15 if only wait_text is given."}
+                },
                 "required": ["tab"],
                 "additionalProperties": false
             }),
@@ -228,6 +233,24 @@ fn strings(value: &Value, key: &str, max: usize, limit: usize) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The wait a read asks for, if any; outside its limits is none at all.
+fn wait(arguments: &Value) -> Option<Option<Wait>> {
+    let text = arguments.get("wait_text");
+    let seconds = arguments.get("wait_seconds");
+    if text.is_none() && seconds.is_none() {
+        return Some(None);
+    }
+    let text = match text {
+        Some(text) => Some(text.as_str()?),
+        None => None,
+    };
+    let seconds = match seconds {
+        Some(seconds) => Some(seconds.as_u64()?),
+        None => None,
+    };
+    Wait::new(text, seconds).map(Some)
+}
+
 /// The tool's own name for the log; anything else is "unknown".
 pub(crate) fn known(name: &str) -> &'static str {
     [
@@ -253,6 +276,7 @@ pub(crate) fn parse(name: &str, arguments: &Value) -> Option<Call> {
         "list_tabs" => Call::ListTabs,
         "read_page" => Call::ReadPage {
             tab: string(arguments, "tab")?,
+            wait: wait(arguments)?,
         },
         "show_items" => {
             let items: Vec<ItemCall> = arguments
@@ -412,6 +436,19 @@ mod tests {
             parse("restyle", &json!({"page": "a", "summary": "x", "css": css})),
             None
         );
+    }
+
+    #[test]
+    fn a_read_may_wait() {
+        let read = parse("read_page", &json!({"tab": "t1", "wait_text": "Done"}));
+        assert!(matches!(read, Some(Call::ReadPage { wait: Some(_), .. })));
+        for arguments in [
+            json!({"tab": "t1", "wait_seconds": 16}),
+            json!({"tab": "t1", "wait_seconds": "3"}),
+            json!({"tab": "t1", "wait_text": 3}),
+        ] {
+            assert_eq!(parse("read_page", &arguments), None, "{arguments}");
+        }
     }
 
     #[test]

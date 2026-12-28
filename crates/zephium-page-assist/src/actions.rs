@@ -9,6 +9,59 @@ pub const MAX_STEPS: usize = 8;
 /// Longest value a step may type or choose, in characters.
 pub const MAX_VALUE_CHARS: usize = 256;
 
+/// Longest a read may wait for a late page, in seconds.
+pub const MAX_WAIT_SECONDS: u64 = 15;
+
+/// What a read of a page that loads late waits for: a text, or a time.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Wait {
+    /// The read ends as soon as the page shows this.
+    text: Option<String>,
+    /// The longest the wait takes, or the whole wait without a text.
+    pub seconds: u64,
+}
+
+impl Wait {
+    /// A wait from a tool call's fields; a text alone waits the longest time.
+    pub fn new(text: Option<&str>, seconds: Option<u64>) -> Option<Self> {
+        let text = match text {
+            Some(text) if text.chars().count() > MAX_VALUE_CHARS => return None,
+            Some(text) if text.chars().any(char::is_control) => return None,
+            Some(text) => Some(plain(text)).filter(|text| !text.is_empty()),
+            None => None,
+        };
+        let seconds = match seconds {
+            Some(seconds) => seconds,
+            None => {
+                text.as_ref()?;
+                MAX_WAIT_SECONDS
+            }
+        };
+        (1..=MAX_WAIT_SECONDS)
+            .contains(&seconds)
+            .then_some(Self { text, seconds })
+    }
+
+    /// Whether the wait is for a text and not only a time.
+    pub const fn has_text(&self) -> bool {
+        self.text.is_some()
+    }
+
+    /// Whether one of `lines` shows the text, whatever its case and spacing.
+    pub fn found<'a>(&self, mut lines: impl Iterator<Item = &'a str>) -> bool {
+        self.text
+            .as_ref()
+            .is_some_and(|text| lines.any(|line| plain(line).contains(text.as_str())))
+    }
+}
+
+fn plain(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
 /// What a step does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Verb {
@@ -211,6 +264,29 @@ mod tests {
 
     fn at(passage: u16) -> Option<Ref> {
         Some(Ref { read: 0, passage })
+    }
+
+    #[test]
+    fn a_wait_takes_a_text_or_a_time() {
+        let text = Wait::new(Some(" Order  READY "), None).unwrap();
+        assert_eq!(text.seconds, MAX_WAIT_SECONDS);
+        assert!(text.has_text());
+        assert!(text.found(["Loading", "Your order\nready now"].into_iter()));
+        assert!(!text.found(["Order", "ready"].into_iter()));
+        let time = Wait::new(None, Some(3)).unwrap();
+        assert!(!time.has_text() && !time.found(["3"].into_iter()));
+        let long = "a".repeat(MAX_VALUE_CHARS + 1);
+        for (text, seconds) in [
+            (None, None),
+            (Some("  "), None),
+            (Some(long.as_str()), None),
+            (Some("a\u{7}"), None),
+            (None, Some(0)),
+            (None, Some(16)),
+            (Some("x"), Some(16)),
+        ] {
+            assert_eq!(Wait::new(text, seconds), None, "{text:?} {seconds:?}");
+        }
     }
 
     #[test]

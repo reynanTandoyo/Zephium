@@ -16,7 +16,7 @@ use zephium_core::work::model::{
     WorkModelUsage,
 };
 use zephium_ipc::page_assist::*;
-use zephium_page_assist::actions::{Step, Verb};
+use zephium_page_assist::actions::{Step, Verb, Wait};
 use zephium_page_assist::outline::Outline;
 use zephium_page_assist::pacer::Pacer;
 use zephium_page_assist::refs::{self, Ref};
@@ -1133,7 +1133,7 @@ fn more_tools(reply: &Reply, arguments: &Value) -> ToolOutcome {
 async fn run_tool(reply: &Reply, text: &mut Text, call: Call) -> Result<ToolOutcome, End> {
     Ok(match call {
         Call::ListTabs => Ok(list_tabs(reply)),
-        Call::ReadPage { tab } => read_page(reply, &tab).await,
+        Call::ReadPage { tab, wait } => read_page(reply, &tab, wait.as_ref()).await,
         Call::ShowItems { items } => show_items(reply, text, items).await,
         Call::OpenTabs { targets } => open_tabs(reply, text, targets).await,
         Call::GoTo { target, new_tab } => go_to(reply, text, &target, new_tab).await,
@@ -1184,12 +1184,53 @@ fn list_tabs(reply: &Reply) -> String {
     }
 }
 
-async fn read_page(reply: &Reply, handle: &str) -> ToolOutcome {
+/// Waits for a late page without using up the reply's reads; false when the
+/// text never showed. A page that may not be read is left to the read itself.
+async fn settle(reply: &Reply, tab: &str, wait: &Wait) -> bool {
+    let limit = Duration::from_secs(wait.seconds);
+    if !wait.has_text() {
+        tokio::time::sleep(limit).await;
+        return true;
+    }
+    let end = tokio::time::Instant::now() + limit;
+    let ports = reply.service.ports();
+    loop {
+        let facts = ports
+            .page
+            .facts(tab)
+            .filter(|facts| facts.profile == reply.profile);
+        if let Some(facts) = facts {
+            let availability = reply.service.availability(Some(&facts)).await;
+            if zephium_page_assist::policy::refusal(availability).is_none() {
+                let read = ports.page.read(tab, facts.epoch);
+                if let Ok(Ok(readout)) = tokio::time::timeout_at(end, read).await {
+                    if wait.found(readout.passages.iter().map(|it| it.text.as_str())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        if tokio::time::Instant::now() >= end {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+async fn read_page(reply: &Reply, handle: &str, wait: Option<&Wait>) -> ToolOutcome {
     let tab = reply
         .tab_of(handle)
         .ok_or_else(|| format!("{handle} is not a tab handle from list_tabs."))?;
+    let shown = match wait {
+        Some(wait) => settle(reply, &tab, wait).await,
+        None => true,
+    };
     match reply.read_tab(&tab).await {
-        Ok(index) => Ok(reply.page_block(index)),
+        Ok(index) if shown => Ok(reply.page_block(index)),
+        Ok(index) => Ok(format!(
+            "{}\n(The text did not appear while waiting.)",
+            reply.page_block(index)
+        )),
         Err(PageAssistFaultV1::Sensitive) => {
             Err("That tab is a sensitive site and is never read.".to_owned())
         }
