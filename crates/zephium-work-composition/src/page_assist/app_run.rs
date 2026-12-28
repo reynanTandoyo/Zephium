@@ -170,6 +170,21 @@ impl Drop for Stopped<'_> {
     }
 }
 
+/// Writes the sending account into a new email that names none, so the card and
+/// the send use the account the permission was decided for. A reply or forward
+/// leaves from the account of its original.
+fn pin_account(args: &mut serde_json::Value, account: &str) {
+    let Some(object) = args.as_object_mut() else {
+        return;
+    };
+    if ["account", "reply_to", "forward_of"]
+        .iter()
+        .all(|key| object.get(*key).is_none_or(serde_json::Value::is_null))
+    {
+        object.insert("account".to_owned(), account.into());
+    }
+}
+
 /// The row of a finished card that names its undo record.
 const UNDO_ROW: &str = "undo_id";
 
@@ -263,7 +278,7 @@ pub(super) async fn run(
         return Some(refuse(reply, text, &spec, ToolRefusal::Unavailable));
     }
     // The request is built once: the very value previewed is the one run.
-    let request = ToolRequest {
+    let mut request = ToolRequest {
         profile: reply.profile,
         space: reply.space.clone(),
         conversation: reply.conversation.clone(),
@@ -272,6 +287,14 @@ pub(super) async fn run(
         done: Default::default(),
         changed: Default::default(),
     };
+    let is_mail_send = spec.def.name == "mail_send";
+    let account = match is_mail_send {
+        true => tools.sending_account(&request).await,
+        false => None,
+    };
+    if let Some(account) = &account {
+        pin_account(&mut request.args, account);
+    }
     let mut preview = match tools.preview(&request).await {
         Ok(preview) => preview,
         Err(refusal) => return Some(refuse(reply, text, &spec, refusal)),
@@ -290,15 +313,19 @@ pub(super) async fn run(
     let Some(asking) = card(&spec, Some(&preview), PageAssistToolStateV1::Asking) else {
         return Some(refuse(reply, text, &spec, ToolRefusal::Invalid));
     };
-    let verdict = permission::decide(&permission::Inputs {
+    let auto_send_email = account
+        .as_deref()
+        .is_some_and(|account| reply.service.may_auto_send(account));
+    let mut verdict = permission::decide(&permission::Inputs {
         over_limit,
-        ..reply.service.permission_inputs(
-            &reply.conversation,
-            spec.source,
-            spec.risk,
-            spec.def.name == "mail_send",
-        )
+        auto_send_email,
+        ..reply
+            .service
+            .permission_inputs(&reply.conversation, spec.source, spec.risk, is_mail_send)
     });
+    if is_mail_send && verdict == Verdict::Run && !reply.service.reserve_auto_send(Instant::now()) {
+        verdict = Verdict::Ask(Ask::Action);
+    }
     let (block, verdict_name) = match verdict {
         Verdict::Run => {
             let mut running = asking;

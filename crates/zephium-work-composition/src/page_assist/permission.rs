@@ -12,7 +12,7 @@
 //! | 3 | `ReadPrivate`                                             | run if the source was allowed in this chat or the mode is `always_allow`, else ask once for the source |
 //! | 4 | `Change`                                                  | run only in `always_allow`, an untainted chat and within the amount limit, else ask |
 //! | 5 | `Destructive`                                             | always ask                                          |
-//! | 6 | `Outward`                                                 | ask, except `mail_send` with the send setting on, `always_allow`, an untainted chat and within the amount limit |
+//! | 6 | `Outward`                                                 | ask, except `mail_send` with the send setting on for the sending account, `always_allow`, an untainted chat and within the amount limit |
 //!
 //! A chat is tainted once any tool returned Mail text in it; `always_allow`
 //! then behaves as `always_ask` for changes and outward actions. A field that
@@ -71,7 +71,8 @@ pub struct Inputs {
     pub source_allowed: bool,
     /// The person accepted the Mail notice for the AI app in use.
     pub mail_notice_accepted: bool,
-    /// The `assist.auto_send_email` setting.
+    /// Both send switches are on: the `assist.auto_send_email` setting and
+    /// the sending account in `assist.auto_send_accounts`.
     pub auto_send_email: bool,
     /// The tool is `mail_send`.
     pub is_mail_send: bool,

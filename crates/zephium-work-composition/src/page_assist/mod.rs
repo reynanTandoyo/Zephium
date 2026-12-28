@@ -26,6 +26,7 @@ mod tests;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Instant;
 
 use tokio::sync::{oneshot, Notify};
 use zephium_core::ids::ProfileId;
@@ -229,6 +230,10 @@ struct Live {
     /// The tab that was in front when the panel last asked for this chat.
     front: Option<String>,
 }
+
+/// The most mails that go out without a question within `AUTO_SEND_WINDOW`.
+const MAX_AUTO_SENDS: usize = 5;
+const AUTO_SEND_WINDOW: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// In-memory bounded message queue (at most `PAGE_ASSIST_MAX_QUEUE` items).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -465,6 +470,8 @@ struct Shared {
     app_tools: OnceLock<Arc<dyn app_tools::AppTools>>,
     /// What each chat changed in the last hour. Memory only.
     amounts: AmountLimiter,
+    /// When each mail of the last hour went out without a question.
+    auto_sends: Mutex<VecDeque<Instant>>,
 }
 
 /// The assistant's service.
@@ -554,6 +561,7 @@ impl PageAssist {
                 sessions: OnceLock::new(),
                 app_tools: OnceLock::new(),
                 amounts: AmountLimiter::new(),
+                auto_sends: Mutex::default(),
             }),
         }
     }
@@ -2056,7 +2064,6 @@ impl PageAssist {
         risk: app_tools::Risk,
         is_mail_send: bool,
     ) -> permission::Inputs {
-        let auto_send_email = self.ports().settings.auto_send_email();
         let state = self.state();
         match state.live.get(conversation) {
             Some(live) => permission::Inputs {
@@ -2073,7 +2080,8 @@ impl PageAssist {
                     .model
                     .as_ref()
                     .is_some_and(|(app, _)| state.mail_notice.contains(app)),
-                auto_send_email,
+                // Set by the call, which knows the sending account.
+                auto_send_email: false,
                 is_mail_send,
                 over_limit: false,
             },
@@ -2089,6 +2097,38 @@ impl PageAssist {
                 over_limit: false,
             },
         }
+    }
+
+    /// Both send switches: the main one, and `account` in the list.
+    pub(crate) fn may_auto_send(&self, account: &str) -> bool {
+        let settings = &self.ports().settings;
+        settings.auto_send_email()
+            && settings
+                .auto_send_accounts()
+                .iter()
+                .any(|allowed| allowed == account)
+    }
+
+    /// Counts one mail sent without a question at `now`; false, and nothing is
+    /// counted, when the last hour already holds the most allowed. One count
+    /// for all chats.
+    pub(crate) fn reserve_auto_send(&self, now: Instant) -> bool {
+        let mut sent = self
+            .shared
+            .auto_sends
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        while sent
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= AUTO_SEND_WINDOW)
+        {
+            sent.pop_front();
+        }
+        if sent.len() >= MAX_AUTO_SENDS {
+            return false;
+        }
+        sent.push_back(now);
+        true
     }
 
     /// The amount limit, keyed by chat id.

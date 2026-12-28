@@ -1017,6 +1017,13 @@ mod product {
         fn auto_send_email(&self) -> bool {
             exactly_true(self.1.app_setting("assist.auto_send_email").as_deref())
         }
+        fn auto_send_accounts(&self) -> Vec<String> {
+            self.1
+                .app_setting("assist.auto_send_accounts")
+                .map_or_else(Vec::new, |value| {
+                    zephium_core::preferences::auto_send_accounts(&value)
+                })
+        }
         fn ai_enabled(&self, _profile: &ProfileId) -> bool {
             self.0
                 .try_state::<keymap::Keymap>()

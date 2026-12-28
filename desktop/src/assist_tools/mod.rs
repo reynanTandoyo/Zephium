@@ -101,6 +101,13 @@ impl AppTools for Composite {
         rows()
     }
 
+    fn sending_account<'a>(&'a self, request: &'a ToolRequest) -> BoxFuture<'a, Option<String>> {
+        match self.owner(&request.name) {
+            Some(member) => member.sending_account(request),
+            None => Box::pin(async { None }),
+        }
+    }
+
     fn preview<'a>(
         &'a self,
         request: &'a ToolRequest,

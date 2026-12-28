@@ -367,8 +367,20 @@ impl Clock for RealClock {
     }
 }
 
-struct Switch(AtomicBool, AtomicBool, AtomicBool, AtomicBool);
+struct Switch(
+    AtomicBool,
+    AtomicBool,
+    AtomicBool,
+    AtomicBool,
+    Mutex<(bool, Vec<String>)>,
+);
 impl Settings for Switch {
+    fn auto_send_email(&self) -> bool {
+        self.4.lock().unwrap().0
+    }
+    fn auto_send_accounts(&self) -> Vec<String> {
+        self.4.lock().unwrap().1.clone()
+    }
     fn auto_compact(&self) -> bool {
         !self.3.load(Ordering::Acquire)
     }
@@ -775,6 +787,7 @@ fn build(turns: Vec<Turn>, tools: bool, attach_sessions: bool) -> Harness {
         AtomicBool::new(false),
         AtomicBool::new(false),
         AtomicBool::new(false),
+        Mutex::default(),
     ));
     let tabs = Arc::new(FakeTabs(Mutex::default(), page.clone(), Mutex::default()));
     let work = Arc::new(FakeWork::default());
@@ -4279,6 +4292,8 @@ struct FakeAppTools {
     hang_after: Mutex<usize>,
     /// The items of a preview for the tools named here; others use `preview`.
     items_by_tool: Mutex<HashMap<String, u32>>,
+    /// The account a call that names none would send from.
+    account: Mutex<Option<String>>,
 }
 
 impl FakeAppTools {
@@ -4320,6 +4335,17 @@ impl app_tools::AppTools for FakeAppTools {
 
     fn rows(&self) -> &'static [app_groups::Row] {
         *self.rows.lock().unwrap()
+    }
+
+    fn sending_account<'a>(
+        &'a self,
+        request: &'a app_tools::ToolRequest,
+    ) -> BoxFuture<'a, Option<String>> {
+        let named = request.args.get("account").and_then(Value::as_str);
+        let account = named
+            .map(str::to_owned)
+            .or_else(|| self.account.lock().unwrap().clone());
+        Box::pin(async move { account })
     }
 
     fn preview<'a>(
@@ -4530,6 +4556,94 @@ async fn set_mode(h: &Harness, mode: &str) {
     h.service.status(SPACE, Some(TAB)).await;
     let id = h.conversation().await;
     assert!(h.service.set_permission(SPACE, &id, mode));
+}
+
+/// A chat that may run actions, with the send switches as given and `work`
+/// as the account a call that names none leaves from.
+async fn sending(turns: Vec<Turn>, main: bool, listed: &[&str]) -> (Harness, Arc<FakeAppTools>) {
+    let h = harness(turns);
+    let tools = fake_tools(&h);
+    *tools.account.lock().unwrap() = Some("work".into());
+    *h.ai.4.lock().unwrap() = (main, listed.iter().map(|id| (*id).to_owned()).collect());
+    h.service.accept_mail_notice("open_ai");
+    set_mode(&h, "always_allow").await;
+    (h, tools)
+}
+
+#[tokio::test]
+async fn a_mail_goes_out_unasked_only_with_both_switches_on_for_its_account() {
+    for main in [false, true] {
+        for (listed, named) in [
+            (&[][..], None),
+            (&["work"][..], None),
+            (&["home"][..], None),
+            (&["work"][..], Some("work")),
+            (&["work"][..], Some("home")),
+            (&["work", "home"][..], Some("home")),
+        ] {
+            let mut args = tool_args();
+            if let Some(account) = named {
+                args["account"] = account.into();
+            }
+            let turns = vec![tool("mail_send", args), say("Done.")];
+            let (h, tools) = sending(turns, main, listed).await;
+            ask_in(&h, SPACE, TAB, "Send it").await.unwrap();
+            let used = named.unwrap_or("work");
+            let free = main && listed.contains(&used);
+            if !free {
+                asking(&h, 0).await;
+                assert!(tools.runs().is_empty());
+                assert!(answer(&h, 0, PageAssistDecisionV1::Approve).await);
+            }
+            h.settle().await;
+            let runs = tools.runs();
+            assert_eq!(runs.len(), 1, "{main} {listed:?} {named:?}");
+            assert_eq!(runs[0].args["account"], used);
+            let log = h.notes.0.lock().unwrap().join("\n");
+            let verdict = if free { "run" } else { "ask" };
+            assert!(
+                log.contains(&format!(
+                    "app_tool name=mail_send verdict={verdict} ok=true"
+                )),
+                "{main} {listed:?} {named:?}: {log}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_chat_that_has_read_mail_asks_before_a_send_from_an_allowed_account() {
+    let turns = vec![
+        tool("mail_read", tool_args()),
+        tool("mail_send", tool_args()),
+        say("Done."),
+    ];
+    let (h, tools) = sending(turns, true, &["work"]).await;
+    ask_in(&h, SPACE, TAB, "Read, then send").await.unwrap();
+    asking(&h, 1).await;
+    assert_eq!(tools.runs().len(), 1, "only the read ran");
+    assert!(answer(&h, 1, PageAssistDecisionV1::Decline).await);
+    h.settle().await;
+    assert_eq!(tools.runs().len(), 1);
+}
+
+#[tokio::test]
+async fn the_sixth_mail_without_a_question_within_an_hour_asks() {
+    let turns = vec![tool("mail_send", tool_args()), say("Done.")];
+    let (h, tools) = sending(turns, true, &["work"]).await;
+    let now = std::time::Instant::now();
+    for _ in 0..5 {
+        assert!(h.service.reserve_auto_send(now));
+    }
+    assert!(!h.service.reserve_auto_send(now));
+    ask_in(&h, SPACE, TAB, "Send it").await.unwrap();
+    asking(&h, 0).await;
+    assert!(tools.runs().is_empty());
+    assert!(answer(&h, 0, PageAssistDecisionV1::Decline).await);
+    h.settle().await;
+    // An hour later the count is empty again.
+    let later = now + Duration::from_secs(60 * 60);
+    assert!(h.service.reserve_auto_send(later));
 }
 
 #[tokio::test]

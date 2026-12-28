@@ -503,6 +503,22 @@ impl AppTools for McpMailWriteTools {
         tool_specs()
     }
 
+    fn sending_account<'a>(&'a self, request: &'a ToolRequest) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async move {
+            let call = live_check(request).ok()?;
+            match call.account {
+                Some(account) => Some(account),
+                // The same default `build` takes.
+                None => ask_accounts()
+                    .await
+                    .ok()?
+                    .into_iter()
+                    .next()
+                    .map(|(account, _)| account),
+            }
+        })
+    }
+
     fn preview<'a>(
         &'a self,
         request: &'a ToolRequest,

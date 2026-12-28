@@ -176,6 +176,12 @@ pub trait AppTools: Send + Sync {
         &[]
     }
 
+    /// The id of the mail account a `mail_send` request leaves from, also
+    /// when it names none. `None` when it cannot be told. No effect.
+    fn sending_account<'a>(&'a self, _request: &'a ToolRequest) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async { None })
+    }
+
     /// Validates `request` and describes what it would do. No effect.
     fn preview<'a>(
         &'a self,

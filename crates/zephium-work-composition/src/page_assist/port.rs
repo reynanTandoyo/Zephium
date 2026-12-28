@@ -413,6 +413,11 @@ pub trait Settings: Send + Sync {
     fn auto_send_email(&self) -> bool {
         false
     }
+    /// The ids of the mail accounts that may send without asking
+    /// (`assist.auto_send_accounts`). Empty unless the person added one.
+    fn auto_send_accounts(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// What a handoff asks to bring along, in the model's words.
