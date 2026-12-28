@@ -6,6 +6,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{LocalFree, ERROR_SUCCESS, HANDLE, HLOCAL};
@@ -20,10 +21,11 @@ use windows::Win32::Security::{
 };
 use windows::Win32::Storage::FileSystem::{
     CreateDirectoryW, FileDispositionInfo, FileIdInfo, GetFileInformationByHandleEx, MoveFileExW,
-    SetFileInformationByHandle, DELETE, FILE_ALL_ACCESS, FILE_ATTRIBUTE_DIRECTORY,
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, MOVEFILE_WRITE_THROUGH, READ_CONTROL,
+    SetFileInformationByHandle, DELETE, FILE_ACCESS_RIGHTS, FILE_ALL_ACCESS,
+    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DISPOSITION_INFO,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_LIST_DIRECTORY,
+    FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    MOVEFILE_WRITE_THROUGH, READ_CONTROL,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
@@ -111,15 +113,20 @@ fn directory_identity(file: &File) -> Result<String, DownloadError> {
     ))
 }
 fn open_directory(path: &Path, removable: bool) -> Result<File, DownloadError> {
-    inspect_directory(path, removable, false)
+    let access = if removable {
+        DELETE
+    } else {
+        FILE_ACCESS_RIGHTS(0)
+    };
+    inspect_directory(path, access, false)
 }
 fn inspect_directory(
     path: &Path,
-    removable: bool,
+    access: FILE_ACCESS_RIGHTS,
     share_delete: bool,
 ) -> Result<File, DownloadError> {
     let file = OpenOptions::new()
-        .access_mode(READ_CONTROL.0 | FILE_READ_ATTRIBUTES.0 | if removable { DELETE.0 } else { 0 })
+        .access_mode((READ_CONTROL | FILE_READ_ATTRIBUTES | access).0)
         .share_mode(
             (FILE_SHARE_READ | FILE_SHARE_WRITE).0
                 | if share_delete { FILE_SHARE_DELETE.0 } else { 0 },
@@ -154,6 +161,9 @@ fn open_payload(path: &Path, write: bool) -> Result<File, DownloadError> {
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
         .open(path)
         .map_err(io)?;
+    checked_payload(file)
+}
+fn checked_payload(file: File) -> Result<File, DownloadError> {
     let metadata = file.metadata().map_err(io)?;
     if !metadata.is_file() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
         return Err(DownloadError::ChangedFile);
@@ -390,7 +400,9 @@ impl Destination {
         }
         let staging_path = parent.join(format!(".zephium-download-{id}"));
         create_private_directory(&staging_path)?;
-        let staging = open_directory(&staging_path, true)?;
+        // Metadata access alone bypasses share checks. List access enforces the
+        // delete-sharing restriction without requesting DELETE from other opens.
+        let staging = inspect_directory(&staging_path, FILE_LIST_DIRECTORY, false)?;
         verify_private_directory(&staging)?;
         let staging_identity = identity(&staging)?;
         let path = parent.join(requested.file_name().ok_or(DownloadError::Destination)?);
@@ -467,18 +479,16 @@ impl Destination {
     pub(super) fn payload(&self) -> PathBuf {
         self.payload.clone()
     }
-    fn verify_namespace(&self) -> Result<(), DownloadError> {
-        // The original stage handle requests DELETE and denies delete sharing.
-        // A read-only observer must share DELETE to coexist with that lease;
-        // it cannot itself rename/delete the pinned directory.
-        let observed = inspect_directory(&self.staging_path, false, true)?;
+    fn verify_namespace(&self) -> Result<File, DownloadError> {
+        let observed = inspect_directory(&self.staging_path, FILE_ACCESS_RIGHTS(0), true)?;
         if !same_node(&identity(&observed)?, &self.staging_identity) {
             return Err(DownloadError::ChangedFile);
         }
-        verify_private_directory(&observed)
+        verify_private_directory(&observed)?;
+        Ok(observed)
     }
     pub(super) fn finish(
-        mut self,
+        self,
         source: &str,
         expected_bytes: Option<u64>,
     ) -> Result<(PathBuf, FileIdentity), DownloadError> {
@@ -490,10 +500,18 @@ impl Destination {
         }
         drop(initial);
         protect(&self.payload(), source, &self.path)?;
+        self.publish(&before, std::thread::sleep)
+    }
+
+    fn publish(
+        mut self,
+        before: &FileIdentity,
+        mut wait: impl FnMut(Duration),
+    ) -> Result<(PathBuf, FileIdentity), DownloadError> {
         self.verify_namespace()?;
         let file = open_payload(&self.payload(), true)?;
         let after = identity(&file)?;
-        if !same_node(&before, &after) || before.bytes != after.bytes {
+        if !same_node(before, &after) || before.bytes != after.bytes {
             return Err(DownloadError::ChangedFile);
         }
         verify_protection(&self.payload())?;
@@ -504,7 +522,9 @@ impl Destination {
             .and_then(|name| name.to_str())
             .ok_or(DownloadError::Destination)?
             .to_owned();
-        for suffix in 0..10000 {
+        let mut delays = [50, 100, 200, 400].into_iter();
+        let mut suffix = 0;
+        while suffix < 10_000 {
             let name = zephium_core::downloads::collision_filename(&leaf, suffix);
             let path = self
                 .path
@@ -526,20 +546,56 @@ impl Destination {
                     self.path = path;
                     return Ok((self.path.clone(), identity(&file)?));
                 }
-                Err(error) if matches!(error.code().0 as u32 & 0xffff, 80 | 183) => continue,
-                Err(error) => return Err(win(error)),
+                Err(error) if matches!(error.code().0 as u32 & 0xffff, 80 | 183) => suffix += 1,
+                Err(error) => {
+                    let cause = win(error);
+                    if cause != DownloadError::FileBusy {
+                        return Err(cause);
+                    }
+                    wait(Duration::from_millis(delays.next().ok_or(cause)?));
+                    self.recheck_publication(&after)?;
+                }
             }
         }
         Err(DownloadError::Destination)
     }
+
+    fn recheck_publication(&self, expected: &FileIdentity) -> Result<(), DownloadError> {
+        self.verify_namespace()?;
+        let observer = OpenOptions::new()
+            .read(true)
+            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+            .open(self.payload())
+            .map_err(io)?;
+        let observed = checked_payload(observer)?;
+        if identity(&observed)? != *expected {
+            return Err(DownloadError::ChangedFile);
+        }
+        verify_protection(&self.payload())
+    }
 }
 impl Drop for Destination {
     fn drop(&mut self) {
-        if self.cleanup_on_drop
-            && self.verify_namespace().is_ok()
-            && cleanup_payload(&self.payload()).is_ok()
+        if !self.cleanup_on_drop {
+            return;
+        }
+        let Ok(observed) = self.verify_namespace() else {
+            return;
+        };
+        if cleanup_payload(&self.payload()).is_err() {
+            return;
+        }
+        // Release the pin before requesting DELETE. Keep the verified
+        // metadata handle alive so the original file ID cannot be reused.
+        drop(std::mem::replace(&mut self.staging, observed));
+        let Ok(directory) = open_directory(&self.staging_path, true) else {
+            return;
+        };
+        if identity(&directory).is_ok_and(|reopened| same_node(&reopened, &self.staging_identity))
+            && verify_private_directory(&directory).is_ok()
         {
-            let _ = dispose(&self.staging);
+            let _ = dispose(&directory);
         }
     }
 }
@@ -828,6 +884,22 @@ mod tests {
         assert!(cleanup_payload(&pending.payload()).is_ok());
     }
     #[test]
+    fn staging_allows_readers_and_denies_delete_until_cleanup() {
+        let root = tempfile::tempdir().unwrap();
+        let pending =
+            Destination::prepare(DownloadId::generate(), root.path().join("file.txt"), None)
+                .unwrap();
+        let staging_path = pending.staging_path.clone();
+        drop(inspect_directory(&staging_path, FILE_LIST_DIRECTORY, false).unwrap());
+        assert!(matches!(
+            open_directory(&staging_path, true),
+            Err(DownloadError::FileBusy)
+        ));
+        fs::write(pending.payload(), b"download").unwrap();
+        drop(pending);
+        assert!(!staging_path.exists());
+    }
+    #[test]
     fn windows_publication_is_exclusive_marked_and_identity_checked() {
         let root = tempfile::tempdir().unwrap();
         let output = root.path().join("report.txt");
@@ -871,6 +943,69 @@ mod tests {
         ));
         assert!(!Path::new(&stream).exists());
     }
+    fn busy_download(root: &Path) -> (Destination, FileIdentity, File) {
+        let pending =
+            Destination::prepare(DownloadId::generate(), root.join("report.txt"), None).unwrap();
+        let payload = pending.payload();
+        fs::write(&payload, b"download").unwrap();
+        let mut zone = payload.as_os_str().to_owned();
+        zone.push(":Zone.Identifier");
+        fs::write(zone, b"[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+        let reader = OpenOptions::new()
+            .read(true)
+            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+            .open(&payload)
+            .unwrap();
+        let before = identity(&reader).unwrap();
+        (pending, before, reader)
+    }
+
+    #[test]
+    fn publication_retries_the_move_without_replacing_a_new_arrival() {
+        let root = tempfile::tempdir().unwrap();
+        let (pending, before, reader) = busy_download(root.path());
+        let target = pending.path.clone();
+        let mut held = Some(reader);
+        let (saved, receipt) = pending
+            .publish(&before, |_| {
+                drop(held.take().unwrap());
+                fs::write(&target, b"existing").unwrap();
+            })
+            .unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"existing");
+        assert_eq!(fs::read(&saved).unwrap(), b"download");
+        assert!(same_node(&receipt, &before));
+        verify_file(&saved, &receipt).unwrap();
+    }
+
+    #[test]
+    fn publication_stops_waiting_for_a_persistent_reader() {
+        let root = tempfile::tempdir().unwrap();
+        let (pending, before, _reader) = busy_download(root.path());
+        let target = pending.path.clone();
+        let mut elapsed = Duration::ZERO;
+        let result = pending.publish(&before, |delay| elapsed += delay);
+        assert!(matches!(result, Err(DownloadError::FileBusy)));
+        assert_eq!(elapsed, Duration::from_millis(750));
+        assert!(!target.exists());
+    }
+
+    #[test]
+    fn publication_rechecks_the_zone_after_a_sharing_violation() {
+        let root = tempfile::tempdir().unwrap();
+        let (pending, before, reader) = busy_download(root.path());
+        let target = pending.path.clone();
+        let mut zone = pending.payload().into_os_string();
+        zone.push(":Zone.Identifier");
+        let mut held = Some(reader);
+        let result = pending.publish(&before, |_| {
+            drop(held.take().unwrap());
+            fs::remove_file(&zone).unwrap();
+        });
+        assert!(matches!(result, Err(DownloadError::Protection)));
+        assert!(!target.exists());
+    }
+
     #[test]
     fn recovery_refuses_a_substituted_staging_directory() {
         let root = tempfile::tempdir().unwrap();
