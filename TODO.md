@@ -25853,8 +25853,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1349, T-1350, T-1351, T-1352, T-1353
 
 ### T-1349 · AI in Mail: spam, not spam, restore and copy
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1349-claude
+- claimed: 2026-12-28T03:23+01:00
+- session: 6c74b2ca-68aa-4ca2-9ac8-4f87ad1b1d39
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1282
 - why: Sorting a mailbox needs them.
@@ -26197,8 +26199,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 
 ### T-1363 · AI in Mail: read a conversation
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1363-claude
+- claimed: 2026-12-28T03:23+01:00
+- session: d771bd76-af04-4b66-a812-53ab460a1d68
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1284
 - why: A reply needs what was said before.
@@ -26231,13 +26235,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1364, T-1365, T-1366, T-1367, T-1368
 
 ### T-1364 · AI in Calendar: search and show all details of an event
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1364-claude
+- claimed: 2026-12-28T03:23+01:00
+- session: 58d70732-ad66-4b6c-a8de-3fc1b2c5cfca
 - priority: P1 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1285
 - why: The AI sees only dates and titles.
 - summary: Two reading tools.
-- files: desktop/src/assist_tools/calendar_more.rs
+- files: desktop/src/assist_tools/calendar_more.rs,desktop/src/assist_tools/calendar_read.rs
 - read: docs/fork-ai-tools.md,desktop/src/assist_tools/calendar_read.rs,crates/zephium-calendar/src/service.rs,crates/zephium-calendar/src/service/invite.rs
 - steps:
   1. calendar_search {query, limit? up to 30}: service.search(query, now), in the line format of calendar_list.
@@ -26274,14 +26280,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 
 ### T-1366 · AI in Calendar: create repeating events
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1366-claude
+- claimed: 2026-12-28T03:23+01:00
+- session: 35344e53-01e3-4cb5-9875-37c4c5ce3d36
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1285
 - why: Most real calendars are full of them, and the AI refuses them today.
 - summary: calendar_create takes a repeat rule.
 - final: The rule must be the same as the one of the window for events, across time zones and month ends.
-- files: desktop/src/assist_tools/calendar_series.rs,desktop/src/assist_tools/calendar_write.rs
+- files: desktop/src/assist_tools/calendar_series.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/mcp_server/undo.rs
 - read: docs/fork-ai-tools.md,crates/zephium-calendar/src/service.rs
 - steps:
   1. calendar_create gets `repeat {every: day|week|month|year, interval?, weekdays?, until? or count?}`, which becomes the repeat of the event draft exactly as the window for events makes it.
@@ -26421,14 +26429,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 
 ### T-1372 · AI in Calendar: import and export a calendar file, public holidays
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1372-claude
+- claimed: 2026-12-28T03:24+01:00
+- session: d8042dab-9244-44da-9cbe-fb4facecc269
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1286
 - why: All three are in the app; the AI cannot reach them.
 - summary: Import from a mail or Downloads, export to Downloads, add holidays.
 - final: Reads files; which sources are allowed needs care, and the holiday function has to be understood first.
-- files: desktop/src/assist_tools/calendar_files.rs,desktop/src/calendar_files.rs,desktop/src/calendar.rs
+- files: desktop/src/assist_tools/calendar_files.rs,desktop/src/calendar_files.rs,desktop/src/calendar.rs,desktop/src/assist_tools/mod.rs,desktop/src/mail.rs
 - read: docs/fork-ai-tools.md,crates/zephium-calendar/src/service/import.rs
 - steps:
   1. calendar_import {to_calendar, mail ref and part or download id}: read_ics checks the file; the card shows the number of events and the first five titles; items is that number.
@@ -26457,8 +26467,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1373, T-1374, T-1375, T-1376, T-1377
 
 ### T-1373 · AI in the browser: reload, back, forward, duplicate, mute, sleep, Essentials, split view
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1373-claude
+- claimed: 2026-12-28T03:25+01:00
+- session: 051f67c1-c0ab-4cbd-a745-58dbbfa4e689
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1287
 - why: Tidying up tabs is a typical request.
@@ -26702,10 +26714,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1383, T-1384, T-1385, T-1386
 
 ### T-1383 · AI on web pages: probe with eight test pages
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-28T03:22+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: chore · area: browser
 - milestone: T-1289
 - why: Forms with date pickers, uploads or sliders stop the AI; nobody knows which exactly.
@@ -26719,8 +26729,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Write a table into the document: part, Ask, outside app, reason. Name the engine function for each missing one.
 - accept: The table is complete.
 - verify: node -e "process.exit(require('fs').readFileSync('docs/fork-ai-tools.md','utf8').includes('## Page elements')?0:1)"
+- commit: 804e7e27e
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, reynan-claude): verify deferred
+- note (2026-12-28, reynan-claude): done — Test page with nine parts and the table in docs/fork-ai-tools.md. Works with both connections: date field, own calendar, late content. Missing: upload, slider, drag, hover, frame, pop-up; the engine can press keys but no step uses it.
 
 ### T-1384 · AI on web pages: keys, hover, drag and sliders
 - status: open
