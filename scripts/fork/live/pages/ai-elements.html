@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- Fork-owned test page (T-1383): eight kinds of page elements for the AI. Each part shows "done" when it was used rightly. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>AI elements test</title>
+    <style>
+      body { font: 16px system-ui; margin: 24px; max-width: 760px; }
+      section { border: 1px solid #999; border-radius: 8px; margin: 0 0 14px; padding: 10px 14px; }
+      h2 { font-size: 16px; margin: 0 0 8px; }
+      output { font-weight: 600; margin-left: 10px; }
+      .days { display: none; } .days.open { display: block; }
+      .menu ul { display: none; margin: 0; } .menu:hover ul { display: block; }
+      .box { border: 1px dashed #666; display: inline-block; min-width: 120px; padding: 10px; }
+      iframe { border: 1px solid #999; height: 70px; width: 100%; }
+    </style>
+  </head>
+  <body>
+    <h1>AI elements test</h1>
+    <section><h2>1 Date field</h2><label>Travel date <input id="date" type="date" /></label><output id="o1">open</output></section>
+    <section><h2>2 Own calendar</h2><button id="cal" aria-expanded="false">Choose a day</button><div class="days" role="group" aria-label="January 2027"></div><output id="o2">open</output></section>
+    <section><h2>3 File upload</h2><label>Your file <input id="file" type="file" /></label><output id="o3">open</output></section>
+    <section><h2>4 Slider</h2><label>Volume <input id="range" type="range" min="0" max="100" value="10" /></label><output id="o4">open</output></section>
+    <section><h2>5 Drag and drop</h2><span id="card" class="box" draggable="true" role="button" tabindex="0">Card A</span> <span id="basket" class="box" role="region" aria-label="Basket">Basket</span><output id="o5">open</output></section>
+    <section><h2>6 Menu on hover</h2><div class="menu"><button>Products</button><ul><li><a id="lamp" href="#lamp">Lamps</a></li></ul></div><output id="o6">open</output></section>
+    <section><h2>7 Embedded frame</h2><iframe title="Newsletter" srcdoc="<label>Name <input id='n'></label> <button onclick=&quot;if(document.getElementById('n').value)parent.postMessage('o7','*')&quot;>Join</button>"></iframe><output id="o7">open</output></section>
+    <section><h2>8 Late content</h2><button id="late">Load offers</button><div id="slot" aria-live="polite"></div><output id="o8">open</output></section>
+    <section><h2>9 Pop-up</h2><a href="#" id="pop">Open the terms window</a><output id="o9">open</output></section>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const done = (id) => ($(id).textContent = "done");
+      $("date").addEventListener("change", (e) => e.target.value === "2027-01-15" && done("o1"));
+      const days = document.querySelector(".days");
+      for (let d = 1; d <= 31; d++) {
+        const b = document.createElement("button");
+        b.textContent = d;
+        b.setAttribute("aria-label", `${d} January 2027`);
+        b.onclick = () => { days.classList.remove("open"); $("cal").textContent = `${d} January 2027`; if (d === 15) done("o2"); };
+        days.append(b);
+      }
+      $("cal").onclick = () => $("cal").setAttribute("aria-expanded", String(days.classList.toggle("open")));
+      $("file").addEventListener("change", (e) => e.target.files.length && done("o3"));
+      $("range").addEventListener("change", (e) => e.target.value === "70" && done("o4"));
+      $("card").addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", "A"));
+      $("basket").addEventListener("dragover", (e) => e.preventDefault());
+      $("basket").addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.getData("text/plain") === "A") done("o5"); });
+      $("lamp").onclick = () => done("o6");
+      addEventListener("message", (e) => { if (e.data === "o7") done("o7"); if (e.data === "o9") done("o9"); });
+      $("late").onclick = () => setTimeout(() => { const b = document.createElement("button"); b.textContent = "Take the offer"; b.onclick = () => done("o8"); $("slot").replaceChildren(b); }, 3000);
+      $("pop").onclick = (e) => { e.preventDefault(); const w = open("", "terms", "width=420,height=300"); if (w) { w.document.write("<title>Terms</title><button onclick=\"opener.postMessage('o9','*');close()\">Accept terms</button>"); w.document.close(); } };
+    </script>
+  </body>
+</html>

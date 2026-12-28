@@ -91,3 +91,30 @@ so each tool can be added alone. If the two differ, the coverage list wins.
 - In a chat of Ask Zephium that has read mail, every change asks. Outside AI apps with
   "Read and change" may sort mail without asking (DEC-112); for them the amount limit and
   undo are the guard.
+
+## Page elements
+
+Tried on 2026-12-28 in the installed app with `scripts/fork/live/pages/ai-elements.html`,
+through `zephium-browser` (`browse_*`) and through Ask Zephium. Both use the same engine
+steps, so the results are the same.
+
+| Part | Ask Zephium | Outside app | What is missing |
+| --- | --- | --- | --- |
+| 1 Date field | yes | yes | - |
+| 2 Own calendar | yes | yes | - |
+| 3 File upload | no | no | the button is seen, a click on it is refused; a way to hand over a file the person picks |
+| 4 Slider | no | no | not in the page text: `Role` (`page_assist/port.rs`) has no slider; keys for it |
+| 5 Drag and drop | no | no | the card is readable as a button; `SemanticActionKind` has no drag |
+| 6 Menu on hover | no | no | the entries are hidden until the pointer is there; no hover |
+| 7 Embedded frame | no | no | the text of a frame is not read (`SemanticFrameJoin` names one frame) |
+| 8 Content after 3 s | yes | yes | works when the caller reads again; no way to wait |
+| 9 Pop-up | no | no | the link is clicked, the new window cannot be read or used |
+
+- The engine can press keys (`SemanticActionKind::Press` with `SemanticPressKey`: Enter,
+  Escape, Space, Tab, arrows), but `Verb` in `crates/zephium-page-assist/src/actions.rs` has
+  no key step. A slider needs only that and a readable role.
+- Mouse events go through `Input.dispatchMouseEvent`
+  (`crates/zephium-engine/src/platform/agent_semantic_cdp_protocol.rs`), which hover and
+  drag need too.
+- Under full processor load `browse_read` can miss its 10 second limit and answers
+  "unavailable"; a second try works.
