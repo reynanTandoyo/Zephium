@@ -28403,6 +28403,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: An outside AI app gets the tab tools, but most of them never work.
 - summary: reload, mute, sleep, split, group and move answer 'That tab is in another Space' for a tab in the open Space.
+- final: One bug fix in one place; writing out every step costs more than the fix.
 - files: desktop/src/mcp_server/handler.rs,desktop/src/page_assist.rs,desktop/src/assist_tools/tabs.rs
 - read: desktop/src/assist_tools/browser.rs,docs/fork-ai-tools.md
 - problem: desktop/src/mcp_server/handler.rs builds the ToolRequest with space: String::new(), and tabs.rs compares the tab's Space with it, so every tab is 'away'. The text also names focus_tab, an inner name outside apps do not see.
@@ -28418,6 +28419,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: No AI can add or change a rule through the tool it is shown.
 - summary: rule_add answers 'The argument action is missing', because the group takes the word action for itself.
+- final: One bug fix in one place; writing out every step costs more than the fix.
 - files: desktop/src/assist_tools/mail_rules.rs,desktop/src/assist_tools/contract_tests.rs
 - read: crates/zephium-work-composition/src/page_assist/app_groups.rs
 - problem: app_groups.rs removes `action` from the call to choose the inner tool; mail_rule_add and mail_rule_change need their own `action`. conflicts() reports such a clash, but no test runs it over the real tools.
@@ -28433,6 +28435,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: Google and Outlook name the person as organizer of every own event, so copy and move work only in a local calendar.
 - summary: calendar_copy says 'the argument uid is missing' for a plain own event without guests.
+- final: One bug fix in one place; writing out every step costs more than the fix.
 - files: desktop/src/assist_tools/calendar_more.rs
 - read: desktop/src/assist_tools/calendar_guests.rs,desktop/src/assist_tools/calendar_series.rs
 - problem: transfer_draft in calendar_more.rs refuses every event with an organizer. The refusal text does not say why.
@@ -28448,6 +28451,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: Ask Zephium offers Undo for the same action.
 - summary: The draft goes to Trash, but the row in Settings has no Undo.
+- final: One bug fix in one place; writing out every step costs more than the fix.
 - files: desktop/src/mcp_server/undo.rs
 - read: desktop/src/mcp_server/handler.rs,desktop/src/assist_tools/mail_drafts.rs
 - problem: desktop/src/mcp_server/undo.rs tabs() does not turn UndoAction::MovedMail into a stored undo, and mail_draft_delete reports its move only there.
@@ -28463,6 +28467,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: Happens in the calendar window too: the second change looks like a fault of the server.
 - summary: Change one date, then all dates: refused as a conflict.
+- final: One bug fix in one place; writing out every step costs more than the fix.
 - files: crates/zephium-calendar/src/service/oauth.rs
 - read: crates/zephium-calendar/src/provider/google.rs,crates/zephium-calendar/src/tests/oauth.rs
 - problem: Changing or deleting one date gives the series a new version on Google's side; Zephium keeps the old version mark and sends it with the next change of the whole series.
@@ -28471,18 +28476,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-calendar --locked oauth
 - note (2026-12-28, reynan-claude): added
 
-### T-1433 · Outlook: a repeating event made in Zephium is saved but never shown
+### T-1433 · Outlook: a repeating event made in Zephium shows without a name
 - status: open
 - owner: —
-- priority: P1 · difficulty: 3 · type: bug · area: calendar
+- priority: P1 · difficulty: 2 · type: bug · area: calendar
 - milestone: T-1427
 - why: The person thinks the event was not saved and adds it again.
-- summary: Creating a weekly event in an Outlook calendar says 'created'; no date appears, not even after several syncs. The calendar window and the AI both do this.
-- final: Needs a look at what Microsoft really sends before the fix is clear.
+- summary: A new weekly event in an Outlook calendar shows its dates with an empty title, also after several syncs. The calendar window and the AI both do this.
+- final: One bug fix in one place; writing out every step costs more than the fix.
+- depends: T-1432
 - files: crates/zephium-calendar/src/provider/graph.rs,crates/zephium-calendar/src/service/oauth.rs,crates/zephium-calendar/src/tests/oauth.rs
-- problem: oauth_write_new does not store the new Outlook series and waits for the next sync; the expanded view then brings nothing that Zephium shows. Probably Microsoft sends the dates stripped, with only the id of the series (see ASM-017).
-- fix: First log how many items the sync after a create brings, by kind and whether they have a title. Then show the dates: fill a stripped date from its series, or store the series itself.
-- accept: A test with stripped dates shows all of them with the title of the series; live: a weekly test event in Outlook appears at once and can be deleted.
+- problem: Probe 2026-12-28 in the installed app: after calendar_create_event with a weekly rule the 3 dates arrive with uid = series id, recurrence_id set and an empty summary. Graph sends the dates of a series stripped, and the series itself is not in the changes that follow, so the folding at read time (T-1031, ASM-017) finds no series to take the title from. oauth_write_new also drops the series that the create call returned.
+- fix: In sync_oauth for Microsoft: after a delta, for every date with an empty title whose series is not among the stored resources, read the series once with GET /me/events/<series id> (at most 20 for each sync, the rest with the next one) and store it like a series that came with the delta; dates stored earlier without a series are repaired the same way. In oauth_write_new store the returned series together with the refresh. A series that answers 404 is skipped. Keep one diagnostics line with counts, no titles.
+- accept: Tests: a delta with only stripped dates shows all of them with the title of the series; a 404 for the series keeps the dates; a second sync does not read the series again. Live: a weekly test event in Outlook shows its name at once.
 - verify: cargo test -p zephium-calendar --locked
 - note (2026-12-28, reynan-claude): added
 
@@ -28493,6 +28499,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: It works only after the person switched to another tab and back.
 - summary: Open a page, ask to translate it: 'not found'.
+- final: One bug fix in one place; writing out every step costs more than the fix.
 - files: desktop/src/screenshot.rs,desktop/src/lib.rs
 - read: desktop/src/assist_tools/page_tools.rs,desktop/src/page_assist.rs
 - problem: screenshot::observe_front follows only the sidebar projection (Projection::Items); a page that loads later in the active tab arrives as Projection::Tab and is not seen. The mark for sensitive sites can be out of date the same way.
@@ -28508,6 +28515,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: A request with a second step after 'open my calendar' stops half way.
 - summary: app_open worked, but the reply ended as 'cancelled, Stopped' 45 ms later. Seen once, on the first switch from the browser to the Calendar; a later switch was fine.
+- final: One bug fix in one place; writing out every step costs more than the fix.
+- depends: T-1428
 - files: desktop/src/page_assist.rs,desktop/src/assist_tools/app_views.rs,frame/src/features/assist/lib/assist-session.svelte.ts
 - problem: Something calls Stop when the view changes. Find who does.
 - accept: The reply goes on after the Calendar opened; Stop by the person still works.
@@ -28521,6 +28530,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: The person cannot tell what to do.
 - summary: One mail account has no spam folder; the answer names the wrong reason.
+- final: One bug fix in one place; writing out every step costs more than the fix.
 - files: desktop/src/assist_tools/mail_org.rs
 - read: desktop/src/mail.rs
 - problem: ask_organize answers Unsupported when the account has no folder with that role, and the tool layer turns it into 'not available on this computer right now'. Archive does the same.
@@ -28536,6 +28546,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1427
 - why: Now the button just does nothing.
 - summary: Reasons: the event changed since, the mail is gone, the bookmark's folder no longer exists.
+- final: One bug fix in one place; writing out every step costs more than the fix.
+- depends: T-1431
 - files: desktop/src/assist_v2.rs,desktop/src/mcp_server/undo.rs
 - problem: The undo command answers only true or false.
 - accept: A refused Undo shows its reason in Ask Zephium and in the activity list.

@@ -10,12 +10,14 @@
 - valid-from: 2026-12-28T10:44:55+01:00
 - task: T-1433
 - topic: calendar
+- title: Outlook: a repeating event made in Zephium shows without a name
 - history: 2026-12-28T10:44:55+01:00 reynan via reynan-claude: created
 - history: 2026-12-28T10:44:55+01:00 reynan via reynan-claude: approved
+- history: 2026-12-28T10:51:54+01:00 reynan via reynan-claude: changed — field title, section Observation
 
 ## Observation
 
-Outlook: a repeating event made in Zephium is saved but never shown. oauth_write_new does not store the new Outlook series and waits for the next sync; the expanded view then brings nothing that Zephium shows. Probably Microsoft sends the dates stripped, with only the id of the series (see ASM-017).
+A new weekly event in an Outlook calendar shows its dates with an empty title, also after several syncs (window and AI alike). Graph sends the dates stripped and the series itself does not come with the changes, so the folding at read time (ASM-017) has no series to take the title from. The first check looked for the title and therefore said the event never appeared.
 
 ## Evidence
 
