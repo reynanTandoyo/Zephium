@@ -28398,7 +28398,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1428 · Outside AI apps cannot reload, mute, group or split tabs: every call says the tab is in another Space
 - status: done
-- owner: phase-T-1428-claude
+- owner: phase
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: An outside AI app gets the tab tools, but most of them never work.
@@ -28410,11 +28410,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Fill space with the Space open in the app's profile now; when none is known, keep refusing. Name the action the caller sees (focus) in the two texts.
 - accept: A handler test shows the request carries the open Space; a tab of that Space is reloaded and grouped, one of another Space is still refused.
 - verify: cargo test -p zephium-desktop --lib --locked mcp_server
+- attempts: 1
+- verified: 2026-12-28
 - commit: 007ab6d02a10e523330337c19f9f5785cb87ee8b
-- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1428-claude): verify deferred
 - note (2026-12-28, phase-T-1428-claude): done — Outside calls now carry the front Space of the app's own profile (was empty); the answer no longer names focus_tab. Added a handler test; tests run in TEST.
+- note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1429 · Adding a mail filter rule through mail_delete never works: the rule's own action has the same name as the tool's action
 - status: done
@@ -28430,6 +28433,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Name the rule's argument `then` in the schema and the text; keep reading `action` for a direct call of the inner tool. Add a contract test that conflicts() over the real rows has no entry named action.
 - accept: A call mail_delete {action: rule_add, then: mark_read, ...} reaches the inner tool complete; the contract test fails for a clash.
 - verify: cargo test -p zephium-desktop --lib --locked assist_tools
+- verified: 2026-12-28
 - commit: 55915b7134ae2e4e9744fd82a446047768cf4db6
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28450,6 +28454,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Refuse only when the event has guests or its organizer is someone else, with the rule of calendar_guests.rs (organizer is the own address). Say in plain words why a series is not moved or a meeting is not copied.
 - accept: Tests: own organizer without guests is copied and moved; another organizer or guests are refused with a text that names the reason.
 - verify: cargo test -p zephium-desktop --lib --locked assist_tools::calendar_more
+- verified: 2026-12-28
 - commit: 4d26dbc79f24b0e5c5dd849f430718064b3b11f4
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28470,6 +28475,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Store the moved mail like the other mail moves.
 - accept: A test turns the MovedMail of a deleted draft into an undo that moves it back.
 - verify: cargo test -p zephium-desktop --lib --locked mcp_server::undo
+- verified: 2026-12-28
 - commit: 7352a78e90cdb967910fdc4bb9562212884bbaef
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28490,6 +28496,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: After google::update_occurrence and google::delete_occurrence read the series again with google::get and store it with the changed date.
 - accept: A test changes one date and then the series without a sync in between; the second request carries the new version mark.
 - verify: cargo test -p zephium-calendar --locked oauth
+- verified: 2026-12-28
 - commit: a723aacfeb5c16c366c3f05d50e5cf442e3da04f
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28510,6 +28517,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: In sync_oauth for Microsoft: after a delta, for every date with an empty title whose series is not among the stored resources, read the series once with GET /me/events/<series id> (at most 20 for each sync, the rest with the next one) and store it like a series that came with the delta; dates stored earlier without a series are repaired the same way. In oauth_write_new store the returned series together with the refresh. A series that answers 404 is skipped. Keep one diagnostics line with counts, no titles.
 - accept: Tests: a delta with only stripped dates shows all of them with the title of the series; a 404 for the series keeps the dates; a second sync does not read the series again. Live: a weekly test event in Outlook shows its name at once.
 - verify: cargo test -p zephium-calendar --locked
+- verified: 2026-12-28
 - commit: 57bb51c98074a956cffff3d93b29751cdb9b69c5
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28531,6 +28539,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Let the front page follow Projection::Tab as well: address, kind and the sensitive mark of the active tab.
 - accept: Tests: a tab update of the active tab sets the front page and its sensitive mark; one of another tab does not.
 - verify: cargo test -p zephium-desktop --lib --locked screenshot
+- verified: 2026-12-28
 - commit: 46f46d65806fb96647c0c6b256392e8ee10d85c3
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28550,6 +28559,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: Something calls Stop when the view changes. Find who does.
 - accept: The reply goes on after the Calendar opened; Stop by the person still works.
 - verify: cargo test -p zephium-desktop --lib --locked page_assist
+- verified: 2026-12-28
 - commit: 9c3942d8f88ee3aaad046841ef5a8730470bc3a3
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28570,6 +28580,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: 1. Spam or archive in an account without such a folder answers: 'This account has no spam folder (or archive folder), so nothing was moved.' 2. calendar_more.rs, left over from T-1430: a refused copy or move names its reason instead of 'the argument uid is missing or not valid': a repeating event cannot be moved to another calendar, only copied; a meeting with guests or of another organizer cannot be copied or moved. Nothing else in calendar_more.rs changes.
 - accept: Tests show the text for spam, for archive, for a series that should be moved and for a meeting with guests; nothing is changed in any of these cases.
 - verify: cargo test -p zephium-desktop --lib --locked assist_tools
+- verified: 2026-12-28
 - commit: 79d816a7fd7c1e026223913eee9b46fe958d9804
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
