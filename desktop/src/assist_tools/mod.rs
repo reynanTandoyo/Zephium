@@ -201,7 +201,10 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(calendar_more::CalendarMoreTools::new(app.clone())),
         Arc::new(calendar_series::CalendarSeriesTools::new(app.clone())),
         Arc::new(calendar_guests::CalendarGuestsTools::new(app.clone())),
-        Arc::new(calendar_files::CalendarFilesTools::new(app.clone())),
+        Arc::new(calendar_files::CalendarFilesTools::new(
+            app.clone(),
+            store.clone(),
+        )),
         Arc::new(tabs::TabsTools::new(app.clone())),
         Arc::new(spaces::SpacesTools::new(app.clone())),
         Arc::new(saved::SavedTools::new(app.clone(), store.clone())),

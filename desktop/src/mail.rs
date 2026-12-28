@@ -5279,7 +5279,7 @@ pub(crate) async fn mail_invitation_bytes(
 
 /// The bytes of one calendar part, read from the stored message. Refuses a
 /// part that is not a calendar part or is over 1 MiB.
-async fn invitation_part(
+pub(crate) async fn invitation_part(
     account: &str,
     folder: &str,
     uid: u32,

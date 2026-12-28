@@ -1357,6 +1357,14 @@ pub(crate) async fn calendar_public_holidays(
     if !authorize(&caller, CallerPolicy::Main, "calendar_public_holidays") {
         return Err(CalendarError::Forbidden);
     }
+    public_holidays(&country, year).await
+}
+
+/// The work of [`calendar_public_holidays`], also used by the Ask tool.
+pub(crate) async fn public_holidays(
+    country: &str,
+    year: i32,
+) -> Result<Vec<CalendarHolidayV1>, CalendarError> {
     if !enabled() {
         return Err(CalendarError::Unsupported);
     }

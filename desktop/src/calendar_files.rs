@@ -12,7 +12,7 @@ const MAX_FILE_NAME_CHARS: usize = 80;
 
 /// A file name for an export: the calendar's name without characters a file
 /// system refuses, `calendar` when nothing is left.
-fn export_name(name: &str) -> String {
+pub(crate) fn export_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|c| {
@@ -41,7 +41,7 @@ fn export_name(name: &str) -> String {
 
 /// Reads an `.ics` file, refusing anything larger than an import takes or
 /// not text.
-fn read_ics(path: &std::path::Path) -> Result<String, CalendarError> {
+pub(crate) fn read_ics(path: &std::path::Path) -> Result<String, CalendarError> {
     use std::io::Read as _;
     let meta = std::fs::metadata(path).map_err(|_| CalendarError::NotFound)?;
     if !meta.is_file() || meta.len() > MAX_IMPORT_BYTES as u64 {
@@ -60,7 +60,7 @@ fn read_ics(path: &std::path::Path) -> Result<String, CalendarError> {
     Ok(text.trim_start_matches('\u{feff}').to_owned())
 }
 
-fn is_ics(path: &std::path::Path) -> bool {
+pub(crate) fn is_ics(path: &std::path::Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("ics"))
@@ -75,11 +75,49 @@ async fn import_path(
     let text = tokio::task::spawn_blocking(move || read_ics(&path))
         .await
         .map_err(|_| CalendarError::Server)??;
-    let outcome = service.import_events(calendar, &text).await;
+    import_text(app, &service, calendar, &text).await
+}
+
+/// Writes the events of a checked `.ics` text into a writable calendar.
+pub(crate) async fn import_text(
+    app: &tauri::AppHandle,
+    service: &CalendarService,
+    calendar: &str,
+    text: &str,
+) -> Result<CalendarImportV1, CalendarError> {
+    let outcome = service.import_events(calendar, text).await;
     if outcome.as_ref().is_ok_and(|outcome| outcome.added > 0) {
         changed(app);
     }
     outcome
+}
+
+/// Writes `text` as a new file named `name` in `folder`, never over an
+/// existing one, and returns the name used.
+#[cfg(feature = "work-product")]
+pub(crate) fn write_new_file(
+    folder: &std::path::Path,
+    name: &str,
+    text: &str,
+) -> Result<String, CalendarError> {
+    use std::io::Write as _;
+    for index in 0..100 {
+        let candidate = zephium_core::downloads::collision_filename(name, index);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(folder.join(&candidate))
+        {
+            Ok(mut file) => {
+                file.write_all(text.as_bytes())
+                    .map_err(|_| CalendarError::Server)?;
+                return Ok(candidate);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return Err(CalendarError::Server),
+        }
+    }
+    Err(CalendarError::Server)
 }
 
 /// Saves every event of a calendar as an `.ics` file where the person
@@ -191,6 +229,20 @@ mod tests {
         assert_eq!(export_name("  ..  "), "calendar.ics");
         assert_eq!(export_name("\u{0}\u{7}"), "calendar.ics");
         assert!(export_name(&"x".repeat(300)).chars().count() <= MAX_FILE_NAME_CHARS + 4);
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn an_export_never_overwrites_a_file() {
+        let dir = tempfile::tempdir().expect("dir");
+        let first = write_new_file(dir.path(), "Work.ics", "a").expect("first");
+        let second = write_new_file(dir.path(), "Work.ics", "b").expect("second");
+        assert_eq!(first, "Work.ics");
+        assert_ne!(first, second);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(first)).expect("read"),
+            "a"
+        );
     }
 
     #[test]
