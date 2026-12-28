@@ -13,6 +13,7 @@
   import SettingsRow from "$shared/ui/SettingsRow";
   import Switch from "$shared/ui/Switch";
   import { fields } from "../../lib/catalog";
+  import AutoSendAccounts from "../AutoSendAccounts.svelte";
   import AutoSendConfirm from "../AutoSendConfirm.svelte";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
@@ -113,6 +114,7 @@
           />{/key}
       </div></SettingsRow
     >
+    <AutoSendAccounts disabled={preferences.value("assist.auto_send_email") !== "true"} />
     <PreferenceSelect id="assist.font-size" preference="assist.font-size" placement="below" />
     <PreferenceSwitch id="assist.auto_compact" preference="assist.auto_compact" />
     <SettingsRow
