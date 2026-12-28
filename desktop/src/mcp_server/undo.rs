@@ -13,7 +13,7 @@ use zephium_core::ports::store::Store as _;
 use zephium_ipc::page_assist::MailRefV1;
 use zephium_work_composition::page_assist::undo::{
     mail_undo, BookmarkPlace, CalendarBefore, CalendarCreated, CalendarRestorer as _, MailChanges,
-    MailFlags, PlacedTab, RemovedBookmark, TabLayout, UndoAction,
+    MailFlags, MovedMail, PlacedTab, RemovedBookmark, TabLayout, UndoAction,
 };
 
 use crate::mail::AskOrg;
@@ -81,7 +81,8 @@ type StoredTab = (
     Option<String>,
 );
 
-/// The Undo text of what a tool recorded: tabs, bookmarks or a calendar change.
+/// The Undo text of what a tool recorded: tabs, bookmarks, moved mail or a
+/// calendar change.
 pub(super) fn tabs(action: &UndoAction) -> Option<String> {
     let layout = match action {
         UndoAction::Tabs(layout) => layout,
@@ -92,6 +93,8 @@ pub(super) fn tabs(action: &UndoAction) -> Option<String> {
             }
             .to_text();
         }
+        // A deleted draft: it was moved to Trash.
+        UndoAction::MovedMail { moves } => return moved_mail(moves.clone()).to_text(),
         UndoAction::BookmarkRemove(removed) => {
             return UndoOp::BookmarkRemove {
                 title: removed.title.clone(),
@@ -177,6 +180,10 @@ pub(super) fn noted(changed: &MailChanges) -> Option<String> {
         UndoAction::MailFlags { flags } => return marked(flags)?.to_text(),
         _ => return None,
     };
+    moved_mail(moves).to_text()
+}
+
+fn moved_mail(moves: Vec<MovedMail>) -> UndoOp {
     UndoOp::MovedMail {
         moves: moves
             .into_iter()
@@ -186,7 +193,6 @@ pub(super) fn noted(changed: &MailChanges) -> Option<String> {
             })
             .collect(),
     }
-    .to_text()
 }
 
 /// The marks to restore. One call sets one mark to one value.
@@ -610,7 +616,7 @@ mod tests {
 
     #[test]
     fn moved_mail_is_grouped_stored_as_ranges_and_bounded() {
-        use zephium_work_composition::page_assist::undo::{add_mail_change, MailChange, MovedMail};
+        use zephium_work_composition::page_assist::undo::{add_mail_change, MailChange};
         let changed = MailChanges::default();
         assert_eq!(noted(&changed), None);
         for part in [(1..=50).collect::<Vec<u32>>(), (51..=100).collect()] {
@@ -643,6 +649,29 @@ mod tests {
         assert!(ranges.len() < MAX_MCP_UNDO_BYTES);
         assert_eq!(from_ranges("0,x,3-4,9-1"), [3, 4]);
         assert_eq!(from_ranges("1-4000000000").len(), MAX_UNDO_MESSAGES);
+    }
+
+    #[test]
+    fn a_deleted_draft_is_put_back() {
+        let action = UndoAction::MovedMail {
+            moves: vec![MovedMail {
+                account: "account".to_owned(),
+                from: "Drafts".to_owned(),
+                to: "Trash".to_owned(),
+                places: vec![4],
+            }],
+        };
+        assert_eq!(
+            UndoOp::from_text(&tabs(&action).expect("fits")),
+            Some(UndoOp::MovedMail {
+                moves: vec![(
+                    "account".to_owned(),
+                    "Drafts".to_owned(),
+                    "Trash".to_owned(),
+                    "4".to_owned(),
+                )],
+            })
+        );
     }
 
     #[test]
