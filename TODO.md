@@ -30668,10 +30668,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1529 · A short notice can offer Undo
-- status: claimed
+- status: done
 - owner: phase-T-1529-claude
-- claimed: 2026-12-29T00:14+01:00
-- session: 80d19d78-7f21-4918-8759-01aee7e42488
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
@@ -30685,7 +30683,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. New test: show("x", "extension", {label: "Undo", run}) renders the button, clicking calls run once and removes the notice; show("y") without undo renders no button.
 - accept: A notice with Undo stays long enough to click and runs the action once.
 - verify: pnpm --dir frame exec vitest run --project component src/features/sidebar/tests/SidebarNoticeUndo.component.test.ts
+- commit: 2ba6508b92402cb0d1a0bbcfa117d3d5af4cfcfb
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1529-claude): verify deferred
+- note (2026-12-29, phase-T-1529-claude): done — Notice kinds gain extension (hide icon); a notice may carry one Undo action, lingers 6 s and wraps; new component test SidebarNoticeUndo; tests run in TEST via phase run test
 
 ### T-1530 · Extensions: 'Hide' in the icon menu and the sidebar row honours it
 - status: open
