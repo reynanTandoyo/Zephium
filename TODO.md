@@ -26846,8 +26846,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1384-claude): done — Ask Zephium act has press (enter, escape, up, down, left, right, home, end, page_up, page_down) and set (date, time or number). Enter is always the submit step and set is the fill step, so both pass their existing checks; password, code and payment fields stay refused. Outside apps: browse_type takes text or key; NO new tool, because the browser connection already seems to have 13 tools by a count of the source (limit 12), so T-1417 has no new name from here but should check that limit. Sliders are now readable (Role::Slider). NOT WORKING: an ordinary HTML slider still does not move. On a person's tab the page script sends script key events, which input type=range ignores, and the engine does not allow Fill on a slider; only sliders the page scripts itself react to keys. set on a slider is refused. This was read from the source, not tried live. No tests run yet (CODE); clippy for the 4 changed crates and fmt pass. Extra files: page_assist/port.rs, readout.rs, steps.rs, agent.rs, engine page_reader.rs, desktop page_assist.rs, reader.rs, mcp_server/tools/browse.rs. FOLLOW-UP engine task (hover, drag, native slider) must change: zephium-agentic src/semantic_action.rs (SemanticActionKind, SemanticActionIntent, BoundActionIntent, verification_matches), semantic.rs (SemanticOperationClass), semantic_wire.rs (allowed_operations: Fill for Slider), semantic_execute.rs (NativeRecipe), semantic_runtime.rs (semantic_action_kind_wire, wire fields, pinned digest), semantic_verify.rs, semantic_person.rs (PERSON_ACTION_KINDS), assets/semantic-runtime-v1.js (request check near line 469, operations near 1653, fillControlKind and FILL_FORMATS, press branch near 4416, pointerDown: script hover does not trigger CSS :hover) plus scripts/compact-semantic-runtime.mjs for the generated cdp files; exhaustive matches in agent_provider/*; zephium-engine platform/agent_semantic_cdp_protocol.rs (mouse grammar near line 860 allows only mousePressed and mouseReleased) and platform/windows/browse_reader.rs (uses the script path, not native input); then Verb in actions.rs with a second ref for drag, StepRequest in port.rs, steps.rs, agent.rs admissible, tools.rs, browse_act.rs, browse_classify.rs.
 
 ### T-1385 · AI on web pages: wait, embedded frames and pop-ups
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1385-claude
+- claimed: 2026-12-28T04:59+01:00
+- session: 070e01bd-5102-4860-9b67-e2e0d17a9add
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1289
 - why: Many pages load late or open a second window.
@@ -27388,7 +27390,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: app_open takes what should be shown.
 - final: Which ways into a view exist has to be found out.
 - depends: T-1389
-- files: desktop/src/assist_tools/app_views.rs,desktop/src/calendar.rs
+- files: desktop/src/assist_tools/app_views.rs,desktop/src/calendar.rs,docs/fork-ai-tools.md
 - read: docs/fork-ai-tools.md
 - steps:
   1. Look which requests exist already: calendar_take_open_request for the calendar, the one that opens a mail from a notification, the one that opens a settings page. Use them; add none for things without one and say so in the document.
@@ -27899,6 +27901,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: adapters() in contract_tests.rs needs a block for every adapter file that got tools in this cycle (calendar_files, calendar_more, mail_folders, spaces and the others), with its pure check; every_row_and_every_tool_fit_together shows what is missing. Also check ask_starts_within_its_token_budget: count the sizes by hand (bytes of name, description and schema divided by 4) and, when over 3,900, first shorten texts, then make whole groups on demand that a normal chat seldom needs. Never raise the limits.
 - note (2026-12-28, reynan-claude): Orchestrator: bookmark_remove is class Change with undo after T-1420: take it out of ALWAYS_ASKS and add no delete name for it.
 - note (2026-12-28, reynan-claude): adapters() and grouped_specs() also lack downloads::tool_specs(), spaces and saved (reading_list*). reading_tools_are_read_or_read_private takes every name with list or read as a reading tool: reading_list_add, reading_list_read and reading_list_remove are changes, so make is_reading() exact for these three names; do not loosen it for others. mail_folder_delete belongs in ALWAYS_ASKS.
+- note (2026-12-28, reynan-claude): The browser connection seems to have 13 tools by a count of the source, the limit is 12 (CONNECTION_TOOLS). Count with contract_tests and put single tools into a group with actions; do not raise the limit. Also shorten the texts of act and browse_type (T-1384 made them longer) and app_open (its description repeats the list of views in the enum).
 
 ### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
 - status: open
@@ -27960,7 +27963,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: Three kinds of undo in five files.
 - note (2026-12-28, reynan-claude): added
 
-### T-1421 · AI on web pages: hover and drag as real mouse steps
+### T-1421 · AI on web pages: hover, drag and ordinary sliders as real mouse steps
 - status: open
 - owner: —
 - priority: P2 · difficulty: 4 · type: feature · area: browser
@@ -27968,7 +27971,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Menus that open on hover and things that are moved by dragging cannot be used by the AI yet (probe T-1383).
 - summary: The browser part gets two new mouse steps, hover and drag, for both connections.
 - depends: T-1384
-- files: crates/zephium-agentic/src/,crates/zephium-engine/src/,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/tools.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs
+- files: crates/zephium-agentic/src/,crates/zephium-agentic/assets/,crates/zephium-agentic/scripts/,crates/zephium-engine/src/,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/tools.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/steps.rs,crates/zephium-work-composition/src/page_assist/agent.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs,docs/fork-ai-tools.md
 - read: docs/fork-ai-tools.md,docs/agentic-browsing.md
 - steps:
   1. Read the done note of T-1384: it names the exact places.
@@ -27981,6 +27984,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-agentic --lib --locked && cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
 - final: Touches the safety-checked mouse path of the engine; cannot be cut into simple parts.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): Orchestrator: an ordinary HTML slider (input type=range) is part of this task too: it ignores the script keys of T-1384, and set on a slider is refused today. Setting it to a number inside its own min and max through the page script (value plus input and change events, as Fill does for a date field) is the smallest way; try that first, it needs no mouse. Do the three parts one after the other and commit each: slider, hover, drag. When hover or drag needs more than the grammar in step 2, leave that part out and write why; do not hold back the others. Find where the compact script script lives with a search (scripts/compact-semantic-runtime.mjs).
 
 ### T-1422 · AI in the browser: the page reader never reads sensitive sites
 - status: open
