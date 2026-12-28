@@ -12,7 +12,7 @@ use crate::menu_text;
 use zephium_app::{Command, Handle, SpaceCommand};
 use zephium_core::ids::{ItemId, SpaceId};
 use zephium_core::spaces::{SpaceIcon, SpaceLook, SpaceTheme};
-use zephium_ipc::{ItemsState, OperationAdmission, SpaceIconView, SpaceThemeView};
+use zephium_ipc::{ItemsState, OperationAdmission, SpaceIconView, SpaceThemeView, SpaceView};
 
 const SWITCH: &str = "space.switch=";
 const MOVE_ACTIVE: &str = "space.moveActive=";
@@ -76,6 +76,66 @@ struct Followed {
 
 static FOLLOWED: Mutex<Option<Followed>> = Mutex::new(None);
 
+/// The Spaces the Ask tools may list, change and delete: those of the profile
+/// in front, and none while it is private. Replaced on every projection, so a
+/// Space deleted in the shell is gone from the tools at once.
+static LISTED: Mutex<Vec<ListedSpace>> = Mutex::new(Vec::new());
+
+/// One Space as the Ask tools see it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ListedSpace {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// Pinned and open tabs.
+    pub(crate) tabs: u32,
+    /// The look a rename keeps.
+    pub(crate) look: SpaceLook,
+    pub(crate) active: bool,
+}
+
+/// A copy of the Spaces the tools may use now; each tool call reads it again.
+pub(crate) fn listed() -> Vec<ListedSpace> {
+    LISTED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The Spaces for one projection: those of the profile in front, and none while
+/// that profile is private or unknown.
+fn listing(state: &ItemsState) -> Vec<ListedSpace> {
+    let Some(profile) = state.profile.as_ref() else {
+        return Vec::new();
+    };
+    if profile.kind == zephium_ipc::ProfileKindView::Incognito {
+        return Vec::new();
+    }
+    let active = state.active_space_id.as_deref();
+    state
+        .spaces
+        .iter()
+        .map(|space| ListedSpace {
+            id: space.id.clone(),
+            name: space.name.clone(),
+            tabs: space.tabs,
+            look: look_of(space),
+            active: active == Some(space.id.as_str()),
+        })
+        .collect()
+}
+
+/// The look of a Space as the shell projects it.
+fn look_of(space: &SpaceView) -> SpaceLook {
+    SpaceLook {
+        icon: space.icon.as_ref().map(|icon| match icon {
+            SpaceIconView::Symbol { index } => SpaceIcon::Symbol(*index),
+            SpaceIconView::Emoji { text } => SpaceIcon::Emoji(text.clone()),
+        }),
+        color: space.color,
+        theme: space.theme.as_ref().map(|theme| match theme {
+            SpaceThemeView::Preset { id } => SpaceTheme::Preset(id.clone()),
+            SpaceThemeView::Custom { seeds } => SpaceTheme::Custom(seeds.clone()),
+        }),
+    }
+}
+
 fn shown() -> Shown {
     FOLLOWED
         .lock()
@@ -97,6 +157,7 @@ pub(crate) fn theme() -> Option<(String, Option<String>)> {
 /// Follows each sidebar projection: the menus list the spaces it names, and
 /// the window ground takes on the active space's theme.
 pub(crate) fn follow(app: &AppHandle, state: &ItemsState) {
+    *LISTED.lock().unwrap_or_else(|e| e.into_inner()) = listing(state);
     let active = state
         .active_space_id
         .as_ref()
@@ -579,6 +640,42 @@ mod tests {
         let mut private = shown("a", ["Home", "Work"]);
         private.private = true;
         assert!(before.reshaped_by(&private));
+    }
+
+    #[test]
+    fn a_private_profiles_spaces_are_never_listed() {
+        let space = |id: &str| zephium_ipc::SpaceView {
+            id: id.into(),
+            name: "Home".into(),
+            icon: None,
+            color: 2,
+            theme: None,
+            tabs: 3,
+            previews: Vec::new(),
+        };
+        let state = |kind: zephium_ipc::ProfileKindView| ItemsState {
+            projection_revision: String::new(),
+            profile: Some(zephium_ipc::ProfileView {
+                id: "profile".into(),
+                name: "Profile".into(),
+                kind,
+            }),
+            spaces: vec![space("a"), space("b")],
+            active_space_id: Some("b".into()),
+            nodes: Vec::new(),
+            tabs: Vec::new(),
+            active: None,
+            split_group: None,
+        };
+        assert!(listing(&state(zephium_ipc::ProfileKindView::Incognito)).is_empty());
+        let shown = listing(&state(zephium_ipc::ProfileKindView::Default));
+        let ids: Vec<&str> = shown.iter().map(|space| space.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b"]);
+        assert_eq!(
+            shown.iter().map(|space| space.active).collect::<Vec<_>>(),
+            [false, true]
+        );
+        assert_eq!((shown[0].tabs, shown[0].look.color), (3, 2));
     }
 
     #[test]
