@@ -49,11 +49,17 @@ pub fn search_query(input: &str) -> Option<Url> {
     if value.is_empty() || looks_like_local_path(value) {
         return None;
     }
-    if has_leading_scheme_separator(value) || Url::parse(value).is_ok() {
-        let parsed = Url::parse(value).ok()?;
-        if !is_allowed(&parsed) && !opaque_search_phrase(value, &parsed) {
+    if let Ok(parsed) = Url::parse(value) {
+        let searchable = is_allowed(&parsed)
+            || opaque_search_phrase(value, &parsed)
+            || (parsed.cannot_be_a_base()
+                && !is_reserved_host(parsed.scheme())
+                && bare_host_with_port(value));
+        if !searchable {
             return None;
         }
+    } else if has_leading_scheme_separator(value) {
+        return None;
     }
     if !embedded_web_targets_allowed(value) {
         return None;
@@ -76,8 +82,13 @@ fn classify_input(s: &str) -> InputKind {
         return InputKind::Rejected;
     }
     if looks_like_host(s) || bare_host_with_port(s) {
-        return Url::parse(&format!("https://{s}"))
-            .ok()
+        // A server on this computer rarely has a certificate, so a bare
+        // loopback address means http. A typed https:// stays https.
+        let mut url = Url::parse(&format!("https://{s}")).ok();
+        if url.as_ref().is_some_and(is_loopback) {
+            url = Url::parse(&format!("http://{s}")).ok();
+        }
+        return url
             .filter(is_allowed)
             .map_or(InputKind::Rejected, InputKind::Direct);
     }
@@ -106,6 +117,18 @@ fn classify_input(s: &str) -> InputKind {
     }
 
     search_url(s).map_or(InputKind::Rejected, InputKind::Search)
+}
+
+fn is_loopback(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(name)) => {
+            let name = name.trim_end_matches('.');
+            name == "localhost" || name.ends_with(".localhost")
+        }
+        Some(url::Host::Ipv4(address)) => address.is_loopback(),
+        Some(url::Host::Ipv6(address)) => address.is_loopback(),
+        None => false,
+    }
 }
 
 // These application names avoid ambiguity with a numeric host:port. Opaque
@@ -248,7 +271,13 @@ fn embedded_web_targets_allowed(value: &str) -> bool {
 }
 
 fn looks_like_local_path(s: &str) -> bool {
-    s.starts_with('/')
+    let s = ['"', '\'']
+        .into_iter()
+        .find_map(|quote| s.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(s);
+    s.get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("file:"))
+        || s.starts_with('/')
         || s.starts_with("~/")
         || s.starts_with("./")
         || s.starts_with("../")
@@ -384,7 +413,7 @@ pub const MAX_APP_LINK_SITES: usize = 512;
 /// A scheme an application link grant may name: one `external_app_link`
 /// itself would hand on.
 pub fn app_link_scheme(scheme: &str) -> bool {
-    scheme.len() <= 64
+    (2..=64).contains(&scheme.len())
         && scheme
             .bytes()
             .next()
@@ -424,13 +453,8 @@ pub fn external_app_link(target: &str) -> Option<Url> {
         return None;
     }
     let url = Url::parse(target).ok()?;
-    let scheme = url.scheme();
-    (scheme.len() <= 64
-        && !NOT_FOR_APPS.contains(&scheme)
-        && !scheme.starts_with("zephium")
-        && url.username().is_empty()
-        && url.password().is_none())
-    .then_some(url)
+    (app_link_scheme(url.scheme()) && url.username().is_empty() && url.password().is_none())
+        .then_some(url)
 }
 
 /// What a link for another application leads to.
@@ -609,6 +633,36 @@ mod tests {
     }
 
     #[test]
+    fn a_bare_address_of_this_computer_is_opened_over_http() {
+        for (input, expected) in [
+            ("localhost", "http://localhost/"),
+            ("localhost:3000/a?b=1#c", "http://localhost:3000/a?b=1#c"),
+            ("LOCALHOST.", "http://localhost./"),
+            ("app.localhost:8080", "http://app.localhost:8080/"),
+            ("127.0.0.1", "http://127.0.0.1/"),
+            ("127.42.7.9:8080", "http://127.42.7.9:8080/"),
+            ("[::1]", "http://[::1]/"),
+            ("localhost:443", "http://localhost:443/"),
+        ] {
+            assert_eq!(classify(input).unwrap().as_str(), expected, "{input}");
+        }
+        for input in [
+            "localhost.example.com",
+            "mylocalhost:8080",
+            "127.0.0.1.example.com",
+            "192.168.1.1:8080",
+            "router.lan",
+            "[::2]:8080",
+            "https://localhost:8080",
+        ] {
+            assert_eq!(classify(input).unwrap().scheme(), "https", "{input}");
+        }
+        for input in ["tauri.localhost", "ipc.localhost:8080/x"] {
+            assert!(classify(input).is_none(), "{input}");
+        }
+    }
+
+    #[test]
     fn opaque_prose_with_colons_searches_while_explicit_protocols_stay_refused() {
         for input in [
             "TypeError: Cannot read properties of undefined",
@@ -677,7 +731,7 @@ mod tests {
     #[test]
     fn bracketed_ipv6_input_is_a_web_address_not_a_search() {
         for (input, expected) in [
-            ("[::1]:7474/path", "https://[::1]:7474/path"),
+            ("[::1]:7474/path", "http://[::1]:7474/path"),
             ("[2001:db8::1]", "https://[2001:db8::1]/"),
         ] {
             assert!(!super::is_query(input));
@@ -779,6 +833,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn drive_letter_paths_are_not_application_links() {
+        for target in [
+            r"C:\Windows\System32\calc.exe",
+            "C:/Windows/System32/calc.exe",
+            r"d:\payload.bat",
+            "z:notes.txt",
+        ] {
+            assert!(super::external_app_link(target).is_none(), "{target}");
+            let scheme = target.split(':').next().unwrap().to_ascii_lowercase();
+            assert!(!super::app_link_scheme(&scheme), "{target}");
+        }
+        assert!(super::external_app_link("ab:notes").is_some());
+        assert!(super::app_link_scheme("ab"));
+    }
+
     use super::*;
     use proptest::prelude::*;
 
@@ -858,6 +928,27 @@ mod tests {
             search_query("example.com").unwrap().as_str(),
             "https://duckduckgo.com/?q=example.com"
         );
+        for input in [
+            "example.com:8080",
+            "localhost:8080",
+            "myrouter:8080/path?q=a&b",
+        ] {
+            let url = search_query(input).unwrap();
+            assert_eq!(url.host_str(), Some("duckduckgo.com"));
+            assert!(url
+                .query_pairs()
+                .any(|(key, value)| key == "q" && value == input));
+        }
+        for input in [
+            "custom:payload",
+            "example.com:payload",
+            "localhost:65536",
+            "tauri.localhost:8080",
+            "IPC.LOCALHOST.:8080/path",
+            "tel:1234",
+        ] {
+            assert!(search_query(input).is_none(), "{input}");
+        }
         assert!(search_query("https://user:secret@example.com/").is_none());
         assert!(search_query("file:///private.txt").is_none());
         assert!(search_query("https://").is_none());
@@ -933,6 +1024,36 @@ mod tests {
         ] {
             assert!(classify(input).is_none(), "accepted {input}");
             assert!(!is_query(input), "searched {input}");
+        }
+    }
+
+    #[test]
+    fn quoted_local_paths_never_reach_the_search_provider() {
+        for input in [
+            r#""C:\Users\alice\private.txt""#,
+            r#""C:/Users/alice/private.txt""#,
+            r#"'C:\Users\alice\private.txt'"#,
+            r#""\\server\share\private.txt""#,
+            r#""file:///C:/Users/alice/notes.md""#,
+            r#""file:/Users/alice/notes.md""#,
+            r#"'FILE:C:/Users/alice/notes.md'"#,
+            r#""/home/alice/private.txt""#,
+        ] {
+            assert!(classify(input).is_none(), "accepted {input}");
+            assert!(!is_query(input), "searched {input}");
+            assert!(search_query(input).is_none(), "sent {input}");
+        }
+        for input in [
+            r#""/home/alice" permissions"#,
+            r#""hello world""#,
+            r#"'quoted phrase'"#,
+        ] {
+            assert!(is_query(input), "{input}");
+            assert_eq!(
+                classify(input).unwrap().host_str(),
+                Some("duckduckgo.com"),
+                "{input}"
+            );
         }
     }
 
