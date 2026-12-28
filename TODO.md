@@ -28836,10 +28836,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): split into T-1451, T-1452
 
 ### T-1451 · Memory 1: a bounded list of what the AI looked up in a chat
-- status: claimed
+- status: done
 - owner: phase-T-1451-claude
-- claimed: 2026-12-28T20:14+01:00
-- session: d788809b-f9eb-43c6-b36e-c0fe842972da
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1441
 - why: The AI looks up accounts and folders again at every message.
@@ -28855,8 +28853,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests in the module: replace, outdated, limits, cut, other app gets no mail, undone, a result that holds TOOL>>> cannot close its block.
 - accept: The module is complete and tested, and nothing uses it yet.
 - verify: cargo test -p zephium-page-assist --lib --locked
+- commit: 40d561f2e2989e56f7cf5e42960159a9b4b83730
+- by: Reynan Henry Tandoyo
 - final: Rules are written down, but the worker shapes a new module.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1451-claude): verify deferred
+- note (2026-12-28, phase-T-1451-claude): done — Added the Lookups module (lookups.rs) with its unit tests; not compiled or run yet (CODE phase), check deferred to TEST.
 
 ### T-1452 · Memory 2: Ask Zephium uses what it found earlier in the chat
 - status: open
@@ -28879,6 +28881,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
 - final: Connects the loop, stop, undo, compaction and the privacy rules of a chat.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): In lookups.rs the mark 'older than a later change; look again before you rely on it' is too strong: after one moved mail the AI would list accounts and folders again, which is the fault to repair. Write instead: 'from before a later change: accounts, folder names and ids still hold, lists and counts may have changed', adjust its tests, and let the sentence in prompt::SYSTEM say the same: never look up accounts or folders again only because of this mark.
 
 ### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
 - status: claimed
