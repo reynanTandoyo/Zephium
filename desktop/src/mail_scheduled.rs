@@ -91,7 +91,7 @@ fn new_id() -> Result<String, MailError> {
 
 /// A time the person may choose: not in the past (a minute's slack for a
 /// slow click) and at most a year ahead.
-pub(super) fn time_ok(send_at: u32, now: i64) -> Option<i64> {
+pub(crate) fn time_ok(send_at: u32, now: i64) -> Option<i64> {
     let at = i64::from(send_at);
     (at >= now - 60 && at <= now + MAX_AHEAD_SECS).then_some(at.max(now))
 }
@@ -189,31 +189,42 @@ pub(crate) async fn mail_schedule_send(
 #[specta::specta]
 pub(crate) async fn mail_scheduled(caller: WebviewWindow) -> Reply<Vec<MailScheduledV1>> {
     let _permit = gate(&caller, "mail_scheduled")?;
+    scheduled_list(usize::MAX).await.map_err(Into::into)
+}
+
+/// The first `limit` scheduled messages, soonest first: the body of
+/// `mail_scheduled`, shared with the AI tool, which has passed its own admission.
+pub(super) async fn scheduled_list(limit: usize) -> Result<Vec<MailScheduledV1>, MailError> {
     let outcome = async {
         let records = db(|cache| cache.scheduled()).await?;
-        let mut out = Vec::with_capacity(records.len());
-        for record in records {
-            // One that no longer opens (its key is gone) is still listed, so it can be cancelled.
-            let (subject, to) = match open_draft(&record).await {
-                Ok(draft) => (draft.subject, draft.to),
-                Err(_) => (String::new(), Vec::new()),
-            };
-            out.push(MailScheduledV1 {
-                id: record.id,
-                account: record.account_id,
-                send_at: u32::try_from(record.send_at).unwrap_or(u32::MAX),
-                subject,
-                to,
-                attempts: record.attempts,
-                failure: record.failure.as_deref().and_then(error_from_code),
-                stopped: record.attempts >= MAX_ATTEMPTS,
-            });
+        let mut out = Vec::with_capacity(records.len().min(limit));
+        for record in records.into_iter().take(limit) {
+            out.push(listed(record).await);
         }
         Ok::<_, MailError>(out)
     }
     .await;
     log("scheduled", outcome.is_ok());
-    outcome.map_err(Into::into)
+    outcome
+}
+
+/// A scheduled message as the frame lists it. One that no longer opens (its
+/// key is gone) is still listed, so it can be cancelled.
+pub(super) async fn listed(record: ScheduledRecord) -> MailScheduledV1 {
+    let (subject, to) = match open_draft(&record).await {
+        Ok(draft) => (draft.subject, draft.to),
+        Err(_) => (String::new(), Vec::new()),
+    };
+    MailScheduledV1 {
+        id: record.id,
+        account: record.account_id,
+        send_at: u32::try_from(record.send_at).unwrap_or(u32::MAX),
+        subject,
+        to,
+        attempts: record.attempts,
+        failure: record.failure.as_deref().and_then(error_from_code),
+        stopped: record.attempts >= MAX_ATTEMPTS,
+    }
 }
 
 /// The whole scheduled message, to open it in the composer. It stays
@@ -239,6 +250,19 @@ pub(crate) async fn mail_scheduled_draft(caller: WebviewWindow, id: String) -> R
 #[specta::specta]
 pub(crate) async fn mail_reschedule(caller: WebviewWindow, id: String, send_at: u32) -> Reply<()> {
     let _permit = gate(&caller, "mail_reschedule")?;
+    let app = caller.app_handle().clone();
+    reschedule_message(&app, id, send_at)
+        .await
+        .map_err(Into::into)
+}
+
+/// The body of `mail_reschedule`, shared with the AI tool, which has passed its
+/// own admission.
+pub(super) async fn reschedule_message(
+    app: &tauri::AppHandle,
+    id: String,
+    send_at: u32,
+) -> Result<(), MailError> {
     let outcome = async {
         let at = time_ok(send_at, now_secs()).ok_or(MailError::InvalidInput)?;
         if busy_sending(&id) {
@@ -251,13 +275,13 @@ pub(crate) async fn mail_reschedule(caller: WebviewWindow, id: String, send_at: 
         if !db(move |cache| cache.reschedule(&id, at)).await? {
             return Err(MailError::NotFound);
         }
-        changed(caller.app_handle(), &record.account_id);
+        changed(app, &record.account_id);
         wake().notify_one();
         Ok(())
     }
     .await;
     log("reschedule", outcome.is_ok());
-    outcome.map_err(Into::into)
+    outcome
 }
 
 /// Cancels a scheduled message: it is removed and never sent. One being sent
@@ -266,6 +290,16 @@ pub(crate) async fn mail_reschedule(caller: WebviewWindow, id: String, send_at: 
 #[specta::specta]
 pub(crate) async fn mail_cancel_scheduled(caller: WebviewWindow, id: String) -> Reply<()> {
     let _permit = gate(&caller, "mail_cancel_scheduled")?;
+    let app = caller.app_handle().clone();
+    cancel_scheduled_message(&app, id).await.map_err(Into::into)
+}
+
+/// The body of `mail_cancel_scheduled`, shared with the AI tool, which has
+/// passed its own admission.
+pub(super) async fn cancel_scheduled_message(
+    app: &tauri::AppHandle,
+    id: String,
+) -> Result<(), MailError> {
     let outcome = async {
         if busy_sending(&id) {
             return Err(MailError::Busy);
@@ -277,12 +311,12 @@ pub(crate) async fn mail_cancel_scheduled(caller: WebviewWindow, id: String) -> 
         if !db(move |cache| cache.unschedule(&id)).await? {
             return Err(MailError::NotFound);
         }
-        changed(caller.app_handle(), &record.account_id);
+        changed(app, &record.account_id);
         Ok(())
     }
     .await;
     log("cancel_scheduled", outcome.is_ok());
-    outcome.map_err(Into::into)
+    outcome
 }
 
 /// Sends one due message. Its row is removed only after the server took it.

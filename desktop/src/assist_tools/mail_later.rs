@@ -5,6 +5,12 @@
 //! without a Message-ID in its stored headers cannot be snoozed; the answer
 //! names it. The Mail gates (private window, `mail.enabled`) come first, in the
 //! preview and in the run.
+//!
+//! `mail_scheduled`, `mail_reschedule` and `mail_cancel_scheduled` (T-1356) list
+//! and change mail that is sent later. The list has up to 50 messages; a change
+//! takes one id and its card shows the recipients, subject and time, never the
+//! text. Cancelling removes the message for good, so it is a change only because
+//! the person's own draft is what it removes (T-1356 brief).
 
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
@@ -23,16 +29,26 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 
 use super::common::{join_bounded, one_line, spec};
 use super::mail_read::{id_text_ok, mail_gate, parse_ref, refusal_of};
-use crate::mail::ask_later::{ask_snooze, ask_snoozed, ask_unsnooze, AskSnoozed};
+use crate::mail::ask_later::{
+    ask_cancel_scheduled, ask_reschedule, ask_scheduled, ask_scheduled_one, ask_snooze,
+    ask_snoozed, ask_unsnooze, AskSnoozed,
+};
+use crate::mail::scheduled::{time_ok, MailScheduledV1};
+use crate::mail::MailAddressV1;
 use crate::mcp_server::tools::mail::in_parts;
 
 const SNOOZE: &str = "mail_snooze";
 const UNSNOOZE: &str = "mail_unsnooze";
 const SNOOZED: &str = "mail_snoozed";
+const SCHEDULED: &str = "mail_scheduled";
+const RESCHEDULE: &str = "mail_reschedule";
+const CANCEL_SCHEDULED: &str = "mail_cancel_scheduled";
 /// Most messages one call names, and most the list shows.
 const MAX_ITEMS: usize = 50;
 /// Most bytes of one snoozed id: account, `:` and Message-ID.
 const MAX_ID: usize = 1_040;
+/// Most bytes of one scheduled id: `s` and 24 hex digits today.
+const MAX_SCHEDULED_ID: usize = 64;
 /// The length of `YYYY-MM-DDTHH:MM`.
 const UNTIL_LEN: usize = 16;
 /// The furthest ahead, in seconds.
@@ -55,6 +71,24 @@ pub(super) const ROWS: &[Row] = &[
         group: "mail_look",
         action: "snoozed",
         inner: "mail_snoozed",
+        outside: true,
+    },
+    Row {
+        group: "mail_look",
+        action: "scheduled",
+        inner: "mail_scheduled",
+        outside: true,
+    },
+    Row {
+        group: "mail_manage",
+        action: "reschedule",
+        inner: "mail_reschedule",
+        outside: true,
+    },
+    Row {
+        group: "mail_manage",
+        action: "cancel_scheduled",
+        inner: "mail_cancel_scheduled",
         outside: true,
     },
 ];
@@ -82,10 +116,22 @@ enum Plan {
     /// Account and Message-ID of each message, duplicates merged.
     Unsnooze(Vec<(String, String)>),
     List,
+    ScheduledList,
+    /// One scheduled message, moved to `send_at` (Unix seconds); `text` is the
+    /// local time as given.
+    Reschedule {
+        id: String,
+        send_at: u32,
+        text: String,
+    },
+    CancelScheduled {
+        id: String,
+    },
 }
 
-/// `YYYY-MM-DDTHH:MM` in `zone`, between a minute and a year after `now`.
-fn until_of(text: &str, zone: &TimeZone, now: i64) -> Option<u32> {
+/// `YYYY-MM-DDTHH:MM` as the Unix second it names in `zone`; `None` for any
+/// other shape or a time that does not exist.
+fn local_secs(text: &str, zone: &TimeZone) -> Option<i64> {
     let shape = text.len() == UNTIL_LEN
         && text.bytes().enumerate().all(|(index, byte)| match index {
             4 | 7 => byte == b'-',
@@ -96,16 +142,44 @@ fn until_of(text: &str, zone: &TimeZone, now: i64) -> Option<u32> {
     if !shape {
         return None;
     }
-    let at = text
-        .parse::<DateTime>()
-        .ok()?
-        .to_zoned(zone.clone())
-        .ok()?
-        .timestamp()
-        .as_second();
+    Some(
+        text.parse::<DateTime>()
+            .ok()?
+            .to_zoned(zone.clone())
+            .ok()?
+            .timestamp()
+            .as_second(),
+    )
+}
+
+/// `YYYY-MM-DDTHH:MM` in `zone`, between a minute and a year after `now`.
+fn until_of(text: &str, zone: &TimeZone, now: i64) -> Option<u32> {
+    let at = local_secs(text, zone)?;
     (at >= now + 60 && at <= now + MAX_AHEAD)
         .then(|| u32::try_from(at).ok())
         .flatten()
+}
+
+/// `YYYY-MM-DDTHH:MM` in `zone` for a Unix second; empty when out of range.
+fn local_time(secs: i64, zone: &TimeZone) -> String {
+    Timestamp::from_second(secs)
+        .map(|at| {
+            at.to_zoned(zone.clone())
+                .strftime("%Y-%m-%dT%H:%M")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
+/// The id of one scheduled message: letters and digits, bounded.
+fn scheduled_id(args: &Value) -> Result<String, ToolRefusal> {
+    args.get("id")
+        .and_then(Value::as_str)
+        .filter(|id| {
+            id_text_ok(id, MAX_SCHEDULED_ID) && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+        .map(str::to_owned)
+        .ok_or(ToolRefusal::Argument("id"))
 }
 
 fn list_arg<'a>(args: &'a Value, key: &'static str) -> Result<&'a Vec<Value>, ToolRefusal> {
@@ -120,7 +194,9 @@ fn plan(tool: &str, args: &Value, zone: &TimeZone, now: i64) -> Result<Plan, Too
     let allowed: &[&str] = match tool {
         SNOOZE => &["refs", "until"],
         UNSNOOZE => &["ids"],
-        SNOOZED => &[],
+        SNOOZED | SCHEDULED => &[],
+        RESCHEDULE => &["id", "send_at"],
+        CANCEL_SCHEDULED => &["id"],
         _ => return Err(ToolRefusal::Invalid),
     };
     if !only_keys(args, allowed) {
@@ -161,7 +237,29 @@ fn plan(tool: &str, args: &Value, zone: &TimeZone, now: i64) -> Result<Plan, Too
             }
             Plan::Unsnooze(ids)
         }
-        _ => Plan::List,
+        RESCHEDULE => {
+            let id = scheduled_id(args)?;
+            let text = args
+                .get("send_at")
+                .and_then(Value::as_str)
+                .ok_or(ToolRefusal::Argument("send_at"))?;
+            // The same check as the Mail command: not in the past, a year at most.
+            let send_at = local_secs(text, zone)
+                .and_then(|at| u32::try_from(at).ok())
+                .filter(|at| time_ok(*at, now).is_some())
+                .ok_or(ToolRefusal::Argument("send_at"))?;
+            Plan::Reschedule {
+                id,
+                send_at,
+                text: text.to_owned(),
+            }
+        }
+        CANCEL_SCHEDULED => Plan::CancelScheduled {
+            id: scheduled_id(args)?,
+        },
+        SCHEDULED => Plan::ScheduledList,
+        SNOOZED => Plan::List,
+        _ => return Err(ToolRefusal::Invalid),
     })
 }
 
@@ -190,12 +288,16 @@ fn live_check(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
     )
 }
 
-/// Counts and the time, never a subject or a sender.
+/// Counts and the time, never a subject or a sender. A change of one scheduled
+/// message has its own card ([`scheduled_card`]).
 fn card(plan: &Plan) -> ToolPreview {
     let (label, count, until) = match plan {
         Plan::Snooze { refs, text, .. } => ("Snooze mail", refs.len(), Some(text)),
         Plan::Unsnooze(ids) => ("End snooze", ids.len(), None),
         Plan::List => ("List snoozed mail", 0, None),
+        Plan::ScheduledList => ("List scheduled mail", 0, None),
+        Plan::Reschedule { text, .. } => ("Move scheduled mail", 1, Some(text)),
+        Plan::CancelScheduled { .. } => ("Cancel scheduled mail", 1, None),
     };
     let mut rows = Vec::new();
     if count > 0 {
@@ -209,6 +311,44 @@ fn card(plan: &Plan) -> ToolPreview {
         rows,
         body: None,
         items: u32::try_from(count).unwrap_or(u32::MAX),
+    }
+}
+
+/// The card of a change to one scheduled message: its recipients, subject and
+/// time. The subject is the header, never the text of the mail.
+fn scheduled_card(plan: &Plan, found: &MailScheduledV1, zone: &TimeZone) -> ToolPreview {
+    let time = match plan {
+        Plan::Reschedule { text, .. } => text.clone(),
+        _ => local_time(i64::from(found.send_at), zone),
+    };
+    ToolPreview {
+        label: card(plan).label,
+        rows: vec![
+            ("Recipient".to_owned(), addresses(&found.to)),
+            ("Subject".to_owned(), subject_text(&found.subject)),
+            ("Time".to_owned(), time.replace('T', " ")),
+        ],
+        body: None,
+        items: 1,
+    }
+}
+
+/// The addresses of the To line, comma-separated and bounded.
+fn addresses(to: &[MailAddressV1]) -> String {
+    if to.is_empty() {
+        return "(none in To)".to_owned();
+    }
+    let joined: Vec<&str> = to.iter().map(|address| address.email.as_str()).collect();
+    one_line(&joined.join(", "), 300)
+}
+
+/// The subject on one line, or a plain word when it has none.
+fn subject_text(subject: &str) -> String {
+    let text = one_line(subject, 200);
+    if text.is_empty() {
+        "(no subject)".to_owned()
+    } else {
+        text
     }
 }
 
@@ -247,19 +387,26 @@ fn snoozed_text(done: usize, without: &[String], rest_not_done: bool) -> String 
 
 /// One line per snoozed message; `id` is what `mail_unsnooze` takes.
 fn line(entry: &AskSnoozed, zone: &TimeZone) -> String {
-    let until = Timestamp::from_second(i64::from(entry.until))
-        .map(|at| {
-            at.to_zoned(zone.clone())
-                .strftime("%Y-%m-%dT%H:%M")
-                .to_string()
-        })
-        .unwrap_or_default();
+    let until = local_time(i64::from(entry.until), zone);
     format!(
         "id={}:{} | until {until} | {} | {}",
         entry.account,
         entry.message_id,
         one_line(&entry.from, 100),
         one_line(&entry.subject, 150)
+    )
+}
+
+/// One line per scheduled message; `id` is what `mail_reschedule` and
+/// `mail_cancel_scheduled` take.
+fn scheduled_line(entry: &MailScheduledV1, zone: &TimeZone) -> String {
+    format!(
+        "id={} | account={} | to {} | subject {} | at {}",
+        entry.id,
+        entry.account,
+        addresses(&entry.to),
+        subject_text(&entry.subject),
+        local_time(i64::from(entry.send_at), zone)
     )
 }
 
@@ -345,6 +492,37 @@ async fn run_plan(
                 join_bounded(&lines)
             }))
         }
+        Plan::ScheduledList => {
+            let zone = TimeZone::system();
+            let lines: Vec<String> = ask_scheduled(MAX_ITEMS)
+                .await
+                .map_err(refusal_of)?
+                .iter()
+                .map(|entry| scheduled_line(entry, &zone))
+                .collect();
+            Ok(answer(if lines.is_empty() {
+                "No scheduled mail.".to_owned()
+            } else {
+                join_bounded(&lines)
+            }))
+        }
+        Plan::Reschedule { id, send_at, text } => {
+            ask_reschedule(app, id.clone(), *send_at)
+                .await
+                .map_err(refusal_of)?;
+            Ok(answer(format!(
+                "Done: the scheduled mail is now set for {}.",
+                text.replace('T', " ")
+            )))
+        }
+        Plan::CancelScheduled { id } => {
+            ask_cancel_scheduled(app, id.clone())
+                .await
+                .map_err(refusal_of)?;
+            Ok(answer(
+                "Done: the scheduled mail was cancelled and will not be sent.".to_owned(),
+            ))
+        }
     }
 }
 
@@ -395,6 +573,33 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             Source::Mail,
             Risk::ReadPrivate,
         ),
+        spec(
+            SCHEDULED,
+            "List up to 50 emails still waiting to be sent later, soonest first.",
+            json!({}),
+            &[],
+            Source::Mail,
+            Risk::ReadPrivate,
+        ),
+        spec(
+            RESCHEDULE,
+            "Move a scheduled email to a local time YYYY-MM-DDTHH:MM, at most a year ahead. Ids come from mail_scheduled.",
+            json!({
+                "id": {"type": "string", "maxLength": MAX_SCHEDULED_ID},
+                "send_at": {"type": "string", "maxLength": UNTIL_LEN}
+            }),
+            &["id", "send_at"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            CANCEL_SCHEDULED,
+            "Cancel a scheduled email: it is removed and never sent. Ids come from mail_scheduled.",
+            json!({"id": {"type": "string", "maxLength": MAX_SCHEDULED_ID}}),
+            &["id"],
+            Source::Mail,
+            Risk::Change,
+        ),
     ]
 }
 
@@ -407,7 +612,17 @@ impl AppTools for MailLaterTools {
         &'a self,
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
-        Box::pin(async move { Ok(card(&live_check(&request.name, &request.args)?)) })
+        Box::pin(async move {
+            let plan = live_check(&request.name, &request.args)?;
+            match &plan {
+                // The card names the scheduled mail, so it is read first.
+                Plan::Reschedule { id, .. } | Plan::CancelScheduled { id } => {
+                    let found = ask_scheduled_one(id).await.map_err(refusal_of)?;
+                    Ok(scheduled_card(&plan, &found, &TimeZone::system()))
+                }
+                _ => Ok(card(&plan)),
+            }
+        })
     }
 
     fn run<'a>(
@@ -516,5 +731,118 @@ mod tests {
         let text = snoozed_text(1, &["uid 7 in INBOX".to_owned()], false);
         assert!(text.contains("1 message(s) snoozed"));
         assert!(text.contains("uid 7 in INBOX"));
+    }
+
+    #[test]
+    fn a_scheduled_id_is_letters_and_digits_and_bounded() {
+        let long = "s".repeat(MAX_SCHEDULED_ID + 1);
+        for bad in ["", "s 1", "s1-2", "s1\n", long.as_str()] {
+            assert_eq!(
+                planned(CANCEL_SCHEDULED, json!({"id": bad})),
+                Err(ToolRefusal::Argument("id")),
+                "{bad}"
+            );
+        }
+        for args in [json!({}), json!({"id": 5})] {
+            assert_eq!(
+                planned(CANCEL_SCHEDULED, args),
+                Err(ToolRefusal::Argument("id"))
+            );
+        }
+        assert_eq!(
+            planned(CANCEL_SCHEDULED, json!({"id": "s1", "until": "x"})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            planned(CANCEL_SCHEDULED, json!({"id": "s0a1"})),
+            Ok(Plan::CancelScheduled {
+                id: "s0a1".to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn a_new_time_is_local_and_checked_by_time_ok() {
+        let at = |text: &str| planned(RESCHEDULE, json!({"id": "s0a1", "send_at": text}));
+        // 2027-01-02T09:00 UTC is one day and nine hours after NOW.
+        assert_eq!(
+            at("2027-01-02T09:00"),
+            Ok(Plan::Reschedule {
+                id: "s0a1".to_owned(),
+                send_at: 1_798_880_400,
+                text: "2027-01-02T09:00".to_owned(),
+            })
+        );
+        for bad in [
+            "2026-12-31T23:00",
+            "2028-06-01T00:00",
+            "2027-01-02 09:00",
+            "2027-01-02T09:00Z",
+            "tomorrow",
+            "",
+        ] {
+            assert_eq!(at(bad), Err(ToolRefusal::Argument("send_at")), "{bad}");
+        }
+        assert_eq!(
+            planned(RESCHEDULE, json!({"id": "s0a1"})),
+            Err(ToolRefusal::Argument("send_at"))
+        );
+        assert_eq!(
+            planned(RESCHEDULE, json!({"id": "s0a1", "send_at": 5})),
+            Err(ToolRefusal::Argument("send_at"))
+        );
+    }
+
+    #[test]
+    fn the_scheduled_list_takes_no_arguments_and_its_card_shows_no_text() {
+        assert_eq!(planned(SCHEDULED, json!({})), Ok(Plan::ScheduledList));
+        assert_eq!(
+            planned(SCHEDULED, json!({"limit": 1})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(card(&Plan::ScheduledList).items, 0);
+        let to = vec![
+            MailAddressV1 {
+                name: None,
+                email: "a@example.test".to_owned(),
+            },
+            MailAddressV1 {
+                name: Some("Bea".to_owned()),
+                email: "b@example.test".to_owned(),
+            },
+        ];
+        assert_eq!(addresses(&to), "a@example.test, b@example.test");
+        assert_eq!(addresses(&[]), "(none in To)");
+        assert_eq!(subject_text("  "), "(no subject)");
+        assert_eq!(subject_text("Hi\r\nthere"), "Hi there");
+        let found = MailScheduledV1 {
+            id: "s0a1".to_owned(),
+            account: "m1".to_owned(),
+            send_at: 1_798_880_400,
+            subject: "Hi".to_owned(),
+            to,
+            attempts: 0,
+            failure: None,
+            stopped: false,
+        };
+        let preview = scheduled_card(
+            &Plan::CancelScheduled {
+                id: "s0a1".to_owned(),
+            },
+            &found,
+            &TimeZone::UTC,
+        );
+        assert_eq!(preview.items, 1);
+        assert_eq!(
+            preview.rows,
+            vec![
+                (
+                    "Recipient".to_owned(),
+                    "a@example.test, b@example.test".to_owned()
+                ),
+                ("Subject".to_owned(), "Hi".to_owned()),
+                ("Time".to_owned(), "2027-01-02 09:00".to_owned()),
+            ]
+        );
     }
 }
