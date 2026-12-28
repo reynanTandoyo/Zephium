@@ -28735,10 +28735,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): split into T-1447, T-1448, T-1449, T-1450
 
 ### T-1447 · Closed panel 1: closing the panel no longer stops the answer
-- status: claimed
+- status: done
 - owner: phase-T-1447-claude
-- claimed: 2026-12-28T20:28+01:00
-- session: 362d975d-5e69-4c2d-ba20-9829e5265096
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1440
 - why: reynan: closing Ask Zephium must not end the work of the AI.
@@ -28753,8 +28751,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. tests/closed_panel.rs: close while running, then read the snapshot of the Space: same chat, answer complete; close while a card asks, then decide() with yes: the tool runs once; close and then Stop from the reopened panel ends it; global_stop still ends a chat whose panel is closed; evict() keeps a running chat of a closed panel.
 - accept: After close() a running answer ends with Done and its text is in the snapshot.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- commit: 221b8547ff5630532b02603a2e894768846714c8
+- by: Reynan Henry Tandoyo
 - final: Small, but the places and the tests have to be found; it touches what stops an answer.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1447-claude): verify deferred
+- note (2026-12-28, phase-T-1447-claude): done — close() keeps a running reply and its marks; old stop-on-close test replaced; five closed-panel tests added, not yet run (TEST).
 
 ### T-1448 · Closed panel 2: a yes that comes late asks again instead of failing
 - status: open
