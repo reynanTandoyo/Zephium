@@ -379,6 +379,7 @@ pub(crate) mod calls {
             ToolRefusal::Unavailable => "unavailable",
             ToolRefusal::TooLarge => "too_large",
             ToolRefusal::PersonPicksFile => "person_picks_file",
+            ToolRefusal::Because(_) => "not_possible",
         }
     }
 

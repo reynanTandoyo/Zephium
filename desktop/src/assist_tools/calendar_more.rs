@@ -256,6 +256,16 @@ fn own_organizer(event: &Event, own: &str) -> bool {
     })
 }
 
+const MEETING: ToolRefusal = ToolRefusal::Because(
+    "This is a meeting with guests or of another organizer, so it cannot be copied or moved. Nothing was changed.",
+);
+const SERIES_MOVE: ToolRefusal = ToolRefusal::Because(
+    "A repeating event cannot be moved to another calendar, only copied. Nothing was changed.",
+);
+const SERIES_COPY: ToolRefusal = ToolRefusal::Because(
+    "The dates of this repeating event follow no single rule, so it cannot be copied. Nothing was changed.",
+);
+
 /// The draft of the new event made from the stored `parts` of a uid. An event
 /// with guests or another person as organizer belongs to its calendar. A series
 /// is not moved; its copy keeps the rule but not the changes to single dates.
@@ -275,15 +285,15 @@ fn transfer_draft(
         .flat_map(|part| std::iter::once(part).chain(part.overrides.iter()))
         .any(|event| !own_organizer(event, own));
     if has_guests(&parts) || foreign {
-        return Err(ToolRefusal::Argument("uid"));
+        return Err(MEETING);
     }
     let series = repeats(&parts);
     if series && tool == MOVE {
-        return Err(ToolRefusal::Argument("uid"));
+        return Err(SERIES_MOVE);
     }
     let event = parts.pop().ok_or(ToolRefusal::NotFound)?;
     if series && (event.rrule.is_none() || !event.rdates.is_empty()) {
-        return Err(ToolRefusal::Argument("uid"));
+        return Err(SERIES_COPY);
     }
     let mut draft = draft_of_event(&event)?;
     draft.rrule.clone_from(&event.rrule);
@@ -1589,16 +1599,10 @@ mod tests {
         );
         let mut guests = event();
         guests.attendees = vec![person("a@example.com", None, PartStat::Accepted)];
-        assert_eq!(
-            draft(COPY, guests, None).err(),
-            Some(ToolRefusal::Argument("uid"))
-        );
+        assert_eq!(draft(COPY, guests, None).err(), Some(MEETING));
         let mut series = event();
         series.rrule = Some("FREQ=WEEKLY;BYDAY=MO".to_owned());
-        assert_eq!(
-            draft(MOVE, series.clone(), None).err(),
-            Some(ToolRefusal::Argument("uid"))
-        );
+        assert_eq!(draft(MOVE, series.clone(), None).err(), Some(SERIES_MOVE));
         let copy = draft(COPY, series, Some("2026-12-08T08:00")).unwrap();
         assert_eq!(copy.rrule.as_deref(), Some("FREQ=WEEKLY;BYDAY=TU"));
     }

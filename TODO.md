@@ -28457,10 +28457,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1430-claude): done — calendar_copy/move now accept events organized by the account address or a Google group calendar; other organizers and guests are still refused; test added, not yet run
 
 ### T-1431 · Outside AI apps: deleting a mail draft offers no Undo in the activity list
-- status: claimed
+- status: done
 - owner: phase-T-1431-claude
-- claimed: 2026-12-28T11:04+01:00
-- session: a02a6848-f124-4a8e-a856-54dfcb6ae472
 - priority: P2 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: Ask Zephium offers Undo for the same action.
@@ -28472,7 +28470,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Store the moved mail like the other mail moves.
 - accept: A test turns the MovedMail of a deleted draft into an undo that moves it back.
 - verify: cargo test -p zephium-desktop --lib --locked mcp_server::undo
+- commit: 7352a78e90cdb967910fdc4bb9562212884bbaef
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1431-claude): verify deferred
+- note (2026-12-28, phase-T-1431-claude): done — undo::tabs now turns a MovedMail action (deleted draft) into the stored Undo; test added, runs in TEST
 
 ### T-1432 · Google Calendar: after one date of a series was changed, changing the whole series fails until the next sync
 - status: done
@@ -28555,10 +28557,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1435-claude): done — Opening Calendar moved Ask from the tool column to the sheet; the old session closed the Space and stopped the reply. A busy session now closes after 3 s unless a new panel follows the Space. Not tried live; no new test (test file outside the brief).
 
 ### T-1436 · AI: marking a mail as spam in an account without a spam folder says 'not available on this computer'
-- status: claimed
+- status: done
 - owner: phase-T-1436-claude
-- claimed: 2026-12-28T11:04+01:00
-- session: 5be10bcf-3e21-4588-8264-d7a62ef5c6ff
 - priority: P2 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: The person cannot tell what to do.
@@ -28570,13 +28570,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: 1. Spam or archive in an account without such a folder answers: 'This account has no spam folder (or archive folder), so nothing was moved.' 2. calendar_more.rs, left over from T-1430: a refused copy or move names its reason instead of 'the argument uid is missing or not valid': a repeating event cannot be moved to another calendar, only copied; a meeting with guests or of another organizer cannot be copied or moved. Nothing else in calendar_more.rs changes.
 - accept: Tests show the text for spam, for archive, for a series that should be moved and for a meeting with guests; nothing is changed in any of these cases.
 - verify: cargo test -p zephium-desktop --lib --locked assist_tools
+- commit: 79d816a7fd7c1e026223913eee9b46fe958d9804
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1436-claude): verify deferred
+- note (2026-12-28, phase-T-1436-claude): done — mail_junk without a Junk folder now answers in words what to do (mail_org.rs failed_text + test); tests not run in CODE, rustfmt check clean
+- note (2026-12-28, reynan-claude): Finished by the orchestrator: the same words for a missing archive folder and the reasons of a refused copy or move (ToolRefusal::Because).
 
 ### T-1437 · Undo: say why it was refused, and tell when a bookmark came back in the top folder
-- status: open
-- owner: —
-- priority: P3 · difficulty: 2 · type: feature · area: ai-apps
-- milestone: T-1427
+- status: blocked
+- owner: reynan-claude
+- claimed: 2026-12-28T11:17+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
+- priority: P3 · difficulty: 3 · type: feature · area: ai-apps
 - why: Now the button just does nothing.
 - summary: Reasons: the event changed since, the mail is gone, the bookmark's folder no longer exists.
 - final: One bug fix in one place; writing out every step costs more than the fix.
@@ -28586,6 +28592,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A refused Undo shows its reason in Ask Zephium and in the activity list.
 - verify: cargo test -p zephium-desktop --lib --locked undo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): blocked — Larger than written: about 18 functions of the undo executor, two IPC answers, the panel, the activity list and 13 languages. A refused Undo already says that it did not work. Not a fault of the live test; kept for later.
 
 ## Done
 

@@ -807,10 +807,7 @@ async fn name_occurrences(api: &Api<'_>, items: &mut [Item]) {
         let Item::Event { event, .. } = item else {
             continue;
         };
-        if event.recurrence_id.is_none()
-            || !event.summary.is_empty()
-            || sent.contains(&event.uid)
-        {
+        if event.recurrence_id.is_none() || !event.summary.is_empty() || sent.contains(&event.uid) {
             continue;
         }
         if !read.contains_key(&event.uid) {

@@ -1128,10 +1128,7 @@ async fn a_graph_series_sent_stripped_is_named_from_the_series_read_once() {
     assert!(rig.http.url(before + 1).ends_with("/me/events/s1"));
     assert_eq!(
         summaries(&rig, "2026-01-12T00:00:00Z", "2026-01-22T00:00:00Z"),
-        [
-            "Weekly 2026-01-13T09:00:00Z",
-            "Weekly 2026-01-20T09:00:00Z"
-        ]
+        ["Weekly 2026-01-13T09:00:00Z", "Weekly 2026-01-20T09:00:00Z"]
     );
 }
 

@@ -131,6 +131,8 @@ pub enum ToolRefusal {
     TooLarge,
     /// A file field: only the person picks the file.
     PersonPicksFile,
+    /// The thing exists, but this cannot be done with it; the text says why.
+    Because(&'static str),
 }
 
 impl ToolRefusal {
@@ -145,6 +147,7 @@ impl ToolRefusal {
                 "The argument `{name}` is missing or not valid. Check the schema and call again."
             ))
             }
+            Self::Because(why) => why,
             Self::NotFound => "What this call names was not found.",
             Self::Unavailable => "This tool is not available on this computer right now.",
             Self::TooLarge => "The result is too large to return.",
@@ -166,6 +169,7 @@ again; wait_text with the file name works."
             Self::Unavailable => "unavailable",
             Self::TooLarge => "too_large",
             Self::PersonPicksFile => "person_picks_file",
+            Self::Because(_) => "not_possible",
         }
     }
 }

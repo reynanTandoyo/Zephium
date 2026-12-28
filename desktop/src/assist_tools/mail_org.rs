@@ -44,8 +44,9 @@ const RESTORE: &str = "mail_restore";
 const COPY: &str = "mail_copy";
 /// The answer when a message to delete for good is not in Trash yet.
 const NOT_IN_TRASH: &str = "Only mail in Trash can be deleted for good, so nothing was deleted. Move it with mail_trash first, then list the Trash folder.";
-/// The answer when the account has no folder to put spam in.
-const NO_JUNK_FOLDER: &str = "This account has no spam (Junk) folder, so these messages were not marked as spam. To put them aside, move them to a folder with mail_move or to Trash with mail_trash. A spam folder made in the mail provider's settings can be used after the next sync.";
+/// The answers when the account has no folder to put spam in or to archive to.
+const NO_JUNK_FOLDER: &str = "This account has no spam (Junk) folder, so these messages were not marked as spam. They can be moved to another folder or to Trash instead.";
+const NO_ARCHIVE_FOLDER: &str = "This account has no Archive folder, so these messages were not archived. They can be moved to another folder instead.";
 /// Most messages one call names.
 const MAX_REFS: usize = 500;
 /// Most messages one delete for good names.
@@ -717,23 +718,25 @@ async fn organize_run(
     })
 }
 
-/// The answer after a part failed. A missing spam folder is said in words.
-/// Nothing was done: else the refusal itself. Some was done: say how many, so
-/// the model does not repeat them.
+/// The answer after a part failed. A missing spam or archive folder is said in
+/// words. Nothing was done: else the refusal itself. Some was done: say how many,
+/// so the model does not repeat them.
 fn failed_text(
     action: &AskOrg,
     error: crate::mail::MailErrorV1,
     done: usize,
 ) -> Result<String, ToolRefusal> {
-    let no_junk = *action == AskOrg::Junk && error == crate::mail::MailErrorV1::Unsupported;
-    match (done, no_junk) {
-        (0, true) => Ok(NO_JUNK_FOLDER.to_owned()),
-        (0, false) => Err(organize_refusal(error)),
-        (_, true) => Ok(format!(
-            "{}; the rest was not done. {NO_JUNK_FOLDER}",
-            done_text(done)
-        )),
-        (_, false) => Ok(format!("{}; the rest was not done.", done_text(done))),
+    let missing = match action {
+        AskOrg::Junk => Some(NO_JUNK_FOLDER),
+        AskOrg::Archive => Some(NO_ARCHIVE_FOLDER),
+        _ => None,
+    }
+    .filter(|_| error == crate::mail::MailErrorV1::Unsupported);
+    match (done, missing) {
+        (0, Some(why)) => Err(ToolRefusal::Because(why)),
+        (0, None) => Err(organize_refusal(error)),
+        (_, Some(why)) => Ok(format!("{}; the rest was not done. {why}", done_text(done))),
+        (_, None) => Ok(format!("{}; the rest was not done.", done_text(done))),
     }
 }
 
@@ -1198,11 +1201,11 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_spam_folder_is_said_in_words() {
+    fn a_missing_spam_or_archive_folder_is_said_in_words() {
         use crate::mail::MailErrorV1 as E;
         assert_eq!(
             failed_text(&AskOrg::Junk, E::Unsupported, 0),
-            Ok(NO_JUNK_FOLDER.to_owned())
+            Err(ToolRefusal::Because(NO_JUNK_FOLDER))
         );
         assert_eq!(
             failed_text(&AskOrg::Junk, E::Unsupported, 2),
@@ -1212,7 +1215,7 @@ mod tests {
         );
         assert_eq!(
             failed_text(&AskOrg::Archive, E::Unsupported, 0),
-            Err(ToolRefusal::Unavailable)
+            Err(ToolRefusal::Because(NO_ARCHIVE_FOLDER))
         );
         assert_eq!(
             failed_text(&AskOrg::Junk, E::NotFound, 0),
