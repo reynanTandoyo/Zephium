@@ -9,6 +9,7 @@ use std::time::Instant;
 use serde_json::Value;
 use zephium_core::work::model::WorkModelToolCall;
 use zephium_ipc::page_assist::*;
+use zephium_mcp::server::limits::Amount;
 use zephium_page_assist::prompt;
 use zephium_page_assist::text;
 
@@ -122,6 +123,9 @@ fn failed_card(spec: &ToolSpec, refusal: ToolRefusal) -> Option<PageAssistBlockV
 /// The row of a finished card that names its undo record.
 const UNDO_ROW: &str = "undo_id";
 
+/// The row of a card that asks because of the amount limit.
+const TOTAL_ROW: &str = "Total in the last hour";
+
 /// Records `action` and returns its id. Focusing a tab goes back to the tab the
 /// person had in front; without one there is nothing to go back to.
 fn record(reply: &Reply, request: &ToolRequest, action: UndoAction) -> Option<String> {
@@ -216,19 +220,33 @@ pub(super) async fn run(
         name: spec.def.name.clone(),
         args,
     };
-    let preview = match tools.preview(&request).await {
+    let mut preview = match tools.preview(&request).await {
         Ok(preview) => preview,
         Err(refusal) => return Some(refuse(reply, text, &spec, refusal)),
     };
+    // A call that changes nothing is never counted and never asks for it.
+    let items = usize::try_from(preview.items).unwrap_or(usize::MAX);
+    let amounts = reply.service.amounts();
+    let mut over_limit = false;
+    if items > 0 {
+        if let Amount::Ask { total } = amounts.check(&reply.conversation, items, Instant::now()) {
+            over_limit = true;
+            preview.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 1);
+            preview.rows.push((TOTAL_ROW.to_owned(), total.to_string()));
+        }
+    }
     let Some(asking) = card(&spec, Some(&preview), PageAssistToolStateV1::Asking) else {
         return Some(refuse(reply, text, &spec, ToolRefusal::Invalid));
     };
-    let verdict = permission::decide(&reply.service.permission_inputs(
-        &reply.conversation,
-        spec.source,
-        spec.risk,
-        spec.def.name == "mail_send",
-    ));
+    let verdict = permission::decide(&permission::Inputs {
+        over_limit,
+        ..reply.service.permission_inputs(
+            &reply.conversation,
+            spec.source,
+            spec.risk,
+            spec.def.name == "mail_send",
+        )
+    });
     let (block, verdict_name) = match verdict {
         Verdict::Run => {
             let mut running = asking;
@@ -272,6 +290,10 @@ pub(super) async fn run(
                     return Some(Err(NOT_ALLOWED.to_owned()));
                 }
             }
+            if over_limit {
+                // The person saw the total: the hour starts again.
+                amounts.allowed(&reply.conversation, Instant::now());
+            }
             match kind {
                 Ask::MailNotice => {
                     if let Some(app) = reply.service.chat_app(&reply.conversation) {
@@ -298,6 +320,9 @@ pub(super) async fn run(
     };
     match tools.run(&request).await {
         Ok(output) => {
+            if items > 0 {
+                amounts.done(&reply.conversation, items, Instant::now());
+            }
             let content = app_tools::cut(&output.content, app_tools::MAX_RESULT_BYTES);
             let undo_id = output
                 .undo

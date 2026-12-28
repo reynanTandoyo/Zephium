@@ -4981,3 +4981,60 @@ async fn outward_and_mail_tool_diagnostics_log_categories_only() {
         );
     }
 }
+
+/// Sets how many things every following preview changes.
+fn set_items(tools: &FakeAppTools, items: u32) {
+    tools.preview.lock().unwrap().items = items;
+}
+
+#[tokio::test]
+async fn always_allow_still_asks_for_a_change_of_51_things() {
+    let h = harness(vec![tool("calendar_change", tool_args()), say("Done.")]);
+    let tools = fake_tools(&h);
+    set_items(&tools, 51);
+    set_mode(&h, "always_allow").await;
+    ask_in(&h, SPACE, TAB, "Change them all").await.unwrap();
+    let card = asking(&h, 0).await;
+    assert!(card
+        .rows
+        .iter()
+        .any(|row| row.label == "Total in the last hour" && row.value == "51"));
+    assert!(tools.runs().is_empty());
+    assert!(answer(&h, 0, PageAssistDecisionV1::Approve).await);
+    h.settle().await;
+    assert_eq!(tools.runs().len(), 1);
+}
+
+#[tokio::test]
+async fn the_fifth_call_of_50_asks_once_and_then_runs_on() {
+    let mut turns: Vec<Turn> = (0..6)
+        .map(|_| tool("calendar_change", tool_args()))
+        .collect();
+    turns.push(say("Done."));
+    let h = harness(turns);
+    let tools = fake_tools(&h);
+    set_items(&tools, 50);
+    set_mode(&h, "always_allow").await;
+    ask_in(&h, SPACE, TAB, "Change them all").await.unwrap();
+    let card = asking(&h, 4).await;
+    assert!(card.rows.iter().any(|row| row.value == "250"));
+    assert_eq!(tools.runs().len(), 4);
+    assert!(answer(&h, 4, PageAssistDecisionV1::Approve).await);
+    h.settle().await;
+    assert_eq!(tools.runs().len(), 6);
+}
+
+#[tokio::test]
+async fn a_change_of_no_items_never_asks_for_the_amount() {
+    let mut turns: Vec<Turn> = (0..6)
+        .map(|_| tool("calendar_change", tool_args()))
+        .collect();
+    turns.push(say("Done."));
+    let h = harness(turns);
+    let tools = fake_tools(&h);
+    set_items(&tools, 0);
+    set_mode(&h, "always_allow").await;
+    ask_in(&h, SPACE, TAB, "Change nothing").await.unwrap();
+    h.settle().await;
+    assert_eq!(tools.runs().len(), 6);
+}

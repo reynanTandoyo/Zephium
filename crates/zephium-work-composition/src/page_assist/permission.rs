@@ -10,9 +10,9 @@
 //! | 1 | Source Mail and no accepted Mail notice                   | ask for the Mail notice, even for a read            |
 //! | 2 | `Read`                                                    | run                                                 |
 //! | 3 | `ReadPrivate`                                             | run if the source was allowed in this chat or the mode is `always_allow`, else ask once for the source |
-//! | 4 | `Change`                                                  | run only in `always_allow` and an untainted chat, else ask |
+//! | 4 | `Change`                                                  | run only in `always_allow`, an untainted chat and within the amount limit, else ask |
 //! | 5 | `Destructive`                                             | always ask                                          |
-//! | 6 | `Outward`                                                 | ask, except `mail_send` with the send setting on, `always_allow` and an untainted chat |
+//! | 6 | `Outward`                                                 | ask, except `mail_send` with the send setting on, `always_allow`, an untainted chat and within the amount limit |
 //!
 //! A chat is tainted once any tool returned Mail text in it; `always_allow`
 //! then behaves as `always_ask` for changes and outward actions. A field that
@@ -75,6 +75,8 @@ pub struct Inputs {
     pub auto_send_email: bool,
     /// The tool is `mail_send`.
     pub is_mail_send: bool,
+    /// The call would change more than the amount limit lets through unasked.
+    pub over_limit: bool,
 }
 
 /// What the person is asked.
@@ -113,7 +115,7 @@ pub fn decide(i: &Inputs) -> Verdict {
             }
         }
         Risk::Change => {
-            if allow_all && !i.tainted {
+            if allow_all && !i.tainted && !i.over_limit {
                 Verdict::Run
             } else {
                 Verdict::Ask(Ask::Action)
@@ -121,7 +123,8 @@ pub fn decide(i: &Inputs) -> Verdict {
         }
         Risk::Destructive => Verdict::Ask(Ask::Action),
         Risk::Outward => {
-            if i.is_mail_send && i.auto_send_email && allow_all && !i.tainted {
+            let auto = i.is_mail_send && i.auto_send_email && allow_all;
+            if auto && !i.tainted && !i.over_limit {
                 Verdict::Run
             } else {
                 Verdict::Ask(Ask::Action)
@@ -155,7 +158,7 @@ impl AllowEntry {
 
 /// Evaluates `decide(i)` and applies per-session/per-site `allows` narrowing.
 /// Allow entries never widen past `Risk::Change` (never `Destructive` or `Outward`)
-/// and never override `tainted` or missing `mail_notice_accepted`.
+/// and never override `tainted`, `over_limit` or missing `mail_notice_accepted`.
 pub fn decide_with_allows(
     i: &Inputs,
     tool: &str,
@@ -166,7 +169,7 @@ pub fn decide_with_allows(
     if base != Verdict::Ask(Ask::Action) {
         return base;
     }
-    if i.risk != Risk::Change || i.tainted {
+    if i.risk != Risk::Change || i.tainted || i.over_limit {
         return base;
     }
     if allows
@@ -319,6 +322,7 @@ mod tests {
             mail_notice_accepted: true,
             auto_send_email: false,
             is_mail_send: false,
+            over_limit: false,
         }
     }
 
@@ -335,10 +339,14 @@ mod tests {
             (Risk::ReadPrivate, true, _) => Verdict::Run,
             (Risk::ReadPrivate, false, _) if i.source_allowed => Verdict::Run,
             (Risk::ReadPrivate, false, _) => Verdict::Ask(Ask::Source),
-            (Risk::Change, true, false) => Verdict::Run,
+            (Risk::Change, true, false) if !i.over_limit => Verdict::Run,
             (Risk::Change, _, _) => Verdict::Ask(Ask::Action),
             (Risk::Destructive, _, _) => Verdict::Ask(Ask::Action),
-            (Risk::Outward, true, false) if i.is_mail_send && i.auto_send_email => Verdict::Run,
+            (Risk::Outward, true, false)
+                if i.is_mail_send && i.auto_send_email && !i.over_limit =>
+            {
+                Verdict::Run
+            }
             (Risk::Outward, _, _) => Verdict::Ask(Ask::Action),
         }
     }
@@ -355,7 +363,7 @@ mod tests {
                             for mail_notice_accepted in flag {
                                 for auto_send_email in flag {
                                     for is_mail_send in flag {
-                                        let i = Inputs {
+                                        let mut i = Inputs {
                                             mode,
                                             source,
                                             risk,
@@ -364,9 +372,13 @@ mod tests {
                                             mail_notice_accepted,
                                             auto_send_email,
                                             is_mail_send,
+                                            over_limit: false,
                                         };
-                                        assert_eq!(decide(&i), expected(&i), "{i:?}");
-                                        cases += 1;
+                                        for over_limit in flag {
+                                            i.over_limit = over_limit;
+                                            assert_eq!(decide(&i), expected(&i), "{i:?}");
+                                            cases += 1;
+                                        }
                                     }
                                 }
                             }
@@ -375,7 +387,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(cases, 2 * 2 * 5 * 2 * 2 * 2 * 2 * 2);
+        assert_eq!(cases, 2 * 2 * 5 * 2 * 2 * 2 * 2 * 2 * 2);
     }
 
     #[test]
@@ -469,6 +481,27 @@ mod tests {
         assert_eq!(decide(&i), Verdict::Run);
         let allow = inputs(Mode::AlwaysAllow, Source::Notes, Risk::ReadPrivate);
         assert_eq!(decide(&allow), Verdict::Run);
+    }
+
+    #[test]
+    fn over_the_amount_limit_a_change_and_an_auto_send_ask() {
+        let mut change = inputs(Mode::AlwaysAllow, Source::Calendar, Risk::Change);
+        change.over_limit = true;
+        assert_eq!(decide(&change), Verdict::Ask(Ask::Action));
+        let allows = [AllowEntry {
+            tool: "calendar_change".into(),
+            source: Source::Calendar,
+            site: None,
+        }];
+        assert_eq!(
+            decide_with_allows(&change, "calendar_change", None, &allows),
+            Verdict::Ask(Ask::Action)
+        );
+        let mut send = inputs(Mode::AlwaysAllow, Source::Mail, Risk::Outward);
+        send.is_mail_send = true;
+        send.auto_send_email = true;
+        send.over_limit = true;
+        assert_eq!(decide(&send), Verdict::Ask(Ask::Action));
     }
 
     #[test]

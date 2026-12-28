@@ -32,6 +32,7 @@ use zephium_core::ids::ProfileId;
 use zephium_core::ports::store::MAX_CHAT_TITLE_BYTES;
 use zephium_core::work::model::WorkModelReasoning;
 use zephium_ipc::page_assist::*;
+use zephium_mcp::server::limits::AmountLimiter;
 use zephium_page_assist::citations::CitationBook;
 use zephium_page_assist::conversation::Conversation;
 use zephium_page_assist::outline::Outline;
@@ -462,6 +463,8 @@ struct Shared {
     sessions: OnceLock<Arc<dyn session_port::SessionStore>>,
     /// The app tools, set once after construction; none until then.
     app_tools: OnceLock<Arc<dyn app_tools::AppTools>>,
+    /// What each chat changed in the last hour. Memory only.
+    amounts: AmountLimiter,
 }
 
 /// The assistant's service.
@@ -550,6 +553,7 @@ impl PageAssist {
                 ports,
                 sessions: OnceLock::new(),
                 app_tools: OnceLock::new(),
+                amounts: AmountLimiter::new(),
             }),
         }
     }
@@ -2071,6 +2075,7 @@ impl PageAssist {
                     .is_some_and(|(app, _)| state.mail_notice.contains(app)),
                 auto_send_email,
                 is_mail_send,
+                over_limit: false,
             },
             None => permission::Inputs {
                 mode: permission::Mode::AlwaysAsk,
@@ -2081,8 +2086,14 @@ impl PageAssist {
                 mail_notice_accepted: false,
                 auto_send_email: false,
                 is_mail_send,
+                over_limit: false,
             },
         }
+    }
+
+    /// The amount limit, keyed by chat id.
+    pub(crate) fn amounts(&self) -> &AmountLimiter {
+        &self.shared.amounts
     }
 
     /// The AI app the chat's latest reply started with, when one did.
@@ -2423,6 +2434,7 @@ impl PageAssist {
         let from_old_table = self.ports().conversations.delete(&profile, conversation);
         let deleted = from_sessions || from_old_table || from_memory;
         if deleted {
+            self.amounts().forget(conversation);
             self.ports().chat_meta.forget(&profile, conversation);
             self.emit_tabs(profile);
         }

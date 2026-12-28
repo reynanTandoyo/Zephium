@@ -6,7 +6,7 @@ license.workspace = true
 
 [features]
 default = []
-durable-runtime = ["native-work", "dep:serde_json", "dep:sha2", "dep:zephium-core", "dep:zephium-ipc", "zephium-app/work-runtime", "dep:tokio", "dep:zephium-page-assist"]
+durable-runtime = ["native-work", "dep:serde_json", "dep:sha2", "dep:zephium-core", "dep:zephium-ipc", "zephium-app/work-runtime", "dep:tokio", "dep:zephium-page-assist", "dep:zephium-mcp"]
 native-work = ["dep:zephium-app", "dep:zephium-engine", "dep:zephium-store", "dep:zephium-agent-controller", "dep:zephium-agent-provider-transport", "dep:zephium-agentic"]
 macos-work = ["native-work"]
 public-qualification = [
@@ -33,6 +33,7 @@ serde_json = { workspace = true, optional = true }
 sha2 = { version = "=0.10.9", optional = true }
 zephium-ipc = { workspace = true, optional = true }
 zephium-page-assist = { workspace = true, optional = true }
+zephium-mcp = { path = "../zephium-mcp", version = "=0.1.0", features = ["server"], optional = true }
 tokio = { workspace = true, optional = true, features = ["time"] }
 zephium-app = { workspace = true, optional = true, features = ["work-execution"] }
 zephium-engine = { workspace = true, optional = true, features = ["agentic-browser"] }
