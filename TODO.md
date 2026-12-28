@@ -27060,8 +27060,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1387, T-1388
 
 ### T-1387 · 60 everyday requests 1: write the list and prepare the test data
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: ai-apps
 - milestone: T-1290
 - why: A tool that exists can still be one the AI does not find.
@@ -27075,12 +27075,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Every action marked as needed in the coverage list appears at least once.
 - accept: The file loads and covers all needed actions.
 - verify: node --check scripts/fork/live/checklists/ai-coverage.mjs
+- verified: 2026-12-28
+- commit: 0de8e4e0d
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, reynan-claude): done — 60 requests: 45 for Ask Zephium, 15 for an outside app, with test data and clean-up. The test tabs got titles of their own after the first run, because Ask Zephium sees only the host and title of a tab.
 
 ### T-1388 · 60 everyday requests 2: run them in the installed app
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-28T10:50+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · type: chore · area: ai-apps
 - milestone: T-1290
 - why: Only this shows whether the AI really can do it.
