@@ -5167,6 +5167,7 @@
   "ask2_tool_done": "Fertig",
   "ask2_tool_declined": "Nicht erlaubt",
   "ask2_tool_refused": "Abgelehnt",
+  "ask2_tool_again": "Deine Antwort kam nach mehr als 2 Minuten. Bitte noch einmal bestätigen.",
   "ask2_tool_failed": "Hat nicht funktioniert",
   "ask2_tool_source_prompt": "Soll Zephium auf deine {source} zugreifen?",
   "ask2_tool_mail_notice": "Soll {app} auf deine E-Mails zugreifen?",

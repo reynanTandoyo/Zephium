@@ -452,3 +452,19 @@ test("only a call that names an undo record offers Undo, also when it stopped ha
   await userEvent.click(button("Undo"));
   expect(undoCommand).toHaveBeenCalledExactlyOnceWith("space-1", "conversation", "undo-8");
 });
+
+test("a yes that came too late asks again: the buttons work and the card says why", async () => {
+  const screen = await mount();
+  const again = "You answered after more than 2 minutes. Please confirm again.";
+  await button("Send").click();
+  await expect.element(button("Send")).toBeDisabled();
+  expect(screen.container.textContent).not.toContain(again);
+  // Rust shows the same card anew, still asking.
+  await screen.rerender({ block: card() });
+  await expect.element(button("Send")).toBeEnabled();
+  expect(screen.container.textContent).toContain(again);
+  await button("Send").click();
+  expect(decideCommand).toHaveBeenCalledTimes(2);
+  await screen.rerender({ block: card({ state: "running" }) });
+  await expect.poll(() => screen.container.textContent).not.toContain(again);
+});

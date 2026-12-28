@@ -5167,6 +5167,7 @@
   "ask2_tool_done": "完了",
   "ask2_tool_declined": "許可されていません",
   "ask2_tool_refused": "拒否されました",
+  "ask2_tool_again": "2分以上経ってからの回答でした。もう一度確認してください。",
   "ask2_tool_failed": "うまくいきませんでした",
   "ask2_tool_source_prompt": "Zephium に {source} の読み取りを許可しますか？",
   "ask2_tool_mail_notice": "{app} にメールの読み取りを許可しますか？",

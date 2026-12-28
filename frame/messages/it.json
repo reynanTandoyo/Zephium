@@ -5167,6 +5167,7 @@
   "ask2_tool_done": "Fatto",
   "ask2_tool_declined": "Non consentito",
   "ask2_tool_refused": "Rifiutato",
+  "ask2_tool_again": "Hai risposto dopo più di 2 minuti. Conferma di nuovo.",
   "ask2_tool_failed": "Non ha funzionato",
   "ask2_tool_source_prompt": "Consentire a Zephium di leggere i tuoi {source}?",
   "ask2_tool_mail_notice": "Consentire a {app} di leggere la tua posta?",

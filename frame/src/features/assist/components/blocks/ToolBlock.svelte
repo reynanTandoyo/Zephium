@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import * as m from "$shared/i18n/messages";
   import { commands } from "$shared/ipc/bindings";
   import Button from "$shared/ui/Button";
@@ -91,12 +92,16 @@
 
   // One click sends one decision. The buttons stay off until Rust's next state
   // for this block; only a decision that never reached Rust brings them back.
+  // A yes that came too late is answered with a new card in the same state
+  // (T-1448), so the effect follows the card itself, not only its state.
   let answered = $state(false);
+  let askedAgain = $state(false);
   let notSent = $state(false);
   let undoing = $state(false);
   let undone = $state(false);
   $effect(() => {
-    void block.tool.state;
+    const { state } = block.tool;
+    askedAgain = untrack(() => answered) && state === "asking";
     answered = false;
     notSent = false;
     undoing = false;
@@ -193,7 +198,8 @@
     {/if}
   </div>
   <div class="notice-slot">
-    {#if notSent}<p class="notice" role="alert">{m.assist_decision_failed()}</p>{/if}
+    {#if notSent}<p class="notice" role="alert">{m.assist_decision_failed()}</p>
+    {:else if askedAgain}<p class="notice" role="status">{m.ask2_tool_again()}</p>{/if}
   </div>
 </section>
 

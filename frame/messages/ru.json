@@ -5167,6 +5167,7 @@
   "ask2_tool_done": "Готово",
   "ask2_tool_declined": "Не разрешено",
   "ask2_tool_refused": "Отклонено",
+  "ask2_tool_again": "Вы ответили спустя более 2 минут. Подтвердите ещё раз.",
   "ask2_tool_failed": "Не сработало",
   "ask2_tool_source_prompt": "Разрешить Zephium читать ваши {source}?",
   "ask2_tool_mail_notice": "Разрешить {app} читать вашу почту?",

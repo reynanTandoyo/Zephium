@@ -5167,6 +5167,7 @@
   "ask2_tool_done": "완료",
   "ask2_tool_declined": "허용되지 않음",
   "ask2_tool_refused": "거부됨",
+  "ask2_tool_again": "2분이 지난 후에 답했습니다. 다시 확인해 주세요.",
   "ask2_tool_failed": "실패함",
   "ask2_tool_source_prompt": "Zephium이 {source}을(를) 읽도록 허용할까요?",
   "ask2_tool_mail_notice": "{app}이(가) 메일을 읽도록 허용할까요?",

@@ -5167,6 +5167,7 @@
   "ask2_tool_done": "Tamamlandı",
   "ask2_tool_declined": "İzin verilmedi",
   "ask2_tool_refused": "Reddedildi",
+  "ask2_tool_again": "2 dakikadan uzun süre sonra yanıtladınız. Lütfen tekrar onaylayın.",
   "ask2_tool_failed": "Çalışmadı",
   "ask2_tool_source_prompt": "Zephium'un {source} öğelerinizi okumasına izin verilsin mi?",
   "ask2_tool_mail_notice": "{app} e-postanızı okuyabilsin mi?",

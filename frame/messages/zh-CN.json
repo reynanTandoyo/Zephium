@@ -5167,6 +5167,7 @@
   "ask2_tool_done": "完成",
   "ask2_tool_declined": "未获允许",
   "ask2_tool_refused": "已拒绝",
+  "ask2_tool_again": "您在超过 2 分钟后才回答。请再次确认。",
   "ask2_tool_failed": "未能完成",
   "ask2_tool_source_prompt": "允许 Zephium 读取你的{source}吗？",
   "ask2_tool_mail_notice": "允许 {app} 读取你的邮件吗？",
