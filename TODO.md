@@ -26851,15 +26851,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1341, T-1342, T-1343, T-1344, T-1345, T-1346, T-1347, T-1348
 
 ### T-1341 · AI safeguard 1: every card knows how many things it changes
-- status: claimed
+- status: done
 - owner: phase-T-1341-claude
-- claimed: 2026-12-28T01:14+01:00
-- session: 6a86a87d-ae8b-4e4c-94ca-268d27dd5b46
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1292
 - why: The amount limit needs a number.
 - summary: ToolPreview gets the number of items; the present tools fill it.
-- files: crates/zephium-work-composition/src/page_assist/app_tools.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/notes.rs,desktop/src/assist_tools/tasks.rs,desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/browser.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tools/invitation.rs
+- files: crates/zephium-work-composition/src/page_assist/app_tools.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/calendar_write.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/notes.rs,desktop/src/assist_tools/tasks.rs,desktop/src/assist_tools/settings.rs,desktop/src/assist_tools/browser.rs,desktop/src/mcp_server/tools/mail.rs,desktop/src/mcp_server/tools/mail_write.rs,desktop/src/mcp_server/tools/invitation.rs,crates/zephium-work-composition/src/page_assist/tests.rs,desktop/src/assist_tools/calendar_read.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/assist_tools/pdf.rs,desktop/src/assist_tools/sandbox.rs,desktop/src/mcp_server/tools/browse.rs,desktop/src/mcp_server/tools/browse_act.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. ToolPreview: `pub items: u32`, default 0. Reads stay 0.
@@ -26867,8 +26865,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. contract test: every tool that is not a look tool has a preview with items of at least 1; test the pure check or plan functions.
 - accept: Every changing call carries its number.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 1a829324e58e1c478953955c9990662639c7cb7a
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1341-claude): verify deferred
+- note (2026-12-28, phase-T-1341-claude): done — Every ToolPreview has items: mail calls count their messages, every other change counts 1, looks count 0; Risk::is_look added; each family has a test over its change tools. Seven files outside the list got one-line or test-only mechanical edits (page_assist tests.rs, calendar_read.rs, mail_send.rs, pdf.rs, sandbox.rs, mcp browse.rs, browse_act.rs). rustfmt --check is clean; cargo test and clippy were not run in CODE, the land check runs them. macOS not run (fork-only Windows build).
 
 ### T-1342 · AI safeguard 2: the amount limit
 - status: done
@@ -26934,6 +26936,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, reynan-claude): Orchestrator: an outside app can send several calls at the same moment. check() and done() are two steps, so ten calls of 50 could all pass check() before one is counted. Count the items of a call in the same locked step that lets it pass (for example a method in limits.rs that checks and records together, add that file to your list), and take them back only when the run changed nothing. Add a test with several calls that are checked before any of them has finished: together they never pass 200 without a question.
 
 ### T-1345 · AI safeguard 5: up to 500 mails in one call, in parts, with Stop
 - status: open
