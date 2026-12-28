@@ -152,23 +152,23 @@ fn id_arg(args: &Value, key: &'static str, max: usize) -> Result<Option<String>,
 
 /// When a new event takes place.
 #[derive(Clone, Debug, Eq, PartialEq)]
-enum When {
+pub(super) enum When {
     Timed { start: DateTime, end: DateTime },
     AllDay(Date),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct CreateArgs {
-    title: String,
-    when: When,
-    calendar: Option<String>,
-    location: String,
-    notes: String,
-    reminder: Option<u32>,
-    repeat: Option<CalendarRecurrenceV1>,
+pub(super) struct CreateArgs {
+    pub(super) title: String,
+    pub(super) when: When,
+    pub(super) calendar: Option<String>,
+    pub(super) location: String,
+    pub(super) notes: String,
+    pub(super) reminder: Option<u32>,
+    pub(super) repeat: Option<CalendarRecurrenceV1>,
 }
 
-fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal> {
+pub(super) fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, ToolRefusal> {
     // `attendees`, `rrule` and every other unknown key end here.
     if !only_keys(
         args,
@@ -257,7 +257,7 @@ fn wall_text(dt: DateTime) -> String {
     dt.strftime("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
-fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraftV1 {
+pub(super) fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraftV1 {
     let (start, end, all_day, tzid) = match &args.when {
         When::Timed { start, end } => (
             wall_text(*start),
@@ -294,16 +294,16 @@ fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraf
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Scope {
+pub(super) enum Scope {
     One,
     All,
 }
 
 /// Which dates of a repeating event a call is about.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct Asked {
-    scope: Option<Scope>,
-    date: Option<Date>,
+pub(super) struct Asked {
+    pub(super) scope: Option<Scope>,
+    pub(super) date: Option<Date>,
 }
 
 fn parse_asked(args: &Value) -> Result<Asked, ToolRefusal> {
@@ -329,7 +329,7 @@ fn parse_asked(args: &Value) -> Result<Asked, ToolRefusal> {
 
 /// What an update or a deletion works on.
 #[derive(Debug)]
-enum Target {
+pub(super) enum Target {
     /// An event that does not repeat.
     Single(Event),
     /// One date of a series.
@@ -353,7 +353,7 @@ impl Target {
 
 /// The target among the stored `parts` of a uid. `moves` is true when the call
 /// gives new times, which for a series need the date they are meant for.
-fn target_of(
+pub(super) fn target_of(
     parts: Vec<Event>,
     asked: Asked,
     moves: bool,
@@ -405,7 +405,7 @@ fn target_of(
 }
 
 /// The draft an update writes: of the event, of the one date, or of the series.
-fn target_draft(
+pub(super) fn target_draft(
     target: &Target,
     update: &UpdateArgs,
     viewer: &TimeZone,
@@ -474,7 +474,7 @@ fn series_draft(
 }
 
 /// The "Dates" row of a card.
-fn dates_text(target: &Target) -> Option<String> {
+pub(super) fn dates_text(target: &Target) -> Option<String> {
     match target {
         Target::Single(_) => None,
         Target::One { date, .. } => Some(format!("1 date: {date}")),
@@ -483,15 +483,15 @@ fn dates_text(target: &Target) -> Option<String> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct UpdateArgs {
-    asked: Asked,
-    uid: String,
-    calendar: String,
-    title: Option<String>,
-    start: Option<DateTime>,
-    end: Option<DateTime>,
-    location: Option<String>,
-    notes: Option<String>,
+pub(super) struct UpdateArgs {
+    pub(super) asked: Asked,
+    pub(super) uid: String,
+    pub(super) calendar: String,
+    pub(super) title: Option<String>,
+    pub(super) start: Option<DateTime>,
+    pub(super) end: Option<DateTime>,
+    pub(super) location: Option<String>,
+    pub(super) notes: Option<String>,
 }
 
 fn parse_target(args: &Value) -> Result<(String, String), ToolRefusal> {
@@ -507,6 +507,21 @@ fn parse_target(args: &Value) -> Result<(String, String), ToolRefusal> {
 }
 
 fn parse_update(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
+    let update = parse_changes(args)?;
+    if update.title.is_none()
+        && update.start.is_none()
+        && update.end.is_none()
+        && update.location.is_none()
+        && update.notes.is_none()
+    {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(update)
+}
+
+/// The arguments of an update, which may change no field: a meeting may change
+/// its guests only.
+pub(super) fn parse_changes(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
     if !only_keys(
         args,
         &[
@@ -548,14 +563,6 @@ fn parse_update(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
         location: text_arg(args, "location", MAX_LOCATION)?.map(|t| one_line(&t, MAX_LOCATION)),
         notes: text_arg(args, "notes", MAX_NOTES)?,
     };
-    if update.title.is_none()
-        && update.start.is_none()
-        && update.end.is_none()
-        && update.location.is_none()
-        && update.notes.is_none()
-    {
-        return Err(ToolRefusal::Invalid);
-    }
     Ok(update)
 }
 
@@ -567,7 +574,7 @@ pub(super) fn parse_delete(args: &Value) -> Result<(String, String), ToolRefusal
 }
 
 /// The names of the fields an update changes, for the card.
-fn change_names(update: &UpdateArgs) -> String {
+pub(super) fn change_names(update: &UpdateArgs) -> String {
     let mut names = Vec::new();
     if update.title.is_some() {
         names.push("title");
@@ -856,7 +863,7 @@ pub(super) fn check(tool: &str, args: &Value, zone: &TimeZone) -> Result<(), Too
     }
 }
 
-fn when_text(when: &When) -> String {
+pub(super) fn when_text(when: &When) -> String {
     match when {
         When::Timed { start, end } => format!(
             "{} - {}",
@@ -911,7 +918,7 @@ fn failed_line(op: &str, kind: Option<CalendarAccountKindV1>, error: CalendarErr
 }
 
 /// Logs a failed write of `calendar` and gives the refusal of it.
-fn write_failed(
+pub(super) fn write_failed(
     service: &zephium_calendar::service::CalendarService,
     op: &str,
     calendar: &zephium_calendar::api::CalendarV1,
@@ -940,7 +947,7 @@ impl CalendarWriteTools {
     }
 
     /// The writable calendar named, or the first writable visible one.
-    fn calendar_for(
+    pub(super) fn calendar_for(
         service: &zephium_calendar::service::CalendarService,
         wanted: Option<&str>,
     ) -> Result<zephium_calendar::api::CalendarV1, ToolRefusal> {
@@ -959,7 +966,7 @@ impl CalendarWriteTools {
     }
 
     /// The stored parts of `uid` in `calendar`.
-    fn parts(
+    pub(super) fn parts(
         service: &zephium_calendar::service::CalendarService,
         calendar: &str,
         uid: &str,
@@ -1088,7 +1095,7 @@ fn items_of(tool: &str) -> u32 {
 /// The time of an invitation as the person reads it. The calendar module
 /// writes a date, a wall clock time, or an instant ending in `Z`; an instant
 /// is shown in `zone`. A text in no such form is shown as it comes.
-fn invitation_when(start: &str, end: &str, zone: &TimeZone) -> String {
+pub(super) fn invitation_when(start: &str, end: &str, zone: &TimeZone) -> String {
     if let (Some(first), Some(after)) = (parse_day(start), parse_day(end)) {
         // The end of an all-day event is the day after its last one.
         return match after.yesterday() {

@@ -94,7 +94,7 @@ fn address_ok(address: &str) -> bool {
     zephium_mail::model::email_ok(address)
 }
 
-fn address_list(
+pub(super) fn address_list(
     args: &Value,
     key: &'static str,
     required: bool,

@@ -1,13 +1,49 @@
-//! Tools for events with guests (`docs/fork-ai-tools.md`). No tool yet: every name is
-//! refused.
+//! Tools for events with guests (`docs/fork-ai-tools.md`, T-1369):
+//! `calendar_invite` and `calendar_change_meeting`. Both write through the same
+//! service calls as the event editor of the window, so the account's server
+//! sends the invitations. Only events the person organises are changed.
 
+use std::sync::Arc;
+
+use serde_json::{json, Map, Value};
+use zephium_calendar::api::{CalendarAccountKindV1, CalendarEventDraftV1, CalendarV1};
+use zephium_calendar::jiff::tz::TimeZone;
+use zephium_calendar::model::Event;
+use zephium_calendar::service::CalendarService;
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
-    AppTools, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
+    only_keys, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
-pub(super) const ROWS: &[Row] = &[];
+use super::calendar_series::{first_dates, repeat_schema, repeat_words};
+use super::calendar_write::{
+    change_names, create_draft, dates_text, invitation_when, parse_changes, parse_create,
+    target_draft, target_of, when_text, write_failed, CalendarWriteTools, CreateArgs, Scope,
+    Target, UpdateArgs, MAX_UID,
+};
+use super::common::{feature_gate, one_line, private_now, spec};
+use super::mail_send::address_list;
+
+const INVITE: &str = "calendar_invite";
+const CHANGE: &str = "calendar_change_meeting";
+/// Most guests of a meeting; the card lists every one.
+const MAX_GUESTS: usize = 20;
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "calendar_invite",
+        action: "create",
+        inner: "calendar_invite",
+        outside: true,
+    },
+    Row {
+        group: "calendar_invite",
+        action: "change",
+        inner: "calendar_change_meeting",
+        outside: true,
+    },
+];
 
 pub(crate) struct CalendarGuestsTools {
     app: tauri::AppHandle,
@@ -19,8 +55,388 @@ impl CalendarGuestsTools {
     }
 }
 
+// -- pure parts --------------------------------------------------------------
+
+/// The guests of a call, each checked as a recipient of `mail_send` and listed
+/// once, in lower case. `None` when the argument is absent and not required.
+fn guests_arg(args: &Value, required: bool) -> Result<Option<Vec<String>>, ToolRefusal> {
+    if !required && matches!(args.get("guests"), None | Some(Value::Null)) {
+        return Ok(None);
+    }
+    let mut guests: Vec<String> = Vec::new();
+    for address in address_list(args, "guests", true)? {
+        let address = address.to_lowercase();
+        if !guests.contains(&address) {
+            guests.push(address);
+        }
+    }
+    Ok(Some(guests))
+}
+
+#[derive(Debug)]
+struct InviteArgs {
+    event: CreateArgs,
+    guests: Vec<String>,
+    online: bool,
+}
+
+fn parse_invite(args: &Value, zone: &TimeZone) -> Result<InviteArgs, ToolRefusal> {
+    let Some(object) = args.as_object() else {
+        return Err(ToolRefusal::Invalid);
+    };
+    let online = match args.get("online") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(online)) => *online,
+        Some(_) => return Err(ToolRefusal::Argument("online")),
+    };
+    let guests = guests_arg(args, true)?.ok_or(ToolRefusal::Argument("guests"))?;
+    // The rest is the event of `calendar_create`, which refuses unknown keys.
+    let mut event: Map<String, Value> = object.clone();
+    event.remove("guests");
+    event.remove("online");
+    Ok(InviteArgs {
+        event: parse_create(&Value::Object(event), zone)?,
+        guests,
+        online,
+    })
+}
+
+#[derive(Debug)]
+struct ChangeArgs {
+    update: UpdateArgs,
+    guests: Option<Vec<String>>,
+}
+
+fn parse_change(args: &Value) -> Result<ChangeArgs, ToolRefusal> {
+    let Some(object) = args.as_object() else {
+        return Err(ToolRefusal::Invalid);
+    };
+    if !only_keys(
+        args,
+        &[
+            "uid", "calendar", "title", "start", "end", "location", "notes", "guests", "scope",
+            "date",
+        ],
+    ) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let guests = guests_arg(args, false)?;
+    let mut rest = object.clone();
+    rest.remove("guests");
+    let update = parse_changes(&Value::Object(rest))?;
+    if guests.is_none() && change_names(&update).is_empty() {
+        return Err(ToolRefusal::Invalid);
+    }
+    // Guests belong to the whole series.
+    if guests.is_some() && update.asked.scope == Some(Scope::One) {
+        return Err(ToolRefusal::Argument("guests"));
+    }
+    Ok(ChangeArgs { update, guests })
+}
+
+/// Validates the arguments against `zone`; no gate, no service.
+pub(super) fn check(tool: &str, args: &Value, zone: &TimeZone) -> Result<(), ToolRefusal> {
+    match tool {
+        INVITE => parse_invite(args, zone).map(|_| ()),
+        CHANGE => parse_change(args).map(|_| ()),
+        _ => Err(ToolRefusal::Invalid),
+    }
+}
+
+fn invite_draft(invite: &InviteArgs, zone_name: Option<&str>) -> CalendarEventDraftV1 {
+    let mut draft = create_draft(&invite.event, zone_name);
+    draft.attendees = Some(invite.guests.clone());
+    draft.online_meeting = invite.online.then_some(true);
+    draft
+}
+
+/// The rule of the event editor: guests are the organizer's to change, so an
+/// event is changed only without an organizer or with `own` as its organizer.
+fn organised_by(parts: &[Event], own: &str) -> bool {
+    parts
+        .iter()
+        .flat_map(|part| std::iter::once(part).chain(part.overrides.iter()))
+        .filter_map(|event| event.organizer.as_ref())
+        .all(|organizer| !own.is_empty() && organizer.email.eq_ignore_ascii_case(own))
+}
+
+/// The guests stored on any part, each once, without the organizer.
+fn stored_guests(parts: &[Event], own: &str) -> Vec<String> {
+    let mut guests: Vec<String> = Vec::new();
+    for person in parts
+        .iter()
+        .flat_map(|part| std::iter::once(part).chain(part.overrides.iter()))
+        .flat_map(|event| event.attendees.iter())
+    {
+        let address = person.email.to_lowercase();
+        if !address.eq_ignore_ascii_case(own) && !guests.contains(&address) {
+            guests.push(address);
+        }
+    }
+    guests
+}
+
+/// A change of a meeting, ready to show and to write.
+#[derive(Debug)]
+struct Plan {
+    target: Target,
+    draft: CalendarEventDraftV1,
+    /// The guests after the change.
+    guests: Vec<String>,
+    removed: Vec<String>,
+}
+
+fn plan_change(
+    mut parts: Vec<Event>,
+    change: &ChangeArgs,
+    own: &str,
+    zone: &TimeZone,
+) -> Result<Plan, ToolRefusal> {
+    if parts.is_empty() {
+        return Err(ToolRefusal::NotFound);
+    }
+    if !organised_by(&parts, own) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let before = stored_guests(&parts, own);
+    let guests = change.guests.clone().unwrap_or_else(|| before.clone());
+    // An event without guests is `calendar_update`'s; a card never cuts a list.
+    if guests.is_empty() || guests.len() > MAX_GUESTS {
+        return Err(ToolRefusal::Invalid);
+    }
+    let removed = before
+        .into_iter()
+        .filter(|address| !guests.contains(address))
+        .collect();
+    // The draft carries no guests, so the service keeps the stored ones; the
+    // copies without them pass the checks of an event without guests.
+    for part in &mut parts {
+        part.attendees.clear();
+        for item in &mut part.overrides {
+            item.attendees.clear();
+        }
+    }
+    let update = &change.update;
+    let moves = update.start.is_some() || update.end.is_some();
+    let target = target_of(parts, update.asked, moves, zone)?;
+    if change.guests.is_some() && matches!(target, Target::One { .. }) {
+        return Err(ToolRefusal::Argument("guests"));
+    }
+    let mut draft = target_draft(&target, update, zone)?;
+    draft.attendees.clone_from(&change.guests);
+    Ok(Plan {
+        target,
+        draft,
+        guests,
+        removed,
+    })
+}
+
+/// Who sends the invitation for a calendar of this kind of account.
+fn sends_text(kind: CalendarAccountKindV1) -> &'static str {
+    match kind {
+        CalendarAccountKindV1::Google => "Yes, Google sends it to the guests",
+        CalendarAccountKindV1::Microsoft => "Yes, Microsoft sends it to the guests",
+        _ => "Yes, if the calendar server sends invitations",
+    }
+}
+
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    Vec::new()
+    let local = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM"});
+    let guests = json!({
+        "type": "array",
+        "items": {"type": "string", "maxLength": 254},
+        "maxItems": MAX_GUESTS
+    });
+    let date = json!({"type": "string", "maxLength": 10, "description": "YYYY-MM-DD"});
+    let title = json!({"type": "string", "maxLength": 200});
+    let location = json!({"type": "string", "maxLength": 200});
+    let notes = json!({"type": "string", "maxLength": 2000});
+    let calendar = json!({"type": "string", "maxLength": 64});
+    vec![
+        spec(
+            INVITE,
+            "Create a meeting and invite guests. Give start and end, or date for all day. online adds a video call (Google, Microsoft).",
+            json!({
+                "title": title.clone(),
+                "start": local.clone(),
+                "end": local.clone(),
+                "date": date.clone(),
+                "guests": guests.clone(),
+                "online": {"type": "boolean"},
+                "calendar": calendar.clone(),
+                "location": location.clone(),
+                "notes": notes.clone(),
+                "reminder_minutes": {"type": "integer", "maximum": 60},
+                "repeat": repeat_schema()
+            }),
+            &["title", "guests"],
+            Source::Calendar,
+            Risk::Outward,
+        ),
+        spec(
+            CHANGE,
+            "Change a meeting the person organises; guests are told. guests replaces the list. A repeating one needs scope, and date for one or for new times.",
+            json!({
+                "uid": {"type": "string", "maxLength": MAX_UID},
+                "calendar": calendar,
+                "title": title,
+                "start": local.clone(),
+                "end": local,
+                "location": location,
+                "notes": notes,
+                "guests": guests,
+                "scope": {"type": "string", "enum": ["one", "all"]},
+                "date": date
+            }),
+            &["uid", "calendar"],
+            Source::Calendar,
+            Risk::Outward,
+        ),
+    ]
+}
+
+// -- the calendar module -----------------------------------------------------
+
+/// The kind and the signed-in address of the account of `calendar`.
+fn account_of(
+    service: &CalendarService,
+    calendar: &CalendarV1,
+) -> Result<(CalendarAccountKindV1, String), ToolRefusal> {
+    service
+        .accounts()
+        .into_iter()
+        .find(|account| account.id == calendar.account_id)
+        .map(|account| (account.kind, account.username.unwrap_or_default()))
+        .ok_or(ToolRefusal::NotFound)
+}
+
+/// A new meeting with its calendar and the kind of its account.
+fn planned_invite(
+    service: &CalendarService,
+    args: &Value,
+    zone: &TimeZone,
+) -> Result<(InviteArgs, CalendarV1, CalendarAccountKindV1), ToolRefusal> {
+    let invite = parse_invite(args, zone)?;
+    let calendar = CalendarWriteTools::calendar_for(service, invite.event.calendar.as_deref())?;
+    let (kind, _) = account_of(service, &calendar)?;
+    // Only Google and Microsoft can make a call.
+    if invite.online
+        && !matches!(
+            kind,
+            CalendarAccountKindV1::Google | CalendarAccountKindV1::Microsoft
+        )
+    {
+        return Err(ToolRefusal::Argument("online"));
+    }
+    Ok((invite, calendar, kind))
+}
+
+fn planned_change(
+    service: &CalendarService,
+    args: &Value,
+    zone: &TimeZone,
+) -> Result<(ChangeArgs, CalendarV1, CalendarAccountKindV1, Plan), ToolRefusal> {
+    let change = parse_change(args)?;
+    let calendar = CalendarWriteTools::calendar_for(service, Some(&change.update.calendar))?;
+    let (kind, own) = account_of(service, &calendar)?;
+    let parts = CalendarWriteTools::parts(service, &calendar.id, &change.update.uid);
+    let plan = plan_change(parts, &change, &own, zone)?;
+    Ok((change, calendar, kind, plan))
+}
+
+impl CalendarGuestsTools {
+    fn gate(&self) -> Result<(), ToolRefusal> {
+        private_now()?;
+        feature_gate(crate::calendar::ask_enabled())
+    }
+
+    fn service(&self) -> Result<Arc<CalendarService>, ToolRefusal> {
+        crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)
+    }
+
+    fn preview_of(
+        &self,
+        tool: &str,
+        args: &Value,
+        zone: &TimeZone,
+    ) -> Result<ToolPreview, ToolRefusal> {
+        let service = self.service()?;
+        let mut preview = ToolPreview {
+            items: 1,
+            ..ToolPreview::default()
+        };
+        let mut row = |name: &str, value: String| {
+            preview.rows.push((name.to_owned(), value));
+        };
+        let label = match tool {
+            INVITE => {
+                let (invite, calendar, kind) = planned_invite(&service, args, zone)?;
+                row("Title", invite.event.title.clone());
+                row("When", when_text(&invite.event.when));
+                row("Guests", invite.guests.join(", "));
+                row("Invitation", sends_text(kind).to_owned());
+                row("Calendar", one_line(&calendar.name, 100));
+                if invite.online {
+                    row("Video call", "Added".to_owned());
+                }
+                if let Some(rule) = &invite.event.repeat {
+                    row("Repeats", repeat_words(rule));
+                    row(
+                        "First dates",
+                        first_dates(&invite_draft(&invite, zone.iana_name()))?,
+                    );
+                }
+                "Invite guests to a meeting"
+            }
+            CHANGE => {
+                let (change, calendar, kind, plan) = planned_change(&service, args, zone)?;
+                let summary = match &plan.target {
+                    Target::Single(event) | Target::One { event, .. } => &event.summary,
+                    Target::All { master, .. } => &master.summary,
+                };
+                row("Title", one_line(summary, 100));
+                let mut when = invitation_when(&plan.draft.start, &plan.draft.end, zone);
+                if let Some(tzid) = &plan.draft.tzid {
+                    when = format!("{when} ({tzid})");
+                }
+                row("When", one_line(&when, 100));
+                row(
+                    "Guests",
+                    one_line(&plan.guests.join(", "), MAX_GUESTS * 256),
+                );
+                if !plan.removed.is_empty() {
+                    row("Removed", one_line(&plan.removed.join(", "), 100 * 256));
+                }
+                row("Invitation", sends_text(kind).to_owned());
+                row("Calendar", one_line(&calendar.name, 100));
+                let mut names = change_names(&change.update);
+                if change.guests.is_some() {
+                    if !names.is_empty() {
+                        names.push_str(", ");
+                    }
+                    names.push_str("guests");
+                }
+                row("Changes", names);
+                if let Some(dates) = dates_text(&plan.target) {
+                    row("Dates", dates);
+                }
+                let moves = change.update.start.is_some() || change.update.end.is_some();
+                if let Target::All { master, .. } = &plan.target {
+                    if moves && !(master.exdates.is_empty() && master.overrides.is_empty()) {
+                        row(
+                            "Also",
+                            "Earlier changes to single dates are dropped".to_owned(),
+                        );
+                    }
+                }
+                "Change a meeting with guests"
+            }
+            _ => return Err(ToolRefusal::Invalid),
+        };
+        preview.label = label.to_owned();
+        Ok(preview)
+    }
 }
 
 impl AppTools for CalendarGuestsTools {
@@ -32,15 +448,191 @@ impl AppTools for CalendarGuestsTools {
         &'a self,
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
-        let _ = (&self.app, request);
-        Box::pin(async { Err(ToolRefusal::Invalid) })
+        Box::pin(async move {
+            self.gate()?;
+            let zone = zephium_calendar::tz::viewer_zone();
+            check(&request.name, &request.args, &zone)?;
+            self.preview_of(&request.name, &request.args, &zone)
+        })
     }
 
     fn run<'a>(
         &'a self,
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
-        let _ = (&self.app, request);
-        Box::pin(async { Err(ToolRefusal::Invalid) })
+        Box::pin(async move {
+            self.gate()?;
+            let zone = zephium_calendar::tz::viewer_zone();
+            check(&request.name, &request.args, &zone)?;
+            let service = self.service()?;
+            let content = match request.name.as_str() {
+                INVITE => {
+                    let (invite, calendar, _) = planned_invite(&service, &request.args, &zone)?;
+                    let draft = invite_draft(&invite, zone.iana_name());
+                    service
+                        .create_event(&calendar.id, &draft)
+                        .await
+                        .map_err(|error| write_failed(&service, "invite", &calendar, error))?;
+                    "Meeting created and guests invited."
+                }
+                CHANGE => {
+                    let (change, calendar, _, plan) =
+                        planned_change(&service, &request.args, &zone)?;
+                    let uid = &change.update.uid;
+                    match &plan.target {
+                        Target::One { recurrence_id, .. } => {
+                            service
+                                .update_occurrence(&calendar.id, uid, recurrence_id, &plan.draft)
+                                .await
+                        }
+                        _ => service.update_event(&calendar.id, uid, &plan.draft).await,
+                    }
+                    .map_err(|error| write_failed(&service, "change_meeting", &calendar, error))?;
+                    "Meeting changed."
+                }
+                _ => return Err(ToolRefusal::Invalid),
+            };
+            crate::calendar::ask_changed(&self.app);
+            Ok(ToolOutput {
+                content: content.to_owned(),
+                undo: None,
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zephium_calendar::model::{EventStatus, EventTime, PartStat, Person, TimeKind};
+
+    const OWN: &str = "me@example.com";
+
+    fn invite(extra: Value) -> Value {
+        let mut args = json!({
+            "title": "Review",
+            "start": "2026-12-08T09:00",
+            "end": "2026-12-08T10:00",
+            "guests": ["Ann@example.com", "ann@example.com"]
+        });
+        for (key, value) in extra.as_object().cloned().unwrap_or_default() {
+            args[key] = value;
+        }
+        args
+    }
+
+    fn change(extra: Value) -> Value {
+        let mut args = json!({"uid": "uid-1", "calendar": "c1"});
+        for (key, value) in extra.as_object().cloned().unwrap_or_default() {
+            args[key] = value;
+        }
+        args
+    }
+
+    fn person(email: &str) -> Person {
+        Person {
+            email: email.to_owned(),
+            name: None,
+            partstat: PartStat::NeedsAction,
+        }
+    }
+
+    fn meeting(organizer: &str) -> Event {
+        let at = |text: &str| EventTime {
+            kind: TimeKind::Utc,
+            local: text.parse().unwrap(),
+        };
+        Event {
+            uid: "uid-1".to_owned(),
+            summary: "Review".to_owned(),
+            description: String::new(),
+            location: String::new(),
+            start: at("2026-12-08T09:00:00"),
+            end: at("2026-12-08T10:00:00"),
+            status: EventStatus::Confirmed,
+            kind: Default::default(),
+            organizer: Some(person(organizer)),
+            attendees: vec![person(OWN), person("ann@example.com")],
+            alarms: Vec::new(),
+            url: None,
+            sequence: 0,
+            rrule: None,
+            rdates: Vec::new(),
+            exdates: Vec::new(),
+            recurrence_id: None,
+            overrides: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_invitation_checks_every_guest_and_refuses_unknown_keys() {
+        let parsed = parse_invite(&invite(json!({"online": true})), &TimeZone::UTC).unwrap();
+        assert_eq!(parsed.guests, ["ann@example.com"]);
+        let draft = invite_draft(&parsed, Some("UTC"));
+        assert_eq!(draft.attendees, Some(parsed.guests.clone()));
+        assert_eq!(draft.online_meeting, Some(true));
+        let many: Vec<String> = (0..21).map(|n| format!("g{n}@example.com")).collect();
+        for bad in [
+            json!({"guests": null}),
+            json!({"guests": []}),
+            json!({"guests": ["ann"]}),
+            json!({"guests": ["Ann <ann@example.com>"]}),
+            json!({"guests": many}),
+        ] {
+            assert_eq!(
+                check(INVITE, &invite(bad), &TimeZone::UTC),
+                Err(ToolRefusal::Argument("guests"))
+            );
+        }
+        assert_eq!(
+            check(INVITE, &invite(json!({"online": "yes"})), &TimeZone::UTC),
+            Err(ToolRefusal::Argument("online"))
+        );
+        assert_eq!(
+            check(INVITE, &invite(json!({"bcc": []})), &TimeZone::UTC),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_change_needs_something_to_change_and_guests_belong_to_the_series() {
+        assert_eq!(
+            parse_change(&change(json!({}))).err(),
+            Some(ToolRefusal::Invalid)
+        );
+        assert!(parse_change(&change(json!({"guests": ["bob@example.com"]}))).is_ok());
+        assert_eq!(
+            parse_change(&change(json!({
+                "guests": ["bob@example.com"], "scope": "one", "date": "2026-12-08"
+            })))
+            .err(),
+            Some(ToolRefusal::Argument("guests"))
+        );
+    }
+
+    #[test]
+    fn only_a_meeting_the_person_organises_is_changed() {
+        let args = parse_change(&change(json!({"title": "New"}))).unwrap();
+        let plan =
+            |organizer: &str| plan_change(vec![meeting(organizer)], &args, OWN, &TimeZone::UTC);
+        assert_eq!(plan("boss@example.com").err(), Some(ToolRefusal::Invalid));
+        let kept = plan("Me@example.com").unwrap();
+        assert_eq!(kept.guests, ["ann@example.com"]);
+        assert!(kept.removed.is_empty());
+        // Without new guests the service keeps the stored ones.
+        assert_eq!(kept.draft.attendees, None);
+        assert_eq!(kept.draft.summary, "New");
+    }
+
+    #[test]
+    fn a_new_guest_list_names_who_is_removed() {
+        let args = parse_change(&change(json!({"guests": ["bob@example.com"]}))).unwrap();
+        let plan = plan_change(vec![meeting(OWN)], &args, OWN, &TimeZone::UTC).unwrap();
+        assert_eq!(plan.guests, ["bob@example.com"]);
+        assert_eq!(plan.removed, ["ann@example.com"]);
+        assert_eq!(
+            plan.draft.attendees,
+            Some(vec!["bob@example.com".to_owned()])
+        );
     }
 }
