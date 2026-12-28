@@ -26437,6 +26437,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
+- note (2026-12-28, reynan-claude): Orchestrator: the same rule as in T-1418 holds here: an outside app gets nothing out of a mail without the Mail right.
 
 ### T-1372 · AI in Calendar: import and export a calendar file, public holidays
 - status: done
@@ -26607,8 +26608,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1378, T-1379, T-1380, T-1381, T-1382
 
 ### T-1378 · AI in the browser: bookmark folders
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1378-claude
+- claimed: 2026-12-28T03:48+01:00
+- session: 58d5fd22-dbc6-4b49-a915-ecde94347bfd
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1288
 - why: Bookmarks can be added but not sorted.
@@ -27800,7 +27803,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1293
 - why: Every task of the cycle adds tools, and all would edit the same four files.
 - summary: Reads the done notes of the finished tasks and the tool specs in the code and enters every new tool once.
-- depends: T-1349,T-1350,T-1351,T-1352,T-1353,T-1354,T-1355,T-1356,T-1357,T-1358,T-1359,T-1360,T-1361,T-1362,T-1363,T-1364,T-1365,T-1368,T-1369,T-1370,T-1372,T-1373,T-1374,T-1375,T-1376,T-1378,T-1379,T-1380,T-1381,T-1389,T-1391,T-1398,T-1366,T-1367,T-1371,T-1377,T-1384,T-1385,T-1386,T-1390
+- depends: T-1349,T-1350,T-1351,T-1352,T-1353,T-1354,T-1355,T-1356,T-1357,T-1358,T-1359,T-1360,T-1361,T-1362,T-1363,T-1364,T-1365,T-1368,T-1369,T-1370,T-1372,T-1373,T-1374,T-1375,T-1376,T-1378,T-1379,T-1380,T-1381,T-1389,T-1391,T-1398,T-1366,T-1367,T-1371,T-1377,T-1384,T-1385,T-1386,T-1390,T-1418
 - files: frame/src/features/assist/lib/tool-names.ts,frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json,desktop/src/ai_coverage.rs,desktop/src/ai_coverage_commands.txt,desktop/src/assist_tools/contract_tests.rs
 - read: docs/fork-ai-tools.md,docs/fork-ai-coverage.md
 - steps:
@@ -27812,6 +27815,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every tool has a name in all 13 languages, and the coverage list has no open row whose tool exists.
 - verify: cargo test -p zephium-desktop --lib --locked
 - final: It has to compare the notes, the code and four lists.
+- note (2026-12-28, reynan-claude): added
+
+### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: calendar
+- milestone: T-1286
+- why: Found in the review of T-1372: a list of holidays would ask the person, only this year can be asked, and an outside app without the Mail right could import a mail attachment and read it through the calendar.
+- summary: Two corrections of the calendar file tools and one check for outside apps.
+- files: desktop/src/assist_tools/calendar_files.rs,desktop/src/mcp_server/handler.rs
+- read: docs/fork-ai-tools.md,docs/fork-mcp-server.md
+- steps:
+  1. calendar_holidays: class Read, items 0, row group calendar_find action holidays. New optional argument year (whole number, last year to five years ahead); this year when left out.
+  2. handler.rs: a call of calendar_import with the argument mail from an outside app needs the right Read or more on Mail; without it the call is refused like any other call without a right. A download as source needs no Mail right. Make it one small function that names the second area of a call, so that a later tool can use it.
+  3. Tests: holidays needs no card and takes next year; an app with Calendar Read and change and Mail Off is refused for a mail attachment, by group and by the single name, and allowed for a download.
+- accept: No tool lets an app see mail without the Mail right.
+- verify: cargo test -p zephium-desktop --lib --locked
+- final: It is an access check for programs outside Zephium.
 - note (2026-12-28, reynan-claude): added
 
 ## Done
