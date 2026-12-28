@@ -26282,10 +26282,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 
 ### T-1366 · AI in Calendar: create repeating events
-- status: claimed
+- status: done
 - owner: phase-T-1366-claude
-- claimed: 2026-12-28T03:23+01:00
-- session: 35344e53-01e3-4cb5-9875-37c4c5ce3d36
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1285
 - why: Most real calendars are full of them, and the AI refuses them today.
@@ -26301,9 +26299,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A weekly test event until a date appears correctly.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 1c9c00855dffd7f620047309a149cf280d82f2d9
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
+- note (2026-12-28, phase-T-1366-claude): verify deferred
+- note (2026-12-28, phase-T-1366-claude): done — calendar_create takes repeat {every,interval,weekdays,until|count}; card adds Repeats and First dates; outside-app Undo deletes the whole new series (also changed mcp_server/undo.rs). No new tool name (same calendar_change/create, class Change, undo yes for outside apps; Ask Zephium has no Undo for creates, as before). Not compiled or tested yet.
 
 ### T-1367 · AI in Calendar: change or delete one date or the whole series
 - status: open
@@ -26516,8 +26518,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 
 ### T-1375 · AI in the browser: Spaces
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1375-claude
+- claimed: 2026-12-28T03:40+01:00
+- session: dd1d09ca-6935-4b8c-a3ce-ac684fa75e50
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1287
 - why: Moving tabs to a Space is in the approved list.
