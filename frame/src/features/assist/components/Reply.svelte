@@ -11,7 +11,7 @@
   import { replyText, type Reply } from "../lib/conversation";
   import { costLine } from "../lib/format";
   import { Copy01Icon, HandIcon, InformationCircleIcon, Tick02Icon } from "../lib/icons";
-  import { retriedFailure } from "../lib/tool-names";
+  import { retriedFailure } from "../lib/tool-text.svelte";
   import FaultNote from "./FaultNote.svelte";
   import WorkingLine from "./WorkingLine.svelte";
   import HandoffCard from "./blocks/HandoffCard.svelte";

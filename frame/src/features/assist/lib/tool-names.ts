@@ -1,11 +1,11 @@
 import * as m from "$shared/i18n/messages";
-import type { PageAssistBlockV1 } from "$shared/ipc/bindings";
 
 /**
  * The fixed name of each tool, keyed by the name Rust sends. A card keeps this
  * name in every state, so a call that failed and a call that worked read alike.
  * A name missing here shows `ask_tool_unknown`; a test keeps this table in step
- * with `messages/en.json`.
+ * with `messages/en.json`. Loaded with the first card (`tool-text.svelte.ts`):
+ * the names in every language are too large for the page itself.
  */
 export const TOOL_NAMES: Record<string, () => string> = {
   list_all_tabs: m.ask_tool_list_all_tabs,
@@ -163,41 +163,3 @@ export const TOOL_NAMES: Record<string, () => string> = {
   download_cancel: m.ask_tool_download_cancel,
   download_show: m.ask_tool_download_show,
 };
-
-/** The closed reason codes Rust sends for a failed call; `invalid` reads as `argument`. */
-const REASONS: Record<string, () => string> = {
-  private: m.ask_tool_reason_private,
-  disabled: m.ask_tool_reason_disabled,
-  argument: m.ask_tool_reason_argument,
-  invalid: m.ask_tool_reason_argument,
-  not_found: m.ask_tool_reason_not_found,
-  unavailable: m.ask_tool_reason_unavailable,
-  too_large: m.ask_tool_reason_too_large,
-};
-
-/** The fixed name of a tool; a name this table does not know reads as "Use a tool". */
-export function toolName(name: string): string {
-  const text = Object.hasOwn(TOOL_NAMES, name) ? TOOL_NAMES[name] : undefined;
-  return text ? text() : m.ask_tool_unknown();
-}
-
-/** The sentence for a failed call's reason code, or null when there is no known code. */
-export function reasonText(code: string | null | undefined): string | null {
-  const text = code && Object.hasOwn(REASONS, code) ? REASONS[code] : undefined;
-  return text ? text() : null;
-}
-
-/**
- * True when block `index` is a failed call and the next block of the same reply
- * is the same tool trying again: the failed card is not drawn.
- */
-export function retriedFailure(blocks: PageAssistBlockV1[], index: number): boolean {
-  const block = blocks[index];
-  const next = blocks[index + 1];
-  return (
-    block?.kind === "tool" &&
-    block.tool.state === "failed" &&
-    next?.kind === "tool" &&
-    next.tool.name === block.tool.name
-  );
-}

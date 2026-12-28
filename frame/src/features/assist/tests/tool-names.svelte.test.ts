@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import * as m from "$shared/i18n/messages";
 import type { PageAssistBlockV1, PageAssistToolStateV1 } from "$shared/ipc/bindings";
-import { reasonText, retriedFailure, TOOL_NAMES, toolName } from "../lib/tool-names";
+import { TOOL_NAMES } from "../lib/tool-names";
+import { loadToolNames, reasonText, retriedFailure, toolName } from "../lib/tool-text.svelte";
 
 const catalog = JSON.parse(
   readFileSync(fileURLToPath(new URL("../../../../messages/en.json", import.meta.url)), "utf8"),
@@ -36,7 +37,10 @@ test("every tool in the catalog has a fixed name, and the table has no other", (
   expect(Object.keys(TOOL_NAMES).toSorted()).toEqual(catalogNames.toSorted());
 });
 
-test("a known tool reads its fixed name, and any other name reads as a tool to use", () => {
+test("a known tool reads its fixed name, and any other name reads as a tool to use", async () => {
+  // Until the names are there the card keeps its line and claims no name.
+  expect(toolName("mail_send")).toBe("\u00a0");
+  await loadToolNames();
   expect(toolName("mail_send")).toBe(m.ask_tool_mail_send());
   expect(toolName("hand_off")).toBe(m.ask_tool_hand_off());
   expect(toolName("no_such_tool")).toBe(m.ask_tool_unknown());

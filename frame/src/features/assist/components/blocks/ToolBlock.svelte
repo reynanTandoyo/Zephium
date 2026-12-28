@@ -10,7 +10,7 @@
     PageAssistToolStateV1,
   } from "$shared/ipc/bindings";
   import type { AssistSession } from "../../lib/assist-session.svelte";
-  import { reasonText, toolName } from "../../lib/tool-names";
+  import { loadToolNames, reasonText, toolName } from "../../lib/tool-text.svelte";
   import "../assist.css";
 
   let {
@@ -74,6 +74,7 @@
   const canUndo = $derived(
     (block.tool.state === "done" || block.tool.state === "failed") && undoId !== undefined,
   );
+  void loadToolNames();
   const heading = $derived(sendCard ? m.ask2_send_title() : toolName(block.tool.name));
   const tag = $derived(RISK[block.tool.risk]?.() ?? null);
   const word = $derived(STATE[block.tool.state]?.() ?? null);
