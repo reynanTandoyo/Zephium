@@ -26896,15 +26896,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1342-claude): done — AmountLimiter added in crates/zephium-mcp/src/server/limits.rs: check (50 per call, 200 per hour, asks with the total), done, allowed (new hour after a yes), forget, 256 keys with least recently used out. Seven tests with fixed times. Only that file changed; no other file touched. Not run by me (CODE rule); the verify check runs in TEST.
 
 ### T-1343 · AI safeguard 3: Ask Zephium keeps the amount limit
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1343-claude
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Also with Always allow.
 - summary: Too many changes stop and ask once, with the total.
 - final: Part of the permission decision.
 - depends: T-1341, T-1342
-- files: crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/permission.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-work-composition/Cargo.toml
+- files: crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/permission.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-work-composition/Cargo.toml,Cargo.lock
 - read: crates/zephium-mcp/src/server/limits.rs
 - steps:
   1. permission::Inputs gets `over_limit: bool`; for Change, true always gives Ask(Action). Destructive and Outward ask anyway.
@@ -26913,19 +26913,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: always allow with 51 asks; the fifth call of 50 asks once and then runs on; no items never asks.
 - accept: 60 mails to Trash with Always allow ask once.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: 7a8d50f97f45bd4a54ee6df8d984995ce0f2c4c1
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1343-claude): verify deferred
+- note (2026-12-28, phase-T-1343-claude): done — Ask Zephium asks the amount limiter (key: chat id) before each tool call; over the limit a Change and an auto mail send ask even in always allow, with the row Total in the last hour; done() after a successful run, allowed() after a yes, forget() on chat delete. zephium-mcp added as a dependency (no cycle, limiter not moved); Cargo.lock one line added to the files. cargo clippy with durable-runtime and all targets is clean; tests not run in CODE.
 
 ### T-1344 · AI safeguard 4: outside AI apps keep the amount limit
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1344-claude
+- claimed: 2026-12-28T01:22+01:00
+- session: 7a5e5fc1-36b1-487b-92f2-b704e8f98713
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Outside apps may sort mail without asking (DEC-112); this is their guard.
 - summary: More than 50 things in one call or 200 in an hour need a yes.
 - final: Part of the access check for outside programs.
 - depends: T-1341, T-1342
-- files: desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/tests.rs,docs/fork-mcp-server.md
+- files: desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/tests.rs,docs/fork-mcp-server.md,desktop/src/mcp_server/commands.rs,crates/zephium-mcp/src/server/limits.rs
 - read: crates/zephium-mcp/src/server/limits.rs,docs/fork-ai-tools.md
 - steps:
   1. After policy::decide gives Run for a Change: get the preview, ask the limiter with the app id, and treat Ask like the approvals of today, with the total on the card.
