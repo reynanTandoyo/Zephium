@@ -88,7 +88,7 @@ impl CalendarWriteTools {
 // -- pure parts --------------------------------------------------------------
 
 /// A strict local `YYYY-MM-DDTHH:MM`.
-fn parse_local(text: &str) -> Option<DateTime> {
+pub(super) fn parse_local(text: &str) -> Option<DateTime> {
     let bytes = text.as_bytes();
     let shaped = bytes.len() == 16
         && bytes[4] == b'-'
@@ -106,7 +106,7 @@ fn parse_local(text: &str) -> Option<DateTime> {
 }
 
 /// A strict `YYYY-MM-DD`.
-fn parse_day(text: &str) -> Option<Date> {
+pub(super) fn parse_day(text: &str) -> Option<Date> {
     let bytes = text.as_bytes();
     let shaped = bytes.len() == 10
         && bytes[4] == b'-'
@@ -626,7 +626,7 @@ fn stored_zone(time: &EventTime) -> Option<TimeZone> {
 }
 
 /// The draft that writes `event` back as it is.
-fn draft_of_event(event: &Event) -> Result<CalendarEventDraftV1, ToolRefusal> {
+pub(super) fn draft_of_event(event: &Event) -> Result<CalendarEventDraftV1, ToolRefusal> {
     let (start_zone, end_zone) = (stored_zone(&event.start), stored_zone(&event.end));
     // A draft carries one zone for both ends.
     if start_zone
@@ -669,7 +669,7 @@ fn draft_of_event(event: &Event) -> Result<CalendarEventDraftV1, ToolRefusal> {
 
 /// A new wall-clock time written the way `time` is anchored. A time in a zone
 /// the draft cannot express, or one the zone skips, is refused.
-fn moved_text(dt: DateTime, like: &EventTime, viewer: &TimeZone) -> Option<String> {
+pub(super) fn moved_text(dt: DateTime, like: &EventTime, viewer: &TimeZone) -> Option<String> {
     match &like.kind {
         TimeKind::Date => None,
         TimeKind::Zoned(zone) => instant(dt, zone).map(|_| wall_text(dt)),

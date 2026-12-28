@@ -3,14 +3,20 @@
 //! guests contain some words, one line each as `calendar_list`) and `calendar_event`
 //! (every detail of one event of one visible calendar: times, time zone, place, notes,
 //! repeat rule in words, reminders, organizer, guests with their answers, and whether
-//! it has an online link). Both are `ReadPrivate`. The text of an event is untrusted;
+//! it has an online link). Both are `ReadPrivate`. `calendar_copy` and
+//! `calendar_move` (T-1368) are changes, in the order of the interface: the new
+//! event is stored first, and a move deletes the original only after that. Events
+//! with guests are refused. The text of an event is untrusted;
 //! the service frames a result before the model sees it. Both refuse while a private
 //! window is in front and while Calendar is off, in the preview and in the run.
 
 use serde_json::{json, Value};
 use zephium_calendar::api::{
-    CalendarOccurrenceV1, CalendarRecurrenceV1, CalendarSyncReportV1, CalendarV1,
+    CalendarEventDraftV1, CalendarOccurrenceV1, CalendarRecurrenceV1, CalendarSyncReportV1,
+    CalendarV1,
 };
+use zephium_calendar::jiff::civil::DateTime;
+use zephium_calendar::jiff::tz::TimeZone;
 use zephium_calendar::jiff::Timestamp;
 use zephium_calendar::model::{Alarm, Event, EventTime, PartStat, Person, TimeKind};
 use zephium_calendar::recurrence;
@@ -23,13 +29,18 @@ use zephium_work_composition::page_assist::app_tools::{
 use zephium_work_composition::page_assist::port::BoxFuture;
 
 use super::calendar_read::event_line;
-use super::calendar_write::MAX_UID;
+use super::calendar_series::{has_guests, merge_parts, repeats, shifted_rule};
+use super::calendar_write::{
+    draft_of_event, moved_text, parse_day, parse_local, write_failed, MAX_UID,
+};
 use super::common::{feature_gate, join_bounded, join_bounded_within, one_line, private_now, spec};
 
 const SEARCH: &str = "calendar_search";
 const DETAILS: &str = "calendar_event";
 const SHOW: &str = "calendar_show";
 const SYNC: &str = "calendar_sync";
+const COPY: &str = "calendar_copy";
+const MOVE: &str = "calendar_move";
 /// The longest search text, in characters (the service takes at most this many).
 const MAX_QUERY: usize = 200;
 const CALENDAR_CHARS: usize = 64;
@@ -52,6 +63,18 @@ const HEADER_BYTES: usize = 8_000;
 const _: () = assert!(HEADER_BYTES + NOTES_CHARS * 4 + 16 <= MAX_RESULT_BYTES);
 
 pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "calendar_change",
+        action: "copy",
+        inner: "calendar_copy",
+        outside: true,
+    },
+    Row {
+        group: "calendar_change",
+        action: "move",
+        inner: "calendar_move",
+        outside: true,
+    },
     Row {
         group: "calendar_find",
         action: "search",
@@ -147,6 +170,130 @@ fn parse_sync(args: &Value) -> Result<(), ToolRefusal> {
     }
 }
 
+/// What `calendar_copy` or `calendar_move` asks for.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Transfer {
+    calendar: String,
+    uid: String,
+    to: Option<String>,
+    start: Option<String>,
+}
+
+fn parse_transfer(tool: &str, args: &Value) -> Result<Transfer, ToolRefusal> {
+    let keys: &[&str] = if tool == MOVE {
+        &["calendar", "uid", "to_calendar"]
+    } else {
+        &["calendar", "uid", "to_calendar", "start"]
+    };
+    if !only_keys(args, keys) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let text = |key: &'static str, max: usize| {
+        str_arg(args, key, max)
+            .filter(|text| !text.chars().any(char::is_control))
+            .ok_or(ToolRefusal::Argument(key))
+    };
+    let given = |key: &str| !matches!(args.get(key), None | Some(Value::Null));
+    let to = if tool == MOVE || given("to_calendar") {
+        Some(text("to_calendar", CALENDAR_CHARS)?)
+    } else {
+        None
+    };
+    let start = if given("start") {
+        Some(text("start", 16)?)
+    } else {
+        None
+    };
+    Ok(Transfer {
+        calendar: text("calendar", CALENDAR_CHARS)?,
+        uid: text("uid", MAX_UID)?,
+        to,
+        start,
+    })
+}
+
+/// The calendar the new event goes into. A move needs a writable source and
+/// another writable calendar. A copy without a target stays in its calendar, or,
+/// when that takes no new events, goes into the usual one, as Duplicate does.
+fn target_calendar(
+    tool: &str,
+    calendars: &[CalendarV1],
+    asked: &Transfer,
+) -> Result<(CalendarV1, CalendarV1), ToolRefusal> {
+    let find = |id: &str| {
+        calendars
+            .iter()
+            .find(|calendar| calendar.id == id)
+            .ok_or(ToolRefusal::NotFound)
+    };
+    let source = find(&asked.calendar)?;
+    if tool == MOVE && source.read_only {
+        return Err(ToolRefusal::Argument("calendar"));
+    }
+    let target = match asked.to.as_deref() {
+        Some(id) => find(id)?,
+        None if !source.read_only => source,
+        None => calendars
+            .iter()
+            .find(|calendar| !calendar.read_only && calendar.visible)
+            .ok_or(ToolRefusal::NotFound)?,
+    };
+    if target.read_only || (tool == MOVE && target.id == source.id) {
+        return Err(ToolRefusal::Argument("to_calendar"));
+    }
+    Ok((source.clone(), target.clone()))
+}
+
+/// The draft of the new event made from the stored `parts` of a uid. An event
+/// with guests or an organizer belongs to its calendar. A series is not moved;
+/// its copy keeps the rule but not the changes to single dates.
+fn transfer_draft(
+    tool: &str,
+    parts: Vec<Event>,
+    start: Option<&str>,
+    viewer: &TimeZone,
+) -> Result<(CalendarEventDraftV1, bool), ToolRefusal> {
+    let mut parts = merge_parts(parts);
+    if parts.is_empty() {
+        return Err(ToolRefusal::NotFound);
+    }
+    if has_guests(&parts) || parts.iter().any(|part| part.organizer.is_some()) {
+        return Err(ToolRefusal::Argument("uid"));
+    }
+    let series = repeats(&parts);
+    if series && tool == MOVE {
+        return Err(ToolRefusal::Argument("uid"));
+    }
+    let event = parts.pop().ok_or(ToolRefusal::NotFound)?;
+    if series && (event.rrule.is_none() || !event.rdates.is_empty()) {
+        return Err(ToolRefusal::Argument("uid"));
+    }
+    let mut draft = draft_of_event(&event)?;
+    draft.rrule.clone_from(&event.rrule);
+    let Some(start) = start else {
+        return Ok((draft, series));
+    };
+    let bad = ToolRefusal::Argument("start");
+    let length = event.end.local - event.start.local;
+    let new: DateTime = if event.start.is_date() {
+        parse_day(start).ok_or(bad)?.at(0, 0, 0, 0)
+    } else {
+        parse_local(start).ok_or(bad)?
+    };
+    let end = new.checked_add(length).map_err(|_| bad)?;
+    if event.start.is_date() {
+        draft.start = new.date().to_string();
+        draft.end = end.date().to_string();
+    } else {
+        draft.start = moved_text(new, &event.start, viewer).ok_or(bad)?;
+        draft.end = moved_text(end, &event.end, viewer).ok_or(bad)?;
+    }
+    if let Some(rule) = &event.rrule {
+        draft.rrule = Some(shifted_rule(rule, event.start.local.date(), new.date()).ok_or(bad)?);
+    }
+    Ok((draft, series))
+}
+
 /// Accounts that worked and accounts that failed in one sync, counted once each.
 /// An account worked when every one of its calendars refreshed; one calendar that
 /// did not makes the account failed. A calendar the report names but the list
@@ -177,6 +324,20 @@ fn sync_counts(calendars: &[CalendarV1], report: &CalendarSyncReportV1) -> (usiz
 /// card shows no event text.
 fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
     match tool {
+        COPY | MOVE => {
+            parse_transfer(tool, args)?;
+            let label = if tool == MOVE {
+                "Move an event to another calendar"
+            } else {
+                "Copy a calendar event"
+            };
+            Ok(ToolPreview {
+                label: label.to_owned(),
+                rows: Vec::new(),
+                body: None,
+                items: 1,
+            })
+        }
         SHOW => {
             let (_, visible) = parse_show(args)?;
             let label = if visible {
@@ -228,7 +389,37 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         "maxLength": MAX_UID,
         "description": "An event uid from calendar_list."
     });
+    let calendar = json!({
+        "type": "string",
+        "maxLength": CALENDAR_CHARS,
+        "description": "A calendar id from calendar_list."
+    });
     vec![
+        spec(
+            COPY,
+            "Copy an event without guests. Without to_calendar it is a duplicate. start moves the copy.",
+            json!({
+                "calendar": calendar.clone(),
+                "uid": uid.clone(),
+                "to_calendar": {"type": "string", "maxLength": CALENDAR_CHARS},
+                "start": {"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM, or YYYY-MM-DD for all day."}
+            }),
+            &["calendar", "uid"],
+            Source::Calendar,
+            Risk::Change,
+        ),
+        spec(
+            MOVE,
+            "Move a single event without guests to another calendar.",
+            json!({
+                "calendar": calendar,
+                "uid": uid.clone(),
+                "to_calendar": {"type": "string", "maxLength": CALENDAR_CHARS}
+            }),
+            &["calendar", "uid", "to_calendar"],
+            Source::Calendar,
+            Risk::Change,
+        ),
         spec(
             SEARCH,
             "Find events in the visible calendars whose title, notes, place or guests contain the words. Up to 30, one per line as in calendar_list.",
@@ -645,6 +836,77 @@ impl CalendarMoreTools {
         .map_err(|_| ToolRefusal::Unavailable)?
     }
 
+    /// The calendars and the draft of a copy or move, and the card rows. No write.
+    #[allow(clippy::type_complexity)]
+    fn plan(
+        &self,
+        tool: &str,
+        asked: &Transfer,
+    ) -> Result<
+        (
+            CalendarV1,
+            CalendarV1,
+            CalendarEventDraftV1,
+            Vec<(String, String)>,
+        ),
+        ToolRefusal,
+    > {
+        let service =
+            crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
+        let (source, target) = target_calendar(tool, &service.calendars(), asked)?;
+        let parts = service
+            .find_by_uid(&asked.uid)
+            .into_iter()
+            .filter(|item| item.calendar_id == source.id)
+            .map(|item| item.event)
+            .collect();
+        let viewer = zephium_calendar::tz::viewer_zone();
+        let (draft, series) = transfer_draft(tool, parts, asked.start.as_deref(), &viewer)?;
+        let mut rows = vec![
+            ("Event".to_owned(), one_line(&draft.summary, NAME_CHARS)),
+            ("From".to_owned(), one_line(&source.name, NAME_CHARS)),
+            ("To".to_owned(), one_line(&target.name, NAME_CHARS)),
+        ];
+        if let Some(start) = &asked.start {
+            rows.push(("New start".to_owned(), start.replace('T', " ")));
+        }
+        if series {
+            rows.push((
+                "Dates".to_owned(),
+                "The series, without changes to single dates".to_owned(),
+            ));
+        }
+        Ok((source, target, draft, rows))
+    }
+
+    /// Stores the new event, then for a move deletes the original. A failed
+    /// write loses nothing.
+    async fn transfer(&self, tool: &str, asked: Transfer) -> Result<String, ToolRefusal> {
+        let (source, target, draft, _) = self.plan(tool, &asked)?;
+        let service =
+            crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
+        let op = if tool == MOVE { "move" } else { "copy" };
+        service
+            .create_event(&target.id, &draft)
+            .await
+            .map_err(|error| write_failed(&service, op, &target, error))?;
+        let mut text = if tool == MOVE {
+            "Event moved."
+        } else {
+            "Event copied."
+        };
+        if tool == MOVE {
+            if let Err(error) = service.delete_event(&source.id, &asked.uid).await {
+                // Logged there; the answer says what is stored now.
+                let _ = write_failed(&service, "move_delete", &source, error);
+                text =
+                    "The event is there twice: it was copied, but the original could not be deleted.";
+            }
+        }
+        crate::calendar::ask_changed(&self.app);
+        Ok(text.to_owned())
+    }
+
     /// The name of `calendar`, for the card. A calendar that does not exist is not found.
     async fn calendar_name(&self, calendar: String) -> Result<String, ToolRefusal> {
         let service =
@@ -722,6 +984,10 @@ impl AppTools for CalendarMoreTools {
         Box::pin(async move {
             self.gate()?;
             let mut preview = check(&request.name, &request.args)?;
+            if request.name == COPY || request.name == MOVE {
+                let asked = parse_transfer(&request.name, &request.args)?;
+                preview.rows = self.plan(&request.name, &asked)?.3;
+            }
             if request.name == SHOW {
                 let (calendar, visible) = parse_show(&request.args)?;
                 let name = self.calendar_name(calendar).await?;
@@ -742,6 +1008,10 @@ impl AppTools for CalendarMoreTools {
             self.gate()?;
             check(&request.name, &request.args)?;
             let content = match request.name.as_str() {
+                COPY | MOVE => {
+                    let asked = parse_transfer(&request.name, &request.args)?;
+                    self.transfer(&request.name, asked).await?
+                }
                 SEARCH => {
                     let (query, limit) = parse_search(&request.args)?;
                     self.search(query, limit).await?
@@ -898,7 +1168,7 @@ mod tests {
         for tool in tool_specs() {
             let name = tool.def.name.as_str();
             assert_eq!(tool.source, Source::Calendar, "{name}");
-            let class = if name == SHOW || name == SYNC {
+            let class = if [SHOW, SYNC, COPY, MOVE].contains(&name) {
                 Risk::Change
             } else {
                 Risk::ReadPrivate
@@ -919,6 +1189,8 @@ mod tests {
         assert_eq!(
             rows,
             [
+                ("calendar_change", "copy", "calendar_copy", true),
+                ("calendar_change", "move", "calendar_move", true),
                 ("calendar_find", "search", "calendar_search", true),
                 ("calendar_find", "details", "calendar_event", true),
                 ("calendar_manage", "show", "calendar_show", true),
@@ -1214,5 +1486,85 @@ mod tests {
         assert!(text.len() <= MAX_RESULT_BYTES, "{} bytes", text.len());
         let notes = text.split("\nNotes:\n").nth(1).unwrap();
         assert_eq!(notes.chars().count(), NOTES_CHARS);
+    }
+
+    fn transfer(to: Option<&str>) -> Transfer {
+        Transfer {
+            calendar: "a".to_owned(),
+            uid: "uid-9".to_owned(),
+            to: to.map(str::to_owned),
+            start: None,
+        }
+    }
+
+    #[test]
+    fn a_move_needs_a_target_and_takes_no_start() {
+        let base = json!({"calendar": "a", "uid": "uid-9"});
+        assert_eq!(parse_transfer(COPY, &base), Ok(transfer(None)));
+        assert_eq!(
+            parse_transfer(MOVE, &base),
+            Err(ToolRefusal::Argument("to_calendar"))
+        );
+        assert_eq!(
+            parse_transfer(
+                MOVE,
+                &json!({"calendar": "a", "uid": "u", "to_calendar": "b", "start": "2026-12-09"})
+            ),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn read_only_calendars_and_the_same_calendar_are_refused() {
+        let mut list = vec![calendar("a", "x"), calendar("b", "x"), calendar("r", "x")];
+        list[2].read_only = true;
+        let to = |tool, asked: &Transfer| target_calendar(tool, &list, asked).map(|(_, t)| t.id);
+        assert_eq!(to(MOVE, &transfer(Some("b"))), Ok("b".to_owned()));
+        assert_eq!(to(COPY, &transfer(None)), Ok("a".to_owned()));
+        for tool in [MOVE, COPY] {
+            assert_eq!(
+                to(tool, &transfer(Some("r"))),
+                Err(ToolRefusal::Argument("to_calendar"))
+            );
+        }
+        assert_eq!(
+            to(MOVE, &transfer(Some("a"))),
+            Err(ToolRefusal::Argument("to_calendar"))
+        );
+        let from_read_only = Transfer {
+            calendar: "r".to_owned(),
+            ..transfer(Some("b"))
+        };
+        assert_eq!(
+            to(MOVE, &from_read_only),
+            Err(ToolRefusal::Argument("calendar"))
+        );
+        assert_eq!(to(COPY, &from_read_only), Ok("b".to_owned()));
+    }
+
+    #[test]
+    fn a_copy_keeps_the_length_and_guests_and_series_moves_are_refused() {
+        let draft = |tool, event: Event, start| {
+            transfer_draft(tool, vec![event], start, &TimeZone::UTC).map(|(draft, _)| draft)
+        };
+        let copy = draft(COPY, event(), Some("2026-12-09T10:00")).unwrap();
+        assert_eq!(
+            (copy.start.as_str(), copy.end.as_str()),
+            ("2026-12-09T10:00:00Z", "2026-12-09T11:00:00Z")
+        );
+        let mut guests = event();
+        guests.attendees = vec![person("a@example.com", None, PartStat::Accepted)];
+        assert_eq!(
+            draft(COPY, guests, None).err(),
+            Some(ToolRefusal::Argument("uid"))
+        );
+        let mut series = event();
+        series.rrule = Some("FREQ=WEEKLY;BYDAY=MO".to_owned());
+        assert_eq!(
+            draft(MOVE, series.clone(), None).err(),
+            Some(ToolRefusal::Argument("uid"))
+        );
+        let copy = draft(COPY, series, Some("2026-12-08T08:00")).unwrap();
+        assert_eq!(copy.rrule.as_deref(), Some("FREQ=WEEKLY;BYDAY=TU"));
     }
 }
