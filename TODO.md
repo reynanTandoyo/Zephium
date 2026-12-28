@@ -25493,8 +25493,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1329-claude): done — Added section 'Clicks without a command' to docs/fork-ai-coverage.md: clipboard copies, reader read aloud, work note colour; follow-up tasks added. Docs only, no tests run.
 
 ### T-1281 · AI coverage 2: three MCP connections (mail, calendar, browser), one engine, few tools
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: ai-apps
 - milestone: T-1279
 - goal: An app connected to mail only sees no calendar or browser tool. Connected to mail and calendar, it turns a mail into an event in one request. A chat in Ask Zephium starts smaller than today (about 3,900 tokens of tools).
@@ -25502,8 +25502,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Outside AI apps connect to zephium-mail, zephium-calendar and zephium-browser, one or several at the same time. Fewer tools per chat keep the AI's context free, and a chat with mail only cannot open websites.
 - depends: T-1280
 - accept: An app connected to mail only sees no calendar or browser tool. Connected to mail and calendar, it turns a mail into an event in one request. A chat in Ask Zephium starts smaller than today (about 3,900 tokens of tools).
+- commit: 4733d90e1
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1330, T-1331, T-1332, T-1333, T-1334, T-1335, T-1336, T-1337, T-1338, T-1339, T-1340
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1330 · AI groups 1: the module that turns group tools into inner tools
 - status: done
@@ -25764,8 +25767,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1339-claude): done — Snippet and set-up commands take the areas (Off ones dropped); set-up removes zephium and zephium-{mail,calendar,browser} before adding; Settings setup view has three area switches; en text. Extra files: snippets.rs (visibility), session.svelte.ts (signatures), McpServerPage.component.test.ts. Bindings generated with the allowed cargo command; fmt run; other checks and tests deferred to TEST.
 
 ### T-1340 · Three connections 4: texts in 12 more languages
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1340-claude
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The page must not show English in other languages.
@@ -25778,7 +25781,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Add them with translations, placeholders unchanged, at the same place. Run `pnpm --dir frame run i18n`.
 - accept: All 13 catalogs have the same keys.
 - verify: pnpm --dir frame run check
+- commit: 4733d90e1be298b2edc250c1947fcb8f414a8ba9
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
+- note (2026-12-28, phase-T-1340-claude): verify deferred
+- note (2026-12-28, phase-T-1340-claude): done — Added settings_mcp_server_setup_areas to the 12 catalogs (de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW) with translations after the setup title; placeholders none in en, none added. pnpm --dir frame run i18n ran and compiled; its output is untracked. Only catalog files changed; checks run in TEST.
 
 ### T-1282 · AI in Mail 1: copy, labels, folders, snooze, whole folder read, spam
 - status: open
