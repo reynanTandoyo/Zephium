@@ -6002,21 +6002,10 @@ pub(crate) async fn mail_delete_folder(
     path: String,
     with_subfolders: bool,
 ) -> Reply<()> {
-    let _permit = gate(&caller, "mail_delete_folder")?;
+    // The gate's permit is released at once: the function takes its own.
+    drop(gate(&caller, "mail_delete_folder")?);
     let app = caller.app_handle().clone();
-    let outcome = async {
-        folder_path_input(&path)?;
-        let account = load_account(&account).await?;
-        runtime()
-            .engine
-            .delete_folder(&account, &path, with_subfolders)
-            .await?;
-        folders_changed(&app, &account).await;
-        Ok::<_, MailError>(())
-    }
-    .await;
-    log("delete_folder", outcome.is_ok());
-    outcome.map_err(Into::into)
+    ask_folders::ask_delete_folder(&app, &account, &path, with_subfolders).await
 }
 
 /// How many messages and subfolders deleting a folder would remove.
@@ -6027,19 +6016,9 @@ pub(crate) async fn mail_folder_delete_impact(
     account: String,
     path: String,
 ) -> Reply<MailDeleteImpactV1> {
-    let _permit = gate(&caller, "mail_folder_delete_impact")?;
-    let outcome = async {
-        folder_path_input(&path)?;
-        let account = load_account(&account).await?;
-        let impact = runtime().engine.delete_impact(&account, &path).await?;
-        Ok::<_, MailError>(MailDeleteImpactV1 {
-            messages: impact.messages,
-            subfolders: impact.subfolders,
-        })
-    }
-    .await;
-    log("folder_delete_impact", outcome.is_ok());
-    outcome.map_err(Into::into)
+    // The gate's permit is released at once: the function takes its own.
+    drop(gate(&caller, "mail_folder_delete_impact")?);
+    ask_folders::ask_folder_impact(&account, &path).await
 }
 
 /// A message as sent, for "View source" (T-354): text with invalid UTF-8

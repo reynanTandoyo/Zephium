@@ -1,8 +1,9 @@
 //! Fork-owned: the Mail work behind the AI tools for folders
-//! (`docs/fork-ai-tools.md`). A child module of `mail.rs`. The three folder
-//! commands (`mail_create_folder`, `mail_rename_folder`, `mail_mark_folder_read`)
-//! and the Ask tools `mail_folder_*` call the same functions here, so both ways
-//! have the same checks and the same refresh of the saved folder list.
+//! (`docs/fork-ai-tools.md`). A child module of `mail.rs`. The folder commands
+//! (`mail_create_folder`, `mail_rename_folder`, `mail_mark_folder_read`,
+//! `mail_folder_delete_impact`, `mail_delete_folder`) and the Ask tools
+//! `mail_folder_*` call the same functions here, so both ways have the same
+//! checks and the same refresh of the saved folder list.
 
 use super::*;
 
@@ -92,5 +93,51 @@ pub(crate) async fn ask_mark_folder_read(
     }
     .await;
     log("mark_folder_read", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// What deleting a folder would take: its messages and its subfolders, as the
+/// server counts them (the messages of the subfolders included).
+pub(crate) async fn ask_folder_impact(
+    account: &str,
+    path: &str,
+) -> Result<MailDeleteImpactV1, MailErrorV1> {
+    let _permit = ask_permit()?;
+    let outcome = async {
+        folder_path_input(path)?;
+        let account = load_account(account).await?;
+        let impact = runtime().engine.delete_impact(&account, path).await?;
+        Ok::<_, MailError>(MailDeleteImpactV1 {
+            messages: impact.messages,
+            subfolders: impact.subfolders,
+        })
+    }
+    .await;
+    log("folder_delete_impact", outcome.is_ok());
+    outcome.map_err(Into::into)
+}
+
+/// Deletes a user folder with its messages; one with subfolders only when
+/// `with_subfolders`. INBOX and special-use folders are refused by the engine
+/// before anything is sent. The saved folder list is read again before the answer.
+pub(crate) async fn ask_delete_folder(
+    app: &tauri::AppHandle,
+    account: &str,
+    path: &str,
+    with_subfolders: bool,
+) -> Result<(), MailErrorV1> {
+    let _permit = ask_permit()?;
+    let outcome = async {
+        folder_path_input(path)?;
+        let account = load_account(account).await?;
+        runtime()
+            .engine
+            .delete_folder(&account, path, with_subfolders)
+            .await?;
+        folders_changed(app, &account).await;
+        Ok::<_, MailError>(())
+    }
+    .await;
+    log("delete_folder", outcome.is_ok());
     outcome.map_err(Into::into)
 }
