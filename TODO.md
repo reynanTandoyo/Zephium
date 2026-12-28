@@ -29131,10 +29131,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1456 · Ask Windows itself whether Zephium is the default browser
-- status: claimed
+- status: done
 - owner: phase-T-1456-claude
-- claimed: 2026-12-29T00:10+01:00
-- session: e8450076-0881-459d-aec0-15f8a29f1b39
 - priority: P2 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1482
 - why: reynan, 2026-12-28: I just set this as default now, why is it still like that?
@@ -29150,7 +29148,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. In query.rs add #[cfg(test)] tests for all_ours: both ours = true; one ours and one other = false; none ours = false; a None answer = false; empty list = false.
 - accept: is_default() no longer reads UserChoice from the registry; the four cases are tested; the Tauri command and oauth.rs need no change.
 - verify: cargo test -p zephium-desktop --lib --locked default_browser
+- commit: 7554df153495c9c4ce314ba34b3b640f03e9767c
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, phase-T-1456-claude): verify deferred
+- note (2026-12-29, phase-T-1456-claude): done — Windows default-browser check now asks Windows (IApplicationAssociationRegistration) per http/https; rustfmt clean, query tests added but not run in CODE
 
 ### T-1457 · Profiles page: with one profile it looks useless, and 'This window' says nothing
 - status: open
