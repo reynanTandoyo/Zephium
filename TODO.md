@@ -26263,8 +26263,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1364-claude): done — calendar_search | Search calendar events | ReadPrivate | calendar_find / search | undo no; calendar_event | Show an event'\''s details | ReadPrivate | calendar_find / details | undo no. Both in calendar_more.rs, rows outside true. calendar_read.rs: event_line made pub(super), one line; added to the files with todo set. search: default 10, max 30, visible calendars only; details: visible calendars only, hidden answers not found. land check cargo check --all-targets passed; cargo test not run (CODE phase).
 
 ### T-1365 · AI in Calendar: show or hide a calendar, sync now
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1365-claude
+- claimed: 2026-12-28T03:46+01:00
+- session: 5a47128b-91e8-4052-9f3d-5b8bc87238b3
 - priority: P1 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1285
 - why: Both are in the approved list as rare.
@@ -26437,10 +26439,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 
 ### T-1372 · AI in Calendar: import and export a calendar file, public holidays
-- status: claimed
+- status: done
 - owner: phase-T-1372-claude
-- claimed: 2026-12-28T03:24+01:00
-- session: d8042dab-9244-44da-9cbe-fb4facecc269
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1286
 - why: All three are in the app; the AI cannot reach them.
@@ -26456,10 +26456,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A test file with three events is imported and exported again.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 96b80d6ca525db20b8700469f2b92c9e067da1c7
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1372-claude): verify deferred
+- note (2026-12-28, phase-T-1372-claude): done — Added calendar_import, calendar_export, calendar_holidays (cargo check passed at land; tests not run yet). Also touched assist_tools/mod.rs (passes the store) and mail.rs (invitation_part pub(crate)). New tools: calendar_import | Import a calendar file | Change | calendar_manage import | undo no; calendar_export | Export a calendar | Change | calendar_manage export | undo no; calendar_holidays | Look up public holidays | Change (calendar_manage is a change group) | calendar_manage holidays | undo no
 
 ### T-1287 · AI in the browser 1: tab groups, pins, Essentials, Spaces and split view
 - status: open
@@ -26530,7 +26534,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1287
 - why: Moving tabs to a Space is in the approved list.
 - summary: List, create, rename and switch Spaces, move tabs, and delete a Space with a question.
-- files: desktop/src/assist_tools/spaces.rs
+- files: desktop/src/assist_tools/spaces.rs,desktop/src/spaces.rs
 - read: docs/fork-ai-tools.md,crates/zephium-app/src/api.rs,desktop/src/spaces.rs
 - steps:
   1. spaces_list {}: id, name, number of tabs, which one is shown. space_create {name}, space_rename {space, name} (keeps the look), space_switch {space}, tab_to_space {tabs, space}: SpaceCommand Create with the default look, Update, Switch, MoveTab.
