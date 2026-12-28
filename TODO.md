@@ -29107,6 +29107,41 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With Zephium as the Windows default, the General page shows the tick and no 'Set as default' button; with another browser as default it shows the button.
 - note (2026-12-28, reynan-claude): added
 
+### T-1457 · Profiles page: with one profile it looks useless, and 'This window' says nothing
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: ux · area: modes
+- why: reynan, 2026-12-28: this looks like a useless setting, and what does 'This window' mean?
+- summary: The page does not explain what a profile is good for. 'This window' only means 'the profile you are using now', which is pointless with a single profile.
+- files: frame/src/features/settings/components/sections/ProfilesPage.svelte,frame/messages/en.json
+- read: frame/src/features/settings/components/profiles/ProfileSheet.svelte,docs/fork-ui-rules.md
+- fix: Proposal, reynan has not chosen yet: with one profile show no such label; with several say 'In use'. Say in one plain sentence what a profile is for (for example work and private apart, or a second person), what is separate, and that Mail and Calendar accounts are shared by all profiles.
+- steps:
+  1. Check in the app what is really separate for each profile before writing the sentence: sign-ins on websites, history, tabs, extensions and Work are; the mail account table has no profile column.
+  2. ProfilesPage.svelte: label only with two or more profiles, new words.
+  3. Texts in all 13 languages through the message catalogs.
+  4. Upstream file: small edit, record a Fork change finding.
+- accept: With one profile there is no 'This window'; a person who does not know profiles understands from the page what they are for.
+- note (2026-12-28, reynan-claude): added
+
+### T-1458 · Edit Profile: use Zephium's own colours, and replace the cartoon-like icons
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: ux · area: modes
+- why: reynan, 2026-12-28: we have our own colours, why use this old stale colour? And those icons look like a cartoon.
+- summary: The profile picture has its own ten fixed colours and sixteen small icons from the original Zephium. Mail and Calendar already use Zephium's own colour picker with the person's own colours; the profile should too.
+- files: frame/src/features/settings/components/profiles/AvatarPicker.svelte,frame/src/shared/ui/ProfileAvatar/ProfileAvatar.svelte,frame/src/shared/ui/ProfileAvatar/index.ts,crates/zephium-core/src/profiles.rs
+- read: frame/src/shared/ui/SwatchPicker/SwatchPicker.svelte,frame/src/domain/colours/colours.svelte.ts,frame/src/features/mail/components/AccountEditor.svelte,frame/src/domain/profiles/avatar.ts,docs/fork-ui-rules.md
+- problem: AvatarPicker.svelte draws AVATAR_COLORS (10) by number and the profile stores that number, not a colour value, so the own colours cannot be chosen. AVATAR_SYMBOLS are 16 hugeicons, stored by position.
+- fix: Colours: the shared SwatchPicker, and a colour value stored beside the old number so saved profiles keep their colour. Icons, open question for reynan: recommended is to leave them out and keep the letter and a photo; the other way is a calmer icon set.
+- steps:
+  1. Ask reynan about the icons before planning the code.
+  2. Store an optional colour value for a profile; old saved numbers keep working.
+  3. AvatarPicker.svelte: SwatchPicker instead of the ten dots; icons as decided. A profile that already has an icon keeps a sensible picture.
+  4. The picture is also drawn in the sidebar, the profile menu and Work: check all of them.
+- accept: The profile colour can be any colour of Zephium's own list, also a custom one; existing profiles look as before until changed.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
