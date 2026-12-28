@@ -304,6 +304,7 @@ mod tests {
             conversation: "chat-1".into(),
             name: name.into(),
             args: json!({}),
+            done: Default::default(),
         }
     }
 

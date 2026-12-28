@@ -1,6 +1,6 @@
 //! Mail organizing for Ask Zephium (T-584): `mail_mark_read`, `mail_flag`,
 //! `mail_move`, `mail_archive`, `mail_trash` and `mail_delete` (T-1406), up to
-//! 50 messages per call. Only `mail_delete` cannot be undone: it is
+//! 500 messages per call (`mail_delete`: 50), in parts (T-1345). Only `mail_delete` cannot be undone: it is
 //! `Destructive`, so the person is always asked, and it removes only messages
 //! that are already in Trash (or of an account without a Trash folder). Trash
 //! moves to the account's Trash folder and refuses when there is none, Archive
@@ -9,6 +9,7 @@
 //! and in the run (`docs/fork-mail-ai.md`).
 
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 
 use serde_json::{json, Value};
 use zephium_ipc::page_assist::MailRefV1;
@@ -23,6 +24,7 @@ use super::common::{join_bounded, one_line, spec};
 use super::mail_read::{id_text_ok, mail_gate, parse_ref, refusal_of};
 use crate::mail::ask_tools::ask_folders;
 use crate::mail::AskOrg;
+use crate::mcp_server::tools::mail::{in_parts, PART};
 
 const MARK_READ: &str = "mail_mark_read";
 const FLAG: &str = "mail_flag";
@@ -33,7 +35,9 @@ const DELETE: &str = "mail_delete";
 /// The answer when a message to delete for good is not in Trash yet.
 const NOT_IN_TRASH: &str = "Only mail in Trash can be deleted for good, so nothing was deleted. Move it with mail_trash first, then list the Trash folder.";
 /// Most messages one call names.
-const MAX_REFS: usize = 50;
+const MAX_REFS: usize = 500;
+/// Most messages one delete for good names.
+const MAX_DELETE_REFS: usize = 50;
 const MAX_FOLDER: usize = 256;
 /// Most folder paths a "no such folder" answer lists.
 const MAX_LISTED: usize = 60;
@@ -96,12 +100,12 @@ pub(super) struct Plan {
     refs: Vec<MailRefV1>,
 }
 
-fn parse_refs(args: &Value) -> Result<Vec<MailRefV1>, ToolRefusal> {
+fn parse_refs(args: &Value, max: usize) -> Result<Vec<MailRefV1>, ToolRefusal> {
     let list = args
         .get("refs")
         .and_then(Value::as_array)
         .ok_or(ToolRefusal::Argument("refs"))?;
-    if list.is_empty() || list.len() > MAX_REFS {
+    if list.is_empty() || list.len() > max {
         return Err(ToolRefusal::Argument("refs"));
     }
     let mut seen = HashSet::new();
@@ -150,9 +154,14 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
         DELETE => AskOrg::DeleteForGood,
         _ => AskOrg::Trash,
     };
+    let max = if tool == DELETE {
+        MAX_DELETE_REFS
+    } else {
+        MAX_REFS
+    };
     Ok(Plan {
         action,
-        refs: parse_refs(args)?,
+        refs: parse_refs(args, max)?,
     })
 }
 
@@ -182,8 +191,8 @@ fn preview_of(tool: &str, plan: &Plan) -> ToolPreview {
     }
 }
 
-/// The messages grouped by account and folder, in the order first named. One
-/// group is one server call.
+/// The messages grouped by account and folder, in the order first named, each
+/// group in parts of [`PART`]. One part is one server call.
 fn groups(refs: &[MailRefV1]) -> Vec<(String, String, Vec<u32>)> {
     let mut groups: Vec<(String, String, Vec<u32>)> = Vec::new();
     for reference in refs {
@@ -199,6 +208,13 @@ fn groups(refs: &[MailRefV1]) -> Vec<(String, String, Vec<u32>)> {
         }
     }
     groups
+        .into_iter()
+        .flat_map(|(account, folder, uids)| {
+            uids.chunks(PART)
+                .map(|part| (account.clone(), folder.clone(), part.to_vec()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 /// The path `name` means in one account's folders, or `None` when no folder or
@@ -296,10 +312,12 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             "additionalProperties": false
         }
     });
+    let mut delete_refs = refs.clone();
+    delete_refs["maxItems"] = json!(MAX_DELETE_REFS);
     vec![
         spec(
             MARK_READ,
-            "Mark up to 50 emails as read or unread.",
+            "Mark up to 500 emails as read or unread.",
             json!({"refs": refs.clone(), "read": {"type": "boolean"}}),
             &["refs", "read"],
             Source::Mail,
@@ -307,7 +325,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             FLAG,
-            "Flag or unflag up to 50 emails.",
+            "Flag or unflag up to 500 emails.",
             json!({"refs": refs.clone(), "flagged": {"type": "boolean"}}),
             &["refs", "flagged"],
             Source::Mail,
@@ -315,7 +333,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             MOVE,
-            "Move up to 50 emails to another folder of the same account.",
+            "Move up to 500 emails to another folder of the same account.",
             json!({"refs": refs.clone(), "to_folder": {"type": "string", "maxLength": MAX_FOLDER}}),
             &["refs", "to_folder"],
             Source::Mail,
@@ -323,7 +341,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             ARCHIVE,
-            "Move up to 50 emails to the account's Archive folder.",
+            "Move up to 500 emails to the account's Archive folder.",
             json!({"refs": refs.clone()}),
             &["refs"],
             Source::Mail,
@@ -331,7 +349,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             TRASH,
-            "Move up to 50 emails to the account's Trash folder. Nothing is deleted for good.",
+            "Move up to 500 emails to the account's Trash folder. Nothing is deleted for good.",
             json!({"refs": refs.clone()}),
             &["refs"],
             Source::Mail,
@@ -340,7 +358,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         spec(
             DELETE,
             "Delete up to 50 emails in the Trash folder for good. This cannot be undone.",
-            json!({"refs": refs}),
+            json!({"refs": delete_refs}),
             &["refs"],
             Source::Mail,
             Risk::Destructive,
@@ -421,24 +439,38 @@ impl AppTools for MailOrgTools {
                     }
                 }
             }
-            let mut done = 0_usize;
-            for (account, folder, uids) in jobs {
-                let action = match &plan.action {
-                    AskOrg::Move(_) => AskOrg::Move(target_of(&targets, &account)?),
-                    other => other.clone(),
-                };
-                match crate::mail::ask_organize(&self.app, &account, &folder, &uids, &action).await
-                {
-                    Ok(()) => done += uids.len(),
-                    // Nothing was done: the refusal itself. Some was done: say
-                    // how many, so the model does not repeat them.
-                    Err(error) if done == 0 => return Err(organize_refusal(error)),
-                    Err(_) => {
-                        return Ok(ToolOutput {
-                            content: format!("{}; the rest was not done.", done_text(done)),
-                            undo: None,
-                        })
-                    }
+            // Every part knows its folder before the first one runs.
+            let parts = jobs
+                .into_iter()
+                .map(|(account, folder, uids)| {
+                    let action = match &plan.action {
+                        AskOrg::Move(_) => AskOrg::Move(target_of(&targets, &account)?),
+                        other => other.clone(),
+                    };
+                    Ok((account, folder, uids, action))
+                })
+                .collect::<Result<Vec<_>, ToolRefusal>>()?;
+            let app = &self.app;
+            let result = in_parts(
+                parts,
+                &request.done,
+                |(_, _, uids, _)| uids.len(),
+                |(account, folder, uids, action)| async move {
+                    crate::mail::ask_organize(app, &account, &folder, &uids, &action).await
+                },
+            )
+            .await;
+            let done = request.done.load(Ordering::Relaxed);
+            match result {
+                Ok(()) => {}
+                // Nothing was done: the refusal itself. Some was done: say
+                // how many, so the model does not repeat them.
+                Err(error) if done == 0 => return Err(organize_refusal(error)),
+                Err(_) => {
+                    return Ok(ToolOutput {
+                        content: format!("{}; the rest was not done.", done_text(done)),
+                        undo: None,
+                    })
                 }
             }
             Ok(ToolOutput {
@@ -472,14 +504,14 @@ mod tests {
     }
 
     #[test]
-    fn one_to_fifty_references_are_accepted_and_zero_and_fifty_one_are_not() {
-        for count in [1, 2, 50] {
+    fn one_to_five_hundred_references_are_accepted_and_zero_and_more_are_not() {
+        for count in [1, 2, 500] {
             let plan = plan(TRASH, &json!({"refs": refs(count)})).unwrap();
             assert_eq!(plan.refs.len(), usize::try_from(count).unwrap());
         }
         for bad in [
             json!({"refs": []}),
-            json!({"refs": refs(51)}),
+            json!({"refs": refs(501)}),
             json!({}),
             json!({"refs": "x"}),
             json!({"refs": 5}),
@@ -490,6 +522,24 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_delete_for_good_stays_at_fifty() {
+        assert!(plan(DELETE, &json!({"refs": refs(50)})).is_ok());
+        assert_eq!(
+            plan(DELETE, &json!({"refs": refs(51)})),
+            Err(ToolRefusal::Argument("refs"))
+        );
+    }
+
+    #[test]
+    fn a_long_group_is_split_into_parts_of_fifty() {
+        let plan = plan(TRASH, &json!({"refs": refs(120)})).unwrap();
+        let jobs = groups(&plan.refs);
+        let sizes: Vec<usize> = jobs.iter().map(|(_, _, uids)| uids.len()).collect();
+        assert_eq!(sizes, [50, 50, 20]);
+        assert_eq!(jobs[2].2.first(), Some(&101));
     }
 
     #[test]

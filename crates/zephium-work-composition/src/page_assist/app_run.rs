@@ -4,6 +4,7 @@
 //! previewed, and a result framed as untrusted data. No adapter can skip a
 //! step, and the frame never decides (`docs/fork-ask-zephium.md`, D6 and D9).
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use serde_json::Value;
@@ -120,6 +121,45 @@ fn failed_card(spec: &ToolSpec, refusal: ToolRefusal) -> Option<PageAssistBlockV
     })
 }
 
+/// The row of a stopped card: how many things were changed before the stop.
+const DONE_ROW: &str = "Done";
+
+/// Held while a tool runs. Dropped armed, the run was stopped: what was done
+/// is counted for the amount limit and the card says how much it was.
+struct Stopped<'a> {
+    reply: &'a Reply,
+    block: u16,
+    spec: &'a ToolSpec,
+    preview: &'a ToolPreview,
+    done: &'a AtomicUsize,
+    /// A yes to the total already started a new hour, so nothing is added.
+    over_limit: bool,
+    armed: bool,
+}
+
+impl Drop for Stopped<'_> {
+    fn drop(&mut self) {
+        let done = self.done.load(Ordering::Relaxed);
+        // A tool that does not work in parts counts nothing: its card stays.
+        if !self.armed || done == 0 {
+            return;
+        }
+        if !self.over_limit {
+            self.reply
+                .service
+                .amounts()
+                .done(&self.reply.conversation, done, Instant::now());
+        }
+        let mut preview = self.preview.clone();
+        preview.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 1);
+        preview.rows.push((DONE_ROW.to_owned(), done.to_string()));
+        if let Some(tool) = card(self.spec, Some(&preview), PageAssistToolStateV1::Failed) {
+            self.reply
+                .set_block(self.block, PageAssistBlockV1::Tool { tool });
+        }
+    }
+}
+
 /// The row of a finished card that names its undo record.
 const UNDO_ROW: &str = "undo_id";
 
@@ -219,6 +259,7 @@ pub(super) async fn run(
         conversation: reply.conversation.clone(),
         name: spec.def.name.clone(),
         args,
+        done: Default::default(),
     };
     let mut preview = match tools.preview(&request).await {
         Ok(preview) => preview,
@@ -318,9 +359,22 @@ pub(super) async fn run(
             .or_else(|| card(&spec, None, state))
             .map(|tool| PageAssistBlockV1::Tool { tool })
     };
-    match tools.run(&request).await {
+    // A cancelled reply drops this future: the guard then writes the card.
+    let mut stopped = Stopped {
+        reply,
+        block,
+        spec: &spec,
+        preview: &preview,
+        done: &request.done,
+        over_limit,
+        armed: true,
+    };
+    let result = tools.run(&request).await;
+    stopped.armed = false;
+    match result {
         Ok(output) => {
-            if items > 0 {
+            // What the person allowed over the limit is not counted again.
+            if items > 0 && !over_limit {
                 amounts.done(&reply.conversation, items, Instant::now());
             }
             let content = app_tools::cut(&output.content, app_tools::MAX_RESULT_BYTES);

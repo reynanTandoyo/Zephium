@@ -614,6 +614,7 @@ pub(crate) mod calls {
             conversation: format!("mcp-{}", caller.app_id),
             name: entry.inner.to_owned(),
             args,
+            done: Default::default(),
         };
         let judged = if entry.area == Area::Browse {
             gate.records.judge_step(&request)

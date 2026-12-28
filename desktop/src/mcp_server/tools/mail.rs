@@ -16,6 +16,8 @@
 
 #![cfg(feature = "work-product")]
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use serde_json::{json, Value};
 use zephium_core::work::model::WorkModelTool;
 use zephium_ipc::page_assist::{MailRefV1, MailScopeV1};
@@ -42,7 +44,9 @@ const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: u64 = 50;
 const LABEL: &str = "mail_label";
 /// Most messages one `mail_label` call names.
-const MAX_REFS: usize = 50;
+const MAX_REFS: usize = 500;
+/// Most messages one server call changes (T-1345).
+pub(crate) const PART: usize = 50;
 /// The id bounds of a message reference, as the Ask Mail tools have them.
 const MAX_REF_ACCOUNT: usize = 64;
 const MAX_REF_FOLDER: usize = 256;
@@ -524,8 +528,30 @@ fn parse_label(args: &Value) -> Result<LabelArgs, ToolRefusal> {
     Ok(LabelArgs { refs, label })
 }
 
-/// The messages grouped by account and folder, in the order first named. One
-/// group is one server call.
+/// Runs `part` on each of `parts` in turn and adds the `size` of each finished
+/// one to `done`. Between two parts it gives way, so a dropped call ends there.
+pub(crate) async fn in_parts<T, E, Fut>(
+    parts: Vec<T>,
+    done: &AtomicUsize,
+    size: fn(&T) -> usize,
+    mut part: impl FnMut(T) -> Fut,
+) -> Result<(), E>
+where
+    Fut: std::future::Future<Output = Result<(), E>>,
+{
+    for (index, item) in parts.into_iter().enumerate() {
+        if index > 0 {
+            tokio::task::yield_now().await;
+        }
+        let count = size(&item);
+        part(item).await?;
+        done.fetch_add(count, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+/// The messages grouped by account and folder, in the order first named, each
+/// group in parts of [`PART`]. One part is one server call.
 fn groups(refs: &[MailRefV1]) -> Vec<Vec<MailRefV1>> {
     let mut groups: Vec<Vec<MailRefV1>> = Vec::new();
     for reference in refs {
@@ -539,13 +565,16 @@ fn groups(refs: &[MailRefV1]) -> Vec<Vec<MailRefV1>> {
         }
     }
     groups
+        .iter()
+        .flat_map(|group| group.chunks(PART).map(<[MailRefV1]>::to_vec))
+        .collect()
 }
 
 pub(crate) fn label_specs() -> Vec<ToolSpec> {
     vec![ToolSpec {
         def: WorkModelTool {
             name: LABEL.to_owned(),
-            description: "Add a label to up to 50 emails: copy them into another folder of the \
+            description: "Add a label to up to 500 emails: copy them into another folder of the \
                           same account. The originals stay. Use a path from mail_folders."
                 .to_owned(),
             schema: json!({
@@ -635,19 +664,25 @@ impl AppTools for McpLabelTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             let (args, _) = live_label_check(request)?;
-            let mut done = 0_usize;
-            for group in groups(&args.refs) {
-                match ask_copy(&self.app, &group, &args.label).await {
-                    Ok(()) => done += group.len(),
-                    // Nothing was done: the refusal itself. Some was done: say
-                    // how many, so the app does not repeat them.
-                    Err(error) if done == 0 => return Err(refusal_of(error)),
-                    Err(_) => {
-                        return Ok(ToolOutput {
-                            content: format!("Done: {done} message(s); the rest was not done."),
-                            undo: None,
-                        })
-                    }
+            let (app, label) = (&self.app, args.label.as_str());
+            let result = in_parts(
+                groups(&args.refs),
+                &request.done,
+                Vec::len,
+                |group| async move { ask_copy(app, &group, label).await },
+            )
+            .await;
+            let done = request.done.load(Ordering::Relaxed);
+            match result {
+                Ok(()) => {}
+                // Nothing was done: the refusal itself. Some was done: say
+                // how many, so the app does not repeat them.
+                Err(error) if done == 0 => return Err(refusal_of(error)),
+                Err(_) => {
+                    return Ok(ToolOutput {
+                        content: format!("Done: {done} message(s); the rest was not done."),
+                        undo: None,
+                    })
                 }
             }
             Ok(ToolOutput {
@@ -964,7 +999,7 @@ mod tests {
                 ToolRefusal::Argument("refs"),
             ),
             (
-                json!({"refs": vec![one("INBOX", 1); 51], "label": "Taxes"}),
+                json!({"refs": vec![one("INBOX", 1); 501], "label": "Taxes"}),
                 ToolRefusal::Argument("refs"),
             ),
             (
@@ -994,6 +1029,59 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_long_label_call_is_split_into_parts() {
+        let refs: Vec<Value> = (1..=120)
+            .map(|uid| json!({"account": "m1", "folder": "INBOX", "uid": uid}))
+            .collect();
+        let (label, _) =
+            label_check(false, true, LABEL, &json!({"refs": refs, "label": "Taxes"})).unwrap();
+        let sizes: Vec<usize> = groups(&label.refs).iter().map(Vec::len).collect();
+        assert_eq!(sizes, [50, 50, 20]);
+    }
+
+    #[tokio::test]
+    async fn parts_are_counted_and_a_failure_keeps_the_count() {
+        let done = AtomicUsize::new(0);
+        let result = in_parts(
+            vec![50, 50, 20],
+            &done,
+            |size| *size,
+            |size| async move {
+                if size == 20 {
+                    Err(())
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .await;
+        assert_eq!(result, Err(()));
+        assert_eq!(done.load(Ordering::Relaxed), 100);
+    }
+
+    #[tokio::test]
+    async fn a_call_dropped_between_two_parts_starts_no_further_part() {
+        let done = AtomicUsize::new(0);
+        let started = AtomicUsize::new(0);
+        let run = in_parts(
+            vec![50, 50],
+            &done,
+            |size| *size,
+            |_| {
+                started.fetch_add(1, Ordering::Relaxed);
+                async { Ok::<(), ()>(()) }
+            },
+        );
+        tokio::select! {
+            biased;
+            _ = run => panic!("the run gives way after the first part"),
+            () = std::future::ready(()) => {}
+        }
+        assert_eq!(done.load(Ordering::Relaxed), 50);
+        assert_eq!(started.load(Ordering::Relaxed), 1);
     }
 
     #[test]

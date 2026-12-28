@@ -4276,6 +4276,7 @@ struct FakeAppTools {
     run_refusal: Mutex<Option<app_tools::ToolRefusal>>,
     output: Mutex<String>,
     rows: Mutex<&'static [app_groups::Row]>,
+    hang_after: Mutex<usize>,
 }
 
 impl FakeAppTools {
@@ -4337,9 +4338,16 @@ impl app_tools::AppTools for FakeAppTools {
         request: &'a app_tools::ToolRequest,
     ) -> BoxFuture<'a, Result<app_tools::ToolOutput, app_tools::ToolRefusal>> {
         self.runs.lock().unwrap().push(request.clone());
+        let part = *self.hang_after.lock().unwrap();
+        let counter = request.done.clone();
         let refusal = *self.run_refusal.lock().unwrap();
         let content = self.output.lock().unwrap().clone();
         Box::pin(async move {
+            if part > 0 {
+                // The first part is done and the next one never ends.
+                counter.store(part, std::sync::atomic::Ordering::Relaxed);
+                std::future::pending::<()>().await;
+            }
             match refusal {
                 Some(refusal) => Err(refusal),
                 None => Ok(app_tools::ToolOutput {
@@ -4610,6 +4618,48 @@ async fn stopping_while_a_card_asks_never_runs_the_tool() {
         "a late approve finds nothing waiting"
     );
     assert!(tools.runs().is_empty());
+}
+
+#[tokio::test]
+async fn stopping_after_the_first_part_says_how_many_were_done() {
+    let h = harness(vec![tool("calendar_change", tool_args()), say("Done.")]);
+    let tools = fake_tools(&h);
+    *tools.hang_after.lock().unwrap() = 50;
+    ask_in(&h, SPACE, TAB, "Change them all").await.unwrap();
+    asking(&h, 0).await;
+    assert!(answer(&h, 0, PageAssistDecisionV1::Approve).await);
+    for _ in 0..400 {
+        if !tools.runs().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(h.service.stop(SPACE));
+    h.settle().await;
+    let card = card_at(&h, 0).await;
+    assert_eq!(card.state, PageAssistToolStateV1::Failed);
+    let row = card.rows.last().unwrap();
+    assert_eq!((row.label.as_str(), row.value.as_str()), ("Done", "50"));
+    assert_eq!(h.state().await, PageAssistReplyStateV1::Cancelled);
+}
+
+#[tokio::test]
+async fn a_yes_over_the_amount_limit_is_not_counted_again() {
+    let h = harness(vec![
+        tool("calendar_change", tool_args()),
+        tool("calendar_change", tool_args()),
+        say("Done."),
+    ]);
+    let tools = fake_tools(&h);
+    tools.preview.lock().unwrap().items = 250;
+    set_mode(&h, "always_allow").await;
+    ask_in(&h, SPACE, TAB, "Change them all").await.unwrap();
+    asking(&h, 0).await;
+    tools.preview.lock().unwrap().items = 1;
+    assert!(answer(&h, 0, PageAssistDecisionV1::Approve).await);
+    h.settle().await;
+    assert_eq!(tools.runs().len(), 2, "the next change did not ask");
+    assert_eq!(card_at(&h, 1).await.state, PageAssistToolStateV1::Done);
 }
 
 #[tokio::test]

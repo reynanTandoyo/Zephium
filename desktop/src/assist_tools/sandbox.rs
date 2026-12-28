@@ -347,6 +347,7 @@ mod tests {
             conversation: "chat-9".into(),
             name: TOOL.into(),
             args,
+            done: Default::default(),
         }
     }
 

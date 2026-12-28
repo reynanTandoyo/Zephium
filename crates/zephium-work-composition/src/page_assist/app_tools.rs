@@ -80,6 +80,9 @@ pub struct ToolRequest {
     pub conversation: String,
     pub name: String,
     pub args: Value,
+    /// How many things a run has changed so far; a tool that works in parts
+    /// counts here, and the card of a stopped run reads it.
+    pub done: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 /// What the person sees before an action runs.
@@ -415,6 +418,7 @@ mod tests {
             conversation: "c".into(),
             name: "mail_read".into(),
             args: json!({}),
+            done: Default::default(),
         };
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
