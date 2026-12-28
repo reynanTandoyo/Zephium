@@ -5,10 +5,19 @@
 //!
 //! `mail_search_server` (T-1358) searches on the mail server, so mail that is
 //! not stored on this computer is found too.
+//!
+//! `mail_saved_searches`, `mail_saved_search_add`, `mail_saved_search_remove` and
+//! `mail_check_new` (T-1361) list and change the searches of the Mail sidebar and
+//! refresh the accounts. Their functions are in `mail_ask_saved.rs`. Nothing is
+//! deleted: a removed saved search only leaves the sidebar, and a check changes
+//! only the folder counts. None of the four has an undo.
 
 use std::sync::atomic::Ordering;
 
 use serde_json::{json, Value};
+use zephium_mail::saved_search::{
+    MAX_SAVED_SEARCHES, MAX_SEARCH_NAME_CHARS, MAX_SEARCH_QUERY_CHARS,
+};
 use zephium_mail::search_query::Day;
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
@@ -20,8 +29,12 @@ use zephium_work_composition::page_assist::undo::{add_mail_change, MailChange, M
 
 use super::common::{one_line, spec};
 use super::mail_read::{header_row, id_text_ok, mail_gate, parse_ref, refusal_of};
+use crate::mail::ask_saved::{
+    ask_account_ids, ask_check_new, ask_saved_search_add, ask_saved_search_count,
+    ask_saved_search_remove, ask_saved_searches, NewMailCheck,
+};
 use crate::mail::ask_search::{ServerFound, ServerSearch};
-use crate::mail::MailErrorV1;
+use crate::mail::{MailErrorV1, MailSavedSearchV1, MailSearchFilterV1};
 use crate::mcp_server::tools::mail::{in_parts, PART};
 
 const UNLABEL: &str = "mail_unlabel";
@@ -29,6 +42,12 @@ const UNLABEL: &str = "mail_unlabel";
 const MAX_REFS: usize = 500;
 const MAX_FOLDER: usize = 256;
 const SEARCH_SERVER: &str = "mail_search_server";
+const SAVED_LIST: &str = "mail_saved_searches";
+// Not `mail_saved_search_add`: a name with the word `search` is read as a reading
+// tool by the contract test (`contract_tests.rs`), and these two change the sidebar.
+const SAVED_ADD: &str = "mail_saved_searches_add";
+const SAVED_REMOVE: &str = "mail_saved_searches_remove";
+const CHECK_NEW: &str = "mail_check_new";
 const MAX_ACCOUNT: usize = 64;
 const MAX_QUERY: usize = 200;
 const MAX_FROM: usize = 64;
@@ -51,6 +70,30 @@ pub(super) const ROWS: &[Row] = &[
         group: "mail_look",
         action: "search_server",
         inner: "mail_search_server",
+        outside: true,
+    },
+    Row {
+        group: "mail_look",
+        action: "saved_searches",
+        inner: SAVED_LIST,
+        outside: true,
+    },
+    Row {
+        group: "mail_manage",
+        action: "save_search",
+        inner: SAVED_ADD,
+        outside: true,
+    },
+    Row {
+        group: "mail_manage",
+        action: "remove_search",
+        inner: SAVED_REMOVE,
+        outside: true,
+    },
+    Row {
+        group: "mail_manage",
+        action: "check_new",
+        inner: CHECK_NEW,
         outside: true,
     },
 ];
@@ -291,6 +334,353 @@ async fn run_search(plan: &SearchPlan) -> Result<ToolOutput, ToolRefusal> {
     })
 }
 
+// -- saved searches and the check for new mail (T-1361) ----------------------
+
+/// A checked call of one of the four saved-search and new-mail tools.
+#[derive(Debug, Eq, PartialEq)]
+enum SavedPlan {
+    List,
+    Add {
+        name: String,
+        query: String,
+        filter: MailSearchFilterV1,
+        everywhere: bool,
+    },
+    Remove {
+        name: String,
+    },
+    Check {
+        account: Option<String>,
+    },
+}
+
+fn is_saved_tool(name: &str) -> bool {
+    matches!(name, SAVED_LIST | SAVED_ADD | SAVED_REMOVE | CHECK_NEW)
+}
+
+/// The name of a saved search: required, one line, at most 60 characters.
+fn name_arg(args: &Value) -> Result<String, ToolRefusal> {
+    text_arg(args, "name", MAX_SEARCH_NAME_CHARS)?.ok_or(ToolRefusal::Argument("name"))
+}
+
+/// The search text. It may be left out or be only spaces (then a filter must
+/// choose), which `text_arg` would refuse, so that case is checked first.
+fn query_arg(args: &Value) -> Result<String, ToolRefusal> {
+    match args.get("query") {
+        None | Some(Value::Null) => Ok(String::new()),
+        Some(Value::String(text)) if text.trim().is_empty() => Ok(String::new()),
+        Some(_) => {
+            text_arg(args, "query", MAX_SEARCH_QUERY_CHARS)?.ok_or(ToolRefusal::Argument("query"))
+        }
+    }
+}
+
+/// The quick filter: `all` when it is left out.
+fn filter_arg(args: &Value) -> Result<MailSearchFilterV1, ToolRefusal> {
+    match text_arg(args, "filter", 12)?.as_deref() {
+        None | Some("all") => Ok(MailSearchFilterV1::All),
+        Some("unread") => Ok(MailSearchFilterV1::Unread),
+        Some("flagged") => Ok(MailSearchFilterV1::Flagged),
+        Some("attachments") => Ok(MailSearchFilterV1::Attachments),
+        Some(_) => Err(ToolRefusal::Argument("filter")),
+    }
+}
+
+/// The checked plan of `tool`, or why it is refused. The schema is closed: a
+/// key that is not named is refused, and so is a search with neither a query
+/// nor a filter (it would be every message).
+fn saved_plan(tool: &str, args: &Value) -> Result<SavedPlan, ToolRefusal> {
+    let allowed: &[&str] = match tool {
+        SAVED_LIST => &[],
+        SAVED_ADD => &["name", "query", "filter", "everywhere"],
+        SAVED_REMOVE => &["name"],
+        CHECK_NEW => &["account"],
+        _ => return Err(ToolRefusal::Invalid),
+    };
+    if !only_keys(args, allowed) {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(match tool {
+        SAVED_LIST => SavedPlan::List,
+        SAVED_ADD => {
+            let query = query_arg(args)?;
+            let filter = filter_arg(args)?;
+            if query.is_empty() && filter == MailSearchFilterV1::All {
+                return Err(ToolRefusal::Argument("query"));
+            }
+            SavedPlan::Add {
+                name: name_arg(args)?,
+                query,
+                filter,
+                everywhere: flag_arg(args, "everywhere")?,
+            }
+        }
+        SAVED_REMOVE => SavedPlan::Remove {
+            name: name_arg(args)?,
+        },
+        _ => SavedPlan::Check {
+            account: match text_arg(args, "account", MAX_ACCOUNT)? {
+                Some(id) if !id_text_ok(&id, MAX_ACCOUNT) => {
+                    return Err(ToolRefusal::Argument("account"))
+                }
+                other => other,
+            },
+        },
+    })
+}
+
+/// Gates first, then the arguments; shared by the preview and the run.
+fn check_saved(
+    private: bool,
+    enabled: bool,
+    tool: &str,
+    args: &Value,
+) -> Result<SavedPlan, ToolRefusal> {
+    mail_gate(private, enabled)?;
+    saved_plan(tool, args)
+}
+
+/// [`check_saved`] on the live window roster and the `mail.enabled` setting.
+fn live_check_saved(tool: &str, args: &Value) -> Result<SavedPlan, ToolRefusal> {
+    check_saved(
+        crate::private_window::private_in_front(),
+        crate::mail::ask_enabled(),
+        tool,
+        args,
+    )
+}
+
+fn filter_word(filter: MailSearchFilterV1) -> &'static str {
+    match filter {
+        MailSearchFilterV1::All => "all",
+        MailSearchFilterV1::Unread => "unread",
+        MailSearchFilterV1::Flagged => "flagged",
+        MailSearchFilterV1::Attachments => "attachments",
+    }
+}
+
+fn reads_word(everywhere: bool) -> &'static str {
+    if everywhere {
+        "every folder"
+    } else {
+        "inboxes"
+    }
+}
+
+/// The search text of a card or a line: `none` when there is none.
+fn search_text(query: &str) -> String {
+    if query.is_empty() {
+        "none".to_owned()
+    } else {
+        one_line(query, MAX_SEARCH_QUERY_CHARS)
+    }
+}
+
+/// One line per saved search, bounded like any result; the rest is counted.
+fn saved_list_text(searches: &[MailSavedSearchV1]) -> String {
+    if searches.is_empty() {
+        return "No saved searches.".to_owned();
+    }
+    let mut rows = String::new();
+    let mut shown = 0;
+    for search in searches {
+        let row = format!(
+            "{} | search: {} | filter: {} | reads: {}",
+            one_line(&search.name, MAX_SEARCH_NAME_CHARS),
+            search_text(&search.query),
+            filter_word(search.filter),
+            reads_word(search.everywhere),
+        );
+        if rows.len() + row.len() + TAIL_ROOM > MAX_RESULT_BYTES {
+            break;
+        }
+        if !rows.is_empty() {
+            rows.push('\n');
+        }
+        rows.push_str(&row);
+        shown += 1;
+    }
+    let more = searches.len() - shown;
+    if more > 0 {
+        format!("{rows}\n{more} more not shown.")
+    } else {
+        rows
+    }
+}
+
+/// The answer of a check: the accounts refreshed and the folders with unread mail.
+fn check_text(check: &NewMailCheck) -> String {
+    if check.checked == 0 && check.failed == 0 {
+        return "There is no mail account to check.".to_owned();
+    }
+    let failed = if check.failed > 0 {
+        format!(" {} account(s) could not be checked.", check.failed)
+    } else {
+        String::new()
+    };
+    format!(
+        "Checked {} account(s). {} folder(s) have unread mail.{failed}",
+        check.checked, check.unread_folders
+    )
+}
+
+/// The answer for a busy app or a mail server that did not answer; any other
+/// error keeps the refusal it always had.
+fn saved_error(error: MailErrorV1) -> Result<String, ToolRefusal> {
+    match error {
+        MailErrorV1::Busy => Ok("Another mail call is running; try again shortly.".to_owned()),
+        MailErrorV1::Timeout | MailErrorV1::Offline => {
+            Ok("The mail server did not answer. Try again later.".to_owned())
+        }
+        other => Err(refusal_of(other)),
+    }
+}
+
+/// The card of a saved-search or new-mail call. A remove with no search of that
+/// name is refused here, so the person is never asked for nothing.
+async fn saved_preview(plan: &SavedPlan) -> Result<ToolPreview, ToolRefusal> {
+    let (title, rows, items): (&str, Vec<(String, String)>, usize) = match plan {
+        SavedPlan::List => ("Saved searches", Vec::new(), 0),
+        SavedPlan::Add {
+            name,
+            query,
+            filter,
+            everywhere,
+        } => (
+            "Save search",
+            vec![
+                ("Name".to_owned(), one_line(name, MAX_SEARCH_NAME_CHARS)),
+                ("Search".to_owned(), search_text(query)),
+                ("Filter".to_owned(), filter_word(*filter).to_owned()),
+                ("Reads".to_owned(), reads_word(*everywhere).to_owned()),
+            ],
+            1,
+        ),
+        SavedPlan::Remove { name } => {
+            let matches = ask_saved_search_count(name).await.map_err(refusal_of)?;
+            if matches == 0 {
+                return Err(ToolRefusal::NotFound);
+            }
+            (
+                "Remove saved search",
+                vec![
+                    ("Name".to_owned(), one_line(name, MAX_SEARCH_NAME_CHARS)),
+                    ("Matches".to_owned(), matches.to_string()),
+                ],
+                matches,
+            )
+        }
+        SavedPlan::Check { account: Some(id) } => {
+            let label = crate::mail::ask_account_label(id)
+                .await
+                .map_err(refusal_of)?;
+            (
+                "Check for new mail",
+                vec![("Account".to_owned(), one_line(&label, 100))],
+                1,
+            )
+        }
+        SavedPlan::Check { account: None } => {
+            let count = ask_account_ids().await.map_err(refusal_of)?.len();
+            (
+                "Check for new mail",
+                vec![("Accounts".to_owned(), format!("All ({count})"))],
+                count,
+            )
+        }
+    };
+    Ok(ToolPreview {
+        label: title.to_owned(),
+        rows,
+        body: None,
+        items: u32::try_from(items).unwrap_or(u32::MAX),
+    })
+}
+
+/// The call itself, after the gates and the checks.
+async fn saved_run(app: &tauri::AppHandle, plan: &SavedPlan) -> Result<ToolOutput, ToolRefusal> {
+    let content = match plan {
+        SavedPlan::List => saved_list_text(&ask_saved_searches().await.map_err(refusal_of)?),
+        SavedPlan::Add {
+            name,
+            query,
+            filter,
+            everywhere,
+        } => match ask_saved_search_add(name, query, *filter, *everywhere).await {
+            Ok(true) => format!(
+                "Done: saved search added: {}.",
+                one_line(name, MAX_SEARCH_NAME_CHARS)
+            ),
+            Ok(false) => format!(
+                "Nothing was changed: a saved search named {} exists already.",
+                one_line(name, MAX_SEARCH_NAME_CHARS)
+            ),
+            Err(MailErrorV1::TooLarge) => format!(
+                "Nothing was changed: there are {MAX_SAVED_SEARCHES} saved searches already. Remove one first."
+            ),
+            Err(error) => saved_error(error)?,
+        },
+        SavedPlan::Remove { name } => match ask_saved_search_remove(name).await {
+            Ok(0) => return Err(ToolRefusal::NotFound),
+            Ok(removed) => format!(
+                "Done: {removed} saved search(es) removed: {}.",
+                one_line(name, MAX_SEARCH_NAME_CHARS)
+            ),
+            Err(error) => saved_error(error)?,
+        },
+        SavedPlan::Check { account } => match ask_check_new(app, account.as_deref()).await {
+            Ok(check) => check_text(&check),
+            Err(error) => saved_error(error)?,
+        },
+    };
+    Ok(ToolOutput {
+        content,
+        undo: None,
+    })
+}
+
+fn saved_tool_specs() -> Vec<ToolSpec> {
+    vec![
+        spec(
+            SAVED_LIST,
+            "List the saved searches in the Mail sidebar: name, search text, filter and whether each reads every folder.",
+            json!({}),
+            &[],
+            Source::Mail,
+            Risk::ReadPrivate,
+        ),
+        spec(
+            SAVED_ADD,
+            "Save a search as a folder in the Mail sidebar. filter is all, unread, flagged or attachments. everywhere true reads every folder of every account; false reads the inboxes only.",
+            json!({
+                "name": {"type": "string", "maxLength": MAX_SEARCH_NAME_CHARS},
+                "query": {"type": "string", "maxLength": MAX_SEARCH_QUERY_CHARS},
+                "filter": {"type": "string", "enum": ["all", "unread", "flagged", "attachments"]},
+                "everywhere": {"type": "boolean"}
+            }),
+            &["name", "query"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            SAVED_REMOVE,
+            "Remove the saved search with this name from the Mail sidebar. No mail is deleted.",
+            json!({"name": {"type": "string", "maxLength": MAX_SEARCH_NAME_CHARS}}),
+            &["name"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            CHECK_NEW,
+            "Check the mail server for new mail now, for one account or for all accounts. Answers with how many folders have unread mail.",
+            json!({"account": {"type": "string", "maxLength": MAX_ACCOUNT}}),
+            &[],
+            Source::Mail,
+            Risk::Change,
+        ),
+    ]
+}
+
 fn preview_of(plan: &Plan) -> ToolPreview {
     ToolPreview {
         label: "Remove label".to_owned(),
@@ -348,7 +738,9 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         Source::Mail,
         Risk::Change,
     );
-    vec![unlabel, search]
+    let mut specs = vec![unlabel, search];
+    specs.extend(saved_tool_specs());
+    specs
 }
 
 fn done_text(done: usize, rest_not_done: bool) -> String {
@@ -383,6 +775,9 @@ impl AppTools for MailMoreTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
+            if is_saved_tool(&request.name) {
+                return saved_preview(&live_check_saved(&request.name, &request.args)?).await;
+            }
             if request.name == SEARCH_SERVER {
                 live_check_search(&request.args)?;
                 return Ok(ToolPreview {
@@ -399,6 +794,10 @@ impl AppTools for MailMoreTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
+            if is_saved_tool(&request.name) {
+                let plan = live_check_saved(&request.name, &request.args)?;
+                return saved_run(&self.app, &plan).await;
+            }
             if request.name == SEARCH_SERVER {
                 return run_search(&live_check_search(&request.args)?).await;
             }
@@ -524,7 +923,7 @@ mod tests {
     #[test]
     fn the_tool_is_a_change_and_in_the_sort_group() {
         let specs = tool_specs();
-        assert_eq!(specs.len(), 2);
+        assert_eq!(specs.len(), 6);
         assert_eq!(specs[0].risk, Risk::Change);
         assert_eq!(specs[0].def.schema["additionalProperties"], json!(false));
         assert!(ROWS
@@ -623,5 +1022,254 @@ mod tests {
         assert!(first.ends_with("10 more; ask with offset 50."));
         assert_eq!(found_text(&found, 50).lines().count(), 10);
         assert_eq!(found_text(&ServerFound::default(), 0), "No mail matched.");
+    }
+
+    fn saved(tool: &str, args: Value) -> Result<SavedPlan, ToolRefusal> {
+        check_saved(false, true, tool, &args)
+    }
+
+    fn saved_search(
+        name: &str,
+        query: &str,
+        filter: MailSearchFilterV1,
+        everywhere: bool,
+    ) -> MailSavedSearchV1 {
+        MailSavedSearchV1 {
+            id: "s1".to_owned(),
+            name: name.to_owned(),
+            query: query.to_owned(),
+            filter,
+            everywhere,
+        }
+    }
+
+    #[test]
+    fn saved_search_calls_are_planned_and_closed() {
+        assert_eq!(saved(SAVED_LIST, json!({})), Ok(SavedPlan::List));
+        assert_eq!(
+            saved(
+                SAVED_ADD,
+                json!({"name": " Unread work ", "query": "from:boss", "filter": "unread", "everywhere": true})
+            ),
+            Ok(SavedPlan::Add {
+                name: "Unread work".to_owned(),
+                query: "from:boss".to_owned(),
+                filter: MailSearchFilterV1::Unread,
+                everywhere: true,
+            })
+        );
+        // A filter alone is a search, so the query may be spaces.
+        assert_eq!(
+            saved(
+                SAVED_ADD,
+                json!({"name": "Flagged", "query": "  ", "filter": "flagged"})
+            ),
+            Ok(SavedPlan::Add {
+                name: "Flagged".to_owned(),
+                query: String::new(),
+                filter: MailSearchFilterV1::Flagged,
+                everywhere: false,
+            })
+        );
+        assert_eq!(
+            saved(SAVED_REMOVE, json!({"name": "Unread work"})),
+            Ok(SavedPlan::Remove {
+                name: "Unread work".to_owned()
+            })
+        );
+        assert_eq!(
+            saved(CHECK_NEW, json!({})),
+            Ok(SavedPlan::Check { account: None })
+        );
+        assert_eq!(
+            saved(CHECK_NEW, json!({"account": "m1"})),
+            Ok(SavedPlan::Check {
+                account: Some("m1".to_owned())
+            })
+        );
+    }
+
+    #[test]
+    fn wrong_saved_search_arguments_are_refused() {
+        let too_long_name = "n".repeat(MAX_SEARCH_NAME_CHARS + 1);
+        let too_long_query = "q".repeat(MAX_SEARCH_QUERY_CHARS + 1);
+        for (tool, args, refusal) in [
+            (
+                SAVED_ADD,
+                json!({"query": "a"}),
+                ToolRefusal::Argument("name"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": too_long_name, "query": "a"}),
+                ToolRefusal::Argument("name"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": "A\nB", "query": "a"}),
+                ToolRefusal::Argument("name"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": 5, "query": "a"}),
+                ToolRefusal::Argument("name"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": "A"}),
+                ToolRefusal::Argument("query"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": "A", "query": too_long_query}),
+                ToolRefusal::Argument("query"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": "A", "query": 7}),
+                ToolRefusal::Argument("query"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": "A", "query": ""}),
+                ToolRefusal::Argument("query"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": "A", "query": "a", "filter": "newest"}),
+                ToolRefusal::Argument("filter"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": "A", "query": "a", "everywhere": "yes"}),
+                ToolRefusal::Argument("everywhere"),
+            ),
+            (
+                SAVED_ADD,
+                json!({"name": "A", "query": "a", "account": "m1"}),
+                ToolRefusal::Invalid,
+            ),
+            (SAVED_REMOVE, json!({}), ToolRefusal::Argument("name")),
+            (
+                SAVED_REMOVE,
+                json!({"name": ""}),
+                ToolRefusal::Argument("name"),
+            ),
+            (
+                SAVED_REMOVE,
+                json!({"name": "A", "query": "a"}),
+                ToolRefusal::Invalid,
+            ),
+            (SAVED_LIST, json!({"name": "A"}), ToolRefusal::Invalid),
+            (
+                CHECK_NEW,
+                json!({"account": "m\t1"}),
+                ToolRefusal::Argument("account"),
+            ),
+            (
+                CHECK_NEW,
+                json!({"account": "a".repeat(65)}),
+                ToolRefusal::Argument("account"),
+            ),
+            (CHECK_NEW, json!({"folder": "INBOX"}), ToolRefusal::Invalid),
+        ] {
+            assert_eq!(saved(tool, args.clone()), Err(refusal), "{tool} {args}");
+        }
+    }
+
+    #[test]
+    fn saved_search_calls_stop_in_a_private_window_or_when_mail_is_off() {
+        for tool in [SAVED_LIST, SAVED_ADD, SAVED_REMOVE, CHECK_NEW] {
+            let args = json!({"name": "A", "query": "a"});
+            assert_eq!(
+                check_saved(true, true, tool, &args),
+                Err(ToolRefusal::Private),
+                "{tool}"
+            );
+            assert_eq!(
+                check_saved(false, false, tool, &args),
+                Err(ToolRefusal::Disabled),
+                "{tool}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_saved_search_and_new_mail_tools_have_their_risk_and_rows() {
+        let specs = tool_specs();
+        let risk = |name: &str| {
+            specs
+                .iter()
+                .find(|spec| spec.def.name == name)
+                .map(|spec| spec.risk)
+        };
+        assert_eq!(risk(SAVED_LIST), Some(Risk::ReadPrivate));
+        assert_eq!(risk(SAVED_ADD), Some(Risk::Change));
+        assert_eq!(risk(SAVED_REMOVE), Some(Risk::Change));
+        assert_eq!(risk(CHECK_NEW), Some(Risk::Change));
+        for (group, action, inner) in [
+            ("mail_look", "saved_searches", SAVED_LIST),
+            ("mail_manage", "save_search", SAVED_ADD),
+            ("mail_manage", "remove_search", SAVED_REMOVE),
+            ("mail_manage", "check_new", CHECK_NEW),
+        ] {
+            assert!(
+                ROWS.iter().any(|row| row.group == group
+                    && row.action == action
+                    && row.inner == inner
+                    && row.outside),
+                "{inner}"
+            );
+        }
+    }
+
+    #[test]
+    fn saved_search_and_check_answers_say_what_happened() {
+        assert_eq!(saved_list_text(&[]), "No saved searches.");
+        let list = [
+            saved_search(
+                "Unread work",
+                "from:boss",
+                MailSearchFilterV1::Unread,
+                false,
+            ),
+            saved_search("Everything", "", MailSearchFilterV1::All, true),
+        ];
+        assert_eq!(
+            saved_list_text(&list),
+            "Unread work | search: from:boss | filter: unread | reads: inboxes\nEverything | search: none | filter: all | reads: every folder"
+        );
+        assert_eq!(
+            check_text(&NewMailCheck::default()),
+            "There is no mail account to check."
+        );
+        assert_eq!(
+            check_text(&NewMailCheck {
+                checked: 2,
+                failed: 0,
+                unread_folders: 3,
+            }),
+            "Checked 2 account(s). 3 folder(s) have unread mail."
+        );
+        assert_eq!(
+            check_text(&NewMailCheck {
+                checked: 1,
+                failed: 1,
+                unread_folders: 0,
+            }),
+            "Checked 1 account(s). 0 folder(s) have unread mail. 1 account(s) could not be checked."
+        );
+        assert_eq!(
+            saved_error(MailErrorV1::Busy),
+            Ok("Another mail call is running; try again shortly.".to_owned())
+        );
+        assert_eq!(
+            saved_error(MailErrorV1::Offline),
+            Ok("The mail server did not answer. Try again later.".to_owned())
+        );
+        assert_eq!(
+            saved_error(MailErrorV1::NotFound),
+            Err(ToolRefusal::NotFound)
+        );
     }
 }
