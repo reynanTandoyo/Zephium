@@ -1729,6 +1729,7 @@ mod product {
         }
     }
 
+    #[cfg(test)]
     mod label_tests {
         use super::*;
 
