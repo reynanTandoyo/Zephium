@@ -4,19 +4,30 @@
 //! refuses a call with an unknown key, no arguments, a null, or required keys
 //! left empty. A new tool that breaks one of these rules fails here.
 
+use std::collections::HashSet;
+
 use serde_json::{json, Map, Value};
 use zephium_calendar::jiff::tz::TimeZone;
-use zephium_work_composition::page_assist::app_groups::{kinds_ok, GROUPS};
-use zephium_work_composition::page_assist::app_tools::ToolSpec;
+use zephium_core::ids::ProfileId;
+use zephium_core::mcp_server::{McpApp, McpAppKind, McpRight};
+use zephium_core::work::model::WorkModelTool;
+use zephium_mcp::server::policy::Area;
+use zephium_work_composition::page_assist::agent::{more_tools_definition, unloaded};
+use zephium_work_composition::page_assist::app_groups::{self, kinds_ok, GROUPS};
+use zephium_work_composition::page_assist::app_tools::{AppTools as _, ToolSpec};
+use zephium_work_composition::page_assist::tools::definitions as page_tool_definitions;
 
 use super::{
-    browser, calendar_read, calendar_write, data, mail_org, mail_read, mail_send, notes, pdf,
-    sandbox, settings, tasks,
+    app_views, browser, calendar_files, calendar_guests, calendar_more, calendar_read,
+    calendar_series, calendar_write, data, downloads, mail_drafts, mail_files, mail_folders,
+    mail_later, mail_more, mail_org, mail_people, mail_read, mail_rules, mail_send, notes,
+    page_tools, pdf, sandbox, saved, settings, spaces, tabs, tasks,
 };
 
+use crate::mcp_server::handler::calls;
 use crate::mcp_server::tools::{
-    calendar as mcp_calendar, invitation as mcp_invitation, mail as mcp_mail,
-    mail_write as mcp_write,
+    browse as mcp_browse, browse_act as mcp_browse_act, calendar as mcp_calendar,
+    invitation as mcp_invitation, mail as mcp_mail, mail_write as mcp_write,
 };
 
 /// A pure check of a call: whether the tool accepts these arguments.
@@ -279,4 +290,184 @@ fn every_row_and_every_tool_fit_together() {
         assert_eq!(count, expected, "{name}: rows");
     }
     assert_eq!(kinds_ok(rows, &specs), Ok(()));
+}
+
+/// The most tokens the tools Ask Zephium starts with may take, page tools included.
+const ASK_START_TOKENS: usize = 3_900;
+/// The most tokens one outside connection (mail, calendar or browser) may offer.
+const CONNECTION_TOKENS: usize = 2_500;
+/// The most tools one outside connection may offer.
+const CONNECTION_TOOLS: usize = 12;
+
+/// Estimated tokens of one tool: the bytes of its name, description and schema,
+/// divided by four.
+fn tokens(name: &str, description: &str, schema: &str) -> usize {
+    (name.len() + description.len() + schema.len()) / 4
+}
+
+/// The tools with their estimated tokens, largest first, for a failure text.
+fn largest_first(sizes: &[(String, usize)]) -> String {
+    let mut sorted: Vec<&(String, usize)> = sizes.iter().collect();
+    sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    sorted
+        .iter()
+        .map(|(name, size)| format!("{name} {size}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Keeps the first spec of each name, as the composite does.
+fn first_of_each(specs: impl IntoIterator<Item = ToolSpec>) -> Vec<ToolSpec> {
+    let mut kept: Vec<ToolSpec> = Vec::new();
+    for spec in specs {
+        if kept.iter().all(|known| known.def.name != spec.def.name) {
+            kept.push(spec);
+        }
+    }
+    kept
+}
+
+/// The specs Ask Zephium registers, in the order of `assist_tools::build`. The
+/// app handle that `build` needs is not available to a test, so a family added
+/// to `build` must be added here too; a family left out would make the budget
+/// look smaller than it is.
+fn ask_specs() -> Vec<ToolSpec> {
+    first_of_each(
+        [
+            browser::tool_specs(),
+            pdf::tool_specs(),
+            mail_read::tool_specs(),
+            mail_org::tool_specs(),
+            mcp_write::tool_specs(),
+            mail_send::tool_specs(),
+            calendar_read::tool_specs(),
+            calendar_write::tool_specs(),
+            mcp_mail::tool_specs(),
+            mcp_mail::label_specs(),
+            mcp_calendar::tool_specs(),
+            mcp_invitation::tool_specs(),
+            notes::tool_specs(),
+            tasks::tool_specs(),
+            settings::tool_specs(),
+            data::tool_specs(),
+            mail_folders::tool_specs(),
+            mail_more::tool_specs(),
+            mail_later::tool_specs(),
+            mail_drafts::tool_specs(),
+            mail_files::tool_specs(),
+            mail_people::tool_specs(),
+            mail_rules::tool_specs(),
+            calendar_more::tool_specs(),
+            calendar_series::tool_specs(),
+            calendar_guests::tool_specs(),
+            calendar_files::tool_specs(),
+            tabs::tool_specs(),
+            spaces::tool_specs(),
+            saved::tool_specs(),
+            downloads::tool_specs(),
+            page_tools::tool_specs(),
+            app_views::tool_specs(),
+            sandbox::SandboxTools::tool_specs(),
+        ]
+        .into_iter()
+        .flatten(),
+    )
+}
+
+/// The specs an outside connection can reach: the MCP-only browse adapters
+/// first, then the Ask tools, as `catalog::tools` composes them.
+fn outside_specs() -> Vec<ToolSpec> {
+    let own = [
+        mcp_browse::McpBrowseTools.specs(),
+        mcp_browse_act::McpBrowseActTools.specs(),
+    ];
+    first_of_each(own.into_iter().flatten().chain(ask_specs()))
+}
+
+#[test]
+fn every_row_names_a_tool_the_budget_counts() {
+    let specs = outside_specs();
+    for row in super::rows() {
+        assert!(
+            specs.iter().any(|spec| spec.def.name == row.inner),
+            "{}: a row whose tool the budget does not count",
+            row.inner
+        );
+    }
+}
+
+#[test]
+fn ask_starts_within_its_token_budget() {
+    // Starts without the on-demand groups, as `offered_tools` does, with the
+    // `more_tools` line that offers the areas still to load.
+    let specs = ask_specs();
+    let mut tools: Vec<WorkModelTool> = page_tool_definitions();
+    tools.extend(app_groups::offered(super::rows(), &specs, |group, _| {
+        !group.on_demand
+    }));
+    let left = unloaded(super::rows(), &specs, &HashSet::new());
+    tools.extend(more_tools_definition(&left));
+    let sizes: Vec<(String, usize)> = tools
+        .iter()
+        .map(|tool| {
+            let schema = tool.schema.to_string();
+            let size = tokens(&tool.name, &tool.description, &schema);
+            (tool.name.clone(), size)
+        })
+        .collect();
+    let total: usize = sizes.iter().map(|(_, size)| size).sum();
+    assert!(
+        total <= ASK_START_TOKENS,
+        "Ask starts with about {total} tokens, the limit is {ASK_START_TOKENS}. Largest first: {}",
+        largest_first(&sizes)
+    );
+}
+
+#[test]
+fn each_outside_connection_fits_its_budget() {
+    let specs = outside_specs();
+    // Each connection asks for one area and has the right to change it, as the
+    // handshake gives it; `only` keeps that area's tools alone.
+    let connections = [
+        (Area::Mail, "mail"),
+        (Area::Calendar, "calendar"),
+        (Area::Browse, "browser"),
+    ];
+    for (only, area) in connections {
+        let app = McpApp {
+            id: format!("budget-{area}"),
+            profile: ProfileId::from(1),
+            kind: McpAppKind::ClaudeCode,
+            label: area.to_owned(),
+            key_check: String::new(),
+            mail: McpRight::Change,
+            calendar: McpRight::Change,
+            browse: McpRight::Change,
+            created_at: 0,
+            last_used_at: None,
+        };
+        let tools = calls::offered(&app, &specs, Some(only));
+        assert!(!tools.is_empty(), "{area}: the connection offers no tool");
+        let sizes: Vec<(String, usize)> = tools
+            .iter()
+            .map(|tool| {
+                let schema = serde_json::to_string(&*tool.input_schema).unwrap_or_default();
+                let description = tool.description.as_deref().unwrap_or("");
+                let size = tokens(&tool.name, description, &schema);
+                (tool.name.to_string(), size)
+            })
+            .collect();
+        let total: usize = sizes.iter().map(|(_, size)| size).sum();
+        assert!(
+            tools.len() <= CONNECTION_TOOLS,
+            "{area}: {} tools, the limit is {CONNECTION_TOOLS}. Largest first: {}",
+            tools.len(),
+            largest_first(&sizes)
+        );
+        assert!(
+            total <= CONNECTION_TOKENS,
+            "{area}: about {total} tokens, the limit is {CONNECTION_TOKENS}. Largest first: {}",
+            largest_first(&sizes)
+        );
+    }
 }

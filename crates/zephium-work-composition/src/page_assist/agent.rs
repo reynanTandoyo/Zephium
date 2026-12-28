@@ -1068,7 +1068,7 @@ fn offered_tools(reply: &Reply) -> Vec<WorkModelTool> {
 }
 
 /// Each area that still has a group to load, with what that adds.
-fn unloaded(
+pub fn unloaded(
     rows: &[Row],
     specs: &[ToolSpec],
     loaded: &HashSet<Area>,
@@ -1091,7 +1091,7 @@ fn unloaded(
         .collect()
 }
 
-fn more_tools_definition(left: &[(Area, &'static str, String)]) -> Option<WorkModelTool> {
+pub fn more_tools_definition(left: &[(Area, &'static str, String)]) -> Option<WorkModelTool> {
     if left.is_empty() {
         return None;
     }

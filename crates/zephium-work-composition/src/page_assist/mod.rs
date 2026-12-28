@@ -4,7 +4,7 @@
 //! the person; everything stops on Stop, AI off or a closed conversation.
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
-mod agent;
+pub mod agent;
 pub mod app_groups;
 mod app_run;
 pub mod app_tools;
@@ -16,7 +16,7 @@ pub mod undo;
 pub use zephium_page_assist as core;
 mod readout;
 pub mod steps;
-mod tools;
+pub mod tools;
 // Fork (T-959): whole-page translation through the Page model.
 pub mod translate;
 

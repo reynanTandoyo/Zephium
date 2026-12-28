@@ -68,7 +68,7 @@ fn tool(name: &str, description: &str, schema: Value) -> WorkModelTool {
 }
 
 /// The tools, in a fixed order so their definitions stay cached.
-pub(crate) fn definitions() -> Vec<WorkModelTool> {
+pub fn definitions() -> Vec<WorkModelTool> {
     vec![
         tool(
             "list_tabs",

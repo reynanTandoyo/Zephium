@@ -186,7 +186,7 @@ impl Handler {
 
 /// The call path, apart from the server state so tests can drive it.
 #[cfg(feature = "work-product")]
-pub(super) mod calls {
+pub(crate) mod calls {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
@@ -367,11 +367,7 @@ pub(super) mod calls {
     /// The tools `tools/list` shows `app`: each group with the actions its
     /// right in their area lets it see, then the visible tools without a group.
     /// With `only`, the tools of that area alone.
-    pub(in crate::mcp_server) fn offered(
-        app: &McpApp,
-        specs: &[ToolSpec],
-        only: Option<Area>,
-    ) -> Vec<Tool> {
+    pub(crate) fn offered(app: &McpApp, specs: &[ToolSpec], only: Option<Area>) -> Vec<Tool> {
         let rows = outside_rows();
         let mut visible = Vec::new();
         for entry in catalog::entries() {

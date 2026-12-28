@@ -15,7 +15,7 @@ pub(crate) mod bridge;
 mod catalog;
 pub(crate) mod commands;
 mod credentials;
-mod handler;
+pub(crate) mod handler;
 mod sessions;
 mod setup_apps;
 mod snippets;
