@@ -29208,7 +29208,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1457
 - why: The changes leave old texts behind.
 - summary: The words no screen uses any more are removed from all 13 languages.
-- depends: T-1516,T-1522,T-1524,T-1527,T-1470,T-1531,T-1532,T-1489,T-1537,T-1547,T-1543
+- depends: T-1516,T-1522,T-1524,T-1527,T-1470,T-1531,T-1532,T-1489,T-1537,T-1547,T-1543,T-1551
 - files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
 - read: frame/messages/en.json
 - steps:
@@ -29736,8 +29736,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - steps:
   1. Add these keys to frame/messages/en.json and a translation of each to the other 12 files (de es fr it ja ko pt-BR ru tr uk zh-CN zh-TW); keep {name} and {count} unchanged; 'Zephium', 'Windows Settings' and 'Chrome Web Store' follow how the file already writes them: general_default_apps_title = "Default apps"; general_default_apps_hint = "Windows lets only you choose. The button opens Zephium's page in Windows Settings."; general_default_apps_browsing = "Browsing"; general_default_apps_email = "Email"; general_default_apps_calendar = "Calendar"; general_default_apps_is_default = "Default"; outside_mail_off = "Mail is switched off, so the email link was not opened."; outside_mail_no_account = "Add a mail account first to write to this address."; outside_calendar_off = "Calendar is switched off, so nothing was opened."; outside_private = "A private window is in front, so nothing was opened."; outside_bad_file = "This calendar file could not be read. It may be broken or too large."; outside_bad_link = "This link could not be read."; calendar_incoming_title = "Add events from {name}?"; calendar_incoming_count = "Events in this file: {count}"; calendar_incoming_more = "And {count} more"; calendar_incoming_calendar = "Add to calendar"; calendar_incoming_add = "Add events"; calendar_incoming_no_calendar = "No calendar can take events yet. Add an account first."; webext_edge_hint = "Zephium installs from the Chrome Web Store, not from this store."; webext_edge_find = "Find in Chrome Web Store".
   2. Also: blocker_cookie_banners = "Cookie banners"; blocker_cookie_banners_help = "Zephium answers them for you. It refuses all cookies, or allows only the necessary ones where refusing is not offered. It never accepts."; blocker_cookie_banners_refuse = "Refuse"; blocker_cookie_banners_hide = "Only hide"; blocker_cookie_banners_off = "Off"; ntp_banners_refused = "Cookie banners refused"; ntp_banners_refused_desc = the text of the matching help line for the blocked ads, written for cookie banners.
-  3. Change the two existing messages in all 13 files: pref_general_default = "Default apps"; pref_general_default_help = "Open links, email addresses and calendar files from other apps in Zephium."
-  4. Run pnpm --dir frame run i18n.
+  3. Also: free_copy_find = "Find a free copy"; free_copy_help = "For research articles. Sends only the article number (DOI) to OpenAlex, and only when you click."; free_copy_searching = "Looking for a free copy"; free_copy_none = "No free legal copy was found."; free_copy_no_article = "No article number (DOI) was found on this page."; free_copy_failed = "The search did not work. Try again later.".
+  4. Change the two existing messages in all 13 files: pref_general_default = "Default apps"; pref_general_default_help = "Open links, email addresses and calendar files from other apps in Zephium."
+  5. Run pnpm --dir frame run i18n.
 - accept: All keys exist in 13 files and the message module compiles.
 - verify: pnpm --dir frame run i18n && pnpm --dir frame exec vitest run --project unit vitest-messages.test.ts
 - note (2026-12-29, reynan-claude): added
@@ -29875,7 +29876,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. New fork-only files host/consent.rs and platform/windows/consent_frames.rs; follow capture_watch.rs: one answer per loaded document, tied to the exact navigation, late answers of an old page are dropped.
   2. Runs only when the setting is refuse, protection is on for this site, and it is a normal page of the person: not in pages Work or the AI drives, not on Zephium's own pages, not in extension pages. Private windows: yes, without storing anything.
   3. Frames as the probe showed; only frames for which a frame rule fits.
-  4. "Accept or pay" walls (spiegel.de, heise.de, chip.de, theguardian.com, t-online.de) stay visible, their rules are left out, unless a note on this task says that reynan wants them hidden.
+  4. "Accept or pay" walls (spiegel.de, heise.de, chip.de, theguardian.com, t-online.de) are hidden too (reynan, 2026-12-29); accept is never pressed there either, and the outcome counts as hidden.
   5. Order: refuse all, else only essential, else hide. It never presses accept. Only where a rule or a clear banner is found; never in a window with a password or payment field.
   6. A new EngineEvent with the outcome only (no address). One log line per outcome: cookie banner: refused, essential, hidden, none, failed.
   7. Changing the setting or the switch of a site works from the next load on.
@@ -29892,7 +29893,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1468
 - why: The new tab page is to show the number.
 - summary: The refused ones are counted next to the blocked ads, without any site name.
-- depends: T-1486,T-1541
+- depends: T-1486,T-1541,T-1550
 - files: crates/zephium-core/src/blocker/statistics.rs,crates/zephium-app/src/shell/blocker_statistics.rs,crates/zephium-ipc/src/lib.rs,crates/zephium-store/src/hub/blocker.rs,frame/src/shared/ipc/bindings.ts
 - read: crates/zephium-app/src/shell/consent.rs
 - steps:
@@ -30733,6 +30734,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: One milestone for the 24 points of this evening: settings pages that look alike, Zephium as default for browsing, mail and calendar, cookie banners refused by themselves, extensions that can be hidden, and about 50 fixes taken over from the official version.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): Planned on 2026-12-29. The orchestrator writes one dossier finding 'Fork change' per topic after the code is in (workers write none). Open question to reynan: hide 'accept or pay' cookie walls too, or leave them visible. T-1486 leaves them visible until there is an answer.
+- note (2026-12-29, reynan-claude): Answered by reynan on 2026-12-29: accept-or-pay cookie walls are hidden too (T-1486).
 
 ### T-1548 · Live checklist for everything of 28 December
 - status: open
@@ -30741,7 +30743,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1482
 - why: One pass in the installed app after the build, instead of trying things one by one.
 - summary: A written checklist, with a script where a script can check it, for all points of the milestone.
-- depends: T-1483, T-1484, T-1485, T-1486, T-1487, T-1488, T-1489, T-1490, T-1491, T-1492, T-1493, T-1494, T-1495, T-1496, T-1497, T-1498, T-1499, T-1500, T-1501, T-1502, T-1503, T-1504, T-1505, T-1506, T-1507, T-1508, T-1509, T-1510, T-1511, T-1512, T-1513, T-1514, T-1515, T-1516, T-1517, T-1518, T-1519, T-1520, T-1521, T-1522, T-1523, T-1524, T-1525, T-1526, T-1527, T-1460, T-1470, T-1528, T-1529, T-1530, T-1531, T-1532, T-1456, T-1533, T-1534, T-1535, T-1536, T-1537, T-1538, T-1539, T-1540, T-1541, T-1542, T-1543, T-1544, T-1545, T-1546, T-1547, T-1480
+- depends: T-1483,T-1484,T-1485,T-1486,T-1487,T-1488,T-1489,T-1490,T-1491,T-1492,T-1493,T-1494,T-1495,T-1496,T-1497,T-1498,T-1499,T-1500,T-1501,T-1502,T-1503,T-1504,T-1505,T-1506,T-1507,T-1508,T-1509,T-1510,T-1511,T-1512,T-1513,T-1514,T-1515,T-1516,T-1517,T-1518,T-1519,T-1520,T-1521,T-1522,T-1523,T-1524,T-1525,T-1526,T-1527,T-1460,T-1470,T-1528,T-1529,T-1530,T-1531,T-1532,T-1456,T-1533,T-1534,T-1535,T-1536,T-1537,T-1538,T-1539,T-1540,T-1541,T-1542,T-1543,T-1544,T-1545,T-1546,T-1547,T-1480,T-1550,T-1551
 - files: scripts/fork/live/checklists/december.mjs
 - read: scripts/fork/live/checklists/ask-long.mjs,scripts/fork/live/lib/checklist.mjs
 - steps:
@@ -30756,6 +30758,63 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every point has passed or has its own new task.
 - verify: node --check scripts/fork/live/checklists/december.mjs
 - final: Drives the installed app through many areas and must not harm the person's data.
+- note (2026-12-29, reynan-claude): added
+
+### T-1549 · Research articles behind a paywall: find a free legal copy, like Unpaywall
+- status: open
+- owner: —
+- priority: P2 · type: milestone · area: modes
+- milestone: T-1482
+- goal: On an article with a free legal copy one click opens it.
+- why: reynan asked for something like Unpaywall; Zephium has nothing like it.
+- summary: On the page of a research article one click looks for a free legal copy and opens it in a new tab.
+- accept: On an article with a free copy the copy opens; without one a short message says so.
+- note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1550, T-1551
+
+### T-1550 · Free copy 1: read the article number of the page and ask OpenAlex
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: modes
+- milestone: T-1549
+- why: The core of the feature.
+- summary: Zephium reads the article number (DOI) of the open page and asks a public catalogue for a free copy.
+- files: crates/zephium-engine/src/host/article_id.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/lib.rs,desktop/src/free_copy.rs,desktop/src/lib.rs,desktop/src/ai_coverage_commands.txt,frame/src/shared/ipc/bindings.ts,docs/security-model.md
+- read: crates/zephium-engine/src/host/page_translate.rs,desktop/src/search_providers.rs
+- steps:
+  1. Tried on 2026-12-29: https://api.openalex.org/works/doi:<DOI>?select=open_access,best_oa_location answers without a key or an address. The service of Unpaywall itself wants a mail address in every request (it answered 422 without one), so it is not used: reynan's address must never be sent.
+  2. New fork-only file host/article_id.rs, following page_translate.rs: a fixed script reads only the meta tags citation_doi, dc.identifier, prism.doi and a doi.org address in the page address; the answer is tied to the exact navigation.
+  3. Check the DOI in Rust: starts with 10., 4 to 9 digits, a slash, at most 200 bytes, no control characters; percent-encode it.
+  4. New fork-only file desktop/src/free_copy.rs with the command free_copy_find(caller, tab): only from the main window, only after a click, never by itself. One request with 10 s time limit, answer at most 256 KB, no redirects to another host, a general client name without personal data, no cookies.
+  5. Answer: found with the address (pdf_url, else landing_page_url; https only, and is_oa must be true), none, no_article, failed. A copy at the same address as the open page counts as none.
+  6. Private window: allowed, nothing is stored. One log line with the outcome only, never the DOI or an address.
+  7. Add the command to desktop/src/lib.rs and to ai_coverage_commands.txt, make the bindings new, and add the request to the list of outside requests in docs/security-model.md if there is one.
+  8. Tests: good and bad DOIs, answer with pdf, only landing page, closed article, broken or too large answer, http address refused.
+- accept: The tests pass; without a click no request is made.
+- verify: cargo test -p zephium-engine --lib --locked article_id && cargo test -p zephium-desktop --lib --locked free_copy && cargo test -p zephium-desktop --locked export_typescript_bindings
+- final: Page data and an outside request need careful limits.
+- depends: T-1541
+- note (2026-12-29, reynan-claude): added
+
+### T-1551 · Free copy 2: "Find a free copy" in the site menu
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: modes
+- milestone: T-1549
+- why: One click from the article.
+- summary: The menu of the open website gets the line "Find a free copy"; the copy opens in a new tab.
+- depends: T-1550,T-1536
+- files: frame/src/features/address/components/SiteDetailsBody.svelte,frame/src/features/address/lib/free-copy.ts,frame/src/features/address/tests/FreeCopy.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/address/components/SiteDetails.svelte
+- steps:
+  1. A line in SiteDetailsBody.svelte in the style of the lines there, text m.free_copy_find(), help text m.free_copy_help(). It is always there on normal websites, so nothing moves.
+  2. free-copy.ts calls commands.freeCopyFind for the open tab. While it runs the line shows m.free_copy_searching() in the same place and cannot be clicked twice.
+  3. Found: open the address in a new tab next to this one, through the normal way of opening a tab. Else show m.free_copy_none(), m.free_copy_no_article() or m.free_copy_failed() in the same line.
+  4. An answer that comes after the person changed the tab or page is dropped.
+  5. Tests: each outcome, no second click, late answer dropped, no call before the click.
+- accept: One click opens the free copy or says why not; the menu does not change its size.
+- verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/FreeCopy.component.test.ts
+- final: Late answers and the no-movement rule need judgement.
 - note (2026-12-29, reynan-claude): added
 
 ## Done
