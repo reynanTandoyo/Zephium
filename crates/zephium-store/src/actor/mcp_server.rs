@@ -3,7 +3,7 @@
 
 use super::{Cmd, SqliteStore};
 use zephium_core::ids::ProfileId;
-use zephium_core::mcp_server::{McpActivity, McpApp, McpRight};
+use zephium_core::mcp_server::{McpActivity, McpApp, McpPast, McpRight};
 
 impl SqliteStore {
     pub(super) fn ask_list_mcp_apps(&self, profile: ProfileId) -> Option<Vec<McpApp>> {
@@ -44,6 +44,20 @@ impl SqliteStore {
         self.ask(|reply| {
             Cmd::AssistMeta(Box::new(move |hub| {
                 let _ = reply.send(hub.set_mcp_app_rights(profile, &id, mail, calendar, browse));
+            }))
+        })
+        .flatten()
+    }
+
+    pub(super) fn ask_set_mcp_app_past(
+        &self,
+        profile: ProfileId,
+        id: String,
+        past: McpPast,
+    ) -> Option<bool> {
+        self.ask(|reply| {
+            Cmd::AssistMeta(Box::new(move |hub| {
+                let _ = reply.send(hub.set_mcp_app_past(profile, &id, past));
             }))
         })
         .flatten()

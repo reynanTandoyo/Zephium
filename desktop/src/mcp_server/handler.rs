@@ -923,7 +923,7 @@ pub(crate) mod calls {
         use crate::mcp_server::tools::browse_act::Asked;
         use serde_json::json;
         use std::sync::Mutex;
-        use zephium_core::mcp_server::McpAppKind;
+        use zephium_core::mcp_server::{McpAppKind, McpPast};
         use zephium_core::work::model::WorkModelTool;
         use zephium_mcp::server::limits::{MAX_IN_FLIGHT_PER_APP, RATE_CAPACITY};
         use zephium_work_composition::page_assist::app_tools::{
@@ -1091,6 +1091,7 @@ pub(crate) mod calls {
                 mail,
                 calendar,
                 browse,
+                past: McpPast::Ask,
                 created_at: 0,
                 last_used_at: None,
             }

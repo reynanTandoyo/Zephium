@@ -44,6 +44,34 @@ impl McpRight {
     }
 }
 
+/// What an outside app may do with the browser history and downloads: nothing,
+/// only after the person says yes (`Ask`), or without asking (`Allowed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum McpPast {
+    Off,
+    Ask,
+    Allowed,
+}
+
+impl McpPast {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Ask => "ask",
+            Self::Allowed => "allowed",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "off" => Some(Self::Off),
+            "ask" => Some(Self::Ask),
+            "allowed" => Some(Self::Allowed),
+            _ => None,
+        }
+    }
+}
+
 /// The kind of outside app that connected. `Other` covers any app not named here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum McpAppKind {
@@ -85,6 +113,8 @@ pub struct McpApp {
     pub mail: McpRight,
     pub calendar: McpRight,
     pub browse: McpRight,
+    /// Permission for the browser history and downloads tools.
+    pub past: McpPast,
     /// Unix timestamp in milliseconds when the app was connected.
     pub created_at: i64,
     /// Unix timestamp in milliseconds of the app's last call, or `None` if never used.
@@ -137,6 +167,16 @@ mod tests {
         }
         for text in ["", "Read", "read ", "write", "on"] {
             assert_eq!(McpRight::parse(text), None);
+        }
+    }
+
+    #[test]
+    fn past_round_trips_and_rejects_unknown_text() {
+        for past in [McpPast::Off, McpPast::Ask, McpPast::Allowed] {
+            assert_eq!(McpPast::parse(past.as_str()), Some(past));
+        }
+        for text in ["", "Ask", "ask ", "allow", "read", "on"] {
+            assert_eq!(McpPast::parse(text), None);
         }
     }
 

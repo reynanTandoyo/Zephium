@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use serde_json::{json, Map, Value};
 use zephium_calendar::jiff::tz::TimeZone;
 use zephium_core::ids::ProfileId;
-use zephium_core::mcp_server::{McpApp, McpAppKind, McpRight};
+use zephium_core::mcp_server::{McpApp, McpAppKind, McpPast, McpRight};
 use zephium_core::work::model::WorkModelTool;
 use zephium_mcp::server::policy::Area;
 use zephium_work_composition::page_assist::agent::{more_tools_definition, unloaded};
@@ -444,6 +444,7 @@ fn each_outside_connection_fits_its_budget() {
             mail: McpRight::Change,
             calendar: McpRight::Change,
             browse: McpRight::Change,
+            past: McpPast::Ask,
             created_at: 0,
             last_used_at: None,
         };

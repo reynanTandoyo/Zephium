@@ -7,7 +7,7 @@
 use super::*;
 
 use zephium_core::mcp_server::{
-    app_id_ok, code_ok, label_ok, McpActivity, McpApp, McpAppKind, McpRight,
+    app_id_ok, code_ok, label_ok, McpActivity, McpApp, McpAppKind, McpPast, McpRight,
     MAX_MCP_ACTIVITY_PER_PROFILE, MAX_MCP_APPS_PER_PROFILE, MAX_MCP_UNDO_BYTES,
 };
 
@@ -18,6 +18,7 @@ const MAX_MCP_ACTIVITY_LIST_LIMIT: usize = 200;
 const MCP_KEY_CHECK_BYTES: usize = 16;
 
 type AppRow = (
+    String,
     String,
     String,
     String,
@@ -43,8 +44,8 @@ type ActivityRow = (
     Option<String>,
 );
 
-const APP_COLUMNS: &str =
-    "id, profile_id, kind, label, key_check, mail, calendar, browse, created_at, last_used_at";
+const APP_COLUMNS: &str = "id, profile_id, kind, label, key_check, mail, calendar, browse, past, \
+     created_at, last_used_at";
 
 fn read_app_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AppRow> {
     Ok((
@@ -58,12 +59,24 @@ fn read_app_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AppRow> {
         row.get(7)?,
         row.get(8)?,
         row.get(9)?,
+        row.get(10)?,
     ))
 }
 
 fn parse_app(row: AppRow) -> Option<McpApp> {
-    let (id, profile_id, kind, label, key_check, mail, calendar, browse, created_at, last_used_at) =
-        row;
+    let (
+        id,
+        profile_id,
+        kind,
+        label,
+        key_check,
+        mail,
+        calendar,
+        browse,
+        past,
+        created_at,
+        last_used_at,
+    ) = row;
     Some(McpApp {
         id,
         profile: ProfileId::parse(&profile_id)?,
@@ -73,6 +86,7 @@ fn parse_app(row: AppRow) -> Option<McpApp> {
         mail: McpRight::parse(&mail)?,
         calendar: McpRight::parse(&calendar)?,
         browse: McpRight::parse(&browse)?,
+        past: McpPast::parse(&past)?,
         created_at,
         last_used_at,
     })
@@ -193,7 +207,7 @@ impl Hub {
                     tx.prepare_cached(
                         "UPDATE mcp_server_apps
                          SET kind = ?2, label = ?3, key_check = ?4, mail = ?5, calendar = ?6,
-                             browse = ?7, created_at = ?8, last_used_at = ?9
+                             browse = ?7, past = ?8, created_at = ?9, last_used_at = ?10
                          WHERE id = ?1",
                     )?
                     .execute(rusqlite::params![
@@ -204,6 +218,7 @@ impl Hub {
                         app.mail.as_str(),
                         app.calendar.as_str(),
                         app.browse.as_str(),
+                        app.past.as_str(),
                         app.created_at,
                         app.last_used_at
                     ])?;
@@ -219,7 +234,7 @@ impl Hub {
                     }
                     tx.prepare_cached(&format!(
                         "INSERT INTO mcp_server_apps ({APP_COLUMNS})
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
                     ))?
                     .execute(rusqlite::params![
                         app.id,
@@ -230,6 +245,7 @@ impl Hub {
                         app.mail.as_str(),
                         app.calendar.as_str(),
                         app.browse.as_str(),
+                        app.past.as_str(),
                         app.created_at,
                         app.last_used_at
                     ])?;
@@ -276,6 +292,31 @@ impl Hub {
             Ok(changed) => Some(changed > 0),
             Err(e) => {
                 eprintln!("store: set_mcp_app_rights failed for profile {profile}: {e}");
+                None
+            }
+        }
+    }
+
+    pub(crate) fn set_mcp_app_past(
+        &mut self,
+        profile: ProfileId,
+        id: &str,
+        past: McpPast,
+    ) -> Option<bool> {
+        if !self.mcp_server_available(profile) || !app_id_ok(id) {
+            return None;
+        }
+        let owner = profile.to_string();
+        let result = self.with_assist_meta(|conn| {
+            conn.prepare_cached(
+                "UPDATE mcp_server_apps SET past = ?3 WHERE profile_id = ?1 AND id = ?2",
+            )?
+            .execute(rusqlite::params![owner, id, past.as_str()])
+        })?;
+        match result {
+            Ok(changed) => Some(changed > 0),
+            Err(e) => {
+                eprintln!("store: set_mcp_app_past failed for profile {profile}: {e}");
                 None
             }
         }
@@ -509,6 +550,7 @@ mod tests {
             mail: McpRight::Off,
             calendar: McpRight::Off,
             browse: McpRight::Off,
+            past: McpPast::Ask,
             created_at,
             last_used_at: None,
         }
@@ -584,6 +626,51 @@ mod tests {
         assert_eq!(hub.remove_mcp_app(profile, &first.id), Some(true));
         assert_eq!(hub.remove_mcp_app(profile, &first.id), Some(false));
         assert_eq!(hub.list_mcp_apps(profile).unwrap(), vec![second]);
+    }
+
+    #[test]
+    fn history_permission_is_stored_per_app_and_changes_only_its_own_app() {
+        let (mut hub, profile) = registered_hub();
+        let first = app(profile, 1, 1000);
+        let second = app(profile, 2, 2000);
+        assert_eq!(hub.put_mcp_app(&first), Some(true));
+        assert_eq!(hub.put_mcp_app(&second), Some(true));
+        assert_eq!(
+            hub.find_mcp_app(&first.id).unwrap().unwrap().past,
+            McpPast::Ask
+        );
+
+        assert_eq!(
+            hub.set_mcp_app_past(profile, &first.id, McpPast::Allowed),
+            Some(true)
+        );
+        assert_eq!(
+            hub.find_mcp_app(&first.id).unwrap().unwrap().past,
+            McpPast::Allowed
+        );
+        assert_eq!(
+            hub.find_mcp_app(&second.id).unwrap().unwrap().past,
+            McpPast::Ask
+        );
+
+        // An unknown id, or another profile's app, changes nothing.
+        let missing = format!("{:024x}", 99);
+        assert_eq!(
+            hub.set_mcp_app_past(profile, &missing, McpPast::Off),
+            Some(false)
+        );
+        let other = ProfileId::from(2);
+        hub.registry.insert(other);
+        assert_eq!(
+            hub.set_mcp_app_past(other, &first.id, McpPast::Off),
+            Some(false)
+        );
+        assert_eq!(
+            hub.find_mcp_app(&first.id).unwrap().unwrap().past,
+            McpPast::Allowed
+        );
+        // A malformed id is refused without touching the database.
+        assert_eq!(hub.set_mcp_app_past(profile, "nope", McpPast::Off), None);
     }
 
     #[test]

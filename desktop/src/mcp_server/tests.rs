@@ -150,7 +150,9 @@ mod refusals {
     };
     use tokio::sync::Notify;
     use zephium_core::ids::ProfileId;
-    use zephium_core::mcp_server::{app_id_ok, code_ok, McpActivity, McpApp, McpAppKind, McpRight};
+    use zephium_core::mcp_server::{
+        app_id_ok, code_ok, McpActivity, McpApp, McpAppKind, McpPast, McpRight,
+    };
     use zephium_core::work::model::WorkModelTool;
     use zephium_ipc::page_assist::MailRefV1;
     use zephium_ipc::McpServerDecisionV1;
@@ -584,6 +586,7 @@ mod refusals {
                 mail: rights.0,
                 calendar: rights.1,
                 browse: rights.2,
+                past: McpPast::Ask,
                 created_at: 0,
                 last_used_at: None,
             });

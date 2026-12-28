@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager as _, WebviewWindow};
 use zephium_core::ids::ProfileId;
 #[cfg(feature = "work-product")]
 use zephium_core::mcp_server::MAX_MCP_ACTIVITY_PER_PROFILE;
-use zephium_core::mcp_server::{McpActivity, McpApp, McpAppKind, McpRight};
+use zephium_core::mcp_server::{McpActivity, McpApp, McpAppKind, McpPast, McpRight};
 use zephium_core::ports::store::Store as _;
 use zephium_ipc::{
     McpServerActivityV1, McpServerAgentTabV1, McpServerAppKindV1, McpServerAppV1,
@@ -321,6 +321,7 @@ fn connect_now(
         mail: McpRight::Off,
         calendar: McpRight::Off,
         browse: McpRight::Off,
+        past: McpPast::Ask,
         created_at: now_ms(),
         last_used_at: None,
     };
@@ -756,6 +757,7 @@ mod tests {
             mail: McpRight::Read,
             calendar: McpRight::Off,
             browse: McpRight::Change,
+            past: McpPast::Ask,
             created_at: 1_700_000_000_000,
             last_used_at: Some(1_700_000_001_000),
         }

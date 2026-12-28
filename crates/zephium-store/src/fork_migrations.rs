@@ -112,6 +112,10 @@ pub(crate) static FORK_META: &[Migration] = &[
         version: 16,
         up: |tx| tx.execute_batch(include_str!("mcp_server_v16.sql")),
     },
+    Migration {
+        version: 17,
+        up: |tx| tx.execute_batch(include_str!("mcp_server_past.sql")),
+    },
 ];
 
 /// Pinned schema fingerprints of the historical fork `META` versions 29..=32
@@ -559,6 +563,7 @@ mod tests {
         (14, 0xadc5_0f05_e3ed_2316),
         (15, 0x25a4_de19_4cf0_279c),
         (16, 0xf5d1_b9c9_9010_2737),
+        (17, 0xe387_38ca_5f5d_03bb),
     ];
 
     struct FaultGuard;
@@ -645,7 +650,7 @@ mod tests {
         let versions: Vec<i64> = FORK_META.iter().map(|m| m.version).collect();
         assert_eq!(
             versions,
-            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
         );
     }
 
@@ -654,7 +659,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         conn.pragma_update(None, "foreign_keys", true).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 16);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 17);
 
         let tables: Vec<String> = conn
             .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
@@ -723,6 +728,34 @@ mod tests {
                 "idx_mail_scheduled_due",
             ]
         );
+    }
+
+    #[test]
+    fn mcp_app_row_written_before_v17_reads_as_ask() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        apply(&mut conn, &FORK_META[..16]).unwrap();
+        conn.execute(
+            "INSERT INTO mcp_server_apps (id, profile_id, kind, label, key_check, mail,
+                 calendar, browse, created_at, last_used_at)
+             VALUES ('0123456789abcdef01234567', '1', 'claude_code', 'Claude Code',
+                 '0123456789abcdef', 'read', 'off', 'change', 5, NULL)",
+            [],
+        )
+        .unwrap();
+
+        apply(&mut conn, FORK_META).unwrap();
+        let past: String = conn
+            .query_row(
+                "SELECT past FROM mcp_server_apps WHERE id = '0123456789abcdef01234567'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(past, "ask");
+        assert!(conn
+            .execute("UPDATE mcp_server_apps SET past = 'on'", [])
+            .is_err());
     }
 
     #[test]
@@ -809,7 +842,7 @@ mod tests {
         assert!(indexes(&conn).is_empty(), "v3 drops both indexes");
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 16);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 17);
         assert_eq!(
             indexes(&conn),
             ["idx_calendar_events_range", "idx_calendar_events_uid"]
@@ -825,7 +858,7 @@ mod tests {
         insert_calendar_sample(&conn, false);
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 16);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 17);
         let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
         assert_eq!(count("SELECT count(*) FROM calendar_accounts"), 1);
         assert_eq!(count("SELECT count(*) FROM calendars"), 1);
@@ -936,7 +969,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 16);
+        assert_eq!(fork_ver, 17);
         let app_id: i32 = fork
             .query_row("PRAGMA application_id", [], |r| r.get(0))
             .unwrap();
@@ -1015,7 +1048,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 16);
+        assert_eq!(fork_ver, 17);
     }
 
     #[test]
@@ -1052,7 +1085,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 16);
+        assert_eq!(fork_ver, 17);
     }
 
     #[test]
@@ -1291,7 +1324,7 @@ mod tests {
         let fork_ver: i64 = fork
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(fork_ver, 16);
+        assert_eq!(fork_ver, 17);
     }
 
     #[test]
@@ -1623,7 +1656,7 @@ mod tests {
 
         apply(&mut conn, FORK_META).unwrap();
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 16);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 17);
 
         let (snippet, body_bytes): (String, i64) = conn
             .query_row(
@@ -1766,7 +1799,7 @@ mod tests {
         .unwrap();
 
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 16);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 17);
         let subject: String = conn
             .query_row(
                 "SELECT subject FROM mail_messages WHERE account_id='a1' AND folder='INBOX' AND uid=1",
@@ -1794,7 +1827,7 @@ mod tests {
         .unwrap();
 
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 16);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 17);
         let accounts: i64 = conn
             .query_row("SELECT count(*) FROM mail_accounts", [], |r| r.get(0))
             .unwrap();
@@ -1808,7 +1841,7 @@ mod tests {
         assert_eq!((accounts, title.as_str()), (1, "Plan"));
 
         apply(&mut conn, FORK_META).unwrap();
-        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 16);
+        assert_eq!(validate_current(&conn, FORK_META).unwrap(), 17);
     }
 
     #[test]

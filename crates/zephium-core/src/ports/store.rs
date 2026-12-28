@@ -919,6 +919,15 @@ pub trait Store {
     ) -> Option<bool> {
         None
     }
+    /// Fork (T-1397): sets one connected app's history and downloads permission for `profile`.
+    fn set_mcp_app_past(
+        &self,
+        _profile: ProfileId,
+        _id: String,
+        _past: crate::mcp_server::McpPast,
+    ) -> Option<bool> {
+        None
+    }
     /// Fork (T-989): records the Unix ms time of a connected app's last call.
     fn touch_mcp_app(&self, _profile: ProfileId, _id: String, _at: i64) -> Option<bool> {
         None

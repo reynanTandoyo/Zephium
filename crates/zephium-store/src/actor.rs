@@ -1791,6 +1791,15 @@ impl Store for SqliteStore {
         self.ask_set_mcp_app_rights(profile, id, mail, calendar, browse)
     }
 
+    fn set_mcp_app_past(
+        &self,
+        profile: ProfileId,
+        id: String,
+        past: zephium_core::mcp_server::McpPast,
+    ) -> Option<bool> {
+        self.ask_set_mcp_app_past(profile, id, past)
+    }
+
     fn touch_mcp_app(&self, profile: ProfileId, id: String, at: i64) -> Option<bool> {
         self.ask_touch_mcp_app(profile, id, at)
     }
