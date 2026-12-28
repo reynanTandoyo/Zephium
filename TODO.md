@@ -25739,17 +25739,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1338-claude): done — snippet() takes the areas: none gives today's text; one or three areas give zephium-mail, zephium-calendar, zephium-browser with --area at the end, as JSON keys and one command line each. commands.rs passes no areas (3 call sites). Tests for none, one and three areas for all app kinds added; the old expected texts are unchanged. Not compiled or tested here (deferred to TEST).
 
 ### T-1339 · Three connections 3: "Set up for me" and Settings offer the areas
-- status: claimed
+- status: done
 - owner: phase-T-1339-claude
-- claimed: 2026-12-28T00:58+01:00
-- session: b640b064-ab69-447b-8452-389c700b6f1f
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The person chooses with switches, not with text.
 - summary: When an app is connected, the person picks Mail, Calendar and Browser; Zephium enters them.
 - final: Writes into the settings of other programs and changes a page; needs care.
 - depends: T-1338
-- files: desktop/src/mcp_server/setup_apps.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,crates/zephium-ipc/src/lib.rs,frame/src/shared/ipc/bindings.ts,frame/src/features/settings/components/sections/McpServerPage.svelte,frame/messages/en.json
+- files: desktop/src/mcp_server/setup_apps.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,crates/zephium-ipc/src/lib.rs,frame/src/shared/ipc/bindings.ts,frame/src/features/settings/components/sections/McpServerPage.svelte,frame/messages/en.json,desktop/src/mcp_server/snippets.rs,frame/src/domain/mcp-server/session.svelte.ts,frame/src/features/settings/tests/McpServerPage.component.test.ts
 - read: desktop/src/mcp_server/snippets.rs,docs/fork-ui-rules.md
 - steps:
   1. The commands for the snippet and for the setup take the list of areas; the areas an app was set up with are derived from its rights: an area that is Off is not offered.
@@ -25758,8 +25756,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. English texts here; the other 12 languages in the next task.
 - accept: An app set up with Mail and Calendar has two entries; setting it up again with Mail leaves one.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 8bcdce00bdd79c1d72e51fcb074877645e302e7c
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1339-claude): verify deferred
+- note (2026-12-28, phase-T-1339-claude): done — Snippet and set-up commands take the areas (Off ones dropped); set-up removes zephium and zephium-{mail,calendar,browser} before adding; Settings setup view has three area switches; en text. Extra files: snippets.rs (visibility), session.svelte.ts (signatures), McpServerPage.component.test.ts. Bindings generated with the allowed cargo command; fmt run; other checks and tests deferred to TEST.
 
 ### T-1340 · Three connections 4: texts in 12 more languages
 - status: open
