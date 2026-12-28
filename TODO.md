@@ -26423,10 +26423,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1369-claude): done — calendar_invite | Invite guests to a meeting | Outward | calendar_invite create | undo no. calendar_change_meeting | Change a meeting with guests | Outward | calendar_invite change | undo no. Closing task: add both to ALWAYS_ASKS, tool-names, catalogs, ai_coverage. mail_send.rs: address_list made pub(super). online is refused for CalDAV. Compiles (land check); tests not run yet.
 
 ### T-1370 · AI in Calendar: cancel a meeting with a note
-- status: claimed
+- status: done
 - owner: phase-T-1370-claude
-- claimed: 2026-12-28T04:16+01:00
-- session: ff7e7f52-9e1b-45b8-911c-7f016a2d885f
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1286
 - why: Guests must hear about it.
@@ -26442,10 +26440,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: The cancelled test meeting disappears for the guest too.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: ea2a61705daaf680b47148945fe2bc042f5c4aea
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1370-claude): verify deferred
+- note (2026-12-28, phase-T-1370-claude): done — calendar_cancel_meeting | Cancel a meeting | Outward | calendar_invite cancel | undo no. With a note: event notes updated first, then deleted (option A); the invitation_cancel setting is not used. A failed note or a delete failing after the note returns a plain sentence as the result. Closing task: add to ALWAYS_ASKS, tool-names, catalogs, ai_coverage. Tests not run yet.
 
 ### T-1371 · AI in Calendar: answer an invitation from a mail in Ask Zephium
 - status: claimed
@@ -26589,8 +26591,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1375-claude): Tools for the closing task (name | card title | class | row group and action | undo): spaces_list | List the Spaces | Read | tabs_find spaces | no space_create | Make a Space | Change | browser_manage create_space | no space_rename | Rename a Space | Change | browser_manage rename_space | no space_switch | Show a Space | Change | browser_manage switch_space | no tab_to_space | Move a tab to a Space (or N tabs) | Change | tabs_change move_to_space | no space_delete | Delete a Space and its tabs | Destructive | browser_delete space | no Not done: space_delete is not in ALWAYS_ASKS (contract_tests.rs, closing task). Tests were not run in CODE; the land check was cargo check only.
 
 ### T-1376 · AI in the browser: reopen closed tabs
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1376-claude
+- claimed: 2026-12-28T04:34+01:00
+- session: 4fe101c4-1ae2-4107-a174-fd71b5611f37
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1287
 - why: It is in the approved list as needed.
