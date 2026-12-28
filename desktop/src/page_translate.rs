@@ -425,6 +425,12 @@ mod product {
     }
 }
 
+/// The pass the button starts, without the window check, for the AI tool too.
+#[cfg(feature = "work-product")]
+pub(crate) async fn run_translation(tab: String, target: String) -> PageTranslateV1 {
+    product::run(tab, target).await
+}
+
 /// Translates the visible text of `tab` into `target` (a language tag from
 /// Zephium's list), writing the translation into the page in place.
 #[tauri::command]
@@ -446,7 +452,7 @@ pub(crate) async fn page_translate_run(
     }
     #[cfg(feature = "work-product")]
     {
-        product::run(tab, target).await
+        run_translation(tab, target).await
     }
     #[cfg(not(feature = "work-product"))]
     {

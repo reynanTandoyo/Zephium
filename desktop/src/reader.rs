@@ -458,6 +458,11 @@ pub(crate) async fn page_reader_extract(caller: WebviewWindow, tab: String) -> R
     if !page_assist::allowed(&caller, "page_reader_extract") {
         return empty_article(tab);
     }
+    extract(tab).await
+}
+
+/// [`page_reader_extract`] without the window check, for the AI tool too.
+pub(crate) async fn extract(tab: String) -> ReaderArticleV1 {
     #[cfg(feature = "work-product")]
     {
         let Some(engine) = page_assist::engine() else {

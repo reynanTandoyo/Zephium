@@ -8470,6 +8470,8 @@ fn finish_browser_setup(
             blocker_bench::items(&state);
             spaces::follow(&emit_handle, &state);
             page_assist::observe_items(&state);
+            #[cfg(feature = "work-product")]
+            screenshot::observe_front(&state);
             mcp_server::observe_items(&state);
             userscripts::observe_items(&state);
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_ITEMS, &state)
@@ -8529,7 +8531,9 @@ fn finish_browser_setup(
             emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_FIND, &result)
         }
         Projection::ScreenshotCaptured(capture) => {
-            emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_SCREENSHOT, &capture)
+            if !screenshot::claimed(&capture) {
+                emit_to_privileged(&emit_handle, MAIN_LABEL, EVENT_SCREENSHOT, &capture)
+            }
         }
         Projection::UiCommand(id) => {
             if id.starts_with("preference.search.") {

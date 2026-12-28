@@ -249,6 +249,156 @@ fn write_png_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()>
     Ok(())
 }
 
+#[cfg(feature = "work-product")]
+mod for_tools {
+    use super::*;
+    use tauri::Manager as _;
+    use tokio::sync::oneshot;
+    use zephium_core::ids::{ItemId, ProfileId};
+    use zephium_core::ports::engine::{Engine as _, NativeDispatch};
+    use zephium_ipc::{ItemsState, ScreenshotCapturedView, ScreenshotModeView};
+
+    /// Longest wait for the engine's picture; a full page takes up to 20 s.
+    const CAPTURE_WAIT: std::time::Duration = std::time::Duration::from_secs(25);
+    /// Most files with one name before a save gives up.
+    const MAX_NAMES: u32 = 100;
+
+    /// The web page in front of the focused window.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub(crate) struct FrontPage {
+        pub(crate) profile: ProfileId,
+        pub(crate) tab: String,
+    }
+
+    static FRONT: Mutex<Option<FrontPage>> = Mutex::new(None);
+    /// Who waits for a picture: whether a full page, and where it goes.
+    type Waiter = (bool, oneshot::Sender<Option<String>>);
+    static WAITER: Mutex<Option<Waiter>> = Mutex::new(None);
+
+    /// `None` for a private window and for Zephium's own pages.
+    fn front_of(state: &ItemsState) -> Option<FrontPage> {
+        let profile = state
+            .profile
+            .as_ref()
+            .filter(|profile| profile.kind != zephium_ipc::ProfileKindView::Incognito)?;
+        let active = state.active.as_ref()?;
+        let tab = state.tabs.iter().find(|tab| &tab.id == active)?;
+        let url = tab.url.as_deref()?;
+        let web = tab.content == zephium_ipc::TabContentView::Web
+            && (url.starts_with("http://") || url.starts_with("https://"));
+        web.then_some(FrontPage {
+            profile: ProfileId::parse(&profile.id)?,
+            tab: tab.id.clone(),
+        })
+    }
+
+    /// Follows each sidebar projection.
+    pub(crate) fn observe_front(state: &ItemsState) {
+        *FRONT.lock().unwrap_or_else(PoisonError::into_inner) = front_of(state);
+    }
+
+    pub(crate) fn front_page() -> Option<FrontPage> {
+        FRONT.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Takes the engine's picture when a tool waits for it; the interface then
+    /// never sees it.
+    pub(crate) fn claimed(capture: &ScreenshotCapturedView) -> bool {
+        let full = capture.mode == ScreenshotModeView::Full;
+        let mut slot = WAITER.lock().unwrap_or_else(PoisonError::into_inner);
+        if !slot
+            .as_ref()
+            .is_some_and(|(wanted, to)| *wanted == full && !to.is_closed())
+        {
+            return false;
+        }
+        if let Some((_, to)) = slot.take() {
+            let _ = to.send(capture.png_base64.clone());
+        }
+        true
+    }
+
+    /// Takes a picture of `tab` and saves it to Downloads; answers the file's
+    /// name. `None` when any step failed.
+    pub(crate) async fn save_to_downloads(
+        app: &tauri::AppHandle,
+        tab: &str,
+        full: bool,
+    ) -> Option<String> {
+        let _permit = ADMISSION.try_acquire().ok()?;
+        let engine = crate::page_assist::engine()?;
+        let item = ItemId::parse(tab)?;
+        let folder = app.path().download_dir().ok()?;
+        let (sender, receiver) = oneshot::channel();
+        *WAITER.lock().unwrap_or_else(PoisonError::into_inner) = Some((full, sender));
+        let dispatch = if full {
+            engine.capture_full_page(item)
+        } else {
+            engine.capture(item)
+        };
+        if !matches!(dispatch, NativeDispatch::Scheduled) {
+            *WAITER.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            crate::write_diagnostic(format_args!("screenshot: tool capture not scheduled"));
+            return None;
+        }
+        let png = tokio::time::timeout(CAPTURE_WAIT, receiver).await;
+        let Some(bytes) = png
+            .ok()
+            .and_then(Result::ok)
+            .flatten()
+            .and_then(|text| decode_and_validate_png(&text))
+        else {
+            crate::write_diagnostic(format_args!("screenshot: tool capture failed full={full}"));
+            return None;
+        };
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |age| age.as_secs());
+        let saved =
+            tokio::task::spawn_blocking(move || write_new_png(&folder, stamp, &bytes)).await;
+        let name = saved.ok().and_then(Result::ok);
+        crate::write_diagnostic(format_args!(
+            "screenshot: tool save full={full} ok={}",
+            name.is_some()
+        ));
+        name
+    }
+
+    /// Writes `bytes` under a new name; never over a file that is there.
+    pub(super) fn write_new_png(
+        folder: &std::path::Path,
+        stamp: u64,
+        bytes: &[u8],
+    ) -> std::io::Result<String> {
+        use std::io::Write;
+
+        for number in 1..=MAX_NAMES {
+            let name = if number == 1 {
+                format!("screenshot-{stamp}.png")
+            } else {
+                format!("screenshot-{stamp}-{number}.png")
+            };
+            let mut file = tempfile::NamedTempFile::new_in(folder)?;
+            file.write_all(bytes)?;
+            file.as_file().sync_all()?;
+            match file.persist_noclobber(folder.join(&name)) {
+                Ok(_) => return Ok(name),
+                Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error.error),
+            }
+        }
+        Err(std::io::Error::other("no free screenshot name"))
+    }
+}
+
+#[cfg(feature = "work-product")]
+pub(crate) use for_tools::{claimed, front_page, observe_front, save_to_downloads};
+
+#[cfg(not(feature = "work-product"))]
+pub(crate) fn claimed(_: &zephium_ipc::ScreenshotCapturedView) -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,6 +511,19 @@ mod tests {
             assert_eq!(accept_chunk(&mut slot, &bad), ChunkStep::Rejected, "{bad}");
             assert!(slot.is_none());
         }
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn a_tool_picture_never_replaces_a_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let first = for_tools::write_new_png(dir.path(), 7, b"one").expect("first");
+        let second = for_tools::write_new_png(dir.path(), 7, b"two").expect("second");
+        assert_eq!(
+            (first.as_str(), second.as_str()),
+            ("screenshot-7.png", "screenshot-7-2.png")
+        );
+        assert_eq!(std::fs::read(dir.path().join(first)).expect("read"), b"one");
     }
 
     #[test]
