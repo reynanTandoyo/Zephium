@@ -29281,6 +29281,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Write the result and the choice down; one engine stays, no second blocker (T-252).
 - accept: A table with ten sites and one recommended way, with its licence.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): Official 2.0 has this (6fb44f4d9, crates/zephium-page-assist/src/consent.rs, git show upstream/next): finds the banner by its words, presses reject or necessary only, never accept; exact words in 6 languages, stems in about 15 more. Only on pages an AI agent opens, no rules for named consent tools, not in frames, no hiding. Third candidate for the try-out. The fork's own Work code (open_objective/consent.rs) also presses OK or Got it: do not reuse that part.
 
 ### T-1468 · Cookie banners 2: refuse the banner on every website
 - status: open
@@ -29349,6 +29350,142 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Check why keepa.com and others send Zephium to the Edge store (probably the browser name Zephium reports); do not change that name only for this.
   3. The button opens the Chrome Web Store search with the add-on's name.
 - accept: On the Keepa page of the Edge store one click leads to Keepa in the Chrome Web Store.
+- note (2026-12-28, reynan-claude): added
+
+### T-1472 · Milestone: take the useful fixes of the official 2.0 branch
+- status: open
+- owner: —
+- priority: P2 · type: milestone · area: upstream-sync
+- goal: About 50 single fixes of upstream/next are in this version, without its new interface.
+- why: reynan, 2026-12-28: check the official Zephium GitHub again for new commits and which can also be done here.
+- summary: The official main branch has nothing new. The 2.0 branch cannot be merged, its interface is rewritten, but it holds many small fixes in the parts both versions share. Looked at up to 77741dbd7 (2026-12-28): 1,277 commits, 221 read by three helpers, about 50 worth taking, 36 of them apply cleanly one after the other.
+- note (2026-12-28, reynan-claude): added
+
+### T-1473 · Official fixes 1: downloads
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
+- milestone: T-1472
+- why: A finished download must not fail because of a virus scanner or a backup program.
+- summary: Downloads survive a short lock by a virus scanner and folders of Google Drive or a backup program, no longer restart forever, keep names like .env, and warn for a file that is only called .exe.
+- read: crates/zephium-engine/src/host/download_files_windows.rs,crates/zephium-engine/src/host/downloads,crates/zephium-core/src/downloads.rs
+- steps:
+  1. Clean: 71a8565c4, f31c1ae40, dafbcc53e. By hand: 8076cd4a8 (after 71a8565c4), cba6fcada (before dafbcc53e), 8f79ffb68 (check against the download booster).
+  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
+  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
+  4. Live check: a normal, a large and a resumed download, one into a synced folder.
+- accept: The six fixes are in and downloads work as before, also with the booster.
+- note (2026-12-28, reynan-claude): added
+
+### T-1474 · Official fixes 2: address bar, sign-in boxes, search in page, link address
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1472
+- why: Small faults of everyday browsing.
+- summary: localhost opens without https, a file path is not sent to the search engine, a very long address no longer stops saving the open tabs, find shows the right number, more than 64 own shortcuts are kept, pointing at a link shows where it leads.
+- read: crates/zephium-core/src/navigation.rs,crates/zephium-core/src/http_auth.rs,crates/zephium-engine/src/platform/windows/find.rs,crates/zephium-store/src/actor.rs
+- steps:
+  1. Clean, in this order: 85c321eeb, c14ed8945, 51631a593, 2792cba11, 303b7c818, bf0a451db, c69538521, d66d29f3e. By hand: e72accf5e (one line, status bar on) and from ca9b252b0 only the password question of the person's own proxy.
+  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
+  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
+  4. Search fork tests that expect https for localhost.
+- accept: Each case above behaves as described in the installed app.
+- note (2026-12-28, reynan-claude): added
+
+### T-1475 · Official fixes 3: ad blocker, small ones and less memory
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
+- milestone: T-1472
+- why: Less memory and block rules that work as their authors meant.
+- summary: The ad blocker needs less memory and five kinds of rules work correctly, one of them for YouTube.
+- read: docs/adblock.md,vendor/adblock/FORK.toml,crates/zephium-blocker/src
+- steps:
+  1. Clean: 8e531391f (vendor/adblock, follow FORK.toml), f9c2a7647, e5d873b80, def5ce8fd, a38015115, 288b35cfb.
+  2. 6a3184758 last: list updates in a helper process; needs a start argument in desktop/src/main.rs. Leave it out when it gets big.
+  3. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
+  4. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
+  5. Renew compile-report.json and run cargo xtask check-blocker-seed; measure memory before and after.
+- accept: Seed check passes, YouTube and five usual websites work, memory is not higher than before.
+- note (2026-12-28, reynan-claude): added
+
+### T-1476 · Official fixes 4: ad blocker understands many more rules
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
+- milestone: T-1472
+- why: The lists hold thousands of rules Zephium skips today.
+- summary: Rules against pop-ups and anti-adblock scripts, and rules written for all countries of a site such as google.*, take effect.
+- read: docs/adblock.md,crates/zephium-blocker/src/scriptlets.rs,crates/zephium-blocker/src/cosmetics.rs
+- steps:
+  1. bb54d3a37 (applies, test library by hand), then 4fbcae569 (cosmetics.rs by hand, new dependency psl: check licence and cargo deny, raise the cache versions).
+  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
+  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
+  4. These rules put code into pages: try sign-in, shop, video and bank start pages on about 15 websites.
+- accept: More rules are counted as working in compile-report.json and none of the 15 websites breaks.
+- note (2026-12-28, reynan-claude): added
+
+### T-1477 · Official fixes 5: sleeping tabs, extension windows, media, safety checks
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
+- milestone: T-1472
+- why: Hidden tabs that stay awake cost memory and battery; an extension must not be able to close Zephium.
+- summary: Woken hidden tabs can sleep again, an extension that closes its window no longer closes Zephium, the player follows picture-in-picture.
+- read: crates/zephium-engine/src/host/stages.rs,crates/zephium-engine/src/host/media.rs,crates/zephium-webext/src/windows
+- steps:
+  1. Clean: aa7dfbca1, ad2dc0c1c, 6c6a1962f, 913566731, 224fb851c. By hand: d7316cd99 (over the fork's popout code), 988b357b9, 85f83b34b, d761c3568.
+  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
+  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
+  4. Live check: tabs sleep and wake, Bitwarden and NordVPN windows and the passkey page, video in picture-in-picture.
+- accept: Sleeping tabs stay asleep, password manager windows work as before.
+- note (2026-12-28, reynan-claude): added
+
+### T-1478 · Official fixes 6: import from other browsers
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1472
+- why: Import must not silently bring old or half-written data.
+- summary: Import from Chrome, Edge and Arc brings the current bookmarks, keeps duplicates, and says when the other browser locks them.
+- read: crates/zephium-import/src,crates/zephium-store/src/hub/bookmarks.rs,desktop/src/browser_import.rs
+- steps:
+  1. Clean: 77eb9e1eb, 59b57294c, b81f5197b, 1de3cd390, 8a5a0d525, 0bd9ce368. By hand: 511c946fc. 1de3cd390 needs a new message in 13 languages.
+  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
+  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
+- accept: Import with the other browser open and closed gives the same bookmarks.
+- note (2026-12-28, reynan-claude): added
+
+### T-1479 · Official fixes 7: AI page restyle, Notes, Work quotes, faster start
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: chore · area: upstream-sync
+- milestone: T-1472
+- why: Many small ones in one go.
+- summary: The AI cannot hide a whole page when it restyles it, Notes links with .MD and embedded notes count, Work accepts true quotes with other quotation marks, a new profile is made faster.
+- read: crates/zephium-page-assist/src/guard.rs,crates/zephium-notes/src,crates/zephium-store/src/migrations.rs,crates/zephium-app/src/work_lead/value_sources.rs
+- steps:
+  1. Clean: 169c79fc2, c88e4aefd, 13f0f07aa, 6172b2373, 9f4e08c57, ae9849203. By hand: f97440d3a, only contains_value from 24be949a8 and 3ef544950, 8ada3b2b3.
+  2. 21b72a9ec touches database code: only with a test that old profiles open, also with the fork's own database list; else leave it out.
+  3. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
+  4. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
+- accept: The fixes are in; an existing profile opens unchanged.
+- note (2026-12-28, reynan-claude): added
+
+### T-1480 · Official fixes 8: the newest Claude models with an own API key refuse a forced tool
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: upstream-sync
+- milestone: T-1472
+- why: Whoever uses Claude with an API key may get an error; the way through the Claude Code app is not affected.
+- summary: With an own Anthropic key, Work forces the model to use a tool. Anthropic's newest models refuse that with an error.
+- read: crates/zephium-agentic/src/provider_transport/lead/anthropic.rs,crates/zephium-agentic/src/provider_transport/decision/model.rs,crates/zephium-agentic/src/agent_provider/model_client.rs
+- problem: lead/anthropic.rs sends tool_choice any or tool. Anthropic's documentation: a 400 error on Claude Opus 5.5, Sonnet 5.5 and Fable 5.1 or newer. Not tried live here.
+- steps:
+  1. Take the request form of 3d5fa5a23: tool_choice auto and the tool asked for in words, for these models only; not its model list (DEC-130).
+  2. Tests for the request of an old and a new model.
+- accept: The request for a new Claude model never forces a tool.
 - note (2026-12-28, reynan-claude): added
 
 ## Done
