@@ -376,7 +376,6 @@ not followed one by one. Paths are under `frame/src`. Pure looking is not listed
 | `features/work/components/compare/Compare.svelte`, `WorkResultInspector.svelte`, `local/CommandRecord.svelte`; `shared/ui/data/Artifact`, `shared/ui/data/Chart` | Copy | Copies results, tables and code with no command |
 | `features/settings` (`ThemeColors`, `AboutPage`, `McpServerPage`) | Copy theme, Copy Diagnostics, Copy setup | Same; settings stay without an AI tool |
 | `features/reader/components/ReaderView.svelte` | Read aloud, Pause, Stop | Speech is started by the interface, so nothing else can start or stop it |
-| `features/work/components/cards/NoteCard.svelte` | Note colour | A lasting choice kept only in the interface's storage, not in the note |
 
 Counted as view only: reader font, size, width and theme (`session/reader.svelte.ts`),
 PDF zoom, rotate and light paper, and drawing, undo and redo on a screenshot that

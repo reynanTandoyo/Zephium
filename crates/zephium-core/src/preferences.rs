@@ -127,7 +127,39 @@ pub const KEYS: &[&str] = &[
     "essentials.keep_alive",
     "ui.custom-colours",
     "ui.remembered",
+    "work.note_hues",
 ];
+
+/// Fork (T-1405): Work notes whose chosen colour is kept.
+pub const MAX_NOTE_HUES: usize = 500;
+/// Longest note id in `work.note_hues`, in bytes.
+const MAX_NOTE_ID_BYTES: usize = 64;
+/// Longest whole `work.note_hues` value, in bytes.
+const MAX_NOTE_HUES_BYTES: usize = 48 * 1024;
+
+/// Fork: whether a stored `work.note_hues` value is acceptable: empty, or a
+/// JSON object of at most 500 entries from note id to one of the six colours.
+pub fn note_hues_allowed(value: &str) -> bool {
+    if value.is_empty() {
+        return true;
+    }
+    if value.len() > MAX_NOTE_HUES_BYTES {
+        return false;
+    }
+    let Ok(serde_json::Value::Object(entries)) = serde_json::from_str(value) else {
+        return false;
+    };
+    entries.len() <= MAX_NOTE_HUES
+        && entries.iter().all(|(id, hue)| {
+            !id.is_empty()
+                && id.len() <= MAX_NOTE_ID_BYTES
+                && id.bytes().all(|byte| byte.is_ascii_graphic())
+                && matches!(
+                    hue.as_str(),
+                    Some("lemon" | "sky" | "mint" | "peach" | "lilac" | "rose")
+                )
+        })
+}
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
 /// Windows controller requirement; malformed or missing settings keep it on.
@@ -670,6 +702,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "ui.custom-colours" => crate::colours::custom_colours(value).is_some(),
         // Fork (T-936): small UI choices remembered across restarts, a bounded JSON object.
         "ui.remembered" => crate::remembered::remembered_allowed(value),
+        "work.note_hues" => note_hues_allowed(value),
         _ => false,
     }
 }
@@ -828,6 +861,33 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(!value_allowed("performance.exceptions", &oversized));
+    }
+    #[test]
+    fn note_hues_hold_only_the_six_colours_within_bounds() {
+        assert!(KEYS.contains(&"work.note_hues"));
+        for value in ["", "{}", r#"{"a":"lemon","b":"sky","c":"mint"}"#] {
+            assert!(value_allowed("work.note_hues", value), "{value:?}");
+        }
+        let long = format!("{{\"{}\":\"rose\"}}", "a".repeat(65));
+        for value in [
+            "{",
+            "[]",
+            r#"{"a":"red"}"#,
+            r#"{"a":1}"#,
+            r#"{"":"sky"}"#,
+            r#"{"a b":"sky"}"#,
+            long.as_str(),
+        ] {
+            assert!(!value_allowed("work.note_hues", value), "{value:?}");
+        }
+        let entries = |count: usize| {
+            let body: Vec<String> = (0..count).map(|i| format!("\"n{i}\":\"peach\"")).collect();
+            format!("{{{}}}", body.join(","))
+        };
+        assert!(value_allowed("work.note_hues", &entries(MAX_NOTE_HUES)));
+        assert!(!value_allowed("work.note_hues", &entries(MAX_NOTE_HUES + 1)));
+        let padded = format!("{{{}}}", " ".repeat(MAX_NOTE_HUES_BYTES));
+        assert!(!value_allowed("work.note_hues", &padded));
     }
     #[test]
     fn essentials_keep_alive_holds_at_most_four_normalized_sites() {
