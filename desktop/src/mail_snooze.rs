@@ -93,6 +93,20 @@ pub(crate) async fn mail_snooze(
 ) -> Reply<u32> {
     let _permit = gate(&caller, "mail_snooze")?;
     let app = caller.app_handle().clone();
+    snooze_messages(&app, &account, &folder, &items, until)
+        .await
+        .map_err(Into::into)
+}
+
+/// The body of `mail_snooze`, shared with the AI tool; the caller has passed
+/// its own admission.
+pub(super) async fn snooze_messages(
+    app: &tauri::AppHandle,
+    account: &str,
+    folder: &str,
+    items: &[MailSnoozeItemV1],
+    until: u32,
+) -> Result<u32, MailError> {
     let outcome = async {
         let until = until_ok(until, now_secs()).ok_or(MailError::InvalidInput)?;
         if items.is_empty() || items.len() > snooze::MAX_SNOOZE_BATCH {
@@ -103,7 +117,7 @@ pub(crate) async fn mail_snooze(
             .map(|item| snooze::clean_message_id(&item.message_id))
             .collect::<Option<Vec<String>>>()
             .ok_or(MailError::InvalidInput)?;
-        let account = load_account(&account).await?;
+        let account = load_account(account).await?;
         let waiting = runtime().engine.snoozed_folder(&account).await?;
         if waiting == folder {
             return Err(MailError::InvalidInput);
@@ -124,21 +138,21 @@ pub(crate) async fn mail_snooze(
         update(move |list| snooze::add(list, added))?;
         if let Err(error) = runtime()
             .engine
-            .move_messages(&account, &folder, &uids, &waiting)
+            .move_messages(&account, folder, &uids, &waiting)
             .await
         {
             let _ = update(|list| list.retain(|known| !entries.contains(known)));
             return Err(error);
         }
-        let (id, path, gone) = (account.id.clone(), folder.clone(), uids.clone());
+        let (id, path, gone) = (account.id.clone(), folder.to_owned(), uids.clone());
         let _ = db(move |cache| cache.remove_messages(&id, &path, &gone)).await;
-        announce_removed(&app, &account.id, &folder);
-        let _ = refresh_folders(&app, &runtime(), &account).await;
+        announce_removed(app, &account.id, folder);
+        let _ = refresh_folders(app, &runtime(), &account).await;
         Ok(u32::try_from(uids.len()).unwrap_or(u32::MAX))
     }
     .await;
     log("snooze", outcome.is_ok());
-    outcome.map_err(Into::into)
+    outcome
 }
 
 /// Every snoozed message, soonest first.
@@ -146,17 +160,21 @@ pub(crate) async fn mail_snooze(
 #[specta::specta]
 pub(crate) async fn mail_snoozed(caller: WebviewWindow) -> Reply<Vec<MailSnoozedV1>> {
     let _permit = gate(&caller, "mail_snoozed")?;
+    Ok(snoozed_list())
+}
+
+/// Every snoozed message, soonest first.
+pub(super) fn snoozed_list() -> Vec<MailSnoozedV1> {
     let mut list = stored();
     list.sort_by_key(|entry| entry.until);
-    Ok(list
-        .into_iter()
+    list.into_iter()
         .map(|entry| MailSnoozedV1 {
             account: entry.account,
             message_id: entry.message_id,
             folder: entry.folder,
             until: u32::try_from(entry.until).unwrap_or(u32::MAX),
         })
-        .collect())
+        .collect()
 }
 
 /// Brings a snoozed message back to the Inbox now.
@@ -169,17 +187,28 @@ pub(crate) async fn mail_unsnooze(
 ) -> Reply<()> {
     let _permit = gate(&caller, "mail_unsnooze")?;
     let app = caller.app_handle().clone();
+    unsnooze_message(&app, &account, &message_id)
+        .await
+        .map_err(Into::into)
+}
+
+/// The body of `mail_unsnooze`, shared with the AI tool.
+pub(super) async fn unsnooze_message(
+    app: &tauri::AppHandle,
+    account: &str,
+    message_id: &str,
+) -> Result<(), MailError> {
     let outcome = async {
-        let message_id = snooze::clean_message_id(&message_id).ok_or(MailError::InvalidInput)?;
+        let message_id = snooze::clean_message_id(message_id).ok_or(MailError::InvalidInput)?;
         let entry = stored()
             .into_iter()
             .find(|entry| entry.account == account && entry.message_id == message_id)
             .ok_or(MailError::NotFound)?;
-        bring_back(&app, &entry).await
+        bring_back(app, &entry).await
     }
     .await;
     log("unsnooze", outcome.is_ok());
-    outcome.map_err(Into::into)
+    outcome
 }
 
 /// Moves one snoozed message back and forgets it; a message no longer in

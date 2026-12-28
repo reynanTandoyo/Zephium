@@ -38,8 +38,9 @@ mod ask_drafts;
 mod ask_files;
 #[path = "mail_ask_folders.rs"]
 pub(crate) mod ask_folders;
+#[cfg(feature = "work-product")]
 #[path = "mail_ask_later.rs"]
-mod ask_later;
+pub(crate) mod ask_later;
 #[path = "mail_ask_people.rs"]
 mod ask_people;
 #[path = "mail_crypto.rs"]
