@@ -29245,6 +29245,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1461
 - why: reynan asked for the setting for 1 browsing, 2 email, 3 calendar.
 - summary: The card on the General page gets three lines, each with a tick when Zephium is the default or a button when not.
+- depends: T-1462
 - files: frame/src/features/settings/components/sections/GeneralPage.svelte,frame/src/domain/default-browser/default-browser.svelte.ts
 - read: docs/fork-ui-rules.md
 - problem: Windows does not let an app make itself the default. The button opens the Windows page of Zephium, where the person chooses; one line should say so.
