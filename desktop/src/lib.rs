@@ -5641,19 +5641,37 @@ async fn download_call(
     expected_profile: String,
     call: zephium_core::downloads::DownloadCall,
 ) -> zephium_core::downloads::DownloadResponse {
-    use zephium_core::downloads::{DownloadCompletion, DownloadError, DownloadResponse};
+    use zephium_core::downloads::{DownloadError, DownloadResponse};
     let failed = |error| DownloadResponse::Error { error };
     if !authorize(&caller, CallerPolicy::Both, "download_call") || shutdown_started(&app) {
         return failed(DownloadError::Unavailable);
-    }
-    if !call.validate() {
-        return failed(DownloadError::Invalid);
     }
     let Some(profile) =
         ProfileId::parse(&expected_profile).filter(|id| id.to_string() == expected_profile)
     else {
         return failed(DownloadError::Invalid);
     };
+    download_send(&app, profile, call).await
+}
+
+/// Sends one download call to the shell and waits for its answer. The downloads
+/// page (`download_call`) and Ask Zephium's download tools
+/// (`assist_tools/downloads.rs`) both come through here, so both get the same
+/// checks: a call that is not valid, a full queue and the time limit. No window
+/// is needed.
+pub(crate) async fn download_send(
+    app: &tauri::AppHandle,
+    profile: ProfileId,
+    call: zephium_core::downloads::DownloadCall,
+) -> zephium_core::downloads::DownloadResponse {
+    use zephium_core::downloads::{DownloadCompletion, DownloadError, DownloadResponse};
+    let failed = |error| DownloadResponse::Error { error };
+    if shutdown_started(app) {
+        return failed(DownloadError::Unavailable);
+    }
+    if !call.validate() {
+        return failed(DownloadError::Invalid);
+    }
     static ADMISSION: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
     let Ok(permit) = ADMISSION.try_acquire() else {
         return failed(DownloadError::Capacity);

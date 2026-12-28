@@ -208,7 +208,7 @@ pub(crate) fn build(app: &tauri::AppHandle, store: Arc<zephium_store::SqliteStor
         Arc::new(tabs::TabsTools::new(app.clone())),
         Arc::new(spaces::SpacesTools::new(app.clone())),
         Arc::new(saved::SavedTools::new(app.clone(), store.clone())),
-        Arc::new(downloads::DownloadsTools::new(app.clone(), store.clone())),
+        Arc::new(downloads::DownloadsTools::new(app.clone())),
         Arc::new(page_tools::PageTools::new(app.clone())),
         Arc::new(app_views::AppViewsTools::new(app.clone())),
         Arc::new(sandbox::SandboxTools::new(store)),

@@ -1,8 +1,8 @@
 //! Bookmarks, History and Downloads for Ask Zephium (T-583):
 //! `bookmarks_search`, `bookmark_add`, `bookmark_remove`, `history_search` and
 //! `downloads_list`. Addresses the assistant sees never carry a query string,
-//! a fragment or credentials (they can hold tokens), a download is shown by file
-//! name and the host it came from and never by a local path, and a bookmark
+//! a fragment or credentials (they can hold tokens), a download is shown by its
+//! id, file name and the host it came from and never by a local path, and a bookmark
 //! can only be removed when it is a link, never a whole folder.
 
 use std::sync::Arc;
@@ -218,6 +218,7 @@ fn history_line(title: &str, url: &str) -> String {
 /// What `downloads_list` shows of one download.
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct DownloadRow {
+    id: String,
     filename: String,
     source: String,
     state: String,
@@ -251,11 +252,12 @@ fn when_text(seconds: i64) -> String {
         .unwrap_or_else(|_| "unknown".to_owned())
 }
 
-/// `<file name> | <host> | <state> | <size> | <when>`.
+/// `<id> | <file name> | <host> | <state> | <size> | <when>`.
 fn download_line(row: &DownloadRow) -> String {
     let size = size_text(row.total.unwrap_or(row.received));
     format!(
-        "{} | {} | {} | {} | {}",
+        "{} | {} | {} | {} | {} | {}",
+        one_line(&row.id, 40),
         file_name_only(&row.filename),
         one_line(&host_of(&row.source), 100),
         one_line(&row.state, 20),
@@ -313,7 +315,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             DOWNLOADS_LIST,
-            "List recent downloads. One per line as: file name | site | state | size | when. Local paths are not available.",
+            "List recent downloads. One per line as: id | file name | site | state | size | when. Local paths are not available.",
             json!({"limit": {"type": "integer", "minimum": 1, "maximum": 20}}),
             &[],
             Source::Downloads,
@@ -415,6 +417,7 @@ impl DataTools {
                 .into_iter()
                 .take(limit)
                 .map(|entry| DownloadRow {
+                    id: entry.id,
                     filename: entry.filename,
                     source: entry.source,
                     state: format!("{:?}", entry.state).to_lowercase(),
@@ -651,7 +654,9 @@ mod tests {
 
     #[test]
     fn a_download_line_never_shows_a_local_path() {
+        const ID: &str = "01HZX3Q8M5K2D7V9W4T6R1N0BC";
         let row = DownloadRow {
+            id: ID.to_owned(),
             filename: "C:\\Users\\Someone\\Downloads\\report.pdf".to_owned(),
             source: "https://files.example.com".to_owned(),
             state: "completed".to_owned(),
@@ -660,13 +665,15 @@ mod tests {
             created_at: 1_700_000_000,
         };
         let line = download_line(&row);
-        assert!(line.starts_with("report.pdf | files.example.com | completed | 2.0 MB | "));
+        assert!(line.starts_with(&format!(
+            "{ID} | report.pdf | files.example.com | completed | 2.0 MB | "
+        )));
         assert!(!line.contains("Users") && !line.contains('\\'));
         let unix = DownloadRow {
             filename: "/home/x/.ssh/id.txt".to_owned(),
             ..row
         };
-        assert!(download_line(&unix).starts_with("id.txt | "));
+        assert!(download_line(&unix).starts_with(&format!("{ID} | id.txt | ")));
     }
 
     #[test]
