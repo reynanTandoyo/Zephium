@@ -25879,8 +25879,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1349-claude): done — Added mail_junk (Mark as junk, Change, mail_sort junk, undo yes), mail_not_junk (Not junk, Change, mail_sort not_junk, undo yes), mail_restore (Restore from Trash, Change, mail_sort restore, undo yes), mail_copy (Copy mail, Change, mail_sort copy, undo no, originals stay). Files: desktop/src/mail.rs, desktop/src/assist_tools/mail_org.rs. cargo check -p zephium-desktop --locked --tests passed with no warnings; cargo test not run (CODE). Expected in TEST: ai_coverage.rs every_tool_is_named_by_a_row_or_listed_in_extra lists the four new names until T-1417 (Copy to folder and Mark as junk rows are still By::Open T-1282). Token budget tests may grow by the four mail_sort actions; not measured.
 
 ### T-1350 · AI in Mail: create, rename and move folders, mark a folder as read
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1350-claude
+- claimed: 2026-12-28T03:52+01:00
+- session: b548c9e3-7ea8-42a3-a210-4c69d25efa5f
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1282
 - why: Sorting needs new folders.
@@ -26314,10 +26316,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1366-claude): done — calendar_create takes repeat {every,interval,weekdays,until|count}; card adds Repeats and First dates; outside-app Undo deletes the whole new series (also changed mcp_server/undo.rs). No new tool name (same calendar_change/create, class Change, undo yes for outside apps; Ask Zephium has no Undo for creates, as before). Not compiled or tested yet.
 
 ### T-1367 · AI in Calendar: change or delete one date or the whole series
-- status: claimed
+- status: done
 - owner: phase-T-1367-claude
-- claimed: 2026-12-28T03:41+01:00
-- session: c09ebdf6-0025-4847-ba7f-0dcc3add88dd
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1285
 - why: Without it the AI cannot move next week's meeting.
@@ -26334,9 +26334,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: In a weekly test event one date moves, the others stay; deleting one date leaves the rest.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 6cbc05cc4cdd8c13f9a45dcee18ecb150f1b7170
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
+- note (2026-12-28, phase-T-1367-claude): verify deferred
+- note (2026-12-28, phase-T-1367-claude): done — calendar_update/delete take scope one|all + date; a repeating event without scope is refused (argument scope); no this-and-later (app has none); delete card shows Dates; scope all moves the series with the occurrence on date (weekly single weekday follows, other day rules refuse a day change); guests refused. No new tool name, no undo. Not compiled or tested yet.
 
 ### T-1368 · AI in Calendar: move and copy an event to another calendar
 - status: open
@@ -26618,7 +26622,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1288
 - why: Bookmarks can be added but not sorted.
 - summary: Create, rename and move folders and bookmarks; delete a folder with a question.
-- files: desktop/src/assist_tools/saved.rs
+- files: desktop/src/assist_tools/saved.rs,desktop/src/assist_tools/data.rs
 - read: docs/fork-ai-tools.md,desktop/src/assist_tools/data.rs,crates/zephium-core/src/bookmarks.rs
 - steps:
   1. Use BookmarkRequest Children, AddFolder, Rename, Move and Remove through store.bookmarks as DataTools does; share that small function.
