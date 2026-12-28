@@ -64,10 +64,7 @@
   {/each}
 {:else}
   <!-- One row of the same height as an account row, reserved while loading and shown with "none". -->
-  <SettingsRow
-    title={loaded ? m.assist_auto_send_none() : "\u00a0"}
-    description={"\u00a0"}
-  >
+  <SettingsRow title={loaded ? m.assist_auto_send_none() : "\u00a0"} description="&nbsp;">
     <span class="reserve" aria-hidden="true"></span>
   </SettingsRow>
 {/if}
