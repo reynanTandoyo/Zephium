@@ -5,6 +5,9 @@ use super::*;
 pub(crate) const MAX_SETTING_KEY_BYTES: usize = 256;
 pub(crate) const MAX_SETTING_VALUE_BYTES: usize = 64 * 1024;
 pub(crate) const MAX_APP_SETTINGS: i64 = 128;
+/// Fork (T-1553): the own colours of profiles share this table. There is at most
+/// one for each profile, so they do not use up the room of the settings.
+const APP_SETTINGS: &str = "SELECT count(*) FROM settings WHERE key NOT GLOB 'profile.tint.*'";
 
 impl Hub {
     pub(crate) fn app_setting(&mut self, key: &str) -> Option<String> {
@@ -39,9 +42,7 @@ impl Hub {
     pub(crate) fn app_setting_keys(&self) -> rusqlite::Result<HashSet<String>> {
         let count = self
             .meta
-            .query_row("SELECT count(*) FROM settings", [], |row| {
-                row.get::<_, i64>(0)
-            })?;
+            .query_row(APP_SETTINGS, [], |row| row.get::<_, i64>(0))?;
         if !(0..=MAX_APP_SETTINGS).contains(&count) {
             return Err(invalid_data(
                 "application-setting registry exceeds persistence limit",
@@ -51,7 +52,7 @@ impl Hub {
             "SELECT CASE
                         WHEN length(CAST(key AS BLOB)) BETWEEN 1 AND ?1 THEN key
                     END
-             FROM settings ORDER BY key",
+             FROM settings WHERE key NOT GLOB 'profile.tint.*' ORDER BY key",
         )?;
         let rows = statement.query_map([MAX_SETTING_KEY_BYTES as i64], |row| {
             row.get::<_, Option<String>>(0)
@@ -89,12 +90,10 @@ impl Hub {
             |row| row.get::<_, bool>(0),
         )?;
         if !exists {
-            let full = self.meta.query_row(
-                "SELECT count(*) >= ?1 FROM settings",
-                [MAX_APP_SETTINGS],
-                |row| row.get::<_, bool>(0),
-            )?;
-            if full {
+            let count = self
+                .meta
+                .query_row(APP_SETTINGS, [], |row| row.get::<_, i64>(0))?;
+            if count >= MAX_APP_SETTINGS {
                 return Ok(false);
             }
         }

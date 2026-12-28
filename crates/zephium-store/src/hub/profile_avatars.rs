@@ -407,6 +407,25 @@ mod tests {
         assert_eq!(tint_setting(&hub, named), None);
     }
 
+    #[test]
+    fn a_profile_colour_never_uses_up_the_room_of_the_settings() {
+        let mut hub = hub_with(&[(1, ProfileKind::Default)]);
+        let profile = ProfileId::from(1);
+        for index in 0..crate::hub::MAX_APP_SETTINGS {
+            assert!(hub.set_app_setting(&format!("test.{index}"), "x").unwrap());
+        }
+        let avatar = ProfileAvatar {
+            tint: Some(0x0033_66cc),
+            ..ProfileAvatar::initial(profile)
+        };
+        hub.save_profile_avatar(profile, avatar, None).unwrap();
+
+        // The next start still loads, and the settings are still full.
+        let keys = hub.app_setting_keys().unwrap();
+        assert_eq!(keys.len() as i64, crate::hub::MAX_APP_SETTINGS);
+        assert!(!hub.set_app_setting("test.more", "x").unwrap());
+    }
+
     fn tint_setting(hub: &Hub, profile: ProfileId) -> Option<String> {
         hub.meta
             .query_row(
