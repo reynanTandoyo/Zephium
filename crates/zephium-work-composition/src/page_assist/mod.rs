@@ -1513,13 +1513,15 @@ impl PageAssist {
         }
     }
 
-    /// The panel closed for `space`: its reply stops and its marks and picks
-    /// leave the pages.
+    /// The panel closed for `space`: its picks leave the pages. A running
+    /// reply goes on and keeps its marks; otherwise the marks leave too.
     pub fn close(&self, space: &str) {
-        self.stop(space);
         let current = self.state().current.get(space).cloned();
         if let Some(conversation) = current {
-            self.release_marks(&conversation);
+            let running = self.state().running.contains_key(&conversation);
+            if !running {
+                self.release_marks(&conversation);
+            }
         }
         let picks: Vec<(String, u64)> = self.state().picks.keys().cloned().collect();
         let picks: Vec<(String, u64)> = picks
