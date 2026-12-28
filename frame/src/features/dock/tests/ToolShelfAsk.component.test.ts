@@ -12,6 +12,9 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({
     profilesGet: async () => ({ status: "ok" as const, data: null }),
     settingGet: async () => null,
+    sidebarSetHidden: async () => {},
+    sidebarPeek: async () => {},
+    sidebarSetWidth: vi.fn(async () => undefined),
   });
 });
 
