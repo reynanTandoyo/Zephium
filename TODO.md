@@ -26518,8 +26518,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1373-claude): done — T-1373: nine tab tools in desktop/src/assist_tools/tabs.rs: tab_reload, tab_back, tab_forward, tab_duplicate, tab_mute (on), tab_sleep, tab_essential (on), tab_split, tab_unsplit; rows in tabs_change with outside true. Split first shows a tab of another Space in its Space; the other actions answer with the step to take first (focus_tab) when the tab is in another Space and then do nothing. Checks run on Windows: cargo fmt clean; cargo clippy -p zephium-desktop --lib and --tests with -D warnings exit 0. cargo test was not run here (TEST phase). New tools (name | card title | class | group and action | undo): tab_reload | Reload a tab | Change | tabs_change reload | no tab_back | Go back in a tab | Change | tabs_change back | no tab_forward | Go forward in a tab | Change | tabs_change forward | no tab_duplicate | Duplicate a tab | Change | tabs_change duplicate | no tab_mute | Mute a tab | Change | tabs_change mute | no tab_sleep | Put a tab to sleep | Change | tabs_change sleep | no tab_essential | Keep a tab in Essentials | Change | tabs_change essential | no tab_split | Show a tab side by side | Change | tabs_change split | no tab_unsplit | Take a tab out of the split view | Change | tabs_change unsplit | no Notes: parse_tab, resolve and tab_rows are copied from browser.rs because they are private there. The brief said tab_focus; the existing tool is focus_tab, and the answer names focus_tab. Token budget tests were not measured. tabs.rs is not in the SOURCES of ai_coverage.rs, so the closing task adds these rows there.
 
 ### T-1374 · AI in the browser: tab groups
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1374-claude
+- claimed: 2026-12-28T04:06+01:00
+- session: 66ce5a5a-87c8-4944-a14b-ce685f741c6f
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1287
 - why: Sorting tabs by topic is what people ask for.
@@ -26625,10 +26627,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1378, T-1379, T-1380, T-1381, T-1382
 
 ### T-1378 · AI in the browser: bookmark folders
-- status: claimed
+- status: done
 - owner: phase-T-1378-claude
-- claimed: 2026-12-28T03:48+01:00
-- session: 58d5fd22-dbc6-4b49-a915-ecde94347bfd
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1288
 - why: Bookmarks can be added but not sorted.
@@ -26643,11 +26643,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI makes a folder and moves three test bookmarks into it.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 2438670b844c7f8396ee6f6e8cc4da5150525507
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator: removing a bookmark must get an undo (as note_delete has one in page_assist/undo.rs); then bookmark_remove becomes class Change, moves from browser_delete to saved_change, and leaves ALWAYS_ASKS in contract_tests.rs. Until then it stays Destructive.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1378-claude): verify deferred
+- note (2026-12-28, phase-T-1378-claude): done — New tools (name | card title | class | row group and action | undo): bookmarks_list | List bookmarks | ReadPrivate | saved_find bookmarks_list | undo no bookmark_folder_create | Create a bookmark folder | Change | saved_change bookmark_folder | undo no bookmark_rename | Rename a bookmark or folder | Change | saved_change rename_bookmark | undo no bookmark_move | Move bookmarks | Change | saved_change move_bookmarks | undo no bookmark_folder_delete | Delete a bookmark folder | Destructive | browser_delete bookmark_folder | undo no Files: saved.rs (tools, rows, tests) and data.rs (bookmark_line made pub(super); DataTools::bookmark_request delegates to saved::bookmark_request; added with todo set). Not run in CODE; rustfmt --check passes on both files. Expected lib-test failures until the closing task: contract_tests always_asks (bookmark_folder_delete not in ALWAYS_ASKS) and ai_coverage every_tool_is_named_by_a_row (five new names). Token budget tests not measured.
 
 ### T-1379 · AI in the browser: reading list
 - status: open
