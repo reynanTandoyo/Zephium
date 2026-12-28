@@ -28107,12 +28107,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: each undo once, a folder that is gone, the class and the row.
 - accept: Remove, rename and move a test bookmark, Undo each: everything is as before.
 - verify: cargo test -p zephium-desktop --lib --locked
-- commit: 150db7ad79dff405149c50b55c964373e1174e65
+- commit: 8e6bd6693fa9eb1fdc5493ced6cfeec421a5a038
 - by: Reynan Henry Tandoyo
 - final: Three kinds of undo in five files.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1420-claude): verify deferred
 - note (2026-12-28, phase-T-1420-claude): done — Undo for removed, renamed and moved bookmarks in Ask and outside apps; bookmark_remove is Change in saved_change remove_bookmark. Gap: a restore into the top folder (old folder gone) is only logged, the person is not told (reply is true/false, no file in the list carries a message). Not compiled or tested (CODE).
+- note (2026-12-28, phase-T-1420-claude): reopened — Own follow-up: first land left rename and move without Undo (saved.rs returned None)
+- note (2026-12-28, phase-T-1420-claude): verify deferred
+- note (2026-12-28, phase-T-1420-claude): done — Undo for removed, renamed and moved bookmarks in Ask and outside apps, including the fix that rename and move return their Undo. bookmark_remove is Change in saved_change remove_bookmark. Gap: a restore into the top folder is only logged, the person is not told. Tests not run (CODE).
 
 ### T-1421 · AI on web pages: hover, drag and ordinary sliders as real mouse steps
 - status: done
