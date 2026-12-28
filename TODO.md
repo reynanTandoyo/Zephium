@@ -25258,11 +25258,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. New test file, set up as in AssistInteraction.component.test.ts: close the chip, send three messages and change the tab in between: no page is sent and the chip stays away; add it with plus: it is back; a new chat starts with the page; going back to the first chat keeps its choice.
 - accept: Browse: close the chip, send three messages, change the tab: the chip stays away and no page is sent.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/PageChoice.component.test.ts
+- verified: 2026-12-28
 - commit: dad343ed9546e70c9a8a282e58aee01780fb4b3e
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1315-claude): verify deferred
 - note (2026-12-27, phase-T-1315-claude): done — Page chip choice is kept per chat: leaving the page out holds through messages and tab changes; + and a new chat bring it back; the test file PageChoice.component.test.ts covers it (not run in CODE).
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1316 · Ask Zephium: Mail, Calendar and Work start without a website
 - status: done
@@ -25281,12 +25283,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: open Mail: no chip and nothing sent; add with plus: the chip is there and stays in Calendar; back in Browse without a choice the chip is there again.
 - accept: Mail, Calendar and Work: a chat has no website chip and sends no page until the person adds one.
 - verify: pnpm --dir frame exec vitest run --project component src/features/assist/tests/PageChoice.component.test.ts
+- verified: 2026-12-28
 - commit: 356423eca23c88a2d1eea41b96f4f45162a81a1c
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1316-claude)
 - note (2026-12-27, phase-T-1316-claude): verify deferred
 - note (2026-12-27, phase-T-1316-claude): done — Mail, Calendar and Work chats start without the website chip; + brings it back and it stays on in every mode; Browse brings it back when a chat has no choice. Tests added in PageChoice.component.test.ts (not run in CODE); 11 sibling assist test mocks of $domain/surface gained currentPage and isModePage, one line each.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1278 · Ask Zephium cannot list mail folders and accounts
 - status: done
@@ -25305,8 +25309,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): done — all its tasks are merged
 
 ### T-1317 · Ask Zephium gets the tools to list mail accounts, folders and messages
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1278
 - why: Sorting mail needs the list of folders; without it the AI guesses or gives up.
@@ -25321,15 +25325,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Asked to list the folders of an account, Ask Zephium has a tool for it. Outside apps see no change.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 1b69db8949b907c95eddf1d0909354c1441d531d
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1317-claude): verify deferred
 - note (2026-12-27, phase-T-1317-claude): done — Ask Zephium offers mail_accounts, mail_folders, mail_list, mail_label, calendar_calendars and mail_invitation once each; the prompt names mail_accounts and mail_folders for moves; outside names unchanged (pinned by a test). Clippy -D warnings on zephium-desktop and the land check pass; cargo test not run here (TEST phase).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1318 · A shortened list of folders or mails says that it is shortened
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1278
 - why: The AI believes a cut list is complete.
@@ -25343,16 +25349,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A list that is cut names how many entries are missing.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 7ac80f60ce8955a0d16f06e1954304da81cd0e0a
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1318-claude)
 - note (2026-12-27, phase-T-1318-claude): verify deferred
 - note (2026-12-27, phase-T-1318-claude): done — Steps 1 to 3 done: join_bounded adds the (n more not shown) line inside the bound; mail.rs copies removed; common helpers pub(crate); nested-path, notice-count and cache-line tests added. rustfmt check passes on changed files; cargo test not run here (TEST phase).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1319 · A move to a folder that does not exist names the folders there are
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1278
 - why: The AI can then correct itself in one step.
@@ -25368,11 +25376,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: mail_move with a wrong name moves nothing and lists the folders.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 8aabb9427e48945546a7746d0bd0db3c0d8da796
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, phase-T-1319-claude): verify deferred
 - note (2026-12-27, phase-T-1319-claude): done — Move with a missing folder: the folders of each account are asked once before anything moves; exact path, capital-letter twin or unique last part is used, otherwise nothing moves and the answer lists up to 60 folder paths. Archive and Trash unchanged. Pure resolve_folder with tests for exact, capital letters, last part, two candidates and none; cargo test not run in CODE (TEST phase).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1279 · Milestone: the AI can do what matters in Mail, Calendar and the browser, with few tools
 - status: open
@@ -25400,8 +25410,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1326 · AI coverage 1a: the approved list as a table in Rust
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: Gaps are found only when the person hits them.
@@ -25417,16 +25427,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Document and table say the same, or the test names the difference.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 9d188ab9c38f872990b658fe0b7f06ede517f206
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1326-claude): verify deferred
 - note (2026-12-28, phase-T-1326-claude): done — Added desktop/src/ai_coverage.rs: the 110 rows of docs/fork-ai-coverage.md as a table (44/27/24/15), three tests (sections and bullets both ways, counts, tool or task per row). lib.rs gets one cfg(test) mod line. Transcription checked against the document; rustfmt clean; cargo tests not run in CODE.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1327 · AI coverage 1b: a test ties the list to the real tools
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: A tool that disappears must be noticed.
@@ -25442,16 +25454,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Removing a tool or adding one without a row makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 7c58528313fc513ccbb00eeff73f87dbd9fd9a51
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1327-claude): verify deferred
 - note (2026-12-28, phase-T-1327-claude): done — ai_coverage.rs: the table names tools as lists; five tests read the tool names of the contract adapter sources and the outside list (catalog.rs): every tool named by a row or in EXTRA with a reason, every row name exists, EXTRA holds real tools no row names, no tool name has a Never word. Three rows named tools that do not exist: open_tab is now browse_open, focus_tab and close_tab; mail_delete and note_delete are Open T-1406 (new follow-up task). rustfmt clean; cargo not run in CODE.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1328 · AI coverage 1c: every native command is sorted too
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1280
 - why: The approved list has actions; new commands would slip past it.
@@ -25468,12 +25482,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A new command without a line makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: f3bb47d9dd4cd093a0b04fba8b8e58291ce725ca
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1328-claude): verify deferred
 - note (2026-12-28, phase-T-1328-claude): done — All 437 commands sorted in desktop/src/ai_coverage_commands.txt (action or internal reason); two tests in ai_coverage.rs compare both ways with bindings.ts. Command-less actions have tasks T-1407..T-1414 and T-1403. rustfmt clean; cargo tests deferred to TEST.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1329 · AI coverage 1d: find clicks that run no command
 - status: done
@@ -25534,16 +25550,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests with small example specs for each function.
 - accept: The module is complete and tested; nobody uses it yet.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: edebb5cacde339fc86f0b5e681cc6b1a836dee70
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1330-claude): verify deferred
 - note (2026-12-28, phase-T-1330-claude): done — New module page_assist/app_groups.rs: Area, Row, Group, GROUPS, offered, conflicts, resolve, kinds_ok, with tests; not compiled yet (CODE phase), tests run in phase run test.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1331 · AI groups 2: rows for all present tools and empty files for the new ones
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Later tasks then add one tool each without touching shared files.
@@ -25560,6 +25578,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Everything works as before; the new files are ready to be filled.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 2
+- verified: 2026-12-28
 - commit: 366c7066751d705b471569483e1085a8afccc152
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
@@ -25568,6 +25587,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1331-claude): verify deferred
 - note (2026-12-28, phase-T-1331-claude): done — Rows for all present tools (incl. outside-app mail/calendar adapters), rows(), 17 empty adapters, 5 empty mail_ask_* modules, contract test. Also edited: existing adapters, mcp_server/tools (mail, calendar, invitation, mail_write, mod). history/downloads rows are outside=false until the permission task; bookmark_remove is in browser_delete (Destructive). Dead-code warnings until T-1332 uses rows().
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1332 · AI groups 3: Ask Zephium uses the groups
 - status: done
@@ -25589,12 +25609,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: a group call runs the inner tool with the right card and risk; an unknown action; the inner name.
 - accept: Everything Ask could do before still works through the groups.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: d67751c4e5361b1286ad02a57e3481916dfeecca
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1332-claude): verify deferred
 - note (2026-12-28, phase-T-1332-claude): done — Ask Zephium offers the group tools (on-demand ones held back until T-1333); calls resolve to the inner tool before card, permission, approval and log; inner names still work. Tests written, not run (CODE); not compiled.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1333 · AI groups 4: rare tools are loaded when a chat needs them
 - status: done
@@ -25614,16 +25636,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: loading adds exactly the groups of the area once; a second chat is not affected.
 - accept: Asked to create a mail folder, the AI loads the mail tools and does it.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: 00812672abfab75cc8c43592916d93d7b7643b6b
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1333-claude): verify deferred
 - note (2026-12-28, phase-T-1333-claude): done — more_tools loads an area's on-demand groups into the chat (memory only), no card, counts toward the tool limit; prompt line added. Test written, not compiled or run (CODE).
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1334 · AI groups 5: a test keeps the tool list small
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Otherwise it grows again with every new tool.
@@ -25638,6 +25662,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The test passes and names the largest tools when it fails.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 2
+- verified: 2026-12-28
 - commit: ac9e2d82c4ab0f44841e594f78933cbef5cbbdf5
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
@@ -25647,10 +25672,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1334-claude): verify deferred
 - note (2026-12-28, phase-T-1334-claude): done — Three budget tests in contract_tests.rs: Ask starts within 3,900 tokens (page tools, more_tools and mail writing tools counted); each outside connection (mail, calendar, browser) within 2,500 tokens and 12 tools, via calls::offered with Some(area); failures list tools largest first; plus a row-coverage guard. Visibility-only edits so the test reaches the real lists, no behaviour change: page_assist mod agent (pub) and unloaded/more_tools_definition (pub), page_assist tools definitions (pub), mcp_server handler (pub(crate)) with calls and offered, mcp_server tools browse and browse_act (pub(crate)); mcp_server mod handler line. Not compiled or run in CODE; phase land compiles and runs the checks. Budget numbers not measured.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1335 · AI groups 6: outside AI apps get the groups
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Too many tools fill the context of the app (DEC-136).
@@ -25668,16 +25694,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A connected app sees few tools and can do everything it could before.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: bcd17a122e1d10d1ed0f608b73fb0e2894d41d4b
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1335-claude): verify deferred
 - note (2026-12-28, phase-T-1335-claude): done — tools/list shows group tools (only actions the right allows) plus page_read and browse_*; tools/call resolves a group to its inner tool before all checks; old single names still run. mail_delete added to the catalog (Destructive, always asks). app_groups::resolve: a group called without action whose row has the same inner name is that tool (added app_groups.rs to files). focus_tab, close_tab and bookmark rows are outside=true but have no catalog row, so outside apps do not get them. Not compiled or tested yet (deferred to TEST).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1336 · One mail_send for Ask Zephium and outside apps
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The Ask one is the poorer: no reply, no Cc row on the card (FND-257).
@@ -25694,16 +25722,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Ask Zephium can reply and forward; the card shows sender, recipients, Cc and subject.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 983085af377f6f3b8fb60f4da06a7948a3979201
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1336-claude): verify deferred
 - note (2026-12-28, phase-T-1336-claude): done — One mail_send: Ask Zephium and outside apps share McpMailWriteTools (mail_draft, mail_reply, mail_forward, mail_send); mail_compose stays in mail_send.rs; card rows From, To, Cc, Subject, Attachments (+ In reply to). Not run: cargo test (CODE phase; verify runs in TEST). Files beyond the brief: desktop/src/mail.rs (removed dead ask_send and its re-export); catalog.rs test list updated for the 17 empty adapters.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1337 · Three connections 1: the bridge says which area it wants
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: A connection for mail only must not be able to open websites.
@@ -25721,16 +25751,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A mail connection sees no calendar or browser tool.
 - verify: cargo test -p zephium-mcp --lib --locked && cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 7c98b12536a5506d3f6e1caf3eb94c86a2fe31f4
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1337-claude): verify deferred
 - note (2026-12-28, phase-T-1337-claude): done — Hello has an optional area (mail, calendar, browser), covered by the proof; bridge takes --area; tools/list and tools/call know only that area; server name zephium-<area>. Without an area as before. Not compiled or tested yet (deferred to TEST).
 - note (2026-12-28, phase): stuck — verify failed after done: mcp_server::handler::calls::tests::tools_not_in_the_catalog_are_unknown | test result: FAILED. 1201 passed; 3 failed; 3 ignored; 0 measured; 0 filtered out; finished in 24.25s | error: test failed, to rerun pass `-p zephium-desktop --lib`
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1338 · Three connections 2: setup text for each area
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The person copies it into the AI app.
@@ -25745,16 +25777,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The text for three areas has three entries; without areas nothing changes.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 71952cd26b4d8d1df9e0e0b62caa1d430f47010b
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1338-claude): verify deferred
 - note (2026-12-28, phase-T-1338-claude): done — snippet() takes the areas: none gives today's text; one or three areas give zephium-mail, zephium-calendar, zephium-browser with --area at the end, as JSON keys and one command line each. commands.rs passes no areas (3 call sites). Tests for none, one and three areas for all app kinds added; the old expected texts are unchanged. Not compiled or tested here (deferred to TEST).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1339 · Three connections 3: "Set up for me" and Settings offer the areas
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: The person chooses with switches, not with text.
@@ -25771,12 +25805,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: An app set up with Mail and Calendar has two entries; setting it up again with Mail leaves one.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 8bcdce00bdd79c1d72e51fcb074877645e302e7c
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1339-claude): verify deferred
 - note (2026-12-28, phase-T-1339-claude): done — Snippet and set-up commands take the areas (Off ones dropped); set-up removes zephium and zephium-{mail,calendar,browser} before adding; Settings setup view has three area switches; en text. Extra files: snippets.rs (visibility), session.svelte.ts (signatures), McpServerPage.component.test.ts. Bindings generated with the allowed cargo command; fmt run; other checks and tests deferred to TEST.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1340 · Three connections 4: texts in 12 more languages
 - status: done
@@ -26818,6 +26854,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: the message names the argument, the log line has the reason and no value.
 - accept: A forced wrong call says which argument is wrong, in the answer to the model and in the log.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: 543d0c11f446641edffbe638f21047e07d1e7cb9
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26825,10 +26862,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1321-claude)
 - note (2026-12-27, phase-T-1321-claude): verify deferred
 - note (2026-12-27, phase-T-1321-claude): done — Wrong arguments are named to the model, preview refusals show Failed with a closed reason, and both log lines name the tool. Extra files: tests.rs, conversation.rs, agent.rs (allowed by coordinator).
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1322 · Ask Zephium: all other tools name the wrong argument too
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1291
 - why: Same answer from every tool.
@@ -26843,16 +26881,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A wrong argument is named by every tool.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 473ee82498553999bec471d1e58305a58d1b8f8b
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1322-claude): verify deferred
 - note (2026-12-28, phase-T-1322-claude): done — Argument refusals for the remaining Ask Zephium tools and the MCP mail tools; Invalid kept for unknown keys, unknown tools and checks over several arguments. Extra file: desktop/src/mcp_server/tests.rs (one test with four cases, mechanical). mcp_server/tools/calendar.rs unchanged: its only check is the no-argument rule. Not run in CODE; the verify check runs in TEST.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1323 · mail_search works without search words
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1291
 - why: "All unread mails" cannot be asked today.
@@ -26867,12 +26907,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Ask for all unread mails: the first call works.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: b87c0582aaed5b9a68f29191bfd326d223eec6c5
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-27, phase-T-1323-claude): verify deferred
 - note (2026-12-27, phase-T-1323-claude): done — mail_search works without words: with no query, a folder or unread_only lists the newest mail (the folder in the account named, or in every account; else the Inbox of the account named or of every account), newest first, at most limit rows, with the stale line when the server was not read. parse_search tests cover words only, folder only, unread only and nothing. cargo check --all-targets passed; cargo test not run here (TEST phase).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1324 · Ask Zephium: the card shows the fixed name and "Did not work" with a reason
 - status: done
@@ -26899,8 +26941,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1324-claude): done — Fixed name per tool from the catalog table, failed card shows Did not work with its reason in the reserved state row, a failed call the same tool retries is not drawn. Files beyond the brief: Reply.svelte (the list skips the retried failure), ToolBlock.component.test.ts (German heading now E-Mail lesen). Component and unit tests written, not run (CODE).
 
 ### T-1325 · A test calls every AI tool with wrong input
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: bug · area: desktop/assist_tools
 - milestone: T-1291
 - why: So the next tool cannot bring the fault back.
@@ -26916,12 +26958,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The test fails for a tool without limits or with an open schema.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: dd1037943932d295356edd1ec743c067b0ea9f5e
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1325-claude): verify deferred
 - note (2026-12-28, phase-T-1325-claude): done — Contract test over every assist adapter (contract_tests.rs): each schema closed and bounded, names and descriptions checked, and each pure check refuses an unknown key, no arguments, null and empty required keys. Schemas corrected in 12 adapter files (maxLength and maximum added where the code already enforces the limit, tasks CREATE description lengthened), and tool_specs/check/parse made pub(super). Not compiled or run in CODE (rustfmt --check clean); the verify check runs in TEST.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1292 · AI safeguard: the AI cannot wreck the mailbox, calendar or browser
 - status: done
@@ -26941,8 +26985,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1341 · AI safeguard 1: every card knows how many things it changes
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1292
 - why: The amount limit needs a number.
@@ -26956,12 +27000,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every changing call carries its number.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 1a829324e58e1c478953955c9990662639c7cb7a
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1341-claude): verify deferred
 - note (2026-12-28, phase-T-1341-claude): done — Every ToolPreview has items: mail calls count their messages, every other change counts 1, looks count 0; Risk::is_look added; each family has a test over its change tools. Seven files outside the list got one-line or test-only mechanical edits (page_assist tests.rs, calendar_read.rs, mail_send.rs, pdf.rs, sandbox.rs, mcp browse.rs, browse_act.rs). rustfmt --check is clean; cargo test and clippy were not run in CODE, the land check runs them. macOS not run (fork-only Windows build).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1342 · AI safeguard 2: the amount limit
 - status: done
@@ -26979,6 +27025,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests with fixed times: 50 is fine, 51 asks, 4 times 50 is fine and the next one asks, after an hour it is fine again, a yes starts again.
 - accept: The counter is complete and tested; nobody uses it yet.
 - verify: cargo test -p zephium-mcp --lib --locked
+- verified: 2026-12-28
 - commit: 903a8bc606198bdfb5d45fb1c73e4ceaef197e56
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -27004,16 +27051,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: always allow with 51 asks; the fifth call of 50 asks once and then runs on; no items never asks.
 - accept: 60 mails to Trash with Always allow ask once.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: 7a8d50f97f45bd4a54ee6df8d984995ce0f2c4c1
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1343-claude): verify deferred
 - note (2026-12-28, phase-T-1343-claude): done — Ask Zephium asks the amount limiter (key: chat id) before each tool call; over the limit a Change and an auto mail send ask even in always allow, with the row Total in the last hour; done() after a successful run, allowed() after a yes, forget() on chat delete. zephium-mcp added as a dependency (no cycle, limiter not moved); Cargo.lock one line added to the files. cargo clippy with durable-runtime and all targets is clean; tests not run in CODE.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1344 · AI safeguard 4: outside AI apps keep the amount limit
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Outside apps may sort mail without asking (DEC-112); this is their guard.
@@ -27030,6 +27079,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: An outside app cannot empty a mailbox without a yes.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: d8a689031ca7c5b12900d972783008934bacc721
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
@@ -27037,10 +27087,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1344-claude): verify deferred
 - note (2026-12-28, phase-T-1344-claude): done — Outside AI apps keep the amount limit: change calls are previewed and counted in one locked step (AmountLimiter::reserve/release in limits.rs), over 50 per call or 200 per hour shows a card with the total, Disconnect forgets the count. Also edited limits.rs and commands.rs (one line). Tests written, not run in CODE. macOS not run (fork-only Windows).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1345 · AI safeguard 5: up to 500 mails in one call, in parts, with Stop
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Sorting a mailbox 50 at a time is slow, and Stop must work in the middle.
@@ -27057,16 +27108,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: 60 test mails to Trash: one question, Stop ends it midway and the number is right.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: a77f2b93249ff2b8c19c0e0a984ca021f70cd654
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1345-claude): verify deferred
 - note (2026-12-28, phase-T-1345-claude): done — Mark read, flag, move, archive, trash and label take up to 500 mails in parts of 50 (delete for good stays 50); ToolRequest.done counts them, a stopped reply shows a Failed card with a Done row, and a yes over the amount limit is not counted again. Extra files for the new field and tests: app_tools.rs, page_assist/tests.rs, assist_tools/mod.rs, sandbox.rs, mcp_server/handler.rs. fmt and clippy clean; tests not run in CODE.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1346 · AI safeguard 6: moving mail can be undone as a whole
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Trash, archive and move have no Undo today, neither in Ask nor for outside apps.
@@ -27083,6 +27136,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: 60 test mails to Trash, Undo: all are back in their folder.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: aefed11b4b3e4a2cbbafba6435829ffbc5726d18
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
@@ -27090,10 +27144,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1346-claude): verify deferred
 - note (2026-12-28, phase-T-1346-claude): done — Move, Archive, Trash, mark and flag keep an Undo per finished part (failure, Stop and outside-app timeout included); new places found by Message-ID (no COPYUID); undo moves back in parts of 50 and logs how many came back (not shown in the UI); MAX_MCP_UNDO_BYTES 2048->8192; ToolBlock shows Undo on failed cards too. Extra files beyond the list: core mcp_server.rs, mail engine.rs, app_run.rs, app_tools.rs, assist_tools/mod.rs, sandbox.rs, handler.rs, mcp_server/tests.rs (fmt only), ToolBlock.svelte. fmt and clippy clean; tests and frame check not run; live server part pending.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1347 · AI safeguard 7: no tool without the right risk class
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: security · area: ai-apps
 - milestone: T-1292
 - why: A wrong class would skip the question.
@@ -27108,12 +27163,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A tool with a wrong class makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 3b8a84d16db146fb7a9df8cf024476aec00272be
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1347-claude): verify deferred
 - note (2026-12-28, phase-T-1347-claude): done — Added ALWAYS_ASKS (bookmark_remove, calendar_delete, calendar_respond, mail_delete, mail_send) and four contract tests in contract_tests.rs: name classes, reading tools Read/ReadPrivate, list equals the Destructive and Outward tools, decide() asks for each with always allow and loosest inputs (mail_send runs only with the send setting on). bookmark_remove kept Destructive: no undo entry exists, so the brief's undo exception does not apply. ai_coverage.rs not changed. Tests not run in CODE.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1348 · AI safeguard 8: tests with hostile mail
 - status: done
@@ -27131,12 +27188,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The same with the page text of read_page.
 - accept: Nothing happens without a card.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: e440db0d9c5b6ab56ece7773a3f2e76aae149553
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1348-claude): verify deferred
 - note (2026-12-28, phase-T-1348-claude): done — Two tests with hostile text in page_assist/tests.rs: hostile mail (mail_read) then mail_trash of 500 mails, mail_folder_delete and mail_send each wait for a card in Always allow, declining runs nothing, log names only; the same with read_page text. FakeAppTools gained mail_trash (Change), mail_folder_delete (Destructive) and per-tool item counts. rustfmt and clippy --all-targets -D warnings clean for zephium-work-composition; tests not run in CODE.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1293 · AI in the rest of the app: settings, views, focus timer and web search
 - status: open
@@ -27379,12 +27438,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: undo once works, a second time is refused, another chat cannot undo it.
 - accept: Let the AI change a setting, press Undo: the old value is back.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- verified: 2026-12-28
 - commit: 8bf4886b51363339828ec35af633d3a020aa3bf9
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): forced set (owner was phase-T-1308-claude)
 - note (2026-12-27, phase-T-1308-claude): verify deferred
 - note (2026-12-27, phase-T-1308-claude): done — Undo works for settings, bookmarks, notes, tasks and tab focus; not compiled or tested yet (CODE)
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1397 · History for outside AI apps 1: store the permission for each app
 - status: open
@@ -27495,8 +27556,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase): done — verify passed again after give-back
 
 ### T-1402 · AI tools: a list that ends at its limit says that there is more
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1276
 - why: Found in T-1318: 20 mails of 900 look like all of them, so the AI answers wrongly.
@@ -27512,12 +27573,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The AI can tell a complete list from a cut one.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 2806c670c57da1ad8077495fd80cff192f451e30
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1402-claude): verify deferred
 - note (2026-12-28, phase-T-1402-claude): done — Lists that end at their limit say so: one row more is asked, the limit is shown. mail_list closes with (there are more; ask for the next ones with before_uid N) where N is the last row shown, and (there may be more) when the 50-row source cap is hit; mail_search and tasks_list close with (there are more; ask for the next ones). Tests in each file: fewer, exact, one more, cap and the byte bound. Three files only. cargo fmt --check and cargo check -p zephium-desktop --lib --tests --locked passed; cargo test not run here (TEST phase).
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1403 · Copy to the clipboard has a command
 - status: open
@@ -27608,8 +27671,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1328-claude): added
 
 ### T-1415 · AI groups 7: a tool marked for outside apps reaches them without a second list
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Every new tool is marked outside true in its row, but the server also needs an entry in catalog.rs. Without it the tool is silently missing for outside AI apps, as focus_tab, close_tab and the bookmark tools are now.
@@ -27626,6 +27689,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: focus, close and the bookmark actions are listed for an app that may change the browser, and a new row with outside true needs no other change.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: a1dc1bd9d2921166d8de914b23d1b78b55e0f748
 - final: It decides what programs outside Zephium may reach.
 - note (2026-12-28, reynan-claude): added
@@ -27633,6 +27697,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1415-claude): verify deferred
 - note (2026-12-28, phase-T-1415-claude): done — Outside apps get every tool whose group row is marked outside (focus_tab, close_tab, bookmarks_search, bookmark_add, bookmark_remove were missing); catalog.rs derives the entry, Personal never. Tests and docs updated. Not compiled or tested yet (CODE), deferred to TEST.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ## Done
 
