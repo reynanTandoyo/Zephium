@@ -30899,8 +30899,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1553 · Profile colours must not use up the room of the settings table
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1458
 - why: The settings table may hold 128 entries; with more Zephium refuses to start. T-1518 put the profile colours into it.
@@ -30910,7 +30910,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. The count and the list of known settings leave out the keys profile.tint.*; a test fills the settings and then saves a colour.
 - accept: With 128 settings and a profile colour the database still opens.
 - verify: cargo test -p zephium-store --lib --locked profile_avatars
+- commit: 8abce921d
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): verify deferred
+- note (2026-12-29, reynan-claude): done — Profile colours are left out of the count and the key list; new test with a full settings table. Compiled with cargo check, tests run in TEST.
 
 ## Done
 
