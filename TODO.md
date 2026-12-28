@@ -29257,6 +29257,67 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The three rows always show what Windows really uses, also right after changing it in Windows.
 - note (2026-12-28, reynan-claude): added
 
+### T-1466 · Milestone: Zephium refuses cookie banners by itself
+- status: open
+- owner: —
+- priority: P2 · type: milestone · area: blocker
+- goal: On a website with a cookie banner Zephium chooses 'no cookies', or only the essential ones, and the banner is gone without a click by the person. On by default.
+- why: reynan, 2026-12-28: can you add block cookie banner too? Default should be no cookie, or at the very least essential cookies only.
+- summary: Today there is only 'Block cookie notices' among the filter lists, off by default, and it only hides banners. New: Zephium answers the banner with no, hides it only when there is no way to say no, and never accepts.
+- note (2026-12-28, reynan-claude): added
+
+### T-1467 · Cookie banners 1: try out how to say no on real websites
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: research · area: blocker
+- milestone: T-1466
+- why: LES-019: prove the core idea before writing much code.
+- summary: A short try-out on about ten well-known German and English websites: which way finds the 'reject' button most reliably and does not break the page.
+- read: crates/zephium-agent-controller/src/work_discovery.rs,docs/adblock.md,crates/zephium-blocker-update/src/optional_lists.rs
+- steps:
+  1. At most 10 minutes for the probe, in the development app with an empty profile.
+  2. Compare: a ready open-source rule set for consent tools (DuckDuckGo's autoconsent is one candidate; check its licence, size and whether it needs code from the network), and an own short list of the big consent tools plus button names like the one Work already uses.
+  3. Per site: banner gone, choice stored as 'rejected', page still scrolls, sign-in and shop basket still work.
+  4. Write the result and the choice down; one engine stays, no second blocker (T-252).
+- accept: A table with ten sites and one recommended way, with its licence.
+- note (2026-12-28, reynan-claude): added
+
+### T-1468 · Cookie banners 2: refuse the banner on every website
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: blocker
+- milestone: T-1466
+- why: This is the feature itself.
+- summary: When a cookie banner shows up, Zephium presses 'reject all'. Is there none, it saves 'essential only'. Is there neither, it only hides the banner.
+- depends: T-1467
+- fix: Order: reject all, else only the essential ones, else hide with the existing cookie notice list. It never presses accept.
+- steps:
+  1. Build the way chosen in part 1 into the page code of the blocker; new code in fork-only files.
+  2. Only on banners of known consent tools or with clear names; never on other windows of a page, never in a payment or sign-in form.
+  3. 'Accept or pay' walls stay visible: the person decides.
+  4. Once per page load, with a time limit, so pages do not get slower.
+  5. The switch that turns protection off for one site also stops this.
+  6. One log line per outcome (rejected, essential, hidden, nothing found, failed), never an address.
+- accept: On the ten sites of part 1 the banner is gone without a click and no site got 'accept'.
+- note (2026-12-28, reynan-claude): added
+
+### T-1469 · Cookie banners 3: setting, on by default, and the count on the new tab page
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: blocker
+- milestone: T-1466
+- why: reynan asked for it next to 'Ads & trackers blocked' and wants no cookies as the default.
+- summary: Settings, Privacy & security gets 'Cookie banners' with Refuse (default), Only hide and Off. The new tab page can show how many were refused, with its own switch under Figures.
+- depends: T-1468
+- files: frame/src/features/settings/components/ProtectionControls.svelte,frame/src/features/settings/components/sections/PrivacyPage.svelte,frame/src/features/settings/components/sections/NewTabPage.svelte,frame/src/domain/preferences/preferences.svelte.ts,crates/zephium-core/src/preferences.rs
+- read: docs/fork-ui-rules.md
+- steps:
+  1. One choice with three values: Refuse (default), Only hide, Off. It replaces the switch 'Block cookie notices' (blocker.list.cookies) in the filter lists; a person who had it on gets Refuse.
+  2. New tab, Figures: 'Cookie banners refused' with its own switch, in the same style as 'Ads & trackers blocked'.
+  3. Texts in 13 languages; the settings search finds 'cookie'.
+- accept: A new profile starts with Refuse; the number on the new tab page goes up after a refused banner and can be hidden.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
