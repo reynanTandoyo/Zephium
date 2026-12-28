@@ -26887,10 +26887,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1385-claude): done — wait_text/wait_seconds (max 15 s) added to read_page (Ask) and browse_read (outside apps); no new tool name, card title or coverage entry, so nothing for T-1417. Added agent.rs to files. Frames and pop-ups not done: the probe (docs/fork-ai-tools.md) showed no way within these files.
 
 ### T-1386 · AI on web pages: upload a file the person picks
-- status: claimed
+- status: done
 - owner: phase-T-1386-claude
-- claimed: 2026-12-28T05:19+01:00
-- session: 9bdfcc8f-8c1d-4e91-b6db-b0d672759d13
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1289
 - why: Uploads stop the AI today.
@@ -26904,9 +26902,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. It never names a path. Sending the form afterwards asks as before.
 - accept: The upload part is done after the person picked a file.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: d1f305ac9d615dd08e8cfb062b4ac5b04327fa4c
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
+- note (2026-12-28, phase-T-1386-claude): verify deferred
+- note (2026-12-28, phase-T-1386-claude): done — The person picks the file: page script reports up to 5 chosen file names, shown as a file field; steps on it are refused with a sentence. No new AI tool. Also touched handler.rs and prompt.rs. Not compiled or tested in CODE; semantic-runtime compact files regenerated.
 
 ### T-1290 · AI coverage 3: live check with 60 everyday requests
 - status: open
@@ -28028,8 +28030,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: also bring the table Page elements in docs/fork-ai-tools.md up to date: keys and date fields work since T-1384, waiting since T-1385 (wait_text, wait_seconds); frames and pop-ups are a later task.
 
 ### T-1422 · AI in the browser: the page reader never reads sensitive sites
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1422-claude
+- claimed: 2026-12-28T05:31+01:00
+- session: 6d686e64-332b-481c-8317-c6f0af29f06f
 - priority: P0 · difficulty: 1 · type: bug · area: browser
 - milestone: T-1288
 - why: page_reader (T-1381) hands the text of a bank page to the model; every other page reading refuses such sites.
