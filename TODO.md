@@ -25872,6 +25872,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: In a test folder each of the four does what its name says and the Mail list shows it at once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: e6e42d169ff156f89ed1bd2b896aaef91bd5ebca
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -25880,6 +25881,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1349-claude): verify deferred
 - note (2026-12-28, phase-T-1349-claude): done — Added mail_junk (Mark as junk, Change, mail_sort junk, undo yes), mail_not_junk (Not junk, Change, mail_sort not_junk, undo yes), mail_restore (Restore from Trash, Change, mail_sort restore, undo yes), mail_copy (Copy mail, Change, mail_sort copy, undo no, originals stay). Files: desktop/src/mail.rs, desktop/src/assist_tools/mail_org.rs. cargo check -p zephium-desktop --locked --tests passed with no warnings; cargo test not run (CODE). Expected in TEST: ai_coverage.rs every_tool_is_named_by_a_row_or_listed_in_extra lists the four new names until T-1417 (Copy to folder and Mark as junk rows are still By::Open T-1282). Token budget tests may grow by the four mail_sort actions; not measured.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1350 · AI in Mail: create, rename and move folders, mark a folder as read
 - status: done
@@ -25898,6 +25900,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI makes a folder in a test account, renames it and marks it as read.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: b2cfdd8f996df315d411f8fc3f41d3c64bc69725
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -25907,6 +25910,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1350-claude): verify deferred
 - note (2026-12-28, phase-T-1350-claude): done — Tools (name | card title | class | row | undo): mail_folder_create | Create folder | Change | mail_manage create_folder | undo no; mail_folder_rename | Rename folder | Change | mail_manage rename_folder | undo no; mail_folder_mark_read | Mark folder as read | Change | mail_manage mark_folder_read | undo no. Named mail_folder_mark_read, not mail_folder_read, per coordinator decision (the reading-tool test would take mail_folder_read as a reading tool). mail_folders is missing in adapters() in desktop/src/assist_tools/contract_tests.rs, left alone per coordinator; T-1417 adds it, until then every_row_and_every_tool_fit_together fails. Code: mail_ask_folders.rs holds ask_create_folder, ask_rename_folder and ask_mark_folder_read, with ask_permit (a local copy of ask_tools::permit, since ask_tools needs work-product); the three commands keep gate() and call them; mod ask_folders is pub(crate) in mail.rs. Files: the three listed files only. Not run: no compile or test in CODE; the verify runs in TEST. Mark folder read is one engine call, so Stop cannot interrupt it and it has no undo.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1351 · AI in Mail: delete a folder, always with a question
 - status: done
@@ -25927,6 +25931,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The card names the number of mails; without a yes nothing happens.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- verified: 2026-12-28
 - commit: 0d71c6b9ccb619904dc8fe55f31233842a0d9d7e
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -25937,6 +25942,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1351-claude): unblocked — re-dispatched after the land conflict was resolved
 - note (2026-12-28, phase-T-1351-claude): verify deferred
 - note (2026-12-28, phase-T-1351-claude): done — Tool (name | card title | class | row | undo): mail_folder_delete | Delete folder | Destructive | mail_delete folder | undo no. Code: mail_ask_folders.rs has ask_folder_impact and ask_delete_folder (bodies moved from mail_folder_delete_impact and mail_delete_folder; both commands keep gate() and call them). mail_folders.rs adds the tool: the card shows Folder, Messages, Subfolders and items = messages, at least 1; a special folder (role in the saved list) is refused without a count, a folder with subfolders without with_subfolders is refused with the count shown, and the run answers the same text. In mail.rs the five folder commands use drop(gate(...)?) as on main. Files: the three listed files only. Checks: rustfmt and cargo fmt --check clean; phase land --check (cargo check --all-targets) passed. Not run: no tests in CODE; the verify runs in TEST. Known: every_row_and_every_tool_fit_together flags mail_folder_delete until T-1417 adds it to ALWAYS_ASKS. Folder delete is one server call per folder, so Stop cannot interrupt it mid-folder; no undo.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1352 · AI in Mail: snooze, end a snooze, list snoozed mails
 - status: done
@@ -25956,6 +25962,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A test mail is snoozed for tomorrow morning, listed and brought back.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 09cdfe741d39cbee1c1505fe49498c1c94a7de13
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -25964,6 +25971,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1352-claude): verify deferred
 - note (2026-12-28, phase-T-1352-claude): done — mail_snooze, mail_unsnooze, mail_snoozed added; not compiled or tested yet (CODE). New tools to register: mail_snooze | Snooze mail | Change | mail_sort snooze | undo no. mail_unsnooze | End snooze | Change | mail_sort unsnooze | undo no. mail_snoozed | List snoozed mail | ReadPrivate | mail_look snoozed | undo no.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1353 · AI in Mail: take a Gmail label off
 - status: done
@@ -25982,6 +25990,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: The label is gone and the mail is still in All Mail, or the document says why it is not offered.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 55f4aab21a838771cb1d8383b07e60d26c166426
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -25990,6 +25999,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1353-claude): verify deferred
 - note (2026-12-28, phase-T-1353-claude): done — Built mail_unlabel (mail_sort/unlabel, outside): moves mail listed in the label folder to Gmail All Mail; Gmail accounts and role-less folders only. No live probe run (not allowed in CODE); All Mail is found by the English or German name under [Gmail]/, other languages are refused. LIVE_TEST: check the label goes, mail stays in All Mail, and Undo puts it back. Tool line: mail_unlabel | Remove label | Change | mail_sort unlabel | undo yes
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1283 · AI in Mail 2: drafts, reply, forward, attachments and send later
 - status: done
@@ -26025,6 +26035,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A draft with an attachment is changed and keeps the attachment.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 0f968bea1c8cc0fcaf36e4992734d7097ea75e41
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26033,6 +26044,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1354-claude): verify deferred
 - note (2026-12-28, phase-T-1354-claude): done — Draft tools: list, read, change (keeps attachments and reply reference; refuses encrypted, cut, Bcc drafts) and delete = move to Trash with Undo (not a permanent delete; no draft undo type needed). Closing task entries: mail_drafts | List your drafts | ReadPrivate | mail_look drafts | undo no; mail_draft_read | Read a draft | ReadPrivate | mail_look read_draft | undo no; mail_draft_change | Change a draft | Change | mail_write change_draft | undo no; mail_draft_delete | Delete a draft | Change | mail_write delete_draft | undo yes
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1355 · AI in Mail: attach files the person chose
 - status: done
@@ -26053,6 +26065,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A draft gets a picked file; the send card names it. A path from the AI is refused.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: f10f32317cb872d02c8a5a4fc194293b5b557fb0
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26061,6 +26074,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1355-claude): verify deferred
 - note (2026-12-28, phase-T-1355-claude): done — mail_attach (mail/download/pick; download not for outside apps), forward and mail_send get with_attachments (default true), cards name files with sizes. Not compiled or tested in CODE (cargo fmt only). Closing task entry: mail_attach | Attach to a draft | Change | mail_write attach | undo no. Extra files: mail_ask_drafts.rs, assist_tools/mail_drafts.rs, assist_tools/mod.rs
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1356 · AI in Mail: list, move and cancel mails that are sent later
 - status: done
@@ -26079,6 +26093,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A planned test mail is listed, moved and cancelled.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: bb274303cb501fcf18feed3e5799c4930418664c
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26087,6 +26102,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1356-claude): verify deferred
 - note (2026-12-28, phase-T-1356-claude): done — Code and tests written in CODE; cargo tests not run in CODE (verify runs in TEST). rustfmt --check passes on the three files. Files: desktop/src/assist_tools/mail_later.rs, desktop/src/mail_scheduled.rs (time_ok now pub(crate); command bodies moved to scheduled_list, listed, reschedule_message, cancel_scheduled_message), desktop/src/mail_ask_later.rs (ask_scheduled, ask_scheduled_one, ask_reschedule, ask_cancel_scheduled). mail.rs unchanged. New tools, one line each: mail_scheduled | List scheduled mail | ReadPrivate | mail_look scheduled | undo no. mail_reschedule | Move scheduled mail | Change | mail_manage reschedule | undo no. mail_cancel_scheduled | Cancel scheduled mail | Change | mail_manage cancel_scheduled | undo no. All three have outside true. The reschedule and cancel cards show Recipient (To addresses), Subject and Time, as the brief asks; fork rule 5 says no mail text, so the subject is a deliberate exception. Open for the closing task: cancel removes the draft for good, which fork rule 6 would make Destructive; the brief sets Change and this follows the brief. Budget risk: the mail_look and mail_manage groups gain actions, so each_outside_connection_fits_its_budget in contract_tests may need a look in TEST.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1357 · AI in Mail: send later
 - status: done
@@ -26106,6 +26122,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: A mail to an own address is planned after one yes and goes out at that time.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: c5c363201afc197c6bf98fb933778c6acff22314
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26115,6 +26132,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: mail_cancel_scheduled (mail_later.rs, landed by T-1356) removes the written mail for good, so make it Destructive in this task: it then always asks. Move its row to the group that holds the tools that always ask, mail_delete, action cancel_scheduled, and say in its card and description that the text of the mail is deleted. Adjust its tests.
 - note (2026-12-28, phase-T-1357-claude): verify deferred
 - note (2026-12-28, phase-T-1357-claude): done — mail_send_later added (mail_send arguments plus send_at); mail_cancel_scheduled now Destructive in mail_delete. Not compiled or tested in CODE. For the closing task: mail_send_later | Send this email later | Outward | mail_send later | undo no. mail_cancel_scheduled | Delete scheduled mail | Destructive | mail_delete cancel_scheduled | undo no. Both belong in ALWAYS_ASKS.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1284 · AI in Mail 3: attachments, contacts, rules, saved searches and search on the server
 - status: done
@@ -26150,6 +26168,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI finds an old mail that is not stored on this computer.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 100a4f91317c13537f51c7f072d3af3d778e1029
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26160,6 +26179,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 - note (2026-12-28, phase-T-1358-claude): verify deferred
 - note (2026-12-28, phase-T-1358-claude): done — Added mail_search_server (mail_look/search_server, outside). New tool: mail_search_server | Search the mail server | ReadPrivate | mail_look search_server | undo no. New function crate::mail::ask_search::ask_search_server; no window command has the same body (mail_search stays as is). Also changed mail_read.rs: header_row is pub(super) and the mail_search description points to search_server. Without a folder it searches all folders but Trash, Junk, Drafts (max 40). Not compiled or tested yet; checked with rustfmt only.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1359 · AI in Mail: list, read and save attachments
 - status: done
@@ -26179,6 +26199,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI reads a PDF attachment and saves it to Downloads.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 78f9f6555aa32a6fc4644a7647dfd0386edfe513
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26188,6 +26209,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 - note (2026-12-28, phase-T-1359-claude): verify deferred
 - note (2026-12-28, phase-T-1359-claude): done — Tools: mail_attachments | List attachments | ReadPrivate | mail_look attachments | undo no. mail_attachment_read | Read an attachment | ReadPrivate | mail_look read_attachment | undo no. mail_attachment_save | Save attachments | Change | mail_manage save_attachments | undo no. ask_save_files has the body of mail_save_attachments minus the folder window (also leaves unsafe files out, which the command does not). Extra files: zephium-app work_context.rs and work_context_media.rs expose the lopdf text reader as pdf_text (fork change; dossier finding to be recorded by the orchestrator). Not compiled or tested before land.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1360 · AI in Mail: contacts
 - status: done
@@ -26205,6 +26227,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: A test contact is saved, found and removed.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 961aee2e8678a975da8ba3bd36f283228137110e
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26214,6 +26237,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 - note (2026-12-28, phase-T-1360-claude): verify deferred
 - note (2026-12-28, phase-T-1360-claude): done — Three tools for contacts in Ask Zephium and outside AI apps. mail_contacts (look, read private, limit 1 to 20, default 10) in mail_look: contacts. mail_contact_save (change, email plus optional name) and mail_contact_remove (change, saved contacts only) in mail_manage: save_contact and remove_contact. Tool names and card titles: mail_contacts | Find contacts | look | mail_look contacts | undo no; mail_contact_save | Save contact | change | mail_manage save_contact | undo no; mail_contact_remove | Remove contact | change | mail_manage remove_contact | undo no. Functions in mail_ask_people.rs: ask_contacts is the body of mail_contacts and ask_saved_contacts the body of mail_saved_contacts (the commands keep their own bodies). There is no ask_set_saved_contacts: save and remove read and write the list under CONTACTS_LOCK in one step (write_saved holds the body of mail_set_saved_contacts minus the lock), and an unused pub(crate) function would fail clippy. Save without a name keeps the saved name; remove refuses an address that is not saved. Not run in CODE: cargo build, test and clippy; only rustfmt --check passed. Open for TEST: the outside connection size budget (2500 tokens) and the mail_look and mail_manage union schema grew a little. ai_coverage.rs still lists Contacts as open (T-1284) for the closing task.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1361 · AI in Mail: saved searches and check for new mail
 - status: done
@@ -26232,6 +26256,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: A saved search made by the AI shows in the Mail sidebar at once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 4ab585db67b99e8cc136999ad8868a917c542c8f
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26241,6 +26266,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 - note (2026-12-28, phase-T-1361-claude): verify deferred
 - note (2026-12-28, phase-T-1361-claude): done — Added 4 Ask tools in mail_more.rs and the functions in mail_ask_saved.rs (child of mail.rs). Tools: mail_saved_searches | Saved searches | ReadPrivate | mail_look saved_searches | undo no; mail_saved_searches_add | Save search | Change | mail_manage save_search | undo no; mail_saved_searches_remove | Remove saved search | Change | mail_manage remove_search | undo no; mail_check_new | Check for new mail | Change | mail_manage check_new | undo no. Same bodies: mail_saved_searches = ask_saved_searches, mail_set_saved_searches = ask_set_saved_searches, mail_sync = ask_sync. Deviations: add has no account or folder (MailSavedSearchV1 has neither; filter and everywhere used); add and remove named mail_saved_searches_* because contract_tests reads a name with the word search as a reading tool. Undo not offered: the settings undo executor only restores preference keys. Checks: rustfmt clean, clippy -D warnings zephium-desktop all targets passed, land check cargo check passed. Tests not run (CODE phase); contract_tests budget and row tests unverified until TEST.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1362 · AI in Mail: filter rules, always with a question
 - status: done
@@ -26260,6 +26286,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI creates a rule after one yes, and the page for rules shows it.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 39217a0b3400e50f5822b817b8611592fbf0a7dc
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26269,6 +26296,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 - note (2026-12-28, phase-T-1362-claude): verify deferred
 - note (2026-12-28, phase-T-1362-claude): done — 4 tools in assist_tools/mail_rules.rs with mail_ask_rules.rs; a rule list changed since it was read is refused (per-account version). Commands: mail_rules = ask_read_rules, mail_set_rules = ask_replace_rules (plus version check). New tools: mail_rules | List mail rules | ReadPrivate | mail_look rules | undo no; mail_rule_add | Add a mail rule | Destructive | mail_delete rule_add | undo no; mail_rule_change | Change a mail rule | Destructive | mail_delete rule_change | undo no; mail_rule_delete | Delete a mail rule | Destructive | mail_delete rule_delete | undo no. Tests not run in CODE.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1363 · AI in Mail: read a conversation
 - status: done
@@ -26286,6 +26314,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: The AI sums up a conversation of three test mails.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: a9b936aeaff3f1f0fb0a461246221b0bc395f88c
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26294,6 +26323,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1363-claude): verify deferred
 - note (2026-12-28, phase-T-1363-claude): done — mail_conversation added to assist_tools/mail_read.rs: refs of one conversation (1 to 50, one account, duplicates merged), read with ask_text AskScope::Thread and cut to MAX_RESULT_BYTES; ReadPrivate, Source::Mail; row mail_find/conversation outside true. mail_invitation already has its mail_find/invitation row (mcp_server/tools/invitation.rs), so nothing changed there. Files: desktop/src/assist_tools/mail_read.rs only. Undo: no. Not run in CODE (rustfmt --check only).
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1285 · AI in Calendar 1: calendars, search, details, repeating events, move and copy
 - status: done
@@ -26328,6 +26358,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: Asked when the next dentist date is, the AI finds it and names the place.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 42bdfd2546548a15fb266ee3c349801a2620b65b
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26336,6 +26367,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1364-claude): verify deferred
 - note (2026-12-28, phase-T-1364-claude): done — calendar_search | Search calendar events | ReadPrivate | calendar_find / search | undo no; calendar_event | Show an event'\''s details | ReadPrivate | calendar_find / details | undo no. Both in calendar_more.rs, rows outside true. calendar_read.rs: event_line made pub(super), one line; added to the files with todo set. search: default 10, max 30, visible calendars only; details: visible calendars only, hidden answers not found. land check cargo check --all-targets passed; cargo test not run (CODE phase).
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1365 · AI in Calendar: show or hide a calendar, sync now
 - status: done
@@ -26353,6 +26385,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The rules for every inner tool in the document apply.
 - accept: The calendar disappears from the view at once and comes back.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 897487d41a634f9476a318eab16a71a5c5b06e71
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26361,6 +26394,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1365-claude): verify deferred
 - note (2026-12-28, phase-T-1365-claude): done — calendar_show (Change, calendar_manage/show, undo no) and calendar_sync (Change, calendar_manage/sync, undo no) added in calendar_more.rs; rows outside true; tests updated for the classes and rows and for sync counting; cargo test not run (CODE phase)
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1366 · AI in Calendar: create repeating events
 - status: done
@@ -26380,6 +26414,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A weekly test event until a date appears correctly.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 1c9c00855dffd7f620047309a149cf280d82f2d9
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26387,6 +26422,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 - note (2026-12-28, phase-T-1366-claude): verify deferred
 - note (2026-12-28, phase-T-1366-claude): done — calendar_create takes repeat {every,interval,weekdays,until|count}; card adds Repeats and First dates; outside-app Undo deletes the whole new series (also changed mcp_server/undo.rs). No new tool name (same calendar_change/create, class Change, undo yes for outside apps; Ask Zephium has no Undo for creates, as before). Not compiled or tested yet.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1367 · AI in Calendar: change or delete one date or the whole series
 - status: done
@@ -26407,6 +26443,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: In a weekly test event one date moves, the others stay; deleting one date leaves the rest.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 6cbc05cc4
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26417,6 +26454,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1367-claude): reopened — reopened by its worker to land a lint fix (large_enum_variant)
 - note (2026-12-28, reynan-claude): verify deferred
 - note (2026-12-28, reynan-claude): done — One date or the whole series; clippy fix merged from the task branch (Target::All boxes the shown date).
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1368 · AI in Calendar: move and copy an event to another calendar
 - status: done
@@ -26437,6 +26475,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A test event moves to a second test calendar and is there once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: cef4cd5edc7eb0ab5a65b65c4b3d58a1d04a1cc2
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26445,6 +26484,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1368-claude): verify deferred
 - note (2026-12-28, phase-T-1368-claude): done — calendar_copy | Copy a calendar event | Change | calendar_change / copy | undo no. calendar_move | Move an event to another calendar | Change | calendar_change / move | undo no. Both in calendar_more.rs, rows outside true; calendar_write.rs: five functions made pub(super). Move stores the new event first; if the delete fails the answer says the event is there twice. Guests, organizer, read-only target and series moves are refused. A series copy drops changes to single dates. Tests written, not run.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1286 · AI in Calendar 2: guests, invitations, import, export and shown calendars
 - status: done
@@ -26480,6 +26520,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: An invitation between own addresses goes out after one yes and arrives.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 4b69f709d4ce021cfa7502bb52c475c8a58bbad4
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26488,6 +26529,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1369-claude): verify deferred
 - note (2026-12-28, phase-T-1369-claude): done — calendar_invite | Invite guests to a meeting | Outward | calendar_invite create | undo no. calendar_change_meeting | Change a meeting with guests | Outward | calendar_invite change | undo no. Closing task: add both to ALWAYS_ASKS, tool-names, catalogs, ai_coverage. mail_send.rs: address_list made pub(super). online is refused for CalDAV. Compiles (land check); tests not run yet.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1370 · AI in Calendar: cancel a meeting with a note
 - status: done
@@ -26507,6 +26549,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: The cancelled test meeting disappears for the guest too.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: ea2a61705daaf680b47148945fe2bc042f5c4aea
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26515,6 +26558,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1370-claude): verify deferred
 - note (2026-12-28, phase-T-1370-claude): done — calendar_cancel_meeting | Cancel a meeting | Outward | calendar_invite cancel | undo no. With a note: event notes updated first, then deleted (option A); the invitation_cancel setting is not used. A failed note or a delete failing after the note returns a plain sentence as the result. Closing task: add to ALWAYS_ASKS, tool-names, catalogs, ai_coverage. Tests not run yet.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1371 · AI in Calendar: answer an invitation from a mail in Ask Zephium
 - status: done
@@ -26531,6 +26575,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The card shows meeting, time, organiser and the answer.
 - accept: Asked to accept the invitation in the open mail, Ask Zephium does it after one yes.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 7b3cc7ab3edc3ed2c952ffeb36de452f99620d20
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26539,6 +26584,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: the same rule as in T-1418 holds here: an outside app gets nothing out of a mail without the Mail right.
 - note (2026-12-28, phase-T-1371-claude): verify deferred
 - note (2026-12-28, phase-T-1371-claude): done — calendar_respond names mail_find (action invitation) as the source of invitation_id; module comment fixed; two tests added (id accepted, unknown not found, answer card rows). fmt check and clippy -D warnings for zephium-desktop pass; land check cargo check --all-targets passes. Only desktop/src/assist_tools/calendar_write.rs changed; invitation.rs unchanged.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1372 · AI in Calendar: import and export a calendar file, public holidays
 - status: done
@@ -26558,6 +26604,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A test file with three events is imported and exported again.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 96b80d6ca525db20b8700469f2b92c9e067da1c7
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26566,6 +26613,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1372-claude): verify deferred
 - note (2026-12-28, phase-T-1372-claude): done — Added calendar_import, calendar_export, calendar_holidays (cargo check passed at land; tests not run yet). Also touched assist_tools/mod.rs (passes the store) and mail.rs (invitation_part pub(crate)). New tools: calendar_import | Import a calendar file | Change | calendar_manage import | undo no; calendar_export | Export a calendar | Change | calendar_manage export | undo no; calendar_holidays | Look up public holidays | Change (calendar_manage is a change group) | calendar_manage holidays | undo no
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1287 · AI in the browser 1: tab groups, pins, Essentials, Spaces and split view
 - status: done
@@ -26600,6 +26648,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: Each action works once on a test tab and shows at once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 7ea6517b87b5d74fc2f144240a2e38176d2a9fab
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26608,6 +26657,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1373-claude): verify deferred
 - note (2026-12-28, phase-T-1373-claude): done — T-1373: nine tab tools in desktop/src/assist_tools/tabs.rs: tab_reload, tab_back, tab_forward, tab_duplicate, tab_mute (on), tab_sleep, tab_essential (on), tab_split, tab_unsplit; rows in tabs_change with outside true. Split first shows a tab of another Space in its Space; the other actions answer with the step to take first (focus_tab) when the tab is in another Space and then do nothing. Checks run on Windows: cargo fmt clean; cargo clippy -p zephium-desktop --lib and --tests with -D warnings exit 0. cargo test was not run here (TEST phase). New tools (name | card title | class | group and action | undo): tab_reload | Reload a tab | Change | tabs_change reload | no tab_back | Go back in a tab | Change | tabs_change back | no tab_forward | Go forward in a tab | Change | tabs_change forward | no tab_duplicate | Duplicate a tab | Change | tabs_change duplicate | no tab_mute | Mute a tab | Change | tabs_change mute | no tab_sleep | Put a tab to sleep | Change | tabs_change sleep | no tab_essential | Keep a tab in Essentials | Change | tabs_change essential | no tab_split | Show a tab side by side | Change | tabs_change split | no tab_unsplit | Take a tab out of the split view | Change | tabs_change unsplit | no Notes: parse_tab, resolve and tab_rows are copied from browser.rs because they are private there. The brief said tab_focus; the existing tool is focus_tab, and the answer names focus_tab. Token budget tests were not measured. tabs.rs is not in the SOURCES of ai_coverage.rs, so the closing task adds these rows there.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1374 · AI in the browser: tab groups
 - status: done
@@ -26627,6 +26677,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: Asked to sort 10 test tabs into groups by topic, the AI does it.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 3fa17c10e
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26638,6 +26689,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1374-claude): reopened — Reopened to land the cfg(test) fix bd5c65c44: the first land left label_tests without cfg(test).
 - note (2026-12-28, reynan-claude): verify deferred
 - note (2026-12-28, reynan-claude): done — Tab groups; the misplaced cfg(test) was fixed by merging the task branch.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1375 · AI in the browser: Spaces
 - status: done
@@ -26655,6 +26707,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: The AI makes a test Space, moves two tabs there and deletes it after one yes.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 896d0ed069feaa296accb07420d3f41f686ca8e5
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26664,6 +26717,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1375-claude): verify deferred
 - note (2026-12-28, phase-T-1375-claude): done — Six Spaces tools in assist_tools/spaces.rs (spaces_list, space_create, space_rename, space_switch, tab_to_space, space_delete) and desktop/src/spaces.rs keeps the list of the profile in front (none when private), replaced on every projection. Built and tested only by phase in TEST; rustfmt --check clean here. space_delete is Destructive but not yet in ALWAYS_ASKS (contract_tests.rs, closing task), so always_asks_is_exactly_the_destructive_and_outward_tools will fail until it is added.
 - note (2026-12-28, phase-T-1375-claude): Tools for the closing task (name | card title | class | row group and action | undo): spaces_list | List the Spaces | Read | tabs_find spaces | no space_create | Make a Space | Change | browser_manage create_space | no space_rename | Rename a Space | Change | browser_manage rename_space | no space_switch | Show a Space | Change | browser_manage switch_space | no tab_to_space | Move a tab to a Space (or N tabs) | Change | tabs_change move_to_space | no space_delete | Delete a Space and its tabs | Destructive | browser_delete space | no Not done: space_delete is not in ALWAYS_ASKS (contract_tests.rs, closing task). Tests were not run in CODE; the land check was cargo check only.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1376 · AI in the browser: reopen closed tabs
 - status: done
@@ -26683,6 +26737,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: A closed test tab comes back.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 7a3cbb91fde2a12dc913eaaacb2d3665d5ed8e05
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26691,6 +26746,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1376-claude): verify deferred
 - note (2026-12-28, phase-T-1376-claude): done — T-1376: tabs_closed (limit up to 30; id | title | host | time) and tab_reopen (id optional, else last closed) in desktop/src/assist_tools/tabs.rs, sent to the shell as history_call does; time is read from the ULID closed-tab id. Checked on Windows: cargo fmt clean; clippy -p zephium-desktop --lib --tests clean apart from a page_assist.rs unused import already fixed on main; land check. cargo test not run (TEST phase). New tools (name | card title | class | group and action | undo): tabs_closed | List closed tabs | Look (Read) | tabs_find closed | no ; tab_reopen | Reopen a closed tab | Change | tabs_change reopen | no. Closing task also adds these rows to ai_coverage.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1377 · AI in the browser: undo for sorting tabs
 - status: done
@@ -26710,6 +26766,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: Undo after sorting restores the old groups and order.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 8190605a8ccf1832b4e8197043e6367b1f8d4656
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26717,6 +26774,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 - note (2026-12-28, phase-T-1377-claude): verify deferred
 - note (2026-12-28, phase-T-1377-claude): done — Undo for group, move-to-Space and close calls, one restore_tabs for Ask Zephium and outside apps (Space, group, tab behind; closed tabs reopened). Tabs gone since are left out; their count is only logged, not yet shown to the person. Extra files (small changes): browser.rs, mod.rs, spaces.rs, commands.rs, handler.rs, page_assist.rs. Not built or tested (TEST phase). Tools changed, undo now yes: tabs_change group/rename_group/end_group/move_to_group/close_group, close_tab, tab_to_space.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1288 · AI in the browser 2: bookmarks, reading list, downloads, history and page tools
 - status: done
@@ -26751,6 +26809,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI makes a folder and moves three test bookmarks into it.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 2438670b844c7f8396ee6f6e8cc4da5150525507
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26760,6 +26819,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1378-claude): verify deferred
 - note (2026-12-28, phase-T-1378-claude): done — New tools (name | card title | class | row group and action | undo): bookmarks_list | List bookmarks | ReadPrivate | saved_find bookmarks_list | undo no bookmark_folder_create | Create a bookmark folder | Change | saved_change bookmark_folder | undo no bookmark_rename | Rename a bookmark or folder | Change | saved_change rename_bookmark | undo no bookmark_move | Move bookmarks | Change | saved_change move_bookmarks | undo no bookmark_folder_delete | Delete a bookmark folder | Destructive | browser_delete bookmark_folder | undo no Files: saved.rs (tools, rows, tests) and data.rs (bookmark_line made pub(super); DataTools::bookmark_request delegates to saved::bookmark_request; added with todo set). Not run in CODE; rustfmt --check passes on both files. Expected lib-test failures until the closing task: contract_tests always_asks (bookmark_folder_delete not in ALWAYS_ASKS) and ai_coverage every_tool_is_named_by_a_row (five new names). Token budget tests not measured.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1379 · AI in the browser: reading list
 - status: done
@@ -26778,6 +26838,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: A test page is added, marked as read and removed.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: a61c3f950dc3a4b2c8211ec59741c7883d62165c
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26786,6 +26847,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1379-claude): verify deferred
 - note (2026-12-28, phase-T-1379-claude): done — Added reading_list, reading_list_add, reading_list_read and reading_list_remove to saved.rs with rows saved_find reading_list and saved_change read_later, mark_read_later, remove_read_later (outside true). reading_list_call body moved into reading_list_request in reading_list_commands.rs, shared by the command and the tools (window check stays in the command). Not run in CODE: rustfmt --check clean on both files, clippy not run. Expected lib-test failure: contract_tests reading_tools_are_read_or_read_private treats any name with the word list or read as a reading tool, so reading_list_add, reading_list_read and reading_list_remove fail it; the fix is in contract_tests.rs (T-1417). Done-note lines: reading_list | List the reading list | ReadPrivate | saved_find reading_list | undo no; reading_list_add | Add to the reading list | Change | saved_change read_later | undo no; reading_list_read | Mark a reading list item as read or unread | Change | saved_change mark_read_later | undo no; reading_list_remove | Remove from the reading list | Change | saved_change remove_read_later | undo no. Source is Bookmarks (no reading list source exists). Undo needs entries in page_assist/undo.rs, outside this task.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1380 · AI in the browser: pause, resume, cancel and show downloads
 - status: done
@@ -26804,6 +26866,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A large test download is paused, resumed and cancelled.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: ff1dc7459cd8b4336b05fb5aa68a4d36a3fc0530
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26812,6 +26875,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1380-claude): verify deferred
 - note (2026-12-28, phase-T-1380-claude): done — Added download_pause, download_resume, download_cancel and download_show (browser_manage, Change, outside false; Ask only). download_call's send-and-wait moved into crate::download_send (lib.rs); tools call the same function. downloads_list prints the id as its first field (data.rs). Files: downloads.rs, lib.rs, data.rs, mod.rs. Not run in CODE. Contract tests (adapters, grouped_specs) do not list downloads::tool_specs yet, as with spaces; the closing task must add them. New tool lines: download_pause | Pause a download | Change | browser_manage pause_download | undo no; download_resume | Resume a download | Change | browser_manage resume_download | undo no; download_cancel | Cancel a download | Change | browser_manage cancel_download | undo no; download_show | Show a download in its folder | Change | browser_manage show_download | undo no.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1381 · AI in the browser: reader text, translation and screenshot of the page in front
 - status: done
@@ -26830,6 +26894,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: Each of the three works once on a test page.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 38855e53dd852ea95e9ca39067b8ae0a17dbd1df
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26838,6 +26903,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1381-claude): verify deferred
 - note (2026-12-28, phase-T-1381-claude): done — page_reader, page_translate, page_screenshot added. New tools: page_reader | Read the page | ReadPrivate | page_tools reader | undo no; page_translate | Translate the page | Change | browser_manage translate | undo no; page_screenshot | Save a screenshot | Change | browser_manage screenshot | undo no. lib.rs got two small hooks (front page, picture claim). The translate bar does not show for an AI translation.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1382 · AI: delete a note or a task, with undo
 - status: dropped
@@ -26970,6 +27036,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. It never names a path. Sending the form afterwards asks as before.
 - accept: The upload part is done after the person picked a file.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: d1f305ac9d615dd08e8cfb062b4ac5b04327fa4c
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -26977,6 +27044,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 - note (2026-12-28, phase-T-1386-claude): verify deferred
 - note (2026-12-28, phase-T-1386-claude): done — The person picks the file: page script reports up to 5 chosen file names, shown as a file field; steps on it are refused with a sentence. No new AI tool. Also touched handler.rs and prompt.rs. Not compiled or tested in CODE; semantic-runtime compact files regenerated.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1290 · AI coverage 3: live check with 60 everyday requests
 - status: open
@@ -27464,6 +27532,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: Asked to open Mail, the AI does it.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 555e7c486cf6fb89d29c94a446ff9bfaf86d3177
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -27472,6 +27541,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1389-claude): verify deferred
 - note (2026-12-28, phase-T-1389-claude): done — app_open (Change, Source Browser, app_control open, outside false, undo no) shows browse or a full page (mail, calendar, work, notes, tasks, history, downloads, settings) through Command::ShowBrowserPage; a view of a switched-off feature is refused as Disabled. Bookmarks is NOT offered: BrowserPage has no bookmarks page (tool.bookmarks is a frame event), so it needs a BrowserPage in crates/zephium-app or a decision. New tool line: app_open | Open a view | Change | app_control open | undo no. Files changed: desktop/src/assist_tools/app_views.rs only. Formatted with rustfmt 2021 (check clean); cargo test not run in CODE. Expected failure: contract_tests every_row_and_every_tool_fit_together reports app_open as a row without a tool, because contract_tests adapters() does not list app_views (tab_* rows appear to have the same gap); the closing task adds those adapter entries.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1390 · AI in the app: open a day, a mail, an event, a note or a settings page
 - status: done
@@ -27490,6 +27560,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The rules for every inner tool in the document apply.
 - accept: Asked to open the calendar on Friday, it shows that day.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 979dfc7dfa901d691d815a6eb11b4b0f8c2c9a13
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -27497,6 +27568,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 - note (2026-12-28, phase-T-1390-claude): verify deferred
 - note (2026-12-28, phase-T-1390-claude): done — app_open also takes date, calendar_id+uid+date (event), note and settings section, using the existing calendar open request, the launcher's note request and the settings section UI command. Mail: no request opens one mail, so none added (noted in docs/fork-ai-tools.md, added to files). No new tool name. rustfmt clean; compile and tests not run in CODE.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1391 · AI in the app: start and stop the focus timer
 - status: done
@@ -27515,6 +27587,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: Asked to start 25 minutes of focus, the timer runs.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 5e0a5515f904be040be6dc528ab53a89b469f869
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -27523,6 +27596,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, phase-T-1391-claude): verify deferred
 - note (2026-12-28, phase-T-1391-claude): done — focus_timer | Start or stop the focus timer | Change | app_control focus | undo no. Files: desktop/src/assist_tools/app_views.rs only. Start takes minutes 5 to 180, else setting focus.minutes (25 if missing or out of range), breaks from focus.breaks; stop takes no minutes; time feature off is refused as disabled; sends Command::Focus after validate() and the shutdown check that focus_control makes. Test added: no ASK_MAY_USE key names security, permissions, passwords, sites, the AI or its own rights. Static checks run in CODE on Windows, all clean: cargo fmt --all --check; cargo check -p zephium-desktop --lib --tests --locked; cargo clippy -p zephium-desktop --lib --tests --locked -- -D warnings. cargo test not run in CODE; it runs in TEST. Not verified: contract_tests every_row_and_every_tool_fit_together probably reports focus_timer and app_open as rows without adapters until the closing task adds them.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1294 · Send mail without asking: a switch for each mail account
 - status: done
@@ -27554,6 +27628,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: empty, two accounts, too many, a bad character.
 - accept: The setting is stored and checked; nothing uses it yet.
 - verify: cargo test -p zephium-core --lib --locked
+- verified: 2026-12-28
 - commit: fce4a00e4c36da0df46e09d31027e4c9b83feaf0
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
@@ -27602,16 +27677,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Put the change of the list into a pure function and test it.
 - accept: After removing an account its id is not in the setting.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: c63442f4b40d2cb81754434f7098266b79c6e57d
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1394-claude): verify deferred
 - note (2026-12-28, phase-T-1394-claude): done — Removing an account now drops its id from assist.auto_send_accounts, stored only when the list changed. Added pure auto_send_list_without, forget_auto_send and one test in desktop/src/mail.rs; rustfmt --check clean; tests not run in CODE, deferred to TEST.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1395 · Send without asking 4: texts in 13 languages
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P3 · difficulty: 1 · type: feature · area: features/settings
 - milestone: T-1294
 - why: The switches need words first.
@@ -27624,12 +27701,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 catalogs have the three keys.
 - verify: pnpm --dir frame run check
 - attempts: 1
+- verified: 2026-12-28
 - commit: da1167da13bc2aeba73a18531387fe1dac5d71a2
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1395-claude): verify deferred
 - note (2026-12-28, phase-T-1395-claude): done — Added assist_auto_send_accounts, assist_auto_send_accounts_help and assist_auto_send_none to all 13 catalogs (en, de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW), each parsed as valid JSON; pnpm --dir frame run i18n ran with exit 0 and the generated output has the new keys. The verify check (pnpm --dir frame run check) was not run in CODE and is deferred to land.
 - note (2026-12-28, phase): stuck — verify failed after done: Duration  43.28s (transform 20.75s, setup 1.65s, import 92.15s, tests 26.40s, environment 23ms) | [ELIFECYCLE] Test failed. See above for more details. | [ELIFECYCLE] Command failed with exit code 1.
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1396 · Send without asking 5: the switches in Settings
 - status: done
@@ -27648,12 +27727,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test with two accounts: both off, one on is saved with its id, the main switch off hides the list.
 - accept: Settings, Ask Zephium shows a switch per account, all off.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AutoSendAccounts.component.test.ts
+- verified: 2026-12-28
 - commit: e1ec013176ac501216968b755dbfdaa6173c2673
 - by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1396-claude): verify deferred
 - note (2026-12-28, phase-T-1396-claude): done — AutoSendAccounts.svelte: one switch per mail account from commands.mailAccounts(), always shown under the main switch and disabled while it is off; a reserved row while loading and the none text when there are no accounts. AskPage.svelte places it under the main row. preferences.svelte.ts: default for assist.auto_send_accounts. Component test: 6 cases (disabled while off, enabled while on, both off at first, second account on its own line, loading space, none text). Tests were not run in CODE.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1295 · Tests run through phase test-changed (phase 1.10.0)
 - status: done
@@ -27810,8 +27891,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): stuck — verify failed after done: Duration  42.52s (transform 21.04s, setup 1.47s, import 89.38s, tests 26.30s, environment 23ms) | [ELIFECYCLE] Test failed. See above for more details. | [ELIFECYCLE] Command failed with exit code 1.
 
 ### T-1400 · History for outside AI apps 4: texts in 12 more languages
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: The page must not show English in other languages.
@@ -27825,12 +27906,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: All 13 catalogs have the three keys.
 - verify: pnpm --dir frame run check
 - attempts: 1
+- verified: 2026-12-28
 - commit: 7d2f145dc4bc8627390e113a9967d9caac5fcc31
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1400-claude): verify deferred
 - note (2026-12-28, phase-T-1400-claude): done — Added settings_mcp_server_past, settings_mcp_server_past_ask and settings_mcp_server_past_allowed to all 12 catalogs right after settings_mcp_server_right_change (same place as en.json), with translations; German uses the brief's wording. All 12 files parse as JSON and the keys are in place; pnpm --dir frame run i18n ran and compiled (output untracked). Only the 12 catalog files changed; the frame check runs in TEST.
 - note (2026-12-28, phase): stuck — verify failed after done: Duration  43.28s (transform 20.75s, setup 1.65s, import 92.15s, tests 26.40s, environment 23ms) | [ELIFECYCLE] Test failed. See above for more details. | [ELIFECYCLE] Command failed with exit code 1.
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1401 · Essentials 2a-2: a closed Essential gets a fitting title when its start page changes
 - status: done
@@ -28045,6 +28128,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Do not raise a size limit of the tool list. When it is too long, shorten descriptions of properties and say which.
 - accept: Every tool has a name in all 13 languages, and the coverage list has no open row whose tool exists.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 92f08880f110ff72e5ac731bf72dc7dd93bfa2b8
 - by: Reynan Henry Tandoyo
 - final: It has to compare the notes, the code and four lists.
@@ -28057,6 +28141,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: you start before T-1419 and T-1420 on purpose; they add no new tool names. T-1420 makes bookmark_remove a Change with undo: leave it out of ALWAYS_ASKS already now and put it into UNDOABLE; the code follows. The sizes of the tool lists are NOT your job any more (point 5 of the steps and the notes on 3,900 tokens, 2,500 tokens and 12 tools): the orchestrator does that after you. New names since the last notes: mail_saved_searches_add, mail_saved_searches_remove, mail_check_new, mail_send_later, mail_cancel_scheduled, mail_attach, mail_attachments, mail_attachment_read, mail_attachment_save, mail_rules and mail_rule_add, _change, _delete, mail_contacts, mail_contact_save, mail_contact_remove, mail_search_server, app_open, focus_timer, page_reader, page_translate, page_screenshot. Find the full list by comparing the names in the specs with tool-names.ts, not from this note.
 - note (2026-12-28, phase-T-1417-claude): verify deferred
 - note (2026-12-28, phase-T-1417-claude): done — Card names for 100 tools in 13 languages; ai_coverage rows now name the real tools (commands list already current); contract_tests: all adapter specs in grouped_specs, ALWAYS_ASKS and UNDOABLE updated, mail_rules and reading_list_* name exceptions. Not run in CODE: tests. Expected in TEST until T-1420: bookmark_remove fails the UNDOABLE/always-ask tests (still Destructive). Tool list size limits not touched (orchestrator). Pure-check refusal test covers only adapters with a visible check; 16 families keep it private in files outside this task, and their schemas are not in the schema test.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
 - status: done
@@ -28073,12 +28158,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: holidays needs no card and takes next year; an app with Calendar Read and change and Mail Off is refused for a mail attachment, by group and by the single name, and allowed for a download.
 - accept: No tool lets an app see mail without the Mail right.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: ad9555f0ced33c82b4d86b312718244686ee7d64
 - by: Reynan Henry Tandoyo
 - final: It is an access check for programs outside Zephium.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1418-claude): verify deferred
 - note (2026-12-28, phase-T-1418-claude): done — calendar_holidays is Read in calendar_find with an optional year (last year to five ahead); calendar_import from a mail needs Mail Read for outside apps (second_area in handler.rs); tests added, clippy and land check pass, tests not run (CODE)
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1419 · AI in Calendar: Undo for created, copied, moved and changed events
 - status: done
@@ -28098,12 +28185,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: each tool's record, the size limit, an event changed since, a series with one changed date.
 - accept: In a test calendar every change by the AI can be undone once, and nothing else changes.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 3197620de911bb52c8e084a2022d36e205b112b2
 - by: Reynan Henry Tandoyo
 - final: Writing back and deleting must have the right order in several files.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1419-claude): verify deferred
 - note (2026-12-28, phase-T-1419-claude): done — Undo for created, copied, moved and changed events and one-date changes/deletions, Ask and outside apps. Refused if the event changed since (no separate message: reply types are outside the file list). Not compiled or tested (CODE).
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1420 · AI in the browser: Undo for removed, renamed and moved bookmarks
 - status: done
@@ -28123,6 +28212,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: each undo once, a folder that is gone, the class and the row.
 - accept: Remove, rename and move a test bookmark, Undo each: everything is as before.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 8e6bd6693fa9eb1fdc5493ced6cfeec421a5a038
 - by: Reynan Henry Tandoyo
 - final: Three kinds of undo in five files.
@@ -28132,6 +28222,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1420-claude): reopened — Own follow-up: first land left rename and move without Undo (saved.rs returned None)
 - note (2026-12-28, phase-T-1420-claude): verify deferred
 - note (2026-12-28, phase-T-1420-claude): done — Undo for removed, renamed and moved bookmarks in Ask and outside apps, including the fix that rename and move return their Undo. bookmark_remove is Change in saved_change remove_bookmark. Gap: a restore into the top folder is only logged, the person is not told. Tests not run (CODE).
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1421 · AI on web pages: hover, drag and ordinary sliders as real mouse steps
 - status: done
@@ -28179,11 +28270,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Unit test: front_of with a sensitive address (chase.com) sets the field, a normal one does not.
 - accept: On a sensitive site page_reader gives no page text.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2026-12-28
 - commit: 9e99c2aef41adb377324e67318c13d01e661e3fc
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1422-claude): verify deferred
 - note (2026-12-28, phase-T-1422-claude): done — page_reader answers the sensitive sentence and reads nothing on bank and other sensitive sites; the tab is checked again after the read (NotFound if it moved or is sensitive); screenshots stay allowed. Checks in CODE: cargo fmt --check, cargo check --lib --tests, cargo clippy -D warnings for zephium-desktop, all passed; tests run in TEST.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit c6037da9d6c846c557685f3fa58cda5b38e82db3
 
 ### T-1423 · Translate: the bar with Show original also appears after the AI translated the page
 - status: done
@@ -28251,8 +28344,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): dropped — Little to gain: only five short reading commands share a body with an ask function. The ask files belong to the work-product feature while the commands exist in every build, so sharing would mean splitting three files. The writing commands differ on purpose (version check, folder window).
 
 ### T-1426 · Mail: lists the AI changed (saved searches, rules, contacts) show at once and are not overwritten
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: bug · area: mail
 - milestone: T-1283
 - why: The window reads saved searches only when Mail starts and writes the whole list, so a search added by the AI does not show and is lost at the next change by the person; an open page of rules or contacts has the same problem.
@@ -28269,12 +28362,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A saved search, a rule and a contact made by the AI show at once in the open window and stay after the person changes the list.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mail
 - attempts: 1
+- verified: 2026-12-28
 - commit: 1216cd8b7329ea6bbfb60c009cddcb1cd2c60d5d
 - final: Goes from the native part to three lists of the interface.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1426-claude): verify deferred
 - note (2026-12-28, phase-T-1426-claude): done — Event zephium:mail-lists-changed after AI writes of searches, rules, contacts; frame reads them again and merges into open drafts; saved search add/remove under one lock. fmt and clippy zephium-desktop pass; frame typecheck, lint and tests not run in CODE (no node_modules).
 - note (2026-12-28, phase): stuck — verify failed after done: Errors  80 errors | Start at  09:11:26 | Duration  4.50s (transform 5.93s, setup 155ms, import 9.50s, tests 3.67s, environment 2ms)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ## Done
 
