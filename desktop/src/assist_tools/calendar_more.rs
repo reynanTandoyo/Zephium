@@ -771,6 +771,14 @@ fn notes_text(text: &str) -> String {
 /// The events found, and the id and name of each calendar.
 type Found = (Vec<CalendarOccurrenceV1>, Vec<(String, String)>);
 
+/// A copy or move: the source, the target, the new event and the card rows.
+type Planned = (
+    CalendarV1,
+    CalendarV1,
+    CalendarEventDraftV1,
+    Vec<(String, String)>,
+);
+
 impl CalendarMoreTools {
     /// The visible events that contain the words, as `calendar_list` lines. The
     /// calendar names are read off the async runtime.
@@ -837,20 +845,7 @@ impl CalendarMoreTools {
     }
 
     /// The calendars and the draft of a copy or move, and the card rows. No write.
-    #[allow(clippy::type_complexity)]
-    fn plan(
-        &self,
-        tool: &str,
-        asked: &Transfer,
-    ) -> Result<
-        (
-            CalendarV1,
-            CalendarV1,
-            CalendarEventDraftV1,
-            Vec<(String, String)>,
-        ),
-        ToolRefusal,
-    > {
+    fn plan(&self, tool: &str, asked: &Transfer) -> Result<Planned, ToolRefusal> {
         let service =
             crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
         let (source, target) = target_calendar(tool, &service.calendars(), asked)?;

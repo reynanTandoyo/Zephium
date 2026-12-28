@@ -27869,6 +27869,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: adapters() in contract_tests.rs needs a block for every adapter file that got tools in this cycle (calendar_files, calendar_more, mail_folders, spaces and the others), with its pure check; every_row_and_every_tool_fit_together shows what is missing. Also check ask_starts_within_its_token_budget: count the sizes by hand (bytes of name, description and schema divided by 4) and, when over 3,900, first shorten texts, then make whole groups on demand that a normal chat seldom needs. Never raise the limits.
 - note (2026-12-28, reynan-claude): Orchestrator: bookmark_remove is class Change with undo after T-1420: take it out of ALWAYS_ASKS and add no delete name for it.
+- note (2026-12-28, reynan-claude): adapters() and grouped_specs() also lack downloads::tool_specs(), spaces and saved (reading_list*). reading_tools_are_read_or_read_private takes every name with list or read as a reading tool: reading_list_add, reading_list_read and reading_list_remove are changes, so make is_reading() exact for these three names; do not loosen it for others. mail_folder_delete belongs in ALWAYS_ASKS.
 
 ### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
 - status: open
