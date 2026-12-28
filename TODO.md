@@ -26267,10 +26267,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1364-claude): done — calendar_search | Search calendar events | ReadPrivate | calendar_find / search | undo no; calendar_event | Show an event'\''s details | ReadPrivate | calendar_find / details | undo no. Both in calendar_more.rs, rows outside true. calendar_read.rs: event_line made pub(super), one line; added to the files with todo set. search: default 10, max 30, visible calendars only; details: visible calendars only, hidden answers not found. land check cargo check --all-targets passed; cargo test not run (CODE phase).
 
 ### T-1365 · AI in Calendar: show or hide a calendar, sync now
-- status: claimed
+- status: done
 - owner: phase-T-1365-claude
-- claimed: 2026-12-28T03:46+01:00
-- session: 5a47128b-91e8-4052-9f3d-5b8bc87238b3
 - priority: P1 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1285
 - why: Both are in the approved list as rare.
@@ -26284,10 +26282,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The rules for every inner tool in the document apply.
 - accept: The calendar disappears from the view at once and comes back.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 897487d41a634f9476a318eab16a71a5c5b06e71
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1365-claude): verify deferred
+- note (2026-12-28, phase-T-1365-claude): done — calendar_show (Change, calendar_manage/show, undo no) and calendar_sync (Change, calendar_manage/sync, undo no) added in calendar_more.rs; rows outside true; tests updated for the classes and rows and for sync counting; cargo test not run (CODE phase)
 
 ### T-1366 · AI in Calendar: create repeating events
 - status: done
