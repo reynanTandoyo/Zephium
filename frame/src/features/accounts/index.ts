@@ -4,6 +4,9 @@
  * mail and calendar account that Settings > Accounts shows.
  */
 export { default as AddAccountForm } from "./components/AddAccountForm.svelte";
+/** One account row and the add row, the same in Accounts, Mailboxes and Calendars (T-1523). */
+export { default as AccountRow } from "./components/AccountRow.svelte";
+export { default as AddAccountRow } from "./components/AddAccountRow.svelte";
 /** The list of all accounts, loaded when the Settings page opens. */
 export const loadAccountsSettings = () => import("./components/AccountsList.svelte");
 /** The words for a failed mail request or sign-in, shared with Mail. */
