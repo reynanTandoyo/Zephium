@@ -156,6 +156,7 @@ pub(super) fn preview_of(
                 label: "Read a PDF".to_owned(),
                 rows: vec![("File".to_owned(), name)],
                 body: None,
+                items: 0,
             })
         }
         _ => Err(ToolRefusal::Invalid),

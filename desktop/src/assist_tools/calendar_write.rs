@@ -757,7 +757,10 @@ impl CalendarWriteTools {
         zone: &TimeZone,
     ) -> Result<ToolPreview, ToolRefusal> {
         let service = self.service()?;
-        let mut preview = ToolPreview::default();
+        let mut preview = ToolPreview {
+            items: items_of(tool),
+            ..ToolPreview::default()
+        };
         match tool {
             CREATE => {
                 let create = parse_create(args, zone)?;
@@ -821,6 +824,15 @@ impl CalendarWriteTools {
             _ => return Err(ToolRefusal::Invalid),
         }
         Ok(preview)
+    }
+}
+
+/// What a call changes, for the amount limit: one event or one invitation
+/// answer. Every tool here changes something, so each counts one.
+fn items_of(tool: &str) -> u32 {
+    match tool {
+        CREATE | UPDATE | DELETE | RESPOND => 1,
+        _ => 0,
     }
 }
 
@@ -1537,6 +1549,14 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn every_change_counts_one_and_no_look_counts() {
+        for spec in tool_specs() {
+            let expected = u32::from(!spec.risk.is_look());
+            assert_eq!(items_of(&spec.def.name), expected, "{}", spec.def.name);
+        }
     }
 
     #[test]

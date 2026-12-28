@@ -428,6 +428,7 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
         CREATE => {
             let create = parse_create(args)?;
             preview.label = "Add a task".to_owned();
+            preview.items = 1;
             preview.rows = vec![
                 ("Title".to_owned(), create.title),
                 (
@@ -439,6 +440,7 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
         EDIT => {
             let edit = parse_edit(args)?;
             preview.label = "Change a task".to_owned();
+            preview.items = 1;
             if let Some(title) = edit.title {
                 preview.rows.push(("Title".to_owned(), title));
             }
@@ -449,10 +451,12 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
         COMPLETE => {
             parse_complete(args)?;
             preview.label = "Mark a task done".to_owned();
+            preview.items = 1;
         }
         DELETE => {
             parse_complete(args)?;
             preview.label = "Delete a task".to_owned();
+            preview.items = 1;
         }
         _ => return Err(ToolRefusal::Invalid),
     }
@@ -995,6 +999,28 @@ mod tests {
         );
         for name in ["task_trash", "tasks_clear"] {
             assert_eq!(check(name, &json!({})), Err(ToolRefusal::Invalid));
+        }
+    }
+
+    #[test]
+    fn a_change_counts_one_and_a_look_counts_none() {
+        for (tool, args) in [
+            (LIST, json!({})),
+            (CREATE, json!({"title": "Pay"})),
+            (
+                EDIT,
+                json!({"id": ID, "expected_revision": "2", "title": "N"}),
+            ),
+            (COMPLETE, json!({"id": ID, "expected_revision": "2"})),
+            (DELETE, json!({"id": ID, "expected_revision": "2"})),
+        ] {
+            let risk = tool_specs()
+                .into_iter()
+                .find(|spec| spec.def.name == tool)
+                .unwrap()
+                .risk;
+            let preview = check(tool, &args).unwrap();
+            assert_eq!(preview.items, u32::from(!risk.is_look()), "{tool}");
         }
     }
 

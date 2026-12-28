@@ -195,6 +195,7 @@ fn preview_of(from: &str, message: &Message) -> ToolPreview {
         label: "Open an unsent email".to_owned(),
         rows,
         body: Some(message.body.clone()),
+        items: 1,
     }
 }
 
@@ -494,6 +495,7 @@ mod tests {
             ]
         );
         assert_eq!(preview.body.as_deref(), Some("Hi Ann,\nsee you at 10.\n"));
+        assert_eq!(preview.items, 1, "one unsent email is one change");
         // Cc is left out when empty.
         let plain = preview_of(
             "me@example.net",

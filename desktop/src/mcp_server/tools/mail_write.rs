@@ -408,6 +408,8 @@ fn card(tool: &str, from: &str, draft: &Draft, original: Option<&str>) -> ToolPr
         label: label.to_owned(),
         rows,
         body: Some(draft.text.clone()),
+        // One message is saved or sent.
+        items: 1,
     }
 }
 
@@ -668,6 +670,11 @@ mod tests {
         );
         assert_eq!(preview.body.as_deref(), Some(draft.text.as_str()));
         assert_eq!(card(DRAFT, "me@x.org", &draft, None).label, "Save a draft");
+        for spec in tool_specs() {
+            assert!(!spec.risk.is_look(), "{}", spec.def.name);
+            let card = card(&spec.def.name, "me@x.org", &draft, None);
+            assert_eq!(card.items, 1, "{}", spec.def.name);
+        }
         assert_eq!(
             original_subject(&format!("Re: {}", "s".repeat(200))).len(),
             120

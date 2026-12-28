@@ -85,6 +85,7 @@ fn check(args: &Value, rows: &[TabInfo]) -> Result<(ToolPreview, TabInfo), ToolR
             label: "Read the text of one tab".to_owned(),
             rows: vec![("Tab".to_owned(), shown)],
             body: None,
+            items: 0,
         },
         row.clone(),
     ))

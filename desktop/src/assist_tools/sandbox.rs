@@ -223,6 +223,7 @@ impl AppTools for SandboxTools {
                     ("Your files".into(), "Not reachable".into()),
                 ],
                 body: Some(cut(&call.code, MAX_CODE_BYTES)),
+                items: 1,
             })
         })
     }
@@ -590,6 +591,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(preview.body.as_deref(), Some(code));
+        assert_eq!(preview.items, 1, "a script run is one change");
         assert_eq!(preview.label, "Run a Python script in the sandbox");
         assert!(preview
             .rows

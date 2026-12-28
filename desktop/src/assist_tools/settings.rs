@@ -156,6 +156,21 @@ fn shown(value: Option<String>) -> String {
     value.map_or_else(|| "(default)".to_owned(), |v| one_line(&v, 100))
 }
 
+/// The card of a setting change: the setting, its value now and the new value.
+/// A change is one thing for the amount limit.
+fn change_preview(key: &str, value: &str, current: Option<String>) -> ToolPreview {
+    ToolPreview {
+        label: "Change a setting".to_owned(),
+        rows: vec![
+            ("Setting".to_owned(), key.to_owned()),
+            ("From".to_owned(), shown(current)),
+            ("To".to_owned(), one_line(value, 100)),
+        ],
+        body: None,
+        items: 1,
+    }
+}
+
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
@@ -223,15 +238,7 @@ impl SettingsTools {
             }
             CHANGE => {
                 let (key, value) = parse_change(args)?;
-                Ok(ToolPreview {
-                    label: "Change a setting".to_owned(),
-                    rows: vec![
-                        ("Setting".to_owned(), key.to_owned()),
-                        ("From".to_owned(), shown(self.store.app_setting(key))),
-                        ("To".to_owned(), one_line(&value, 100)),
-                    ],
-                    body: None,
-                })
+                Ok(change_preview(key, &value, self.store.app_setting(key)))
             }
             _ => Err(ToolRefusal::Invalid),
         }
@@ -464,6 +471,21 @@ mod tests {
         ] {
             assert_eq!(parse_change(&bad), Err(refusal), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_setting_change_counts_one_and_shows_the_old_value() {
+        let card = change_preview("appearance", "dark", Some("light".to_owned()));
+        assert_eq!(card.items, 1);
+        assert_eq!(card.rows[1], ("From".to_owned(), "light".to_owned()));
+        assert_eq!(card.rows[2], ("To".to_owned(), "dark".to_owned()));
+        assert_eq!(
+            change_preview("appearance", "dark", None).rows[1].1,
+            "(default)"
+        );
+        let specs = tool_specs();
+        assert!(specs[0].risk.is_look());
+        assert!(!specs[1].risk.is_look());
     }
 
     #[test]

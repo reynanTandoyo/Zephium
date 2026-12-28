@@ -4560,6 +4560,7 @@ async fn a_change_waits_for_the_person_and_runs_once_after_approve() {
         label: "Add Lunch to Friday".into(),
         rows: vec![("Title".into(), "Lunch".into())],
         body: None,
+        items: 1,
     };
     ask_in(&h, SPACE, TAB, "Add lunch").await.unwrap();
     let card = asking(&h, 0).await;
@@ -4848,6 +4849,7 @@ async fn a_card_is_cut_to_the_contract_before_the_frame_sees_it() {
             .map(|n| (format!("Row\u{7}{n}"), format!("Value\u{7}{n}")))
             .collect(),
         body: Some(format!("Body\u{7}\nline {}", "b".repeat(60_000))),
+        items: 1,
     };
     ask_in(&h, SPACE, TAB, "Add lunch").await.unwrap();
     let card = asking(&h, 0).await;

@@ -603,6 +603,7 @@ fn label_check(
             ("To".to_owned(), one_line(&label.label, SUBJECT_CHARS)),
         ],
         body: None,
+        items: u32::try_from(label.refs.len()).unwrap_or(u32::MAX),
     };
     Ok((label, preview))
 }
@@ -946,6 +947,7 @@ mod tests {
         let args = json!({"refs": [one("INBOX", 1), one("Sent", 2), one("INBOX", 3), one("INBOX", 1)], "label": "Taxes"});
         let (label, preview) = label_check(false, true, LABEL, &args).unwrap();
         assert_eq!(preview.label, "Add a label to 3 messages");
+        assert_eq!(preview.items, 3, "the messages are the things changed");
         let sizes: Vec<usize> = groups(&label.refs).iter().map(Vec::len).collect();
         assert_eq!(sizes, [2, 1]);
         assert_eq!(

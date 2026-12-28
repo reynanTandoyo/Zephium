@@ -188,6 +188,7 @@ pub(super) fn check(
                     label: label(tool).to_owned(),
                     rows: tab_rows(row),
                     body: None,
+                    items: 1,
                 },
                 Some(row.clone()),
             ))
@@ -417,6 +418,22 @@ mod tests {
         assert_eq!(found.unwrap().id, id.to_string());
         let (close, _) = check(CLOSE, &json!({ "tab": id.to_string() }), &rows).unwrap();
         assert_eq!(close.label, "Close a tab");
+    }
+
+    #[test]
+    fn a_change_counts_one_and_a_look_counts_none() {
+        let space = SpaceId::generate();
+        let id = tab_id();
+        let rows = [row(&id, &space, "a.example", "Hello")];
+        let tab = json!({ "tab": id.to_string() });
+        for (tool, args) in [(LIST, json!({})), (FOCUS, tab.clone()), (CLOSE, tab)] {
+            let spec = tool_specs()
+                .into_iter()
+                .find(|spec| spec.def.name == tool)
+                .unwrap();
+            let (preview, _) = check(tool, &args, &rows).unwrap();
+            assert_eq!(preview.items, u32::from(!spec.risk.is_look()), "{tool}");
+        }
     }
 
     #[test]

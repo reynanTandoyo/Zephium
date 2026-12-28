@@ -168,6 +168,7 @@ fn label(tool: &str) -> &'static str {
 }
 
 /// `Messages` = the count, and for a move `To` = the folder. Never a subject.
+/// The count is also the number of things the call changes.
 fn preview_of(tool: &str, plan: &Plan) -> ToolPreview {
     let mut rows = vec![("Messages".to_owned(), plan.refs.len().to_string())];
     if let AskOrg::Move(folder) = &plan.action {
@@ -177,6 +178,7 @@ fn preview_of(tool: &str, plan: &Plan) -> ToolPreview {
         label: label(tool).to_owned(),
         rows,
         body: None,
+        items: u32::try_from(plan.refs.len()).unwrap_or(u32::MAX),
     }
 }
 
@@ -663,6 +665,30 @@ mod tests {
         ] {
             assert_eq!(label(tool), text);
         }
+    }
+
+    #[test]
+    fn every_change_counts_its_messages() {
+        let cases = [
+            (MARK_READ, json!({"refs": refs(2), "read": true})),
+            (FLAG, json!({"refs": refs(2), "flagged": true})),
+            (MOVE, json!({"refs": refs(2), "to_folder": "Archive"})),
+            (ARCHIVE, json!({"refs": refs(2)})),
+            (TRASH, json!({"refs": refs(2)})),
+            (DELETE, json!({"refs": refs(2)})),
+        ];
+        for (tool, args) in cases {
+            let risk = tool_specs()
+                .into_iter()
+                .find(|spec| spec.def.name == tool)
+                .unwrap()
+                .risk;
+            assert!(!risk.is_look(), "{tool}");
+            let plan = plan(tool, &args).unwrap();
+            assert_eq!(preview_of(tool, &plan).items, 2, "{tool}");
+        }
+        let one = plan(TRASH, &json!({"refs": refs(1)})).unwrap();
+        assert_eq!(preview_of(TRASH, &one).items, 1);
     }
 
     #[test]

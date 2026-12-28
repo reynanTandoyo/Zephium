@@ -476,6 +476,7 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
             ("To".to_owned(), to.to_string()),
         ],
         body: None,
+        items: 0,
     })
 }
 

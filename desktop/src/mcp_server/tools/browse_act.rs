@@ -765,6 +765,9 @@ fn describe(call: &Call, host: &str) -> ToolPreview {
         label: label.to_owned(),
         rows: vec![("Site".to_owned(), one_line(host, HOST_CHARS))],
         body: None,
+        // Opening a page and each click, typing or choice changes something; a
+        // read and a scroll do not.
+        items: u32::from(matches!(call, Call::Open { .. } | Call::Act(_))),
     }
 }
 
@@ -1357,6 +1360,27 @@ e10 [link: Write to us]"
         assert_eq!(preview.label, "Type in the app's tab");
         assert_eq!(preview.rows, [("Site".to_owned(), "a.example".to_owned())]);
         assert!(!format!("{preview:?}").contains("private words"));
+    }
+
+    #[test]
+    fn a_change_counts_one_and_a_read_or_scroll_counts_none() {
+        for (tool, args) in [
+            (OPEN, json!({"url": "https://a.example/"})),
+            (CLICK, json!({"ref": "e4"})),
+            (TYPE, json!({"ref": "e4", "text": "x"})),
+            (SELECT, json!({"ref": "e4", "option": "Red"})),
+            (READ, json!({})),
+            (SCROLL, json!({"direction": "down"})),
+        ] {
+            let risk = tool_specs()
+                .into_iter()
+                .find(|spec| spec.def.name == tool)
+                .expect("the tool")
+                .risk;
+            let call = parse(tool, &args).expect("call");
+            let preview = describe(&call, "a.example");
+            assert_eq!(preview.items, u32::from(!risk.is_look()), "{tool}");
+        }
     }
 
     #[test]

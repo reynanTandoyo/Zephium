@@ -55,6 +55,14 @@ pub enum Risk {
     Outward,
 }
 
+impl Risk {
+    /// Whether a call of this risk only looks: it changes nothing.
+    #[must_use]
+    pub fn is_look(self) -> bool {
+        matches!(self, Risk::Read | Risk::ReadPrivate)
+    }
+}
+
 /// One tool: what the model is told, where it works and how risky it is.
 #[derive(Clone)]
 pub struct ToolSpec {
@@ -83,6 +91,9 @@ pub struct ToolPreview {
     pub rows: Vec<(String, String)>,
     /// The text of an email to send, or a script, when the card shows one.
     pub body: Option<String>,
+    /// How many things the call changes: the messages of a mail call, and 1 for
+    /// any other change. A look is 0. The amount limit reads it.
+    pub items: u32,
 }
 
 /// A tool's result: at most 24 KiB of text, framed as untrusted data by the
@@ -270,6 +281,16 @@ mod tests {
         assert!(!only_keys(&json!([1]), &["a"]));
         assert!(!only_keys(&json!("a"), &["a"]));
         assert!(!only_keys(&Value::Null, &["a"]));
+    }
+
+    #[test]
+    fn only_the_reads_are_looks_and_a_new_preview_counts_nothing() {
+        assert!(Risk::Read.is_look());
+        assert!(Risk::ReadPrivate.is_look());
+        for risk in [Risk::Change, Risk::Destructive, Risk::Outward] {
+            assert!(!risk.is_look(), "{risk:?}");
+        }
+        assert_eq!(ToolPreview::default().items, 0);
     }
 
     #[test]

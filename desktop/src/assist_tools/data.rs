@@ -334,6 +334,7 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
             let add = parse_add(args)?;
             let host = host_of(&add.url);
             preview.label = "Add a bookmark".to_owned();
+            preview.items = 1;
             preview.rows = vec![
                 (
                     "Title".to_owned(),
@@ -345,6 +346,7 @@ pub(super) fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal
         BOOKMARK_REMOVE => {
             parse_remove(args)?;
             preview.label = "Remove a bookmark".to_owned();
+            preview.items = 1;
         }
         HISTORY_SEARCH => {
             parse_history(args)?;
@@ -782,6 +784,25 @@ mod tests {
             check("downloads_open", &json!({})),
             Err(ToolRefusal::Invalid)
         );
+    }
+
+    #[test]
+    fn a_change_counts_one_and_a_look_counts_none() {
+        for (tool, args) in [
+            (BOOKMARK_ADD, json!({"url": "https://www.example.com/a"})),
+            (BOOKMARK_REMOVE, json!({"id": 1})),
+            (BOOKMARKS_SEARCH, json!({"query": "news"})),
+            (HISTORY_SEARCH, json!({"query": "news"})),
+            (DOWNLOADS_LIST, json!({})),
+        ] {
+            let risk = tool_specs()
+                .into_iter()
+                .find(|spec| spec.def.name == tool)
+                .unwrap()
+                .risk;
+            let preview = check(tool, &args).unwrap();
+            assert_eq!(preview.items, u32::from(!risk.is_look()), "{tool}");
+        }
     }
 
     #[test]
