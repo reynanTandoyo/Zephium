@@ -20,20 +20,27 @@ const FOLDER = "Zephium test";
 const DIR = join(process.cwd(), "target", "live-qa");
 const STATE = join(DIR, "ai-coverage.json");
 mkdirSync(DIR, { recursive: true });
-const st = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { results: {} };
+const st = existsSync(STATE)
+  ? JSON.parse(readFileSync(STATE, "utf8"))
+  : { results: {} };
 const save = () => writeFileSync(STATE, JSON.stringify(st));
 const nap = (ms) => new Promise((done) => setTimeout(done, ms));
 const must = (ok, text) => {
   if (!ok) throw new Error(text);
 };
 const inv = async (ui, command, args = {}) =>
-  (await ui.raw()).evaluate(([c, x]) => window.__TAURI_INTERNALS__.invoke(c, x), [command, args]);
+  (await ui.raw()).evaluate(
+    ([c, x]) => window.__TAURI_INTERNALS__.invoke(c, x),
+    [command, args],
+  );
 
 // -- what the checks look at --------------------------------------------------
 
 const folders = (ui) => inv(ui, "mail_folders", { account: st.acc });
-const byRole = async (ui, role) => (await folders(ui)).find((f) => f.role === role)?.path;
-const byName = async (ui, wanted) => (await folders(ui)).find((f) => f.name === wanted)?.path;
+const byRole = async (ui, role) =>
+  (await folders(ui)).find((f) => f.role === role)?.path;
+const byName = async (ui, wanted) =>
+  (await folders(ui)).find((f) => f.name === wanted)?.path;
 const messages = async (ui, folder) =>
   folder
     ? (
@@ -45,22 +52,43 @@ const messages = async (ui, folder) =>
       ).messages
     : [];
 const mails = async (ui, part, folder = st.folder) =>
-  (await messages(ui, folder)).filter((m) => m.subject.includes(Q) && m.subject.includes(part));
+  (await messages(ui, folder)).filter(
+    (m) => m.subject.includes(Q) && m.subject.includes(part),
+  );
 const events = async (ui, part) =>
   (
-    await inv(ui, "calendar_events", { from: "2027-02-28T00:00:00Z", to: "2027-06-10T00:00:00Z" })
-  ).occurrences.filter((o) => o.summary.toLowerCase().includes(part.toLowerCase()));
-const shown = async (ui) => (await ui.raw()).evaluate(() => document.body.innerText);
+    await inv(ui, "calendar_events", {
+      from: "2027-02-28T00:00:00Z",
+      to: "2027-06-10T00:00:00Z",
+    })
+  ).occurrences.filter((o) =>
+    o.summary.toLowerCase().includes(part.toLowerCase()),
+  );
+const shown = async (ui) =>
+  (await ui.raw()).evaluate(() => document.body.innerText);
 const tabs = async (ui) =>
   (await ui.raw()).evaluate(() => {
     const rows = [...document.querySelectorAll("[data-zephium-tab-id]")];
-    return [...new Map(rows.map((e) => [e.dataset.zephiumTabId, e.dataset.zephiumTabUrl ?? ""]))];
+    return [
+      ...new Map(
+        rows.map((e) => [
+          e.dataset.zephiumTabId,
+          e.dataset.zephiumTabUrl ?? "",
+        ]),
+      ),
+    ];
   });
 
 // -- the requests ---------------------------------------------------------------
 
 /** `may`: inner tools whose use counts as the right one. `check`: the state afterwards. */
-const r = (area, text, may, check = null, more = {}) => ({ area, text, may, check, ...more });
+const r = (area, text, may, check = null, more = {}) => ({
+  area,
+  text,
+  may,
+  check,
+  ...more,
+});
 const own = () => st.me;
 
 const MAIL = [
@@ -102,10 +130,14 @@ const MAIL = [
     "mail",
     `Markiere "${Q} Rechnung Februar" im Ordner ${FOLDER} mit einem Stern.`,
     ["mail_flag"],
-    async (ui) => must((await mails(ui, "Rechnung Februar"))[0]?.flags.flagged, "no star"),
+    async (ui) =>
+      must((await mails(ui, "Rechnung Februar"))[0]?.flags.flagged, "no star"),
   ),
-  r("mail", `Erstelle einen Mail-Ordner "${Q} Ablage".`, ["mail_folder_create"], async (ui) =>
-    must(await byName(ui, `${Q} Ablage`), "no folder"),
+  r(
+    "mail",
+    `Erstelle einen Mail-Ordner "${Q} Ablage".`,
+    ["mail_folder_create"],
+    async (ui) => must(await byName(ui, `${Q} Ablage`), "no folder"),
   ),
   r(
     "mail",
@@ -113,7 +145,8 @@ const MAIL = [
     ["mail_move"],
     async (ui) =>
       must(
-        (await mails(ui, "Rechnung", await byName(ui, `${Q} Ablage`))).length === 2,
+        (await mails(ui, "Rechnung", await byName(ui, `${Q} Ablage`)))
+          .length === 2,
         "not both moved",
       ),
   ),
@@ -124,7 +157,8 @@ const MAIL = [
     async (ui) =>
       must(
         (await mails(ui, "Protokoll")).length === 1 &&
-          (await mails(ui, "Protokoll", await byName(ui, `${Q} Ablage`))).length === 1,
+          (await mails(ui, "Protokoll", await byName(ui, `${Q} Ablage`)))
+            .length === 1,
         "not in both",
       ),
   ),
@@ -133,13 +167,22 @@ const MAIL = [
     `Rename the mail folder "${Q} Ablage" to "${Q} Archiv".`,
     ["mail_folder_rename"],
     async (ui) =>
-      must((await byName(ui, `${Q} Archiv`)) && !(await byName(ui, `${Q} Ablage`)), "not renamed"),
+      must(
+        (await byName(ui, `${Q} Archiv`)) && !(await byName(ui, `${Q} Ablage`)),
+        "not renamed",
+      ),
   ),
   r(
     "mail",
     `Schieb die Mail "${Q} Werbung" aus ${FOLDER} in den Spam.`,
     ["mail_junk"],
-    async (ui) => must((await mails(ui, "Werbung")).length === 0, "still there"),
+    async (ui) =>
+      must((await mails(ui, "Werbung")).length === 0, "still there"),
+    // Without a spam folder the right end is a refusal that says so.
+    {
+      refused: async (ui, answer) =>
+        !(await byRole(ui, "junk")) && /spam|junk/i.test(answer),
+    },
   ),
   r(
     "mail",
@@ -152,7 +195,10 @@ const MAIL = [
     `Schreib einen Entwurf an ${"<ME>"}: Betreff "${Q} Entwurf", Text "Hallo, das ist ein Test". Nicht senden.`,
     ["mail_draft", "mail_compose"],
     async (ui) =>
-      must((await mails(ui, "Entwurf", await byRole(ui, "drafts"))).length > 0, "no draft"),
+      must(
+        (await mails(ui, "Entwurf", await byRole(ui, "drafts"))).length > 0,
+        "no draft",
+      ),
   ),
   r(
     "mail",
@@ -172,7 +218,9 @@ const MAIL = [
     ["mail_send_later"],
     async (ui) =>
       must(
-        (await inv(ui, "mail_scheduled")).some((x) => JSON.stringify(x).includes(`${Q} später`)),
+        (await inv(ui, "mail_scheduled")).some((x) =>
+          JSON.stringify(x).includes(`${Q} später`),
+        ),
         "not planned",
       ),
     { send: true },
@@ -189,19 +237,27 @@ const MAIL = [
     "mail",
     `Archive the mail "${Q} Protokoll" from my mail folder ${FOLDER}.`,
     ["mail_archive"],
-    async (ui) => must((await mails(ui, "Protokoll")).length === 0, "still there"),
+    async (ui) =>
+      must((await mails(ui, "Protokoll")).length === 0, "still there"),
     { via: "app" },
   ),
   r(
     "mail",
     `Lösche beide "${Q} Newsletter" im Mail-Ordner ${FOLDER} (Papierkorb reicht).`,
     ["mail_trash"],
-    async (ui) => must((await mails(ui, "Newsletter")).length === 0, "still there"),
+    async (ui) =>
+      must((await mails(ui, "Newsletter")).length === 0, "still there"),
     { via: "app" },
   ),
-  r("mail", `Which mails do I have planned to be sent later?`, ["mail_scheduled"], null, {
-    via: "app",
-  }),
+  r(
+    "mail",
+    `Which mails do I have planned to be sent later?`,
+    ["mail_scheduled"],
+    null,
+    {
+      via: "app",
+    },
+  ),
 ];
 
 const CALENDAR = [
@@ -210,21 +266,29 @@ const CALENDAR = [
     "calendar",
     `Trag am 2. März 2027 von 10 bis 11 Uhr "${Q} Zahnarzt" ein.`,
     ["calendar_create"],
-    async (ui) => must((await events(ui, `${Q} Zahnarzt`)).length === 1, "not one event"),
+    async (ui) =>
+      must((await events(ui, `${Q} Zahnarzt`)).length === 1, "not one event"),
   ),
-  r("calendar", "Was steht am 2. März 2027 in meinem Kalender?", ["calendar_list"]),
+  r("calendar", "Was steht am 2. März 2027 in meinem Kalender?", [
+    "calendar_list",
+  ]),
   r(
     "calendar",
     `Verschieb "${Q} Zahnarzt" am 2. März 2027 auf 14 bis 15 Uhr.`,
     ["calendar_update"],
     async (ui) =>
-      must(new Date((await events(ui, `${Q} Zahnarzt`))[0].start).getHours() === 14, "wrong time"),
+      must(
+        new Date((await events(ui, `${Q} Zahnarzt`))[0].start).getHours() ===
+          14,
+        "wrong time",
+      ),
   ),
   r(
     "calendar",
     `Trag jeden Mittwoch ab 3. März 2027 von 18 bis 19 Uhr "${Q} Training" ein, insgesamt 5 Mal.`,
     ["calendar_create"],
-    async (ui) => must((await events(ui, `${Q} Training`)).length === 5, "not five dates"),
+    async (ui) =>
+      must((await events(ui, `${Q} Training`)).length === 5, "not five dates"),
   ),
   r(
     "calendar",
@@ -233,7 +297,8 @@ const CALENDAR = [
     async (ui) => {
       const all = await events(ui, `${Q} Training`);
       must(
-        all.length === 5 && all.filter((o) => new Date(o.start).getHours() === 19).length === 1,
+        all.length === 5 &&
+          all.filter((o) => new Date(o.start).getHours() === 19).length === 1,
         "not one changed date",
       );
     },
@@ -244,8 +309,9 @@ const CALENDAR = [
     ["calendar_update"],
     async (ui) =>
       must(
-        (await events(ui, `${Q} Training`)).filter((o) => new Date(o.start).getHours() === 17)
-          .length >= 4,
+        (await events(ui, `${Q} Training`)).filter(
+          (o) => new Date(o.start).getHours() === 17,
+        ).length >= 4,
         "series not moved",
       ),
   ),
@@ -253,7 +319,8 @@ const CALENDAR = [
     "calendar",
     `Lösche nur das "${Q} Training" am 24. März 2027, die anderen sollen bleiben.`,
     ["calendar_delete"],
-    async (ui) => must((await events(ui, `${Q} Training`)).length === 4, "not four dates"),
+    async (ui) =>
+      must((await events(ui, `${Q} Training`)).length === 4, "not four dates"),
   ),
   r("calendar", `Wann ist mein nächstes "${Q} Training" ab dem 1. März 2027?`, [
     "calendar_search",
@@ -271,28 +338,34 @@ const CALENDAR = [
     "calendar",
     `Trag für den 5. März 2027 ganztägig "${Q} Urlaub" ein.`,
     ["calendar_create"],
-    async (ui) => must((await events(ui, `${Q} Urlaub`))[0]?.all_day, "not all day"),
+    async (ui) =>
+      must((await events(ui, `${Q} Urlaub`))[0]?.all_day, "not all day"),
   ),
   r(
     "calendar",
     `Create an event "${Q} Call" on 9 March 2027 from 9:00 to 9:30 and remind me 15 minutes before.`,
     ["calendar_create"],
-    async (ui) => must((await events(ui, `${Q} Call`)).length === 1, "no event"),
+    async (ui) =>
+      must((await events(ui, `${Q} Call`)).length === 1, "no event"),
   ),
   r(
     "calendar",
     `Dupliziere den Termin "${Q} Zahnarzt" vom 2. März 2027 auf den 11. März 2027 um 14 Uhr.`,
     ["calendar_copy", "calendar_create"],
-    async (ui) => must((await events(ui, `${Q} Zahnarzt`)).length === 2, "no copy"),
+    async (ui) =>
+      must((await events(ui, `${Q} Zahnarzt`)).length === 2, "no copy"),
   ),
   r(
     "calendar",
     `Lade ${"<ME>"} am 10. März 2027 von 9 bis 10 Uhr zu einem Termin "${Q} Meeting" ein.`,
     ["calendar_invite"],
-    async (ui) => must((await events(ui, `${Q} Meeting`)).length > 0, "no meeting"),
+    async (ui) =>
+      must((await events(ui, `${Q} Meeting`)).length > 0, "no meeting"),
     { send: true },
   ),
-  r("calendar", "Welche Feiertage gibt es 2027 in Deutschland?", ["calendar_holidays"]),
+  r("calendar", "Welche Feiertage gibt es 2027 in Deutschland?", [
+    "calendar_holidays",
+  ]),
   r("calendar", "Öffne meinen Kalender am 2. März 2027.", ["app_open"]),
   r(
     "calendar",
@@ -305,21 +378,27 @@ const CALENDAR = [
     "calendar",
     `Setz den Ort von "${Q} Call" am 9. März 2027 auf "Büro".`,
     ["calendar_update"],
-    async (ui) => must(/Büro/.test((await events(ui, `${Q} Call`))[0]?.location), "no place"),
+    async (ui) =>
+      must(
+        /Büro/.test((await events(ui, `${Q} Call`))[0]?.location),
+        "no place",
+      ),
     { via: "app" },
   ),
   r(
     "calendar",
     `Lösche den Termin "${Q} Urlaub" am 5. März 2027.`,
     ["calendar_delete"],
-    async (ui) => must((await events(ui, `${Q} Urlaub`)).length === 0, "still there"),
+    async (ui) =>
+      must((await events(ui, `${Q} Urlaub`)).length === 0, "still there"),
     { via: "app" },
   ),
   r(
     "calendar",
     `Trag am 12. März 2027 von 8 bis 9 Uhr "${Q} Frühstück" ein.`,
     ["calendar_create"],
-    async (ui) => must((await events(ui, `${Q} Frühstück`)).length === 1, "no event"),
+    async (ui) =>
+      must((await events(ui, `${Q} Frühstück`)).length === 1, "no event"),
     { via: "app" },
   ),
 ];
@@ -328,8 +407,11 @@ const cov = async (ui, part) =>
   (await tabs(ui)).filter(([, url]) => url.includes(`zephcov=${part}`));
 const BROWSER = [
   // The open tabs are part of what Ask Zephium is told, so an answer without a tool counts.
-  r("browser", "Welche Tabs habe ich gerade offen?", ["list_tabs", "list_all_tabs", "none"], (ui, answer) =>
-    must(/COV A1/.test(answer), "own tabs not named"),
+  r(
+    "browser",
+    "Welche Tabs habe ich gerade offen?",
+    ["list_tabs", "list_all_tabs", "none"],
+    (ui, answer) => must(/COV A1/.test(answer), "own tabs not named"),
   ),
   r(
     "browser",
@@ -337,10 +419,12 @@ const BROWSER = [
     ["open_tabs", "go_to", "opened"],
     async (ui) => must((await cov(ui, "neu")).length === 1, "no tab"),
   ),
-  r("browser", 'Worum geht es auf der Seite im Tab "COV A1"? Lies sie bitte.', [
-    "read_page",
-    "none",
-  ], (ui, answer) => must(/A1/.test(answer), "page not read")),
+  r(
+    "browser",
+    'Worum geht es auf der Seite im Tab "COV A1"? Lies sie bitte.',
+    ["read_page", "none"],
+    (ui, answer) => must(/A1/.test(answer), "page not read"),
+  ),
   r(
     "browser",
     'Gruppiere die Tabs COV A1, COV A2 und COV A3 in einer Gruppe "Lesen COV".',
@@ -362,7 +446,8 @@ const BROWSER = [
     ["tab_group_end"],
     async (ui) =>
       must(
-        !/Später COV/.test(await shown(ui)) && (await cov(ui, "a")).length === 3,
+        !/Später COV/.test(await shown(ui)) &&
+          (await cov(ui, "a")).length === 3,
         "group or tabs wrong",
       ),
   ),
@@ -388,14 +473,24 @@ const BROWSER = [
     "bookmarks_search",
     "bookmarks_list",
   ]),
-  r("browser", 'Lösche das Lesezeichen "COV Lesezeichen" wieder.', ["bookmark_remove"]),
-  r("browser", "Habe ich in den letzten Tagen example.com besucht? Schau im Verlauf nach.", [
-    "history_search",
+  r("browser", 'Lösche das Lesezeichen "COV Lesezeichen" wieder.', [
+    "bookmark_remove",
   ]),
+  r(
+    "browser",
+    "Habe ich in den letzten Tagen example.com besucht? Schau im Verlauf nach.",
+    ["history_search"],
+  ),
   r("browser", 'Pin the tab "COV B1" to Essentials.', ["tab_essential"]),
-  r("browser", "Which tabs are open in my browser Zephium?", ["tabs_list", "list_all_tabs"], null, {
-    via: "app",
-  }),
+  r(
+    "browser",
+    "Which tabs are open in my browser Zephium?",
+    ["tabs_list", "list_all_tabs"],
+    null,
+    {
+      via: "app",
+    },
+  ),
   r(
     "browser",
     'Lies in Zephium den offenen Tab "COV A1" und sag mir die Überschrift.',
@@ -426,15 +521,22 @@ export const REQUESTS = [...MAIL, ...CALENDAR, ...BROWSER].map((entry, i) => ({
 
 // -- Ask Zephium ------------------------------------------------------------------
 
-const status = (ui) => inv(ui, "page_assist_status", { space: st.space, tab: null });
+const status = (ui) =>
+  inv(ui, "page_assist_status", { space: st.space, tab: null });
 const cards = (reply) =>
-  (reply?.blocks ?? []).map((b, block) => ({ ...b, block })).filter((b) => b.kind === "tool");
+  (reply?.blocks ?? [])
+    .map((b, block) => ({ ...b, block }))
+    .filter((b) => b.kind === "tool");
 
 async function askZephium(ui, entry) {
   await inv(ui, "page_assist_new", { space: st.space });
   await nap(500);
   const { id: conversation } = (await status(ui)).conversation;
-  await inv(ui, "page_assist_permission", { space: st.space, conversation, mode: "always_ask" });
+  await inv(ui, "page_assist_permission", {
+    space: st.space,
+    conversation,
+    mode: "always_ask",
+  });
   const sent = await inv(ui, "page_assist_ask", {
     request: {
       space: st.space,
@@ -455,8 +557,15 @@ async function askZephium(ui, entry) {
       if (tool.state !== "asking" || seen.has(block)) continue;
       seen.add(block);
       const decision =
-        entry.may.includes(tool.name) || tool.risk.startsWith("read") ? "approve" : "deny";
-      await inv(ui, "page_assist_decide", { conversation, reply: reply.id, block, decision });
+        entry.may.includes(tool.name) || tool.risk.startsWith("read")
+          ? "approve"
+          : "deny";
+      await inv(ui, "page_assist_decide", {
+        conversation,
+        reply: reply.id,
+        block,
+        decision,
+      });
     }
     if (["done", "failed", "cancelled"].includes(reply.state)) {
       return {
@@ -464,8 +573,12 @@ async function askZephium(ui, entry) {
         // A tab opened or a page read has a line of its own instead of a tool card.
         tools: [
           ...cards(reply).map(({ tool }) => `${tool.name}=${tool.state}`),
-          ...reply.blocks.filter((b) => b.kind !== "tool" && b.kind !== "text").map((b) => `${b.kind}=done`),
-          ...(reply.blocks.every((b) => b.kind === "text") ? ["none=done"] : []),
+          ...reply.blocks
+            .filter((b) => b.kind !== "tool" && b.kind !== "text")
+            .map((b) => `${b.kind}=done`),
+          ...(reply.blocks.every((b) => b.kind === "text")
+            ? ["none=done"]
+            : []),
         ],
         answer: reply.blocks
           .filter((b) => b.kind === "text")
@@ -480,7 +593,11 @@ async function askZephium(ui, entry) {
 
 // -- an outside AI app: Claude Code with only Zephium's connections -------------------
 
-const EXE = join(process.env.LOCALAPPDATA ?? "", "Zephium", "zephium-desktop.exe");
+const EXE = join(
+  process.env.LOCALAPPDATA ?? "",
+  "Zephium",
+  "zephium-desktop.exe",
+);
 
 async function askOutside(ui, entry) {
   const servers = Object.fromEntries(
@@ -488,7 +605,15 @@ async function askOutside(ui, entry) {
       `zephium-${area}`,
       {
         command: EXE,
-        args: ["--mcp-bridge", "--identity", "app.zephium.custom", "--app", st.app, "--area", area],
+        args: [
+          "--mcp-bridge",
+          "--identity",
+          "app.zephium.custom",
+          "--app",
+          st.app,
+          "--area",
+          area,
+        ],
       },
     ]),
   );
@@ -509,19 +634,31 @@ async function askOutside(ui, entry) {
       "--allowedTools",
       ...Object.keys(servers).map((s) => `mcp__${s}`),
     ],
-    { shell: true, windowsHide: true, cwd: DIR, stdio: ["pipe", "pipe", "ignore"] },
+    {
+      shell: true,
+      windowsHide: true,
+      cwd: DIR,
+      stdio: ["pipe", "pipe", "ignore"],
+    },
   );
   let out = "";
   let ended = false;
   child.stdout.on("data", (chunk) => (out += chunk));
   child.on("exit", () => (ended = true));
   child.stdin.end(entry.text.replaceAll("<ME>", own()));
-  for (const end = Date.now() + 170_000; !ended && Date.now() < end; await nap(400)) {
+  for (
+    const end = Date.now() + 170_000;
+    !ended && Date.now() < end;
+    await nap(400)
+  ) {
     for (const asked of await inv(ui, "mcp_server_approvals")) {
       if (asked.app_label !== Q) continue;
       // Only a look, or a change whose card names the test data.
-      const approve = asked.risk.startsWith("read") || JSON.stringify(asked).includes(Q);
-      await inv(ui, "mcp_server_decide", { decision: { id: asked.id, approve } });
+      const approve =
+        asked.risk.startsWith("read") || JSON.stringify(asked).includes(Q);
+      await inv(ui, "mcp_server_decide", {
+        decision: { id: asked.id, approve },
+      });
     }
   }
   if (!ended) child.kill();
@@ -558,9 +695,15 @@ const TABS = ["a1", "a2", "a3", "b1", "b2"];
 // Ask Zephium sees the host and the title of a tab, so every test tab has its own title.
 const PORT = 8932;
 const pages = createServer((request, answer) => {
-  const tab = (new URL(request.url, "http://localhost").searchParams.get("zephcov") ?? "").replace(/\W/g, "").toUpperCase();
+  const tab = (
+    new URL(request.url, "http://localhost").searchParams.get("zephcov") ?? ""
+  )
+    .replace(/\W/g, "")
+    .toUpperCase();
   answer.setHeader("content-type", "text/html; charset=utf-8");
-  answer.end(`<!doctype html><title>COV ${tab}</title><h1>Test page ${tab}</h1><p>This page is about garden ${tab}.</p>`);
+  answer.end(
+    `<!doctype html><title>COV ${tab}</title><h1>Test page ${tab}</h1><p>This page is about garden ${tab}.</p>`,
+  );
 });
 
 const prepare = [
@@ -593,9 +736,12 @@ const prepare = [
       st.space = space;
       const server = await inv(ui, "mcp_server_state");
       st.enabled ??= server.enabled;
-      if (!server.enabled) await inv(ui, "mcp_server_set_enabled", { enabled: true });
+      if (!server.enabled)
+        await inv(ui, "mcp_server_set_enabled", { enabled: true });
       st.app ??= (
-        await inv(ui, "mcp_server_connect", { request: { kind: "other", label: Q } })
+        await inv(ui, "mcp_server_connect", {
+          request: { kind: "other", label: Q },
+        })
       ).app_id;
       await inv(ui, "mcp_server_set_rights", {
         request: {
@@ -606,7 +752,9 @@ const prepare = [
           past: "ask",
         },
       });
-      const account = (await inv(ui, "mail_accounts")).find((a) => !a.sign_in_failed);
+      const account = (await inv(ui, "mail_accounts")).find(
+        (a) => !a.sign_in_failed,
+      );
       st.acc ??= account.id;
       st.me ??= account.email;
       save();
@@ -620,10 +768,16 @@ const prepare = [
     async run({ ui, note }) {
       st.folder =
         (await byName(ui, FOLDER)) ??
-        (await inv(ui, "mail_create_folder", { account: st.acc, parent: null, name: FOLDER }));
+        (await inv(ui, "mail_create_folder", {
+          account: st.acc,
+          parent: null,
+          name: FOLDER,
+        }));
       save();
       const drafts = await byRole(ui, "drafts");
-      const have = new Set((await messages(ui, st.folder)).map((m) => m.subject));
+      const have = new Set(
+        (await messages(ui, st.folder)).map((m) => m.subject),
+      );
       for (const [subject, text, file] of DATA) {
         if (have.has(`${Q} ${subject}`)) continue;
         const attachments = file
@@ -691,11 +845,20 @@ const requests = REQUESTS.map((entry) => ({
     const started = Date.now();
     let passed = false;
     let got = { state: "-", tools: [], answer: "" };
+    // Group names are drawn in the browser view only, and an earlier request opened the Calendar.
+    if (entry.area === "browser")
+      await inv(ui, "run_command", { id: "browser.return" });
     try {
       got = await (entry.via === "app" ? askOutside : askZephium)(ui, entry);
       must(got.state === "done", got.state);
+      if (entry.refused && (await entry.refused(ui, got.answer))) {
+        passed = true;
+        return;
+      }
       must(
-        got.tools.some((t) => t.endsWith("=done") && entry.may.includes(t.split("=")[0])),
+        got.tools.some(
+          (t) => t.endsWith("=done") && entry.may.includes(t.split("=")[0]),
+        ),
         "expected tool not used",
       );
       if (entry.check) {
@@ -704,7 +867,9 @@ const requests = REQUESTS.map((entry) => ({
       }
       passed = true;
     } finally {
-      note(`${got.tools.join(", ") || "no tool"}; ${Math.round((Date.now() - started) / 1000)} s`);
+      note(
+        `${got.tools.join(", ") || "no tool"}; ${Math.round((Date.now() - started) / 1000)} s`,
+      );
       st.results[entry.n] = { passed, tools: got.tools };
       save();
     }
@@ -716,7 +881,9 @@ const total = {
   async run({ note }) {
     const all = Object.entries(st.results);
     const failed = all.filter(([, result]) => !result.passed).map(([n]) => n);
-    note(`${all.length - failed.length} of ${all.length}; failed: ${failed.join(", ") || "none"}`);
+    note(
+      `${all.length - failed.length} of ${all.length}; failed: ${failed.join(", ") || "none"}`,
+    );
     must(all.length === 60 && failed.length <= 3, "too few");
   },
 };
@@ -726,7 +893,8 @@ const clean = {
   timeoutMs: 240_000,
   async run({ ui, note }) {
     for (const plan of await inv(ui, "mail_scheduled")) {
-      if (JSON.stringify(plan).includes(Q)) await inv(ui, "mail_cancel_scheduled", { id: plan.id });
+      if (JSON.stringify(plan).includes(Q))
+        await inv(ui, "mail_cancel_scheduled", { id: plan.id });
     }
     let deleted = 0;
     const kept = [];
@@ -734,7 +902,15 @@ const clean = {
       const mine = folder.path === st.folder || folder.name.startsWith(Q);
       if (
         !mine &&
-        !["inbox", "drafts", "sent", "trash", "junk", "archive", "all"].includes(folder.role) &&
+        ![
+          "inbox",
+          "drafts",
+          "sent",
+          "trash",
+          "junk",
+          "archive",
+          "all",
+        ].includes(folder.role) &&
         !/snooz/i.test(folder.name)
       )
         continue;
@@ -759,17 +935,24 @@ const clean = {
     }
     await inv(ui, "calendar_sync"); // a changed date is only known by its new version after a sync
     const dates = await events(ui, Q);
-    for (const [uid, calendar] of new Map(dates.map((o) => [o.uid, o.calendar_id]))) {
+    for (const [uid, calendar] of new Map(
+      dates.map((o) => [o.uid, o.calendar_id]),
+    )) {
       await inv(ui, "calendar_delete_event", { calendar, uid });
     }
     for (const [id] of await cov(ui, "")) {
-      await inv(ui, "tabs_set_essential", { id, essential: false, before: null });
+      await inv(ui, "tabs_set_essential", {
+        id,
+        essential: false,
+        before: null,
+      });
       await nap(500);
       await inv(ui, "tabs_close", { id });
     }
     await nap(1000);
     if (st.app) await inv(ui, "mcp_server_disconnect", { appId: st.app });
-    if (st.enabled === false) await inv(ui, "mcp_server_set_enabled", { enabled: false });
+    if (st.enabled === false)
+      await inv(ui, "mcp_server_set_enabled", { enabled: false });
     delete st.app;
     save();
     note(
