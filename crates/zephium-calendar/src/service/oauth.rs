@@ -563,15 +563,33 @@ impl CalendarService {
                 if updated.kind != base.kind {
                     return Err(CalendarError::Unsupported);
                 }
-                let item = google::update(
+                let guests = crate::api::guests_changed(&base, &updated);
+                let item = match google::update(
                     &api,
                     &calendar.url,
                     &updated,
                     resource.etag.as_deref(),
                     description_changed,
-                    crate::api::guests_changed(&base, &updated),
+                    guests,
                 )
-                .await?;
+                .await
+                {
+                    Err(CalendarError::Conflict) => {
+                        let etag = self
+                            .fresh_etag_for_update(&api, calendar, &base, guests)
+                            .await?;
+                        google::update(
+                            &api,
+                            &calendar.url,
+                            &updated,
+                            etag.as_deref(),
+                            description_changed,
+                            guests,
+                        )
+                        .await?
+                    }
+                    result => result?,
+                };
                 self.apply_written(&calendar.id, item)?;
             }
             _ => {
@@ -644,6 +662,42 @@ impl CalendarService {
             calendar_id: calendar.id.clone(),
             uid: uid.to_owned(),
         })
+    }
+
+    /// A Google update was refused with `412`. Changing or deleting one date
+    /// of a series gives the master a new ETag, and Google also does so on its
+    /// own. The event is read once: when nothing the update would overwrite
+    /// differs from the cache, its fresh ETag is returned for a second try.
+    /// A real change by someone else is cached and stays a conflict.
+    async fn fresh_etag_for_update(
+        &self,
+        api: &Api<'_>,
+        calendar: &CalendarV1,
+        base: &Event,
+        guests: bool,
+    ) -> Result<Option<String>> {
+        let Ok(Some(Item::Event { href, etag, event })) =
+            google::get(api, &calendar.url, &base.uid).await
+        else {
+            crate::diagnostics::note(format_args!(
+                "calendar: google update conflict, re-read failed"
+            ));
+            return Err(CalendarError::Conflict);
+        };
+        let unchanged = same_for_delete(base, &event)
+            && same_reminders(base, &event)
+            && (!guests || base.attendees == event.attendees);
+        if !unchanged {
+            crate::diagnostics::note(format_args!(
+                "calendar: google update conflict, changed remotely"
+            ));
+            let _ = self.apply_written(&calendar.id, vec![Item::Event { href, etag, event }]);
+            return Err(CalendarError::Conflict);
+        }
+        crate::diagnostics::note(format_args!(
+            "calendar: google update conflict, unchanged, retried"
+        ));
+        Ok(etag)
     }
 
     /// Changes one occurrence of a Google or Microsoft series.
@@ -992,14 +1046,32 @@ impl CalendarService {
 }
 
 /// True when everything the person sees of two copies of an event is the
-/// same: title, notes, place, start, end and repeat rule (T-820).
-fn same_for_delete(a: &Event, b: &Event) -> bool {
-    a.summary == b.summary
-        && a.description == b.description
-        && a.location == b.location
-        && a.start == b.start
-        && a.end == b.end
-        && a.rrule == b.rrule
-        && a.rdates == b.rdates
-        && a.exdates == b.exdates
+/// same: title, notes, place, start, end and repeat rule (T-820). `cached`
+/// may know more deleted dates than `fresh`: Google keeps a date deleted on
+/// its own as a separate item, not in the master.
+fn same_for_delete(cached: &Event, fresh: &Event) -> bool {
+    cached.summary == fresh.summary
+        && cached.description == fresh.description
+        && cached.location == fresh.location
+        && cached.start == fresh.start
+        && cached.end == fresh.end
+        && cached.rrule == fresh.rrule
+        && cached.rdates == fresh.rdates
+        && fresh.exdates.iter().all(|date| {
+            cached
+                .exdates
+                .iter()
+                .any(|known| recur::same_time(known, date))
+        })
+}
+
+fn same_reminders(a: &Event, b: &Event) -> bool {
+    let of = |event: &Event| {
+        event
+            .alarms
+            .iter()
+            .map(|alarm| (alarm.minutes_before, alarm.action == "EMAIL"))
+            .collect::<Vec<_>>()
+    };
+    of(a) == of(b)
 }
