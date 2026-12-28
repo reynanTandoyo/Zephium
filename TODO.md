@@ -26002,8 +26002,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1354, T-1355, T-1356, T-1357
 
 ### T-1354 · AI in Mail: list, open, change and delete drafts
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1354-claude
+- claimed: 2026-12-28T05:27+01:00
+- session: a62a87ad-5234-40ed-b0d2-b045ab69ef8a
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1283
 - why: Answering mail is the most common request.
@@ -26511,8 +26513,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1372-claude): done — Added calendar_import, calendar_export, calendar_holidays (cargo check passed at land; tests not run yet). Also touched assist_tools/mod.rs (passes the store) and mail.rs (invitation_part pub(crate)). New tools: calendar_import | Import a calendar file | Change | calendar_manage import | undo no; calendar_export | Export a calendar | Change | calendar_manage export | undo no; calendar_holidays | Look up public holidays | Change (calendar_manage is a change group) | calendar_manage holidays | undo no
 
 ### T-1287 · AI in the browser 1: tab groups, pins, Essentials, Spaces and split view
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: browser
 - milestone: T-1279
 - goal: Asked to sort 10 test tabs into groups by topic, the AI does it in one go and undo restores the old order.
@@ -26520,8 +26522,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI can list, open, show and close tabs. It cannot group, pin, move, duplicate, mute or reopen them, and cannot handle Spaces.
 - depends: T-1281,T-1292
 - accept: Asked to sort 10 test tabs into groups by topic, the AI does it in one go and undo restores the old order.
+- commit: 8190605a8
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1373, T-1374, T-1375, T-1376, T-1377
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1373 · AI in the browser: reload, back, forward, duplicate, mute, sleep, Essentials, split view
 - status: done
@@ -26633,10 +26638,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1376-claude): done — T-1376: tabs_closed (limit up to 30; id | title | host | time) and tab_reopen (id optional, else last closed) in desktop/src/assist_tools/tabs.rs, sent to the shell as history_call does; time is read from the ULID closed-tab id. Checked on Windows: cargo fmt clean; clippy -p zephium-desktop --lib --tests clean apart from a page_assist.rs unused import already fixed on main; land check. cargo test not run (TEST phase). New tools (name | card title | class | group and action | undo): tabs_closed | List closed tabs | Look (Read) | tabs_find closed | no ; tab_reopen | Reopen a closed tab | Change | tabs_change reopen | no. Closing task also adds these rows to ai_coverage.
 
 ### T-1377 · AI in the browser: undo for sorting tabs
-- status: claimed
+- status: done
 - owner: phase-T-1377-claude
-- claimed: 2026-12-28T05:09+01:00
-- session: a3484b00-f5ce-4f77-ad70-7f97bebd1d01
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1287
 - why: After sorting 10 tabs one click should bring the old order back.
@@ -26652,9 +26655,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: Undo after sorting restores the old groups and order.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 8190605a8ccf1832b4e8197043e6367b1f8d4656
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
+- note (2026-12-28, phase-T-1377-claude): verify deferred
+- note (2026-12-28, phase-T-1377-claude): done — Undo for group, move-to-Space and close calls, one restore_tabs for Ask Zephium and outside apps (Space, group, tab behind; closed tabs reopened). Tabs gone since are left out; their count is only logged, not yet shown to the person. Extra files (small changes): browser.rs, mod.rs, spaces.rs, commands.rs, handler.rs, page_assist.rs. Not built or tested (TEST phase). Tools changed, undo now yes: tabs_change group/rename_group/end_group/move_to_group/close_group, close_tab, tab_to_space.
 
 ### T-1288 · AI in the browser 2: bookmarks, reading list, downloads, history and page tools
 - status: open
@@ -27541,16 +27548,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1395-claude): done — Added assist_auto_send_accounts, assist_auto_send_accounts_help and assist_auto_send_none to all 13 catalogs (en, de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW), each parsed as valid JSON; pnpm --dir frame run i18n ran with exit 0 and the generated output has the new keys. The verify check (pnpm --dir frame run check) was not run in CODE and is deferred to land.
 
 ### T-1396 · Send without asking 5: the switches in Settings
-- status: claimed
+- status: done
 - owner: phase-T-1396-claude
-- claimed: 2026-12-28T05:24+01:00
-- session: 941311ab-c521-46ac-a81c-e2616197462b
 - priority: P3 · difficulty: 1 · type: feature · area: features/settings
 - milestone: T-1294
 - why: The person has to see which accounts are on.
 - summary: Below the main switch each mail account has its own switch.
 - depends: T-1393, T-1395
-- files: frame/src/features/settings/components/sections/AskPage.svelte,frame/src/features/settings/components/AutoSendAccounts.svelte,frame/src/features/settings/tests/AutoSendAccounts.component.test.ts
+- files: frame/src/features/settings/components/sections/AskPage.svelte,frame/src/features/settings/components/AutoSendAccounts.svelte,frame/src/features/settings/tests/AutoSendAccounts.component.test.ts,frame/src/domain/preferences/preferences.svelte.ts
 - read: docs/fork-ui-rules.md,frame/src/features/settings/components/AutoSendConfirm.svelte,frame/src/features/settings/components/MeetingRoomRow.svelte
 - steps:
   1. AutoSendAccounts.svelte: shown while the main switch is on. One row with the shared Switch per account of commands.mailAccounts(), saved with preferences.set("assist.auto_send_accounts", ids joined by line breaks).
@@ -27559,8 +27564,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test with two accounts: both off, one on is saved with its id, the main switch off hides the list.
 - accept: Settings, Ask Zephium shows a switch per account, all off.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AutoSendAccounts.component.test.ts
+- commit: e1ec013176ac501216968b755dbfdaa6173c2673
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1396-claude): verify deferred
+- note (2026-12-28, phase-T-1396-claude): done — AutoSendAccounts.svelte: one switch per mail account from commands.mailAccounts(), always shown under the main switch and disabled while it is off; a reserved row while loading and the none text when there are no accounts. AskPage.svelte places it under the main row. preferences.svelte.ts: default for assist.auto_send_accounts. Component test: 6 cases (disabled while off, enabled while on, both off at first, second account on its own line, loading space, none text). Tests were not run in CODE.
 
 ### T-1295 · Tests run through phase test-changed (phase 1.10.0)
 - status: done
