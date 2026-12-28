@@ -26454,10 +26454,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1370-claude): done — calendar_cancel_meeting | Cancel a meeting | Outward | calendar_invite cancel | undo no. With a note: event notes updated first, then deleted (option A); the invitation_cancel setting is not used. A failed note or a delete failing after the note returns a plain sentence as the result. Closing task: add to ALWAYS_ASKS, tool-names, catalogs, ai_coverage. Tests not run yet.
 
 ### T-1371 · AI in Calendar: answer an invitation from a mail in Ask Zephium
-- status: claimed
+- status: done
 - owner: phase-T-1371-claude
-- claimed: 2026-12-28T04:27+01:00
-- session: 6fe794f5-5035-47d4-8df1-7b2bcc5777a0
 - priority: P1 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1286
 - why: Outside apps can do it, Ask Zephium has only half of it.
@@ -26470,10 +26468,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The card shows meeting, time, organiser and the answer.
 - accept: Asked to accept the invitation in the open mail, Ask Zephium does it after one yes.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 7b3cc7ab3edc3ed2c952ffeb36de452f99620d20
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 - note (2026-12-28, reynan-claude): Orchestrator: the same rule as in T-1418 holds here: an outside app gets nothing out of a mail without the Mail right.
+- note (2026-12-28, phase-T-1371-claude): verify deferred
+- note (2026-12-28, phase-T-1371-claude): done — calendar_respond names mail_find (action invitation) as the source of invitation_id; module comment fixed; two tests added (id accepted, unknown not found, answer card rows). fmt check and clippy -D warnings for zephium-desktop pass; land check cargo check --all-targets passes. Only desktop/src/assist_tools/calendar_write.rs changed; invitation.rs unchanged.
 
 ### T-1372 · AI in Calendar: import and export a calendar file, public holidays
 - status: done
