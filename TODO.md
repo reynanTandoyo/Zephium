@@ -26153,7 +26153,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: An invoice is usually a PDF.
 - summary: The AI lists the attachments, reads text and PDF, and saves files to Downloads.
 - final: Reading PDF bytes outside the PDF tab may need a new way in.
-- files: desktop/src/assist_tools/mail_files.rs,desktop/src/mail_ask_files.rs
+- files: desktop/src/assist_tools/mail_files.rs,desktop/src/mail_ask_files.rs,crates/zephium-app/src/work_context.rs,crates/zephium-app/src/work_context_media.rs
 - read: docs/fork-ai-tools.md,desktop/src/assist_tools/pdf.rs
 - steps:
   1. mail_attachments {ref}: part, name, type and size. mail_attachment_read {ref, part, from_char?}: only text files and PDF, at most 10 MB, at most 24 KB of text per call; the text is untrusted like mail text.
@@ -27687,10 +27687,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1397-claude): done — Store the history and downloads permission per outside AI app (off, ask, allowed) as FORK_META v17 mcp_server_apps.past, default ask; set_mcp_app_past through port, actor and hub. Also changed desktop/src/assist_tools/contract_tests.rs (one field). Pinned the v17 schema fingerprint 0xe38738ca5f5d03bb (replica matched the v1-v16 pins). fmt, clippy -D warnings for core, store, desktop (all targets) and the land check passed; tests not run in CODE.
 
 ### T-1398 · History for outside AI apps 2: search history and list downloads with permission
-- status: claimed
+- status: done
 - owner: phase-T-1398-claude
-- claimed: 2026-12-28T05:44+01:00
-- session: 3d12f635-ccb6-4bd6-bd69-088435c49553
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: Outside AI apps may look at history and downloads, but only when the person allows it.
@@ -27708,11 +27706,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. docs/fork-mcp-server.md: move history and downloads from 'Never offered' into the table.
 - accept: With ask, Claude Code gets history only after a yes on the card; with off it does not see the action.
 - verify: cargo test -p zephium-mcp --lib --locked && cargo test -p zephium-desktop --lib --locked
+- commit: 453d7892d39dd990eab739f2c973ecd270eeed3b
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, reynan-claude): Orchestrator (DEC-143): the list of closed tabs is a piece of the browsing history. tabs_closed (tabs.rs, landed by T-1376 as Risk::Read with outside true) belongs behind the same permission: make it ReadPrivate and mark it as past, like history_search and downloads_list. tab_reopen stays a change without past, because its answer names no page; check that a refusal or answer of it to an outside app never contains a title or a host. Same tests as for the other two.
+- note (2026-12-28, phase-T-1398-claude): verify deferred
+- note (2026-12-28, phase-T-1398-claude): done — History, downloads and closed tabs are open to outside AI apps behind the Browse right and the per-app history permission (off, ask, allowed); policy::Past, catalog is_past, approval card rows, tests and docs. No new tool names; tabs_closed is now ReadPrivate. fmt and clippy -D warnings for zephium-mcp and zephium-desktop passed; tests not run in CODE.
 
 ### T-1399 · History for outside AI apps 3: the choice in Settings > AI access
 - status: open
