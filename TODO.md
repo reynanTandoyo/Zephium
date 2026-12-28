@@ -29055,10 +29055,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): done — Checklist ask-long.mjs is written. The checks themselves run in LIVE_TEST of this cycle; a fault found there gets its own task.
 
 ### T-1454 · Mail folder counts stay old after mails are moved or deleted, so the AI calls a full folder empty
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-28T22:31+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1444
 - why: reynan, 2026-12-28: Ask Zephium says my folders are empty although they hold mail. Showing the total (T-1442) does not help while the saved total is old.
@@ -29071,8 +29069,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. The folder list for the AI (FOLDERS tool) first refreshes from the server, bounded in time; other callers of ask_folders() stay on the saved list.
   3. Tests: saving counts keeps uid_next; ask-long.mjs: compare the tools button only with the panel closed, no mail_sync after the move.
 - accept: ask-long.mjs passes without its own mail_sync after moving: checks 1 and 5 see the right numbers.
+- commit: 87b7ff206
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): files added: docs/fork-ai-tools.md — The live check result of part 10 is written there
+- note (2026-12-28, reynan-claude): done — Moves and deletes count the folders again in the background (unread and total only); the AI folder list asks the server first, at most 8 s. Clippy and TEST passed (269 steps); the live check follows.
 
 ### T-1455 · Outside AI app: a link that opens a new tab does nothing, but the app is told Done
 - status: open
