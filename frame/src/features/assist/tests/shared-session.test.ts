@@ -127,6 +127,14 @@ it("waits for the new place of a panel that moves while its tool stays open", as
 it("closes right away when the tool of a leaving panel was closed", async () => {
   const { acquire, releaseMoving } = await import("../lib/shared-session");
   releaseMoving(acquire("work"), () => false);
+  expect(made[0]!.dispose).toBe(1);
+});
+
+it("closes once the teardown is over when the tool only seemed open inside it", async () => {
+  const { acquire, releaseMoving } = await import("../lib/shared-session");
+  let open = true;
+  releaseMoving(acquire("work"), () => open);
+  open = false;
   await Promise.resolve();
   expect(made[0]!.dispose).toBe(1);
 });

@@ -71,12 +71,12 @@ export function handOff(session: AssistSession) {
  * A panel left the screen. While its tool stays open it only moves, from the tool
  * column to the sheet over Mail, Calendar or Work or back, and the new place takes
  * the session a moment later: closing it in between would stop a running answer
- * (T-1435). `stays` is asked after the teardown, inside which a signal still
- * answers its old value. A tool that was closed closes the session right then.
+ * (T-1435). A tool that is closed closes the session at once. `stays` is asked again
+ * after the teardown, because inside it a signal may still answer its old value.
  */
 export function releaseMoving(session: AssistSession, stays: () => boolean) {
   const entry = shared.get(session.profile);
-  if (!entry || entry.session !== session || entry.waiting !== null) {
+  if (!entry || entry.session !== session || entry.waiting !== null || !stays()) {
     release(session);
     return;
   }
