@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "Nova conversa",
   "ask2_tab_running": "Respondendo",
   "ask2_tab_waiting": "Aguardando você",
+  "ask2_tab_done": "A resposta está pronta",
   "ask2_tab_limit": "Feche uma conversa para abrir outra.",
   "ask2_context_label": "Contexto",
   "ask2_context_used": "{used} de {limit} tokens ({percent}%)",

@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "New chat",
   "ask2_tab_running": "Answering",
   "ask2_tab_waiting": "Waiting for you",
+  "ask2_tab_done": "Answer is ready",
   "ask2_tab_limit": "Close a chat to open another.",
   "ask2_context_label": "Context",
   "ask2_context_used": "{used} of {limit} tokens ({percent}%)",

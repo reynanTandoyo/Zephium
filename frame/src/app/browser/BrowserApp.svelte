@@ -30,6 +30,7 @@
   import { keymap } from "$domain/keymap";
   import { browserImport, nativeImportAdapter } from "$domain/browser-import";
   import { findInPage } from "$features/address";
+  import { askStatus } from "$domain/ai";
   import { acceleratorFrom } from "$shared/lib/accelerator";
   import { applyLanguage } from "$shared/lib/locale.svelte";
   import { applySpaceTheme, spaceThemeValues } from "$features/tabs";
@@ -129,6 +130,12 @@
     void commands.runCommand(command);
   }
 
+  // Fork (T-1450): an answer that ended counts as seen once Ask Zephium is open.
+  $effect(() => {
+    const open = tools.activeTool() === "ai" || browserPage.currentPage() === "ask";
+    if (open && askStatus.state() === "done") askStatus.seen();
+  });
+
   onMount(installCloseService);
   // The startup read can land before the session has a profile, which lists
   // nothing; read again once the profile is known, and when it changes.
@@ -183,6 +190,8 @@
       () => !browserPage.isModePage(browserPage.currentPage()),
     );
     const pagePermissionsReady = pagePermissions.init();
+    // Listens before tabs bootstraps, so no chat strip is missed.
+    const stopAskStatus = askStatus.start();
 
     // Rasters are emitted immediately before the projection that references
     // them, so this listener must exist before tabs asks native to bootstrap.
@@ -252,6 +261,7 @@
       void stopAccess.then((stop) => stop());
       void stopStoreClicks.then((stop) => stop());
       void stopDrops.then((stop) => stop());
+      void stopAskStatus.then((stop) => stop());
       favicons.dispose();
       tabs.dispose();
       ui.dispose();

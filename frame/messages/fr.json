@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "Nouvelle conversation",
   "ask2_tab_running": "Réponse en cours",
   "ask2_tab_waiting": "En attente de vous",
+  "ask2_tab_done": "La réponse est prête",
   "ask2_tab_limit": "Fermez une conversation pour en ouvrir une autre.",
   "ask2_context_label": "Contexte",
   "ask2_context_used": "{used} sur {limit} jetons ({percent} %)",

@@ -5,7 +5,9 @@
   import { commands } from "$shared/ipc/bindings";
   import * as tools from "$session/tools.svelte";
   import type { ToolKind } from "$session/tools.svelte";
+  import { askStatus } from "$domain/ai";
   import { preferences } from "$domain/preferences";
+  import { surface as browserPage } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { drawn, profiles } from "$domain/profiles";
   import Disclosure from "$shared/ui/Disclosure";
@@ -59,6 +61,18 @@
   // Settings, the tools, then who you are.
   const toolRows = $derived(groups.reduce((sum, group) => sum + group.length, 0));
   const headStep = $derived(toolRows + 1);
+  // Whether the AI works, waits or is done while Ask Zephium is not on screen.
+  const ask = $derived.by(() => {
+    const open = tools.activeTool() === ASK_TOOL || browserPage.currentPage() === "ask";
+    return open || !shelf.includes(ASK_TOOL) ? null : askStatus.state();
+  });
+  const ASK_WORDS = {
+    running: m.ask2_tab_running,
+    waiting: m.ask2_tab_waiting,
+    done: m.ask2_tab_done,
+  };
+  const askWords = $derived(ask ? ASK_WORDS[ask]() : null);
+  const spoken = (label: string, words: string | null) => (words ? `${label} — ${words}` : label);
   function pick(kind: ToolKind) {
     if (tools.activeTool() === kind) tools.close();
     else tools.open(kind);
@@ -160,6 +174,7 @@
   onclick: () => void,
   current = false,
   badge = 0,
+  state: ReturnType<typeof askStatus.state> = null,
 )}
   <button
     type="button"
@@ -167,19 +182,20 @@
     class="ui-menu-item shelf-item"
     style:--step={step}
     title={named(label, keys)}
-    aria-label={glyphs ? label : undefined}
+    aria-label={glyphs ? spoken(label, state && askWords) : undefined}
     aria-current={current || undefined}
     {onclick}
   >
     <span class="ui-menu-icon shelf-icon-wrap"
       ><Icon {icon} size={16} />{#if badge > 0}<span class="shelf-badge" aria-hidden="true"
           >{badge > 99 ? "99+" : badge}</span
-        >{/if}</span
+        >{/if}{#if state}<span class="ask-mark" data-ask={state} aria-hidden="true"
+        ></span>{/if}</span
     >
     {#if !glyphs}<span class="shelf-text"
         ><span class="shelf-label">{label}</span>{#if keys}<span class="shelf-keys">{keys}</span
           >{/if}</span
-      >{/if}
+      >{#if state}<span class="sr-only">{askWords}</span>{/if}{/if}
   </button>
 {/snippet}
 
@@ -209,7 +225,7 @@
   oncontextmenu={openMenu}
 >
   <Disclosure
-    label={name ? `${m.dock_tools()} — ${name}` : m.dock_tools()}
+    label={spoken(name ? `${m.dock_tools()} — ${name}` : m.dock_tools(), askWords)}
     menu
     triggerClass={["case", tools.activeTool() !== null && "case-lit"].filter(Boolean).join(" ")}
     panelClass="shelf-stack sidebar-softens"
@@ -218,7 +234,8 @@
           icon={UserIcon}
           size={compact ? 16 : 17}
           strokeWidth={1.7}
-        />{/if}{#if compact}<NoticePip />{/if}{/snippet}
+        />{/if}{#if ask}<span class="ask-mark" data-ask={ask} aria-hidden="true"
+        ></span>{/if}{#if compact}<NoticePip />{/if}{/snippet}
     <div class="shelf-head" role="presentation" style:--step={headStep}>
       <button
         type="button"
@@ -269,6 +286,7 @@
           () => pick(kind),
           tools.activeTool() === kind,
           kind === "reading_list" ? readingList.unreadCount() : 0,
+          kind === ASK_TOOL ? ask : null,
         )}
       {/each}
     {/each}
@@ -647,6 +665,57 @@
 
   .shelf-icon-wrap {
     position: relative;
+  }
+
+  /* The marks of ChatTabs: shapes as well as colour. Placed over the corner,
+     so nothing moves when one comes or goes (DEC-022). */
+  .shelf :global(.ask-mark) {
+    position: absolute;
+    z-index: 1;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .shelf :global(.case > .ask-mark) {
+    inset-block-end: 1px;
+    inset-inline-end: 1px;
+  }
+
+  .shelf-icon-wrap :global(.ask-mark) {
+    inset-block-start: -2px;
+    inset-inline-end: -3px;
+  }
+
+  .shelf :global(.ask-mark[data-ask="running"]) {
+    background: var(--color-accent);
+    animation: ask-answering 1.2s var(--ease-smooth) infinite;
+  }
+
+  .shelf :global(.ask-mark[data-ask="waiting"]) {
+    box-shadow: inset 0 0 0 1.5px var(--color-warning);
+  }
+
+  .shelf :global(.ask-mark[data-ask="done"]) {
+    background: var(--color-accent);
+  }
+
+  /* stylelint-disable-next-line keyframes-name-pattern -- Svelte's global prefix. */
+  @keyframes -global-ask-answering {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shelf :global(.ask-mark[data-ask="running"]) {
+      animation: none;
+    }
+  }
+
+  :global(:root[data-reduce-motion="true"]) .shelf :global(.ask-mark[data-ask="running"]) {
+    animation: none;
   }
 
   .shelf-badge {

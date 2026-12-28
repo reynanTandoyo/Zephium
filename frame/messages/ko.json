@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "새 채팅",
   "ask2_tab_running": "답변 중",
   "ask2_tab_waiting": "확인 기다리는 중",
+  "ask2_tab_done": "답변이 준비됨",
   "ask2_tab_limit": "다른 채팅을 열려면 채팅 하나를 닫으세요.",
   "ask2_context_label": "컨텍스트",
   "ask2_context_used": "{used} / {limit} 토큰 ({percent}%)",

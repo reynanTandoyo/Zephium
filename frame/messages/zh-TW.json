@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "新增對話",
   "ask2_tab_running": "正在回答",
   "ask2_tab_waiting": "等待你確認",
+  "ask2_tab_done": "回答已完成",
   "ask2_tab_limit": "關閉一個對話後才能開啟另一個。",
   "ask2_context_label": "脈絡",
   "ask2_context_used": "{used} / {limit} 個權杖（{percent}%）",

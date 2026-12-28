@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "Yeni sohbet",
   "ask2_tab_running": "Yanıtlıyor",
   "ask2_tab_waiting": "Sizi bekliyor",
+  "ask2_tab_done": "Yanıt hazır",
   "ask2_tab_limit": "Başka bir sohbet açmak için bir sohbeti kapatın.",
   "ask2_context_label": "Bağlam",
   "ask2_context_used": "{used} / {limit} belirteç ({percent}%)",

@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "Новий чат",
   "ask2_tab_running": "Відповідає",
   "ask2_tab_waiting": "Чекає на вас",
+  "ask2_tab_done": "Відповідь готова",
   "ask2_tab_limit": "Щоб відкрити інший чат, закрийте один.",
   "ask2_context_label": "Контекст",
   "ask2_context_used": "{used} з {limit} токенів ({percent} %)",

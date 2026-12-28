@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "新建聊天",
   "ask2_tab_running": "正在回答",
   "ask2_tab_waiting": "等待你确认",
+  "ask2_tab_done": "回答已完成",
   "ask2_tab_limit": "关闭一个聊天后才能打开另一个。",
   "ask2_context_label": "上下文",
   "ask2_context_used": "{used} / {limit} 个令牌（{percent}%）",

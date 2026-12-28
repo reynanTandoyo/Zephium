@@ -5138,6 +5138,7 @@
   "ask2_tab_title_empty": "新しいチャット",
   "ask2_tab_running": "回答中",
   "ask2_tab_waiting": "確認待ち",
+  "ask2_tab_done": "回答が完成しました",
   "ask2_tab_limit": "別のチャットを開くには、チャットを一つ閉じてください。",
   "ask2_context_label": "コンテキスト",
   "ask2_context_used": "{used} / {limit} トークン（{percent}%）",
