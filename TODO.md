@@ -26631,8 +26631,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1376-claude): done — T-1376: tabs_closed (limit up to 30; id | title | host | time) and tab_reopen (id optional, else last closed) in desktop/src/assist_tools/tabs.rs, sent to the shell as history_call does; time is read from the ULID closed-tab id. Checked on Windows: cargo fmt clean; clippy -p zephium-desktop --lib --tests clean apart from a page_assist.rs unused import already fixed on main; land check. cargo test not run (TEST phase). New tools (name | card title | class | group and action | undo): tabs_closed | List closed tabs | Look (Read) | tabs_find closed | no ; tab_reopen | Reopen a closed tab | Change | tabs_change reopen | no. Closing task also adds these rows to ai_coverage.
 
 ### T-1377 · AI in the browser: undo for sorting tabs
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1377-claude
+- claimed: 2026-12-28T05:09+01:00
+- session: a3484b00-f5ce-4f77-ad70-7f97bebd1d01
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1287
 - why: After sorting 10 tabs one click should bring the old order back.
@@ -27643,7 +27645,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Two actions that only look. With ask, Zephium shows its card for every request; with allowed they run; with off the app does not see them.
 - final: This is the access check for private data to outside programs.
 - depends: T-1397, T-1335, T-1337, T-1380
-- files: crates/zephium-mcp/src/server/policy.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/downloads.rs,docs/fork-mcp-server.md
+- files: crates/zephium-mcp/src/server/policy.rs,desktop/src/mcp_server/catalog.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tests.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/downloads.rs,docs/fork-mcp-server.md,desktop/src/assist_tools/tabs.rs
 - read: docs/fork-ai-tools.md,crates/zephium-core/src/mcp_server.rs
 - steps:
   1. policy.rs: enum Past { Off, Ask, Allowed }; Inputs gets `past: Option<Past>`, None for every other tool. New rule after rule 3: Some(Off) is refused as not_allowed, Some(Ask) asks, Some(Allowed) goes on with the rules below. The right of the area still comes first, so Tabs and pages = Off refuses all. visible() hides the tool with Off. Update the table in the module comment and the test for every combination.
@@ -27658,6 +27660,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, reynan-claude): Orchestrator (DEC-143): the list of closed tabs is a piece of the browsing history. tabs_closed (tabs.rs, landed by T-1376 as Risk::Read with outside true) belongs behind the same permission: make it ReadPrivate and mark it as past, like history_search and downloads_list. tab_reopen stays a change without past, because its answer names no page; check that a refusal or answer of it to an outside app never contains a title or a host. Same tests as for the other two.
 
 ### T-1399 · History for outside AI apps 3: the choice in Settings > AI access
 - status: open
