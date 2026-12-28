@@ -26415,8 +26415,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1369-claude): done — calendar_invite | Invite guests to a meeting | Outward | calendar_invite create | undo no. calendar_change_meeting | Change a meeting with guests | Outward | calendar_invite change | undo no. Closing task: add both to ALWAYS_ASKS, tool-names, catalogs, ai_coverage. mail_send.rs: address_list made pub(super). online is refused for CalDAV. Compiles (land check); tests not run yet.
 
 ### T-1370 · AI in Calendar: cancel a meeting with a note
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1370-claude
+- claimed: 2026-12-28T04:16+01:00
+- session: ff7e7f52-9e1b-45b8-911c-7f016a2d885f
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1286
 - why: Guests must hear about it.
@@ -26684,10 +26686,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 
 ### T-1380 · AI in the browser: pause, resume, cancel and show downloads
-- status: claimed
+- status: done
 - owner: phase-T-1380-claude
-- claimed: 2026-12-28T03:59+01:00
-- session: b9e81280-2dee-488c-b267-f20c7a1ca18c
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1288
 - why: The AI can only list them.
@@ -26702,10 +26702,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A large test download is paused, resumed and cancelled.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: ff1dc7459cd8b4336b05fb5aa68a4d36a3fc0530
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1380-claude): verify deferred
+- note (2026-12-28, phase-T-1380-claude): done — Added download_pause, download_resume, download_cancel and download_show (browser_manage, Change, outside false; Ask only). download_call's send-and-wait moved into crate::download_send (lib.rs); tools call the same function. downloads_list prints the id as its first field (data.rs). Files: downloads.rs, lib.rs, data.rs, mod.rs. Not run in CODE. Contract tests (adapters, grouped_specs) do not list downloads::tool_specs yet, as with spaces; the closing task must add them. New tool lines: download_pause | Pause a download | Change | browser_manage pause_download | undo no; download_resume | Resume a download | Change | browser_manage resume_download | undo no; download_cancel | Cancel a download | Change | browser_manage cancel_download | undo no; download_show | Show a download in its folder | Change | browser_manage show_download | undo no.
 
 ### T-1381 · AI in the browser: reader text, translation and screenshot of the page in front
 - status: open
