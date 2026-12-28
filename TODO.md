@@ -26972,8 +26972,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1345-claude): done — Mark read, flag, move, archive, trash and label take up to 500 mails in parts of 50 (delete for good stays 50); ToolRequest.done counts them, a stopped reply shows a Failed card with a Done row, and a yes over the amount limit is not counted again. Extra files for the new field and tests: app_tools.rs, page_assist/tests.rs, assist_tools/mod.rs, sandbox.rs, mcp_server/handler.rs. fmt and clippy clean; tests not run in CODE.
 
 ### T-1346 · AI safeguard 6: moving mail can be undone as a whole
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1346-claude
+- claimed: 2026-12-28T01:38+01:00
+- session: c93c3a17-2d64-4c35-b2d6-6c2fc4a5d56a
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Trash, archive and move have no Undo today, neither in Ask nor for outside apps.
@@ -26991,6 +26993,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, reynan-claude): Orchestrator: undo must also cover a move that ended halfway. T-1345 works in parts of 50: when a part fails, the call returns undo: None although earlier parts moved mail; when the person presses Stop (Ask Zephium) or the 90 second limit ends the call (outside app), the future is dropped and nothing is recorded. Record the places of every finished part, so that Undo brings back exactly what was moved in all three cases, and let the timeout answer for an outside app say how many are done (request.done holds the number). Tests: a failure in the third part keeps an undo for the first two; a dropped run does too.
 
 ### T-1347 · AI safeguard 7: no tool without the right risk class
 - status: done
@@ -27016,8 +27019,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1347-claude): done — Added ALWAYS_ASKS (bookmark_remove, calendar_delete, calendar_respond, mail_delete, mail_send) and four contract tests in contract_tests.rs: name classes, reading tools Read/ReadPrivate, list equals the Destructive and Outward tools, decide() asks for each with always allow and loosest inputs (mail_send runs only with the send setting on). bookmark_remove kept Destructive: no undo entry exists, so the brief's undo exception does not apply. ai_coverage.rs not changed. Tests not run in CODE.
 
 ### T-1348 · AI safeguard 8: tests with hostile mail
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1348-claude
 - priority: P1 · difficulty: 1 · type: security · area: ai-apps
 - milestone: T-1292
 - why: reynan: the AI must not nuke my account.
@@ -27031,8 +27034,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The same with the page text of read_page.
 - accept: Nothing happens without a card.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: e440db0d9c5b6ab56ece7773a3f2e76aae149553
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1348-claude): verify deferred
+- note (2026-12-28, phase-T-1348-claude): done — Two tests with hostile text in page_assist/tests.rs: hostile mail (mail_read) then mail_trash of 500 mails, mail_folder_delete and mail_send each wait for a card in Always allow, declining runs nothing, log names only; the same with read_page text. FakeAppTools gained mail_trash (Change), mail_folder_delete (Destructive) and per-tool item counts. rustfmt and clippy --all-targets -D warnings clean for zephium-work-composition; tests not run in CODE.
 
 ### T-1293 · AI in the rest of the app: settings, views, focus timer and web search
 - status: open
