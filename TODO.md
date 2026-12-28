@@ -29386,8 +29386,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1523-claude): done — Shared AccountRow and AddAccountRow, with AccountMark (provider mark plus account colour dot), exported from the accounts feature; AccountsList left unchanged. Verified in CODE only by prettier and a Svelte compile of the new components; vitest runs in TEST.
 
 ### T-1524 · Accounts tab: use the shared rows with a thin line between
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1524-claude
+- claimed: 2026-12-29T00:38+01:00
+- session: e6839929-c083-495e-a850-da5e911edca8
 - priority: P2 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
