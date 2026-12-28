@@ -40,7 +40,7 @@ const WINDOW_PAST_DAYS: i64 = 180;
 const WINDOW_FUTURE_DAYS: i64 = 365;
 /// A saved delta link whose window ends sooner than this is dropped.
 const RESYNC_BEFORE_END_DAYS: i64 = 270;
-const TOKEN_PREFIX: &str = "g3";
+const TOKEN_PREFIX: &str = "g4";
 const PREFER: &str =
     "odata.maxpagesize=100, outlook.timezone=\"UTC\", outlook.body-content-type=\"text\"";
 
@@ -548,13 +548,11 @@ fn convert(g: &GEvent) -> Option<Event> {
                         EventTime::utc(utc)
                     }
                 });
-            if g.kind.as_deref() == Some("occurrence") {
-                event.uid = series_id.to_owned();
-                event.recurrence_id = original.or_else(|| Some(event.start.clone()));
-            } else if let Some(original) = original {
-                event.uid = series_id.to_owned();
-                event.recurrence_id = Some(original);
-            }
+            // A moved date sometimes comes without its original start. Its own
+            // start then stands for its place, so it still goes with the series;
+            // a place the cache knows wins, see `keep_places` (T-1438).
+            event.uid = series_id.to_owned();
+            event.recurrence_id = original.or_else(|| Some(event.start.clone()));
         }
     }
     Some(event)
@@ -686,7 +684,7 @@ fn window(now: Timestamp) -> (Timestamp, Timestamp) {
     )
 }
 
-/// A stored token is `g3|<window end, unix seconds>|<delta link>`; it is used
+/// A stored token is `g4|<window end, unix seconds>|<delta link>`; it is used
 /// while the window still reaches far enough ahead.
 fn saved_link(token: Option<&str>, now: Timestamp) -> Option<Url> {
     let mut parts = token?.splitn(3, '|');
@@ -708,6 +706,7 @@ struct Expired;
 struct Counts {
     single: usize,
     of_series: usize,
+    with_place: usize,
     removed: usize,
     unreadable: usize,
 }
@@ -720,6 +719,8 @@ impl Counts {
             self.removed += 1;
         } else if value.get("seriesMasterId").is_some_and(Value::is_string) {
             self.of_series += 1;
+            self.with_place +=
+                usize::from(value.get("originalStart").is_some_and(Value::is_string));
         } else {
             self.single += 1;
         }
@@ -727,32 +728,33 @@ impl Counts {
 
     fn note(&self, read: &str) {
         crate::diagnostics::note(format_args!(
-            "calendar: microsoft read={read} single={} of_series={} removed={} unreadable={}",
-            self.single, self.of_series, self.removed, self.unreadable
+            "calendar: microsoft read={read} single={} of_series={} with_place={} removed={} unreadable={}",
+            self.single, self.of_series, self.with_place, self.removed, self.unreadable
         ));
     }
 }
 
-/// The id of a moved date the server sent without its original start, so
-/// without its place in the series.
-fn unplaced(value: &Value) -> Option<String> {
+/// The id of an entry that has to be read by its id: a personal account names
+/// single events, moved dates and series among the changes without their times
+/// (FND-359), and a moved date can lack its original start.
+fn incomplete(value: &Value) -> Option<String> {
     let text = |key: &str| value.get(key).and_then(Value::as_str);
-    (text("type") == Some("exception")
-        && text("seriesMasterId").is_some()
-        && text("originalStart").is_none())
-    .then(|| text("id").map(str::to_owned))
-    .flatten()
+    let nameless = value.get("start").is_none() && value.get("@removed").is_none();
+    let unplaced = text("type") == Some("exception") && text("originalStart").is_none();
+    text("id")
+        .filter(|id| (nameless || unplaced) && id_ok(id))
+        .map(str::to_owned)
 }
 
-/// Reads all pages from `url`. The second value names the moved dates that
-/// came without their place in the series.
+/// Reads all pages from `url`. The second value names the entries that came
+/// incomplete.
 async fn pages(
     api: &Api<'_>,
     mut url: Url,
     window_end: Timestamp,
     incremental: bool,
-) -> Result<std::result::Result<(Delta, HashSet<String>), Expired>> {
-    let mut moved = HashSet::new();
+) -> Result<std::result::Result<(Delta, Vec<String>), Expired>> {
+    let mut open = Vec::new();
     let mut counts = Counts::default();
     let mut delta = Delta {
         full: !incremental,
@@ -768,7 +770,7 @@ async fn pages(
         let page: Page = parse_json(&response)?;
         for value in &page.value {
             counts.add(value);
-            moved.extend(unplaced(value));
+            open.extend(incomplete(value));
             delta.items.extend(parse_event(value));
         }
         if delta.items.len() > ical::MAX_EVENTS {
@@ -784,7 +786,7 @@ async fn pages(
             delta.next_token = (token.len() <= MAX_TOKEN_BYTES).then_some(token);
         }
         counts.note(if incremental { "changes" } else { "window" });
-        return Ok(Ok((delta, moved)));
+        return Ok(Ok((delta, open)));
     }
     Err(CalendarError::Limit)
 }
@@ -794,7 +796,7 @@ async fn pages(
 /// to reading the window again; the result is then marked [`Delta::full`].
 ///
 /// A full read takes its events from the plain `calendarView`: the first round
-/// of the delta was seen to leave out single events (FND-358), so it only
+/// of the delta names single events only by id (FND-359), so it only
 /// gives the link the next sync goes on from. It is read first, so a change
 /// between the two reads comes again with that link.
 pub async fn sync(
@@ -811,10 +813,13 @@ pub async fn sync(
             .and_then(|end| end.parse::<i64>().ok())
             .and_then(|end| Timestamp::from_second(end).ok())
             .unwrap_or(to);
-        if let Ok((mut delta, moved)) = pages(api, link, end, true).await? {
-            place_moved(api, &mut delta.items, &moved).await;
-            name_occurrences(api, &mut delta.items).await;
-            return Ok(delta);
+        if let Ok((mut delta, open)) = pages(api, link, end, true).await? {
+            // More than this is quicker, and complete, as a full read.
+            if open.len() <= MAX_ENTRY_READS {
+                complete(api, &mut delta.items, &open).await?;
+                name_occurrences(api, &mut delta.items).await;
+                return Ok(delta);
+            }
         }
     }
     let first = window_url(&format!("{calendar_url}/calendarView/delta"), from, to)?;
@@ -823,11 +828,10 @@ pub async fn sync(
     };
     let mut view = window_url(&format!("{calendar_url}/calendarView"), from, to)?;
     view.query_pairs_mut().append_pair("$top", "100");
-    let Ok((mut delta, moved)) = pages(api, view, to, false).await? else {
+    let Ok((mut delta, _)) = pages(api, view, to, false).await? else {
         return Err(CalendarError::Server);
     };
     delta.next_token = start.next_token;
-    place_moved(api, &mut delta.items, &moved).await;
     name_occurrences(api, &mut delta.items).await;
     Ok(delta)
 }
@@ -851,21 +855,42 @@ fn window_url(address: &str, from: Timestamp, to: Timestamp) -> Result<Url> {
     Ok(url)
 }
 
-/// Reads each moved date in `moved` once, because only the event itself names
-/// its original start. With it the date belongs to its series and goes with it
-/// (T-1438). One that cannot be read stays an event of its own.
-async fn place_moved(api: &Api<'_>, items: &mut [Item], moved: &HashSet<String>) {
-    let unplaced = items.iter_mut().filter_map(|item| match item {
-        Item::Event { href, event, .. } if moved.contains(href) => Some((href, event)),
-        _ => None,
-    });
-    for (href, event) in unplaced.take(MAX_SERIES_READS) {
-        if let Ok(read) = read_event(api, href).await {
-            if read.recurrence_id.is_some() {
-                *event = read;
-            }
-        }
+/// Reads each entry in `open` by its id and puts what the server has in its
+/// place. A series itself is left out: its dates come one by one. A server that
+/// is busy fails the sync, so the same changes are asked for again.
+async fn complete(api: &Api<'_>, items: &mut Vec<Item>, open: &[String]) -> Result<()> {
+    let mut counts = Counts::default();
+    for id in open {
+        let response = api.call(get(event_url(id)?)).await?;
+        let read = match response.status {
+            404 | 410 => Some(Item::Gone { href: id.clone() }),
+            429 | 500.. => return Err(CalendarError::Server),
+            _ => parse_json::<Value>(&response).ok().and_then(|value| {
+                counts.add(&value);
+                let series = value.get("type").and_then(Value::as_str) == Some("seriesMaster");
+                if series {
+                    None
+                } else {
+                    parse_event(&value)
+                }
+            }),
+        };
+        let read = match read {
+            Some(Item::Event { etag, event, .. }) => Item::Event {
+                href: id.clone(),
+                etag,
+                event,
+            },
+            Some(Item::Gone { .. }) => Item::Gone { href: id.clone() },
+            _ => continue,
+        };
+        items.retain(|item| !matches!(item, Item::Event { href, .. } if href == id));
+        items.push(read);
     }
+    if !open.is_empty() {
+        counts.note("by_id");
+    }
+    Ok(())
 }
 
 /// Whether the server no longer has the series `id`. Anything but a clear
@@ -881,8 +906,9 @@ pub async fn series_is_gone(api: &Api<'_>, id: &str) -> bool {
     }
 }
 
-/// Series read per sync to name their occurrences, and moved dates read to
-/// find their place.
+/// Entries of one round of changes read by their id.
+const MAX_ENTRY_READS: usize = 64;
+/// Series read per sync to name their occurrences.
 const MAX_SERIES_READS: usize = 64;
 
 /// The delta of a calendar view sends the occurrences of a series stripped

@@ -116,6 +116,23 @@ fn apply_items(
     Ok((changed.into_iter().collect(), removed.into_iter().collect()))
 }
 
+/// Keeps the known place of each Microsoft date in its series: what comes for a
+/// moved date can lack its original start and then carries its new one.
+fn keep_places(resources: &HashMap<String, CachedResource>, items: &mut [Item]) {
+    for item in items {
+        let Item::Event { href, event, .. } = item else {
+            continue;
+        };
+        let known = resources
+            .get(href)
+            .and_then(|resource| resource.events.first())
+            .filter(|known| known.uid == event.uid && known.recurrence_id.is_some());
+        if let (Some(known), true) = (known, event.recurrence_id.as_ref() == Some(&event.start)) {
+            event.recurrence_id.clone_from(&known.recurrence_id);
+        }
+    }
+}
+
 /// The Microsoft series that lose a date with `items` but keep another one in
 /// the cache. A deleted series looks like this when a date was moved before:
 /// the server does not name that date among the changes (T-1438).
@@ -442,6 +459,7 @@ impl CalendarService {
         }
         let mut inner = self.lock();
         let cache = inner.caches.entry(calendar.id.clone()).or_default();
+        keep_places(&cache.resources, &mut delta.items);
         if delta.full {
             let mut fresh = HashMap::new();
             apply_items(&mut fresh, delta.items, now)?;
@@ -460,10 +478,11 @@ impl CalendarService {
 
     /// Applies what a write returned to the cache, so the change shows at
     /// once; the sync token stays, and the next sync repeats the same change.
-    fn apply_written(&self, calendar_id: &str, items: Vec<Item>) -> Result<()> {
+    fn apply_written(&self, calendar_id: &str, mut items: Vec<Item>) -> Result<()> {
         let now = self.now();
         let mut inner = self.lock();
         let cache = inner.caches.entry(calendar_id.to_owned()).or_default();
+        keep_places(&cache.resources, &mut items);
         let (changed, removed) = apply_items(&mut cache.resources, items, now)?;
         if cache.synced_at.is_some() {
             self.save_delta(calendar_id, cache, &changed, &removed);

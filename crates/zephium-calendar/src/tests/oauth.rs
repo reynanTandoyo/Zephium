@@ -1577,11 +1577,10 @@ fn series_date(id: &str, kind: &str, day: &str) -> Value {
     event
 }
 
-/// An Outlook calendar with a series of two dates, one of them moved, and a
-/// single event; the moved date was read once for its place in the series.
+/// An Outlook calendar with a series of two dates, one of them moved since the
+/// first read, and a single event. The move is named only by the id.
 async fn graph_rig_with_a_moved_date() -> Rig {
     let rig = graph_rig().await;
-    let moved = series_date("e1", "exception", "2026-01-28");
     let single = graph_event(
         "one",
         "Dentist",
@@ -1590,17 +1589,106 @@ async fn graph_rig_with_a_moved_date() -> Rig {
     );
     rig.http.push(
         200,
-        &json!({"value": [series_date("i1", "occurrence", "2026-01-20"), moved, single],
-                "@odata.deltaLink": delta_link("d1")}),
+        &json!({"value": [series_date("i1", "occurrence", "2026-01-20"),
+                          series_date("e1", "occurrence", "2026-01-27"), single],
+                "@odata.deltaLink": delta_link("d0")}),
     );
-    let mut placed = moved.clone();
-    placed["originalStart"] = json!("2026-01-27T09:00:00Z");
-    rig.http.push(200, &placed);
+    rig.service.sync_all().await;
+    rig.http.push(
+        200,
+        &json!({"value": [{"id": "e1"}], "@odata.deltaLink": delta_link("d1")}),
+    );
+    rig.http
+        .push(200, &series_date("e1", "exception", "2026-01-28"));
     rig.service.sync_all().await;
     let last = rig.http.url(rig.http.requests().len() - 1);
     assert!(last.ends_with("/me/events/e1"), "{last}");
-    assert_eq!(january(&rig).len(), 3);
+    assert_eq!(
+        january(&rig),
+        [
+            "Standup 2026-01-20T09:00:00Z",
+            "Dentist 2026-01-22T09:00:00Z",
+            "Standup 2026-01-28T09:00:00Z"
+        ]
+    );
     rig
+}
+
+#[tokio::test]
+async fn a_moved_graph_date_keeps_its_place_in_the_series() {
+    let rig = graph_rig_with_a_moved_date().await;
+    let listed = rig
+        .service
+        .events(utc("2026-01-28T00:00:00Z"), utc("2026-01-29T00:00:00Z"))
+        .expect("events")
+        .occurrences;
+    assert_eq!(listed[0].uid, "s1");
+    assert_eq!(
+        listed[0].recurrence_id.as_deref(),
+        Some("2026-01-27T09:00:00Z")
+    );
+}
+
+#[tokio::test]
+async fn graph_changes_named_only_by_id_are_read() {
+    let rig = graph_rig_with_a_moved_date().await;
+    let stripped = json!({"value": [{"id": "new"}, {"id": "s1"}, {"id": "one"}],
+                          "@odata.deltaLink": delta_link("d2")});
+    // While the server is busy nothing changes and the same link is asked again.
+    rig.http.push(200, &stripped);
+    rig.http.push(503, &Value::Null);
+    let report = rig.service.sync_all().await;
+    assert_eq!(report.outcomes[0].error, Some(CalendarError::Server));
+    assert_eq!(january(&rig).len(), 3);
+
+    let before = rig.http.requests().len();
+    rig.http.push(200, &stripped);
+    rig.http.push(
+        200,
+        &graph_event("new", "Lunch", "2026-01-23T12:00:00", "2026-01-23T13:00:00"),
+    );
+    let mut series = graph_event(
+        "s1",
+        "Standup",
+        "2026-01-20T09:00:00",
+        "2026-01-20T09:30:00",
+    );
+    series["type"] = json!("seriesMaster");
+    series["recurrence"] = json!({
+        "pattern": {"type": "weekly", "interval": 1, "daysOfWeek": ["tuesday"]},
+        "range": {"type": "numbered", "startDate": "2026-01-20", "numberOfOccurrences": 2}});
+    rig.http.push(200, &series);
+    rig.http
+        .push(404, &json!({"error": {"code": "ErrorItemNotFound"}}));
+    rig.service.sync_all().await;
+    assert_eq!(rig.http.url(before), delta_link("d1"));
+    assert_eq!(
+        january(&rig),
+        [
+            "Standup 2026-01-20T09:00:00Z",
+            "Lunch 2026-01-23T12:00:00Z",
+            "Standup 2026-01-28T09:00:00Z"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn many_graph_changes_named_only_by_id_are_read_as_the_whole_window() {
+    let rig = graph_rig_with_a_moved_date().await;
+    let many: Vec<Value> = (0..65).map(|n| json!({"id": format!("n{n}")})).collect();
+    rig.http.push(
+        200,
+        &json!({"value": many, "@odata.deltaLink": delta_link("d2")}),
+    );
+    rig.http.push(
+        200,
+        &json!({"value": [graph_event("n0", "Lunch", "2026-01-23T12:00:00", "2026-01-23T13:00:00")],
+                "@odata.deltaLink": delta_link("d3")}),
+    );
+    let before = rig.http.requests().len();
+    rig.service.sync_all().await;
+    assert_eq!(rig.http.requests().len(), before + 3);
+    assert_eq!(january(&rig), ["Lunch 2026-01-23T12:00:00Z"]);
 }
 
 fn january(rig: &Rig) -> Vec<String> {
@@ -1681,7 +1769,7 @@ async fn a_full_graph_read_keeps_an_event_the_first_delta_leaves_out() {
 }
 
 #[test]
-fn graph_exceptions_without_original_start_stay_single_events() {
+fn a_graph_exception_without_original_start_belongs_to_its_series() {
     let mut exc = graph_event(
         "e1",
         "Exception",
@@ -1693,8 +1781,8 @@ fn graph_exceptions_without_original_start_stay_single_events() {
     let Some(Item::Event { event, .. }) = graph::parse_event(&exc) else {
         panic!("event");
     };
-    assert_eq!(event.uid, "e1");
-    assert!(event.recurrence_id.is_none());
+    assert_eq!(event.uid, "s1");
+    assert_eq!(event.recurrence_id, Some(event.start));
 }
 
 #[test]
