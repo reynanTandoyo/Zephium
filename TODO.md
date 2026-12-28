@@ -28006,11 +28006,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Two commands next to page.reader, without keys: page.readAloud (starts, pauses, goes on) and page.readAloud.stop. They take the way of page.reader through Shell.svelte to the session; ReaderView does the work of its own buttons and the buttons use the same functions. With reader view closed or no speech the commands do nothing. Add the ids wherever page.reader is listed, tests included; the tool bar must not move. Remove the Read aloud row from Clicks without a command in docs/fork-ai-coverage.md.
 - accept: Component test: the commands start, pause, continue and stop the speech, and do nothing outside reader view. Closing reader view still stops it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/reader/tests/ReaderView.component.test.ts
+- verified: 2026-12-28
 - commit: 9999257808d93bf7f7e218f0876a34ff5e9cf892
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1329-claude): added
 - note (2026-12-28, phase-T-1404-claude): verify deferred
 - note (2026-12-28, phase-T-1404-claude): done — Added commands page.readAloud (play/pause, opens the reader if closed) and page.stopReading, with a component test; check deferred to phase run test
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 4fc00019727ebdac4c8a193c33e9a07ff2edf202
 
 ### T-1405 · The colour of a Work note has a command and is saved with the note
 - status: done
@@ -28675,6 +28677,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Keep the id of the series with such a stored date, and remove those dates when the series is deleted (oauth_delete) or reported as removed.
 - accept: A test moves one date, deletes the series and finds no date left; a single event that only shares the title stays.
 - verify: cargo test -p zephium-calendar --locked oauth
+- verified: 2026-12-28
 - commit: a78d6aa4d5f371690d462b93960c2b14d1a39c17
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
