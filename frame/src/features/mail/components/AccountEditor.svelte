@@ -1,10 +1,12 @@
 <!--
   One account in Mail's settings, as its own section (T-791, DEC-086).
 
-  The header row is always there: two small arrows to move the account one
-  place up or down (T-841; the Mail sidebar keeps its own drag, DEC-046), the
-  account's colour, name, address and provider, a badge while its sign-in
-  failed, and the chevron. The whole row opens and closes the section; sections start
+  The header row is the shared account row (AccountRow, T-1523, T-1525), the
+  same as in Accounts, Mailboxes and Calendars: with two or more accounts, two
+  small arrows move the account one place up or down (T-841; the Mail sidebar
+  keeps its own drag, DEC-046); then the provider mark with the account's
+  colour, the name, address and provider, a badge while its sign-in failed, and
+  the chevron. The whole row opens and closes the section; sections start
   closed and stay as left for the session (ASM-015).
 
   Inside, the settings are grouped: Name and colour; Signature (plain text,
@@ -24,13 +26,12 @@
   import type { MailAccountV1, MailSignatureFormatV1 } from "$shared/ipc/bindings";
   import { defaultDisplayName } from "$domain/account-setup";
   import { passwordRequest, type MailFailure, type MailStore } from "$domain/mail";
-  import { SignInAgain, type RetryResult } from "$features/accounts";
+  import { AccountRow, SignInAgain, type RetryResult } from "$features/accounts";
   import Badge from "$shared/ui/Badge";
   import Button from "$shared/ui/Button";
   import SwatchPicker from "$shared/ui/SwatchPicker";
   import { colours } from "$domain/colours";
   import Field from "$shared/ui/Field";
-  import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import SegmentedControl from "$shared/ui/SegmentedControl";
   import TextArea from "$shared/ui/TextArea";
@@ -252,53 +253,48 @@
   }
 </script>
 
-<li class="account" data-account-id={account.id} data-motion-key={account.id} class:open>
-  <div class="header">
-    {#if count > 1}
-      <div class="order" bind:this={orderBox}>
-        <span data-step="-1">
-          <IconButton
-            icon={ArrowUp01Icon}
-            label={m.mail_settings_move_account_up({ email: account.email })}
-            size={14}
-            buttonSize={24}
-            disabled={index === 0 || moving}
-            onclick={() => void move(-1)}
-          />
-        </span>
-        <span data-step="1">
-          <IconButton
-            icon={ArrowDown01Icon}
-            label={m.mail_settings_move_account_down({ email: account.email })}
-            size={14}
-            buttonSize={24}
-            disabled={index === count - 1 || moving}
-            onclick={() => void move(1)}
-          />
-        </span>
-      </div>
-    {/if}
-    <h3 class="title">
-      <!-- Its hit area covers the whole row (see .toggle::after). -->
-      <button
-        type="button"
-        class="toggle"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onclick={() => accountSections.toggle(account.id)}
-      >
-        <span class="dot" style:background={account.colour} aria-hidden="true"></span>
-        <span class="who">
-          <span class="name">{title}</span>
-          <span class="meta">{meta}</span>
-        </span>
-        {#if account.sign_in_failed}
-          <span class="badge"><Badge tone="danger" dot>{m.accounts_sign_in_failed()}</Badge></span>
-        {/if}
-      </button>
-    </h3>
-    <span class="chevron" aria-hidden="true"><Icon icon={ArrowDown01Icon} size={16} /></span>
+{#snippet leading()}
+  <div class="order" bind:this={orderBox}>
+    <span data-step="-1">
+      <IconButton
+        icon={ArrowUp01Icon}
+        label={m.mail_settings_move_account_up({ email: account.email })}
+        size={14}
+        buttonSize={24}
+        disabled={index === 0 || moving}
+        onclick={() => void move(-1)}
+      />
+    </span>
+    <span data-step="1">
+      <IconButton
+        icon={ArrowDown01Icon}
+        label={m.mail_settings_move_account_down({ email: account.email })}
+        size={14}
+        buttonSize={24}
+        disabled={index === count - 1 || moving}
+        onclick={() => void move(1)}
+      />
+    </span>
   </div>
+{/snippet}
+
+{#snippet badge()}
+  <Badge tone="danger" dot>{m.accounts_sign_in_failed()}</Badge>
+{/snippet}
+
+<li class="account" data-account-id={account.id} data-motion-key={account.id} class:open>
+  <AccountRow
+    heading
+    kind={account.oauth?.provider ?? "imap"}
+    {title}
+    {meta}
+    colour={account.colour}
+    expanded={open}
+    controls={bodyId}
+    onselect={() => accountSections.toggle(account.id)}
+    leading={count > 1 ? leading : undefined}
+    badge={account.sign_in_failed ? badge : undefined}
+  />
 
   <div class="body" id={bodyId} hidden={!open}>
     <section class="group" aria-labelledby={`${uid}-identity`}>
@@ -467,71 +463,17 @@
 </li>
 
 <style>
+  /* The card around the list frames each account, so the row has no border of
+     its own. An open section's header keeps a divider above its body. */
   .account {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
     list-style: none;
     transition: opacity var(--motion-fast) var(--ease-out);
   }
 
-  /* One row, one height, open or closed: only the chevron turns. */
-  .header {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    box-sizing: border-box;
-    min-block-size: 56px;
-    padding: 8px 12px;
-    border-radius: calc(var(--radius-card) - 1px);
-  }
-
-  .account.open > .header {
+  .account.open > :global(.header) {
     border-end-start-radius: 0;
     border-end-end-radius: 0;
     box-shadow: inset 0 -1px 0 var(--color-border);
-  }
-
-  .header:has(.toggle:hover) {
-    background: var(--color-fill-hover);
-  }
-
-  .header:has(.toggle:focus-visible) {
-    outline: 2px solid var(--color-ring);
-    outline-offset: -2px;
-  }
-
-  .title {
-    display: flex;
-    flex: 1 1 auto;
-    min-inline-size: 0;
-    margin: 0;
-    font: inherit;
-  }
-
-  .toggle {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    gap: 10px;
-    min-inline-size: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--color-text);
-    font: inherit;
-    text-align: start;
-    cursor: default;
-    outline: none;
-  }
-
-  /* The whole row opens and closes the section; the order arrows sit above
-     this layer and keep their own presses. */
-  .toggle::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
   }
 
   /* Two small arrows stacked, up above down, in one column. The stack is 48px
@@ -552,60 +494,6 @@
 
   .order > span {
     display: inline-flex;
-  }
-
-  .dot {
-    flex: none;
-    inline-size: 10px;
-    block-size: 10px;
-    border-radius: var(--radius-capsule);
-  }
-
-  .who {
-    display: grid;
-    flex: 1 1 auto;
-    min-inline-size: 0;
-  }
-
-  .name {
-    overflow: hidden;
-    font-size: var(--text-body);
-    font-weight: 500;
-    line-height: 18px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .meta {
-    overflow: hidden;
-    color: var(--color-muted);
-    font-size: var(--text-label);
-    line-height: 16px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .badge {
-    display: inline-flex;
-    flex: none;
-  }
-
-  /* Its turn paints it above the row's press layer: presses pass through it
-     to the row, which it only decorates. */
-  .chevron {
-    display: inline-flex;
-    flex: none;
-    color: var(--color-muted);
-    pointer-events: none;
-    transition: transform var(--motion-fast) var(--ease-out);
-  }
-
-  .account:not(.open) .chevron {
-    transform: rotate(-90deg);
-  }
-
-  .account:not(.open) .chevron:dir(rtl) {
-    transform: rotate(90deg);
   }
 
   /* The open section shows its final size in the first frame; only its
@@ -786,8 +674,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .account,
-    .chevron {
+    .account {
       transition: none;
     }
 

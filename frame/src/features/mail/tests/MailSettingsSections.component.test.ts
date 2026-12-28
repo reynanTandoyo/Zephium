@@ -71,7 +71,7 @@ test("every section starts closed with its header: colour, name, address, provid
   for (const id of ["g", "c"]) {
     expect(body(id).hidden).toBe(true);
     expect(toggle(id).getAttribute("aria-expanded")).toBe("false");
-    expect(section(id).querySelector(".dot")).not.toBeNull();
+    expect(section(id).querySelector(".mark .dot")).not.toBeNull();
     expect(section(id).querySelector(".chevron")).not.toBeNull();
   }
   expect(header("g").textContent).toContain("Reynan");
@@ -79,6 +79,23 @@ test("every section starts closed with its header: colour, name, address, provid
   expect(header("c").textContent).toContain("me@company.example · Password mailbox");
   // No badge while every sign-in is valid.
   expect(document.querySelectorAll(".header .badge")).toHaveLength(0);
+});
+
+// T-1525: each header is the shared account row (T-1523). The card around the
+// list frames the account, so the section has no border; an open section's
+// header keeps a divider above its body.
+test("each header is the shared account row, and only an open one has a divider", async () => {
+  await shown([google, company]);
+  for (const id of ["g", "c"]) {
+    expect(header(id).classList.contains("account-row"), id).toBe(true);
+    expect(header(id).querySelector(".mark"), id).not.toBeNull();
+    expect(getComputedStyle(section(id)).borderTopWidth, id).toBe("0px");
+  }
+  expect(getComputedStyle(header("g")).boxShadow).toBe("none");
+  toggle("g").click();
+  await vi.waitFor(() => expect(body("g").hidden).toBe(false));
+  expect(getComputedStyle(header("g")).boxShadow).not.toBe("none");
+  expect(getComputedStyle(header("c")).boxShadow).toBe("none");
 });
 
 test("a press anywhere on the header row opens one section; the others move by its height alone", async () => {
