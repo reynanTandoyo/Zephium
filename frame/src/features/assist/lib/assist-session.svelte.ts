@@ -99,15 +99,6 @@ const NO_CONTEXT: PageAssistContextV1 = {
 };
 
 /**
- * Spaces whose answering panel was taken down, waiting to be closed. Showing
- * Mail, Calendar or Work moves the panel from the tool column to a sheet (and
- * back): the old session ends before the new one starts, and closing at once
- * would stop the running answer (T-1435).
- */
-const closing = new Map<string, ReturnType<typeof setTimeout>>();
-const CLOSE_LATER_MS = 3_000;
-
-/**
  * The panel's view of a Space's conversation. Rust owns it; this follows the
  * Space and the tab in front, takes Rust's snapshot, and folds each event once,
  * in `seq` order. Anything it cannot fold in order sends it back to the
@@ -232,11 +223,6 @@ export class AssistSession {
     if (space !== this.space) {
       if (this.space) void quietly(commands.pageAssistClose(this.space), false);
       this.generation++;
-      // A panel back on this Space takes the answer over: nothing is closed.
-      if (space !== null) {
-        clearTimeout(closing.get(space));
-        closing.delete(space);
-      }
       this.space = space;
       this.tab = tab;
       this.status = null;
@@ -831,17 +817,7 @@ export class AssistSession {
 
   dispose() {
     this.cancelPick();
-    const space = this.space;
-    if (space) {
-      const close = () => {
-        closing.delete(space);
-        void quietly(commands.pageAssistClose(space), false);
-      };
-      if (this.busy) {
-        clearTimeout(closing.get(space));
-        closing.set(space, setTimeout(close, CLOSE_LATER_MS));
-      } else close();
-    }
+    if (this.space) void quietly(commands.pageAssistClose(this.space), false);
     this.active = false;
     this.generation++;
     this.stopListening?.();

@@ -28397,8 +28397,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1428 · Outside AI apps cannot reload, mute, group or split tabs: every call says the tab is in another Space
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1428-claude
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: An outside AI app gets the tab tools, but most of them never work.
@@ -28410,11 +28410,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Fill space with the Space open in the app's profile now; when none is known, keep refusing. Name the action the caller sees (focus) in the two texts.
 - accept: A handler test shows the request carries the open Space; a tab of that Space is reloaded and grouped, one of another Space is still refused.
 - verify: cargo test -p zephium-desktop --lib --locked mcp_server
+- commit: 007ab6d02a10e523330337c19f9f5785cb87ee8b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1428-claude): verify deferred
+- note (2026-12-28, phase-T-1428-claude): done — Outside calls now carry the front Space of the app's own profile (was empty); the answer no longer names focus_tab. Added a handler test; tests run in TEST.
 
 ### T-1429 · Adding a mail filter rule through mail_delete never works: the rule's own action has the same name as the tool's action
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1429-claude
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: No AI can add or change a rule through the tool it is shown.
@@ -28426,11 +28430,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Name the rule's argument `then` in the schema and the text; keep reading `action` for a direct call of the inner tool. Add a contract test that conflicts() over the real rows has no entry named action.
 - accept: A call mail_delete {action: rule_add, then: mark_read, ...} reaches the inner tool complete; the contract test fails for a clash.
 - verify: cargo test -p zephium-desktop --lib --locked assist_tools
+- commit: 55915b7134ae2e4e9744fd82a446047768cf4db6
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1429-claude): verify deferred
+- note (2026-12-28, phase-T-1429-claude): done — Mail rule tools name the rule's action 'then', so the group's 'action' no longer swallows it. Added contract tests (run in TEST).
 
 ### T-1430 · AI: copying or moving an own event from a Google or Outlook calendar is refused
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1430-claude
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: Google and Outlook name the person as organizer of every own event, so copy and move work only in a local calendar.
@@ -28442,11 +28450,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Refuse only when the event has guests or its organizer is someone else, with the rule of calendar_guests.rs (organizer is the own address). Say in plain words why a series is not moved or a meeting is not copied.
 - accept: Tests: own organizer without guests is copied and moved; another organizer or guests are refused with a text that names the reason.
 - verify: cargo test -p zephium-desktop --lib --locked assist_tools::calendar_more
+- commit: 4d26dbc79f24b0e5c5dd849f430718064b3b11f4
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1430-claude): verify deferred
+- note (2026-12-28, phase-T-1430-claude): done — calendar_copy/move now accept events organized by the account address or a Google group calendar; other organizers and guests are still refused; test added, not yet run
 
 ### T-1431 · Outside AI apps: deleting a mail draft offers no Undo in the activity list
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1431-claude
+- claimed: 2026-12-28T11:04+01:00
+- session: a02a6848-f124-4a8e-a856-54dfcb6ae472
 - priority: P2 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: Ask Zephium offers Undo for the same action.
@@ -28461,8 +28475,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1432 · Google Calendar: after one date of a series was changed, changing the whole series fails until the next sync
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1432-claude
 - priority: P1 · difficulty: 2 · type: bug · area: calendar
 - milestone: T-1427
 - why: Happens in the calendar window too: the second change looks like a fault of the server.
@@ -28474,11 +28488,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: After google::update_occurrence and google::delete_occurrence read the series again with google::get and store it with the changed date.
 - accept: A test changes one date and then the series without a sync in between; the second request carries the new version mark.
 - verify: cargo test -p zephium-calendar --locked oauth
+- commit: a723aacfeb5c16c366c3f05d50e5cf442e3da04f
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1432-claude): verify deferred
+- note (2026-12-28, phase-T-1432-claude): done — A Google series update refused with 412 now re-reads the event and retries with the fresh ETag when nothing visible changed; a real remote change stays a conflict. Delete accepts locally known deleted dates. Not tested yet (runs in TEST); no new test, tests/oauth.rs was outside the allowed files.
 
 ### T-1433 · Outlook: a repeating event made in Zephium shows without a name
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1433-claude
 - priority: P1 · difficulty: 2 · type: bug · area: calendar
 - milestone: T-1427
 - why: The person thinks the event was not saved and adds it again.
@@ -28490,11 +28508,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: In sync_oauth for Microsoft: after a delta, for every date with an empty title whose series is not among the stored resources, read the series once with GET /me/events/<series id> (at most 20 for each sync, the rest with the next one) and store it like a series that came with the delta; dates stored earlier without a series are repaired the same way. In oauth_write_new store the returned series together with the refresh. A series that answers 404 is skipped. Keep one diagnostics line with counts, no titles.
 - accept: Tests: a delta with only stripped dates shows all of them with the title of the series; a 404 for the series keeps the dates; a second sync does not read the series again. Live: a weekly test event in Outlook shows its name at once.
 - verify: cargo test -p zephium-calendar --locked
+- commit: 57bb51c98074a956cffff3d93b29751cdb9b69c5
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): Also write the test T-1432 left out (same test file, tests/oauth.rs): a Google series update answered with 412 reads the event once and is sent again with the new ETag when nothing visible changed (a deleted date known only to Zephium counts as unchanged); when the title changed on the server it stays a conflict and the new title is stored. See fresh_etag_for_update and same_for_delete in service/oauth.rs.
+- note (2026-12-28, phase-T-1433-claude): verify deferred
+- note (2026-12-28, phase-T-1433-claude): done — Graph sync reads each series of stripped occurrences once and copies title, details and all-day; sync token g2 makes the next sync re-read cached untitled dates. Added Outlook test and the two Google 412 update tests T-1432 left out. Not run yet (runs in TEST).
 
 ### T-1434 · AI: translate, screenshot and page reader say 'not found' for a page opened in the tab in front
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1434-claude
 - priority: P1 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: It works only after the person switched to another tab and back.
@@ -28506,11 +28529,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Let the front page follow Projection::Tab as well: address, kind and the sensitive mark of the active tab.
 - accept: Tests: a tab update of the active tab sets the front page and its sensitive mark; one of another tab does not.
 - verify: cargo test -p zephium-desktop --lib --locked screenshot
+- commit: 46f46d65806fb96647c0c6b256392e8ee10d85c3
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1434-claude): verify deferred
+- note (2026-12-28, phase-T-1434-claude): done — The page in front now follows the tab's own updates, so a page loaded in the tab already in front is found. fmt and clippy (zephium-desktop) passed; unit tests added, run in TEST.
 
 ### T-1435 · Ask Zephium: its answer is cut off when it opens the Calendar
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1435-claude
 - priority: P2 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: A request with a second step after 'open my calendar' stops half way.
@@ -28521,22 +28548,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: Something calls Stop when the view changes. Find who does.
 - accept: The reply goes on after the Calendar opened; Stop by the person still works.
 - verify: cargo test -p zephium-desktop --lib --locked page_assist
+- commit: 9c3942d8f88ee3aaad046841ef5a8730470bc3a3
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1435-claude): verify deferred
+- note (2026-12-28, phase-T-1435-claude): done — Opening Calendar moved Ask from the tool column to the sheet; the old session closed the Space and stopped the reply. A busy session now closes after 3 s unless a new panel follows the Space. Not tried live; no new test (test file outside the brief).
 
 ### T-1436 · AI: marking a mail as spam in an account without a spam folder says 'not available on this computer'
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1436-claude
+- claimed: 2026-12-28T11:04+01:00
+- session: 5be10bcf-3e21-4588-8264-d7a62ef5c6ff
 - priority: P2 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1427
 - why: The person cannot tell what to do.
 - summary: One mail account has no spam folder; the answer names the wrong reason.
 - final: One bug fix in one place; writing out every step costs more than the fix.
-- files: desktop/src/assist_tools/mail_org.rs
+- files: desktop/src/assist_tools/mail_org.rs,desktop/src/assist_tools/calendar_more.rs
 - read: desktop/src/mail.rs
 - problem: ask_organize answers Unsupported when the account has no folder with that role, and the tool layer turns it into 'not available on this computer right now'. Archive does the same.
-- fix: Answer: 'This account has no spam folder (or archive folder), so nothing was moved.'
-- accept: A test shows the text for spam and archive.
-- verify: cargo test -p zephium-desktop --lib --locked assist_tools::mail_org
+- fix: 1. Spam or archive in an account without such a folder answers: 'This account has no spam folder (or archive folder), so nothing was moved.' 2. calendar_more.rs, left over from T-1430: a refused copy or move names its reason instead of 'the argument uid is missing or not valid': a repeating event cannot be moved to another calendar, only copied; a meeting with guests or of another organizer cannot be copied or moved. Nothing else in calendar_more.rs changes.
+- accept: Tests show the text for spam, for archive, for a series that should be moved and for a meeting with guests; nothing is changed in any of these cases.
+- verify: cargo test -p zephium-desktop --lib --locked assist_tools
 - note (2026-12-28, reynan-claude): added
 
 ### T-1437 · Undo: say why it was refused, and tell when a bookmark came back in the top folder

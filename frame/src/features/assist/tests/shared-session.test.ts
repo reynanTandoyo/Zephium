@@ -109,3 +109,42 @@ it("ignores a stale or extra release and a hand-off of a closed session", async 
   expect(made[1]!.dispose).toBe(1);
   expect(made[0]!.dispose).toBe(1);
 });
+
+it("waits for the new place of a panel that moves while its tool stays open", async () => {
+  const { acquire, release, releaseMoving } = await import("../lib/shared-session");
+  const column = acquire("work");
+  releaseMoving(column, () => true);
+  await Promise.resolve();
+  expect(made[0]!.dispose).toBe(0);
+  const sheet = acquire("work");
+  expect(sheet).toBe(column);
+  vi.advanceTimersByTime(60_000);
+  expect(made[0]!.dispose).toBe(0);
+  release(sheet);
+  expect(made[0]!.dispose).toBe(1);
+});
+
+it("closes right away when the tool of a leaving panel was closed", async () => {
+  const { acquire, releaseMoving } = await import("../lib/shared-session");
+  releaseMoving(acquire("work"), () => false);
+  await Promise.resolve();
+  expect(made[0]!.dispose).toBe(1);
+});
+
+it("keeps a hand-off made before the panel left, though its tool is closed", async () => {
+  const { acquire, handOff, releaseMoving } = await import("../lib/shared-session");
+  const panel = acquire("work");
+  handOff(panel);
+  releaseMoving(panel, () => false);
+  await Promise.resolve();
+  expect(made[0]!.dispose).toBe(0);
+  expect(acquire("work")).toBe(panel);
+});
+
+it("closes a moving session nobody took once the wait is over", async () => {
+  const { acquire, releaseMoving } = await import("../lib/shared-session");
+  releaseMoving(acquire("work"), () => true);
+  await Promise.resolve();
+  vi.advanceTimersByTime(10_000);
+  expect(made[0]!.dispose).toBe(1);
+});

@@ -13,7 +13,7 @@
   import IconButton from "$shared/ui/IconButton";
   import type { MenuEntry } from "$shared/ui/Menu";
   import type { AssistSession, MailApp } from "../lib/assist-session.svelte";
-  import { acquire, handOff, release } from "../lib/shared-session";
+  import { acquire, handOff, release, releaseMoving } from "../lib/shared-session";
   import {
     Clock01Icon,
     Delete02Icon,
@@ -66,7 +66,10 @@
   $effect(() => {
     const owner = acquire(viewProps.profile);
     session = owner;
-    return () => release(owner);
+    if (layout === "page") return () => release(owner);
+    const stays = () =>
+      toolHost.activeTool() === "ai" && (tabs.profile()?.id ?? "unbound") === owner.profile;
+    return () => releaseMoving(owner, stays);
   });
 
   /** The page, while it has room, keeps History open as a column beside the chat. */

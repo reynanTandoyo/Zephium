@@ -8,7 +8,8 @@ import { AssistSession } from "./assist-session.svelte";
  *
  * A host takes the session with `acquire` and gives it back with `release`.
  * The last release closes it at once, unless a host said with `handOff` that
- * another is about to take it; then it waits a short while for that host.
+ * another is about to take it, or left with `releaseMoving`; then it waits a
+ * short while for that host.
  */
 type Entry = {
   session: AssistSession;
@@ -64,4 +65,24 @@ export function handOff(session: AssistSession) {
     entry.waiting = null;
     if (entry.holders === 0) close(entry);
   }, HAND_OFF_MS);
+}
+
+/**
+ * A panel left the screen. While its tool stays open it only moves, from the tool
+ * column to the sheet over Mail, Calendar or Work or back, and the new place takes
+ * the session a moment later: closing it in between would stop a running answer
+ * (T-1435). `stays` is asked after the teardown, inside which a signal still
+ * answers its old value. A tool that was closed closes the session right then.
+ */
+export function releaseMoving(session: AssistSession, stays: () => boolean) {
+  const entry = shared.get(session.profile);
+  if (!entry || entry.session !== session || entry.waiting !== null) {
+    release(session);
+    return;
+  }
+  handOff(session);
+  release(session);
+  queueMicrotask(() => {
+    if (entry.waiting !== null && entry.holders === 0 && !stays()) close(entry);
+  });
 }
