@@ -29488,6 +29488,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The request for a new Claude model never forces a tool.
 - note (2026-12-28, reynan-claude): added
 
+### T-1481 · Extensions: 'Hide' in the icon menu, without switching the extension off
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: modes
+- why: reynan, 2026-12-28: maybe add 'hide' to hide the extension without disabling it?
+- summary: The icon row in the sidebar shows every extension that is switched on. The right-click menu gets 'Hide': the icon goes away, the extension keeps working. The pin in that menu goes, because it has no visible effect on this row.
+- files: frame/src/features/extensions/components/PinnedExtensions.svelte,frame/src/features/extensions/components/ExtensionActions.svelte,frame/src/features/extensions/lib/button-menu.ts,frame/src/features/webext/components/ExtensionRow.svelte,frame/src/domain/webext/webext.svelte.ts
+- read: docs/fork-ui-rules.md,frame/src/features/extensions/tests,crates/zephium-ipc/src/lib.rs
+- problem: Since DEC-044 PinnedExtensions.svelte lists every enabled extension and ignores 'pinned'. The menu still offers Pin/Unpin (at most 3), which only changes the list in the site menu (DEC-099), so it looks broken in this row.
+- fix: A saved 'hidden' mark for each extension, off by default, instead of the pin. Row: enabled and not hidden. Site menu: the hidden ones, so they stay one click away.
+- steps:
+  1. Store the mark so it survives a restart and an update of the extension; a removed extension loses it.
+  2. Menu of the icon: an eye symbol with the hover name 'Hide from sidebar' in the place of the pin; after a click a short notice 'Hidden. Show it again in Manage extensions' with Undo.
+  3. Site menu, Extensions: lists the hidden ones, their menu offers 'Show in sidebar'. The limit of 3 goes.
+  4. Manage extensions: one switch 'Show in sidebar' for each extension.
+  5. A hidden extension keeps its keyboard shortcut and its pop-up; check where that pop-up opens without the icon. A badge number of a hidden extension is not shown anywhere: say so in the help text.
+  6. An extension that needs the person (new access, error) is still announced.
+  7. The native menu (Mac) keeps its entries as they are.
+  8. Texts in 13 languages, tests for row, menu and site menu.
+- accept: Hide removes the Keepa icon, its price graph still shows on Amazon, after a restart it is still hidden, and it can be shown again in two places.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
