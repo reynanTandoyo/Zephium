@@ -26111,8 +26111,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1357-claude): done — mail_send_later added (mail_send arguments plus send_at); mail_cancel_scheduled now Destructive in mail_delete. Not compiled or tested in CODE. For the closing task: mail_send_later | Send this email later | Outward | mail_send later | undo no. mail_cancel_scheduled | Delete scheduled mail | Destructive | mail_delete cancel_scheduled | undo no. Both belong in ALWAYS_ASKS.
 
 ### T-1284 · AI in Mail 3: attachments, contacts, rules, saved searches and search on the server
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: mail
 - milestone: T-1279
 - goal: The AI finds an old mail that is not stored locally, reads a PDF attachment and creates a rule after one yes.
@@ -26120,8 +26120,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI finds only mails already stored on the computer, at most 20, and cannot read attachments, contacts or rules.
 - depends: T-1281,T-1292
 - accept: The AI finds an old mail that is not stored locally, reads a PDF attachment and creates a rule after one yes.
+- commit: 4ab585db6
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1358, T-1359, T-1360, T-1361, T-1362, T-1363
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1358 · AI in Mail: search on the mail server
 - status: done
@@ -26207,10 +26210,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1360-claude): done — Three tools for contacts in Ask Zephium and outside AI apps. mail_contacts (look, read private, limit 1 to 20, default 10) in mail_look: contacts. mail_contact_save (change, email plus optional name) and mail_contact_remove (change, saved contacts only) in mail_manage: save_contact and remove_contact. Tool names and card titles: mail_contacts | Find contacts | look | mail_look contacts | undo no; mail_contact_save | Save contact | change | mail_manage save_contact | undo no; mail_contact_remove | Remove contact | change | mail_manage remove_contact | undo no. Functions in mail_ask_people.rs: ask_contacts is the body of mail_contacts and ask_saved_contacts the body of mail_saved_contacts (the commands keep their own bodies). There is no ask_set_saved_contacts: save and remove read and write the list under CONTACTS_LOCK in one step (write_saved holds the body of mail_set_saved_contacts minus the lock), and an unused pub(crate) function would fail clippy. Save without a name keeps the saved name; remove refuses an address that is not saved. Not run in CODE: cargo build, test and clippy; only rustfmt --check passed. Open for TEST: the outside connection size budget (2500 tokens) and the mail_look and mail_manage union schema grew a little. ai_coverage.rs still lists Contacts as open (T-1284) for the closing task.
 
 ### T-1361 · AI in Mail: saved searches and check for new mail
-- status: claimed
+- status: done
 - owner: phase-T-1361-claude
-- claimed: 2026-12-28T06:17+01:00
-- session: ce9e1b67-23cb-4086-960c-49cc54d23289
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1284
 - why: Both are in the approved list as rare.
@@ -26225,11 +26226,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: A saved search made by the AI shows in the Mail sidebar at once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 4ab585db67b99e8cc136999ad8868a917c542c8f
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
+- note (2026-12-28, phase-T-1361-claude): verify deferred
+- note (2026-12-28, phase-T-1361-claude): done — Added 4 Ask tools in mail_more.rs and the functions in mail_ask_saved.rs (child of mail.rs). Tools: mail_saved_searches | Saved searches | ReadPrivate | mail_look saved_searches | undo no; mail_saved_searches_add | Save search | Change | mail_manage save_search | undo no; mail_saved_searches_remove | Remove saved search | Change | mail_manage remove_search | undo no; mail_check_new | Check for new mail | Change | mail_manage check_new | undo no. Same bodies: mail_saved_searches = ask_saved_searches, mail_set_saved_searches = ask_set_saved_searches, mail_sync = ask_sync. Deviations: add has no account or folder (MailSavedSearchV1 has neither; filter and everywhere used); add and remove named mail_saved_searches_* because contract_tests reads a name with the word search as a reading tool. Undo not offered: the settings undo executor only restores preference keys. Checks: rustfmt clean, clippy -D warnings zephium-desktop all targets passed, land check cargo check passed. Tests not run (CODE phase); contract_tests budget and row tests unverified until TEST.
 
 ### T-1362 · AI in Mail: filter rules, always with a question
 - status: done
