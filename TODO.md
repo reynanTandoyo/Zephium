@@ -28183,6 +28183,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-desktop --lib --locked
 - note (2026-12-28, reynan-claude): added
 
+### T-1426 · Mail: lists the AI changed (saved searches, rules, contacts) show at once and are not overwritten
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: mail
+- milestone: T-1283
+- why: The window reads saved searches only when Mail starts and writes the whole list, so a search added by the AI does not show and is lost at the next change by the person; an open page of rules or contacts has the same problem.
+- summary: After such a change by the AI the window reads the list again.
+- depends: T-1360,T-1361,T-1362
+- files: desktop/src/lib.rs,desktop/src/assist_tools/mail_more.rs,desktop/src/assist_tools/mail_people.rs,desktop/src/assist_tools/mail_rules.rs,desktop/src/mail_ask_saved.rs,frame/src/shared/ipc/native-events.ts,frame/src/domain/mail/mail.svelte.ts,frame/src/domain/mail/rules.svelte.ts,frame/src/domain/mail/address-book.svelte.ts,frame/src/domain/mail/tests/
+- read: desktop/src/page_translate.rs,frame/src/app/browser/Shell.svelte,docs/fork-ai-tools.md
+- steps:
+  1. One event to the privileged main window, zephium:mail-lists-changed, payload {list: searches | rules | contacts} and nothing else. Send it after a successful write of mail_saved_searches_add and _remove, mail_rule_add, _change and _delete, mail_contact_save and _remove. Build and type it like zephium:page-translated (T-1423).
+  2. Frame: mail.svelte.ts reads the saved searches again, rules.svelte.ts and address-book.svelte.ts read their list again when they are loaded. Stop listening like the other events do. Text the person is typing in an open editor stays.
+  3. mail_ask_saved.rs: add and remove read and write the list under SAVED_SEARCHES_LOCK in one step, as change_saved in mail_ask_people.rs does.
+  4. Do not change desktop/src/mail.rs.
+  5. Tests in frame/src/domain/mail/tests: after the event a new search is in the list, and the next change by the person keeps it; the same for rules and contacts.
+- accept: A saved search, a rule and a contact made by the AI show at once in the open window and stay after the person changes the list.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/mail
+- final: Goes from the native part to three lists of the interface.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
