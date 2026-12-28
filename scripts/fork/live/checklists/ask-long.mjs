@@ -203,7 +203,6 @@ export const checks = [
       const id = await ask(ui, `Which mails are in my mail folder "${B}"? Then look into "${A}" too, and compare both.`);
       // The first look at mail asks once: answer it, then close.
       await follow(ui, id, { until: (r) => cards(r).some((c) => c.tool.state === "done") });
-      const open = await dot(ui);
       await show(ui, false);
       await waitDot(ui, "running", 5_000).catch(() => note("answer was faster than the dot"));
       const busy = await dot(ui);
@@ -214,7 +213,11 @@ export const checks = [
       const ready = await dot(ui);
       await show(ui, true);
       await waitDot(ui, null, 5_000);
-      must(open.box === busy.box && busy.box === ready.box, "the button moved");
+      await show(ui, false);
+      // Closed with a dot and closed without one: the open panel has its own layout.
+      const plain = await dot(ui);
+      must(plain.state === null, "the dot came back");
+      must(plain.box === busy.box && busy.box === ready.box, "the button moved");
       must(!log.lines(log.mark() - 240_000).some((l) => l.includes(`reply=${id} end cancelled`)), "was cancelled");
     },
   },

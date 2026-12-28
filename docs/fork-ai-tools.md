@@ -140,6 +140,7 @@ after that (T-1384, T-1385, T-1386, T-1421) and still need a try in the installe
 | 7 Embedded frame | no | no | the text of a frame is not read (`SemanticFrameJoin` names one frame); left out on purpose (DEC-144) |
 | 8 Content after 3 s | yes | yes | - |
 | 9 Pop-up | no | no | the link is clicked, the new window cannot be read or used; left out on purpose (DEC-144) |
+| 10 Link in a new tab | yes | no | an outside app is told "Done", but no tab opens (T-1455) |
 
 How the parts that work are used:
 

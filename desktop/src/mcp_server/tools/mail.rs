@@ -30,7 +30,7 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 use zephium_work_composition::page_assist::undo::run_part;
 
 use crate::assist_tools::common::{join_bounded, join_bounded_within, one_line};
-use crate::mail::ask_tools::{ask_accounts, ask_copy, ask_folders, ask_recent, AskFolder};
+use crate::mail::ask_tools::{ask_accounts, ask_copy, ask_folders_counted, ask_recent, AskFolder};
 use crate::mail::{AskHeader, MailErrorV1};
 
 const ACCOUNTS: &str = "mail_accounts";
@@ -346,7 +346,7 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             FOLDERS,
-            "List the folders of one mail account already stored on this computer, one per line as: path | role or - | how many messages, how many unread. Only \"0 messages\" means a folder is empty; \"not counted yet\" means unknown. Use the path with mail_list.",
+            "List the folders of one mail account, one per line as: path | role or - | how many messages, how many unread. Only \"0 messages\" means a folder is empty; \"not counted yet\" means unknown. Use the path with mail_list.",
             json!({
                 "account": {"type": "string", "maxLength": MAX_ACCOUNT}
             }),
@@ -449,7 +449,7 @@ impl AppTools for McpMailTools {
                 ACCOUNTS => accounts_text(&ask_accounts().await.map_err(refusal_of)?),
                 FOLDERS => {
                     let account = parse_folders(&request.args)?;
-                    folders_text(&ask_folders(&account).await.map_err(refusal_of)?)
+                    folders_text(&ask_folders_counted(&account).await.map_err(refusal_of)?)
                 }
                 LIST => {
                     let args = parse_list(&request.args)?;

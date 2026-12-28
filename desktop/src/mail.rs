@@ -1898,6 +1898,75 @@ fn apply_saved_counts(records: &mut [MailFolderRecord], counts: &[mail::FolderCo
     }
 }
 
+/// Writes only how many messages and unread ones a saved folder holds. UIDNEXT
+/// and the rest stay: a refresh compares them to see new mail.
+fn apply_saved_totals(records: &mut [MailFolderRecord], counts: &[mail::FolderCounts]) {
+    for counted in counts {
+        if let Some(record) = records.iter_mut().find(|r| r.path == counted.path) {
+            record.unread = counted.unread;
+            record.total = counted.total;
+        }
+    }
+}
+
+/// Counts `paths` again in the background after messages left or entered them
+/// (T-1454), and the Trash folder too with `trash`. Without this the saved
+/// counts stay old until the next full refresh. Refused like every background
+/// read while a private window is in front or Mail is off.
+fn recount(app: &tauri::AppHandle, account: &Account, mut paths: Vec<String>, trash: bool) {
+    let (app, account) = (app.clone(), account.clone());
+    tauri::async_runtime::spawn(async move {
+        let started = std::time::Instant::now();
+        let admit = || {
+            !shutdown_started(&app)
+                && admission(crate::private_window::private_in_front(), enabled()).is_ok()
+        };
+        let outcome = async {
+            if !admit() {
+                return Ok(false);
+            }
+            if trash {
+                let id = account.id.clone();
+                let saved = db(move |cache| cache.folders(&id)).await?;
+                paths.extend(
+                    saved
+                        .into_iter()
+                        .find(|record| FolderRole::parse(&record.role) == FolderRole::Trash)
+                        .map(|record| record.path),
+                );
+            }
+            paths.sort_unstable();
+            paths.dedup();
+            let counts = runtime().engine.label_counts(&account, &paths).await?;
+            if !admit() {
+                return Ok(false);
+            }
+            let id = account.id.clone();
+            db(move |cache| {
+                let mut records = cache.folders(&id)?;
+                apply_saved_totals(&mut records, &counts);
+                cache.replace_folders(&id, &records)
+            })
+            .await?;
+            Ok::<_, MailError>(true)
+        }
+        .await;
+        log_ms("recount", outcome.is_ok(), started);
+        if outcome == Ok(true) {
+            emit(
+                &app,
+                &MailChanged {
+                    account: account.id.clone(),
+                    kind: MailChangeKindV1::Counts,
+                    folder: None,
+                    unread: 0,
+                    new_messages: 0,
+                },
+            );
+        }
+    });
+}
+
 /// The background read of label counts (T-404): refused while a private
 /// window is in front or Mail is off, before reading and again before saving;
 /// saves the counts and announces them once at the end. The account is always
@@ -4194,6 +4263,44 @@ pub(crate) mod ask_tools {
         outcome.map_err(Into::into)
     }
 
+    /// [`ask_folders`] with the counts the server gives now (T-1454): mail that
+    /// was moved elsewhere is counted too. Nothing is saved or announced. With
+    /// no answer in time, or for a label the listing leaves uncounted, the saved
+    /// counts stay.
+    pub(crate) async fn ask_folders_counted(account: &str) -> Result<Vec<AskFolder>, MailErrorV1> {
+        let mut folders = ask_folders(account).await?;
+        if folders.is_empty() {
+            return Ok(folders);
+        }
+        let _permit = permit()?;
+        let account = load_account(account).await.map_err(MailErrorV1::from)?;
+        let read = tokio::spawn(async move { runtime().engine.folders(&account).await });
+        let live = match tokio::time::timeout(ASK_REFRESH_BOUND, read).await {
+            Ok(Ok(Ok(live))) => live,
+            _ => {
+                log("ask_folders_counted", false);
+                return Ok(folders);
+            }
+        };
+        take_live_counts(&mut folders, &live);
+        log("ask_folders_counted", true);
+        Ok(folders)
+    }
+
+    /// Puts the counts of a fresh listing into the saved folder list.
+    fn take_live_counts(folders: &mut [AskFolder], live: &[mail::Folder]) {
+        for folder in folders {
+            if let Some(now) = live
+                .iter()
+                .find(|now| now.counts_known && now.path == folder.path)
+            {
+                folder.total = Some(now.total);
+                folder.unread = Some(now.unread);
+                folder.counts_known = true;
+            }
+        }
+    }
+
     /// The account, folder and page size of `ask_recent`, checked before the
     /// cache is read. The size is clamped to 1..=50.
     fn recent_args(account: &str, folder: &str, limit: usize) -> Result<u32, MailError> {
@@ -4477,6 +4584,7 @@ pub(crate) mod ask_tools {
                     let (id, path, gone) = (account.id.clone(), folder.to_owned(), uids.to_vec());
                     let _ = db(move |cache| cache.remove_messages(&id, &path, &gone)).await;
                     announce_removed(app, &account.id, folder);
+                    recount(app, &account, vec![folder.to_owned()], false);
                     Ok(None)
                 }
             }
@@ -4623,6 +4731,12 @@ pub(crate) mod ask_tools {
         let (id, path, gone) = (account.id.clone(), folder.to_owned(), uids.to_vec());
         let _ = db(move |cache| cache.remove_messages(&id, &path, &gone)).await;
         announce_removed(app, &account.id, folder);
+        recount(
+            app,
+            account,
+            vec![folder.to_owned(), destination.to_owned()],
+            false,
+        );
         Ok(())
     }
 
@@ -5230,6 +5344,39 @@ pub(crate) mod ask_tools {
             let counted = ask_folder_of(&record, &std::collections::HashSet::new());
             assert_eq!((counted.total, counted.unread), (Some(6), Some(2)));
             assert!(counted.counts_known);
+        }
+
+        #[test]
+        fn a_fresh_listing_replaces_old_counts_and_an_uncounted_label_keeps_them() {
+            let saved = |path: &str| AskFolder {
+                path: path.into(),
+                role: None,
+                total: Some(0),
+                unread: Some(0),
+                counts_known: true,
+            };
+            let live = |path: &str, counts_known: bool| mail::Folder {
+                path: path.into(),
+                name: path.into(),
+                delimiter: None,
+                role: FolderRole::Other,
+                unread: 1,
+                total: 16,
+                uid_validity: None,
+                uid_next: None,
+                highest_modseq: None,
+                special_use: false,
+                selectable: true,
+                counts_known,
+            };
+            let mut folders = [saved("Moved here"), saved("Label"), saved("Gone")];
+            take_live_counts(
+                &mut folders,
+                &[live("Moved here", true), live("Label", false)],
+            );
+            assert_eq!((folders[0].total, folders[0].unread), (Some(16), Some(1)));
+            assert_eq!(folders[1], saved("Label"));
+            assert_eq!(folders[2], saved("Gone"));
         }
 
         #[tokio::test]
@@ -6116,6 +6263,7 @@ pub(crate) async fn mail_move(
         let (id, path, gone) = (account.id.clone(), folder.clone(), uids);
         let _ = db(move |cache| cache.remove_messages(&id, &path, &gone)).await;
         announce_removed(&app, &account.id, &folder);
+        recount(&app, &account, vec![folder, destination], false);
         Ok::<_, MailError>(())
     }
     .await;
@@ -6429,6 +6577,7 @@ pub(crate) async fn mail_delete(
         let (id, path, gone) = (account.id.clone(), folder.clone(), uids);
         let _ = db(move |cache| cache.remove_messages(&id, &path, &gone)).await;
         announce_removed(&app, &account.id, &folder);
+        recount(&app, &account, vec![folder], true);
         Ok::<_, MailError>(())
     }
     .await;
@@ -7410,6 +7559,23 @@ mod tests {
         let dto = folder_out(&live[1]);
         assert!(!dto.counts_known);
         assert!(folder_out(&live[0]).counts_known);
+    }
+
+    #[test]
+    fn a_recount_after_a_move_never_hides_new_mail() {
+        let mut records = [record("INBOX", 10, 1, 9), record("Label/a", 7, 2, 6)];
+        // The server already has a mail (UIDNEXT 13) nobody was told about.
+        apply_saved_totals(
+            &mut records,
+            &[counted("INBOX", 2, 12), counted("Label/gone", 1, 1)],
+        );
+        assert_eq!((records[0].unread, records[0].total), (2, 12));
+        assert_eq!((records[1].unread, records[1].total), (2, 6));
+        // The next refresh still sees it as new.
+        assert_eq!(
+            classify(&records, &[folder("INBOX", 13, 2, 12)]),
+            Some((MailChangeKindV1::NewMail, "INBOX".into(), 2, 3))
+        );
     }
 
     #[test]
