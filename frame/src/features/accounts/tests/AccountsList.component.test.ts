@@ -143,6 +143,16 @@ test("shows an Android-style plain list with Add account at the end; switches li
   await expect.element(page.getByRole("switch", { name: "Calendar" })).toBeDisabled();
 });
 
+test("the rows are separated by a thin line, not a gap: the second row has a 1px top border", async () => {
+  everything();
+  render(AccountsList);
+  await expect.element(page.getByText("me@gmail.com")).toBeVisible();
+  const rows = accountRows();
+  expect(getComputedStyle(rows[1]!).borderTopWidth).toBe("1px");
+  expect(getComputedStyle(rows[1]!).borderTopStyle).toBe("solid");
+  expect(getComputedStyle(rows[0]!).borderTopWidth).toBe("0px");
+});
+
 test("an empty list shows only the Add account row, and clicking it opens the form with Cancel", async () => {
   native.mailAccounts.mockResolvedValue(ok([]));
   native.calendarAccounts.mockResolvedValue(ok([]));

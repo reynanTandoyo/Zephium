@@ -1,7 +1,8 @@
 <!--
-  Settings > Accounts (T-234, T-247): Android-style account list — one plain
-  row per account (provider mark, address, provider/type line) with an "Add
-  account" row with a plus at the end, even when the list is empty. Clicking an
+  Settings > Accounts (T-234, T-247): Android-style account list — one shared
+  account row per account (T-1523, T-1524: provider mark, address, provider/type
+  line) with a thin line between the rows and an "Add account" row with a plus at
+  the end, even when the list is empty. Clicking an
   account opens its detail view (per-account Mail/Calendar switches and Remove)
   inside the same container; clicking "Add account" opens the shared form with
   Cancel/Back returning to the list. An account with a sign-in has the shared
@@ -10,14 +11,7 @@
 -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import {
-    Add01Icon,
-    Alert02Icon,
-    ArrowLeft02Icon,
-    ArrowRight01Icon,
-    Calendar01Icon,
-    Mail01Icon,
-  } from "@hugeicons/core-free-icons";
+  import { Alert02Icon, ArrowLeft02Icon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import { AccountDirectory, canAddCalendar, canAddMail } from "$domain/accounts";
   import type { AccountEntry, EntryKind } from "$domain/accounts";
@@ -28,7 +22,10 @@
   import Switch from "$shared/ui/Switch";
   import { tooltip } from "$shared/ui/Tooltip";
   import { faultText } from "../lib/text";
+  import AccountMark from "./AccountMark.svelte";
+  import AccountRow from "./AccountRow.svelte";
   import AddAccountForm from "./AddAccountForm.svelte";
+  import AddAccountRow from "./AddAccountRow.svelte";
   import SignInAgain from "./SignInAgain.svelte";
 
   let {
@@ -76,6 +73,12 @@
             : m.accounts_kind_feed();
 
   const rowTitle = (entry: AccountEntry) => entry.address || entry.name;
+
+  /** The line under the address, in the list row and in the detail head alike. */
+  const rowMeta = (entry: AccountEntry) =>
+    entry.address && entry.name !== entry.address
+      ? `${entry.name} · ${kindLabel(entry.kind)}`
+      : kindLabel(entry.kind);
 
   /** A subscription has no sign-in; every other account does. */
   const hasSignIn = (entry: AccountEntry) => entry.kind !== "feed";
@@ -162,42 +165,6 @@
   const fault = $derived(directory.changeFault ?? directory.mailFault ?? directory.calendarFault);
 </script>
 
-{#snippet providerMark(kind: EntryKind)}
-  <span class="mark" data-kind={kind} aria-hidden="true">
-    {#if kind === "google"}
-      <svg viewBox="0 0 24 24" width="20" height="20" focusable="false">
-        <path
-          fill="#4285F4"
-          d="M21.8 12.23c0-.68-.06-1.36-.18-2.02H12v3.83h5.5a4.7 4.7 0 0 1-2.04 3.08v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.45Z"
-        />
-        <path
-          fill="#34A853"
-          d="M12 22c2.76 0 5.08-.91 6.77-2.47l-3.3-2.56c-.92.62-2.09.98-3.47.98-2.67 0-4.93-1.8-5.74-4.22H2.85v2.64A10.22 10.22 0 0 0 12 22Z"
-        />
-        <path
-          fill="#FBBC05"
-          d="M6.26 13.73a6.14 6.14 0 0 1 0-3.46V7.63H2.85a10.22 10.22 0 0 0 0 8.74l3.41-2.64Z"
-        />
-        <path
-          fill="#EA4335"
-          d="M12 6.05c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.07 2.99 14.76 2 12 2a10.22 10.22 0 0 0-9.15 5.63l3.41 2.64C7.07 7.85 9.33 6.05 12 6.05Z"
-        />
-      </svg>
-    {:else if kind === "microsoft"}
-      <svg viewBox="0 0 24 24" width="18" height="18" focusable="false">
-        <rect x="2" y="2" width="9.2" height="9.2" fill="#F25022" />
-        <rect x="12.8" y="2" width="9.2" height="9.2" fill="#7FBA00" />
-        <rect x="2" y="12.8" width="9.2" height="9.2" fill="#00A4EF" />
-        <rect x="12.8" y="12.8" width="9.2" height="9.2" fill="#FFB900" />
-      </svg>
-    {:else if kind === "imap"}
-      <Icon icon={Mail01Icon} size={18} />
-    {:else}
-      <Icon icon={Calendar01Icon} size={18} />
-    {/if}
-  </span>
-{/snippet}
-
 <div class="accounts" bind:this={root}>
   {#if adding}
     <AddAccountForm
@@ -226,14 +193,10 @@
         </Button>
       </div>
       <div class="detail-head">
-        {@render providerMark(selectedEntry.kind)}
+        <AccountMark kind={selectedEntry.kind} />
         <div class="who">
           <strong>{rowTitle(selectedEntry)}</strong>
-          <span class="meta">
-            {selectedEntry.address && selectedEntry.name !== selectedEntry.address
-              ? `${selectedEntry.name} · ${kindLabel(selectedEntry.kind)}`
-              : kindLabel(selectedEntry.kind)}
-          </span>
+          <span class="meta">{rowMeta(selectedEntry)}</span>
         </div>
       </div>
       <div class="detail-body">
@@ -326,51 +289,35 @@
     <ul class="list">
       {#each directory.entries as entry (entry.key)}
         {@const signInFailed = hasSignIn(entry) && directory.signInFailed(entry)}
-        <li class="entry" data-kind={entry.kind}>
+        {#snippet signInMark()}
           <button
             type="button"
-            class="row-button"
-            class:marked={signInFailed}
+            class="sign-in-mark"
+            aria-label={`${rowTitle(entry)}: ${m.accounts_sign_in_failed()}`}
+            use:tooltip={{ label: m.accounts_sign_in_failed() }}
             disabled={directory.changing}
-            onclick={() => openDetail(entry)}
+            onclick={() => void openSignIn(entry)}
           >
-            {@render providerMark(entry.kind)}
-            <span class="who">
-              <strong>{rowTitle(entry)}</strong>
-              <span class="meta">{kindLabel(entry.kind)}</span>
-            </span>
-            <span class="chevron" aria-hidden="true">
-              <Icon icon={ArrowRight01Icon} size={16} />
-            </span>
+            <Icon icon={Alert02Icon} size={16} />
           </button>
-          {#if signInFailed}
-            <button
-              type="button"
-              class="sign-in-mark"
-              aria-label={`${rowTitle(entry)}: ${m.accounts_sign_in_failed()}`}
-              use:tooltip={{ label: m.accounts_sign_in_failed() }}
-              disabled={directory.changing}
-              onclick={() => void openSignIn(entry)}
-            >
-              <Icon icon={Alert02Icon} size={16} />
-            </button>
-          {/if}
+        {/snippet}
+        <li class="entry" data-kind={entry.kind}>
+          <AccountRow
+            kind={entry.kind}
+            title={rowTitle(entry)}
+            meta={rowMeta(entry)}
+            disabled={directory.changing}
+            onselect={() => openDetail(entry)}
+            aside={signInFailed ? signInMark : undefined}
+          />
         </li>
       {/each}
       <li class="entry add-entry">
-        <button
-          type="button"
-          class="row-button add-row"
+        <AddAccountRow
+          label={m.accounts_add()}
           disabled={directory.changing}
           onclick={() => (adding = { focus: "any" })}
-        >
-          <span class="mark add-mark" aria-hidden="true">
-            <Icon icon={Add01Icon} size={18} />
-          </span>
-          <span class="who">
-            <strong>{m.accounts_add()}</strong>
-          </span>
-        </button>
+        />
       </li>
     </ul>
     <!-- Always there, so a message arriving never moves what follows. -->
@@ -392,63 +339,28 @@
 
   .list {
     display: grid;
-    gap: 2px;
+    gap: 0;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .entry {
-    position: relative;
     min-inline-size: 0;
   }
 
-  .row-button {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    inline-size: 100%;
-    box-sizing: border-box;
-    min-block-size: 56px;
-    padding: 8px 12px;
-    border: 0;
-    border-radius: var(--radius-row);
-    background: transparent;
-    color: var(--color-text);
-    text-align: start;
-    cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-out);
+  /* A thin line between the rows, not a gap. */
+  .list > li + li {
+    border-block-start: 1px solid var(--color-border);
   }
 
-  .row-button:focus-visible {
-    outline: 2px solid var(--color-ring);
-    outline-offset: -2px;
-  }
-
-  .row-button:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
-  .row-button:hover:not(:disabled) {
-    background: var(--color-fill);
-  }
-
-  /* Room for the warning mark, which lies beside the chevron. */
-  .row-button.marked {
-    padding-inline-end: 72px;
-  }
-
+  /* Beside the account row's chevron, in the row's aside slot. */
   .sign-in-mark {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 36px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     inline-size: 28px;
     block-size: 28px;
-    margin-block: auto;
     padding: 0;
     border: 0;
     border-radius: var(--radius-control-compact);
@@ -464,23 +376,6 @@
 
   .sign-in-mark:hover:not(:disabled) {
     background: var(--color-fill);
-  }
-
-  .mark {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    inline-size: 32px;
-    block-size: 32px;
-    border-radius: 999px;
-    background: var(--color-fill);
-    color: var(--color-text);
-  }
-
-  .add-mark {
-    background: transparent;
-    color: var(--color-muted);
   }
 
   .who {
@@ -503,17 +398,6 @@
     font-size: var(--text-label);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .chevron {
-    display: inline-flex;
-    flex: none;
-    color: var(--color-muted);
-  }
-
-  .row-button.marked .chevron {
-    position: absolute;
-    inset-inline-end: 12px;
   }
 
   .detail {
@@ -600,11 +484,5 @@
     color: var(--color-muted);
     font-size: var(--text-label);
     line-height: 1.5;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .row-button {
-      transition: none;
-    }
   }
 </style>
