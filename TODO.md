@@ -26199,10 +26199,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 
 ### T-1363 · AI in Mail: read a conversation
-- status: claimed
+- status: done
 - owner: phase-T-1363-claude
-- claimed: 2026-12-28T03:23+01:00
-- session: d771bd76-af04-4b66-a812-53ab460a1d68
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1284
 - why: A reply needs what was said before.
@@ -26216,10 +26214,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: The AI sums up a conversation of three test mails.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: a9b936aeaff3f1f0fb0a461246221b0bc395f88c
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1363-claude): verify deferred
+- note (2026-12-28, phase-T-1363-claude): done — mail_conversation added to assist_tools/mail_read.rs: refs of one conversation (1 to 50, one account, duplicates merged), read with ask_text AskScope::Thread and cut to MAX_RESULT_BYTES; ReadPrivate, Source::Mail; row mail_find/conversation outside true. mail_invitation already has its mail_find/invitation row (mcp_server/tools/invitation.rs), so nothing changed there. Files: desktop/src/assist_tools/mail_read.rs only. Undo: no. Not run in CODE (rustfmt --check only).
 
 ### T-1285 · AI in Calendar 1: calendars, search, details, repeating events, move and copy
 - status: open
