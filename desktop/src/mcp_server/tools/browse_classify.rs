@@ -421,6 +421,35 @@ mod tests {
     }
 
     #[test]
+    fn a_key_passes_the_same_checks_as_a_click() {
+        let signs_in = page(&[
+            (Role::Field(FieldKind::Email), "Email"),
+            (Role::Field(FieldKind::Password), "Password"),
+        ]);
+        let pays = page(&[(Role::Field(FieldKind::Card), ""), (Role::Slider, "Tip")]);
+        let form = page(&[
+            (Role::Field(FieldKind::Text), "Name"),
+            (Role::Slider, "Volume"),
+            (Role::Button, "Save"),
+        ]);
+        for (readout, target, expected) in [
+            (&signs_in, 1, ActClass::Outward(Reason::SignIn)),
+            (&pays, 2, ActClass::PaymentPage),
+            (&form, 2, ActClass::Plain),
+        ] {
+            assert_eq!(
+                classify(readout, Embedded::None, target, Verb::Press),
+                expected
+            );
+        }
+        // Return is a submit, never a plain key.
+        assert_eq!(
+            classify(&form, Embedded::None, 1, Verb::Submit),
+            ActClass::Outward(Reason::Submit)
+        );
+    }
+
+    #[test]
     fn a_plain_link_or_button_is_plain() {
         assert_eq!(click(LINK, "Opening hours"), ActClass::Plain);
         assert_eq!(click(Role::Button, "Show more"), ActClass::Plain);

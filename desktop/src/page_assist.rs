@@ -537,6 +537,7 @@ mod product {
                         Engine::Field(Field::Password) => Role::Field(FieldKind::Password),
                         Engine::Checkbox { checked } => Role::Checkbox { checked },
                         Engine::Select => Role::Select,
+                        Engine::Slider => Role::Slider,
                         Engine::Other => Role::Other,
                     },
                     href: passage

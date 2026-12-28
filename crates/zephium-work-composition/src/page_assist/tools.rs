@@ -132,7 +132,7 @@ pub fn definitions() -> Vec<WorkModelTool> {
         ),
         tool(
             "act",
-            "Runs small steps on one page, in order. Verbs: click, fill, select, check, uncheck, scroll, expand, open, submit (press Return in a field, as a search box needs after fill). fill and select take a value. scroll takes a passage, or up or down.",
+            "Runs small steps on one page, in order. Verbs: click, fill, select, check, uncheck, scroll, expand, open, submit (press Return in a field, as a search box needs after fill), press (one key: enter, escape, up, down, left, right, home, end, page_up, page_down), set (a date such as 2027-01-15, a time such as 09:30 or a number in a field). fill, select, press and set take a value. A slider takes only press; read the page again to see whether it moved. scroll takes a passage, or up or down.",
             json!({
                 "type": "object",
                 "properties": {
@@ -142,7 +142,7 @@ pub fn definitions() -> Vec<WorkModelTool> {
                         "items": {
                             "type": "object",
                             "properties": {
-                                "verb": {"type": "string", "enum": ["click", "fill", "select", "check", "uncheck", "scroll", "expand", "open", "submit"]},
+                                "verb": {"type": "string", "enum": ["click", "fill", "select", "check", "uncheck", "scroll", "expand", "open", "submit", "press", "set"]},
                                 "ref": {"type": "string", "description": "The control's passage, such as a7; up or down for a scroll."},
                                 "value": {"type": "string"}
                             },
@@ -391,6 +391,18 @@ mod tests {
             ),
             None
         );
+        for step in [
+            json!({"verb": "press", "ref": "a1", "value": "f5"}),
+            json!({"verb": "set", "ref": "a1", "value": "soon"}),
+        ] {
+            assert_eq!(parse("act", &json!({"steps": [step]})), None);
+        }
+        for step in [
+            json!({"verb": "press", "ref": "a1", "value": "right"}),
+            json!({"verb": "set", "ref": "a1", "value": "2027-01-15"}),
+        ] {
+            assert!(parse("act", &json!({"steps": [step]})).is_some());
+        }
         let nine: Vec<Value> = (0..9)
             .map(|_| json!({"verb": "click", "ref": "a1"}))
             .collect();

@@ -1908,6 +1908,16 @@ fn admissible(record: &ReadRecord, step: &StepRequest) -> Result<(), StepFailure
         (Verb::Fill, _) => false,
         (Verb::Submit, Role::Field(_)) => true,
         (Verb::Submit, _) => false,
+        (
+            Verb::Press,
+            Role::Field(_)
+            | Role::Select
+            | Role::Slider
+            | Role::Button
+            | Role::Checkbox { .. }
+            | Role::Other,
+        ) => true,
+        (Verb::Press, _) => false,
         (Verb::Open, Role::Link { same_site }) => same_site,
         (Verb::Open, _) => false,
         (Verb::Select, Role::Select) => true,
@@ -2065,6 +2075,8 @@ fn planned_label(step: &Step, record: &ReadRecord) -> String {
         (Verb::Select, Some(name), Some(value)) => {
             format!("Choose {} in {}", quoted(value), quoted(name))
         }
+        (Verb::Press, Some(name), Some(key)) => format!("Press {key} in {}", quoted(name)),
+        (Verb::Press, None, Some(key)) => format!("Press {key}"),
         (Verb::Submit, Some(name), _) => format!("Press Return in {}", quoted(name)),
         (Verb::Submit, None, _) => "Press Return".to_owned(),
         (Verb::Scroll, None, _) => match step.direction {
@@ -2082,6 +2094,7 @@ fn planned_label(step: &Step, record: &ReadRecord) -> String {
                 Verb::Expand => "Expand",
                 Verb::Open => "Open",
                 Verb::Submit => "Press Return",
+                Verb::Press => "Press a key",
             };
             match name {
                 Some(name) => format!("{word} {}", quoted(name)),

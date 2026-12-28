@@ -1,5 +1,5 @@
 //! Browsing tools for outside AI apps in their own visible agent tab (T-1090):
-//! open, read, scroll, click, type and select. There is no tab argument: a
+//! open, read, scroll, click, type, select and press. There is no tab argument: a
 //! call always works on the tab `agent_tab` holds for the app, and ends when
 //! the person stops that tab. Steps go through the page port of the Ask
 //! service, which judges each one against the exact read its ref came from.
@@ -27,7 +27,7 @@ use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
     ToolRequest, ToolSpec,
 };
-use zephium_work_composition::page_assist::core::actions::{Direction, Verb};
+use zephium_work_composition::page_assist::core::actions::{press, Direction, Key, Verb};
 use zephium_work_composition::page_assist::port::{
     BoxFuture, FieldKind, PagePort, Passage, ReadFailure, Readout, Role, StepEffect, StepFailure,
     StepRequest, TabFacts,
@@ -47,6 +47,8 @@ const SELECT: &str = "browse_select";
 const MAX_URL_CHARS: usize = 8192;
 const MAX_REF_CHARS: usize = 6;
 const MAX_TEXT_CHARS: usize = 2000;
+/// Longest name of a key, in characters.
+const MAX_KEY_CHARS: usize = 16;
 const MAX_OPTION_CHARS: usize = 200;
 /// Most screens one scroll call moves.
 const MAX_SCROLL: u64 = 10;
@@ -249,7 +251,12 @@ static LAST: LazyLock<Mutex<HashMap<String, LastRead>>> = LazyLock::new(Mutex::d
 fn actionable(role: Role) -> bool {
     matches!(
         role,
-        Role::Link { .. } | Role::Button | Role::Field(_) | Role::Checkbox { .. } | Role::Select
+        Role::Link { .. }
+            | Role::Button
+            | Role::Field(_)
+            | Role::Checkbox { .. }
+            | Role::Select
+            | Role::Slider
     )
 }
 
@@ -280,7 +287,7 @@ fn parse(name: &str, args: &Value) -> Result<Call, ToolRefusal> {
         READ => &[],
         SCROLL => &["direction", "amount"],
         CLICK => &["ref"],
-        TYPE => &["ref", "text"],
+        TYPE => &["ref", "text", "key"],
         SELECT => &["ref", "option"],
         _ => return Err(ToolRefusal::NotFound),
     };
@@ -315,6 +322,21 @@ fn parse(name: &str, args: &Value) -> Result<Call, ToolRefusal> {
             .map(|amount| Call::Scroll { direction, amount })
         }
         CLICK => act(Verb::Click, None),
+        // A key in place of text.
+        TYPE if args.get("key").is_some() => {
+            if args.get("text").is_some() {
+                return Err(ToolRefusal::Invalid);
+            }
+            let key = str_arg(args, "key", MAX_KEY_CHARS);
+            match (key.as_deref().and_then(press), act(Verb::Press, None)) {
+                (Some((verb, key)), Some(Call::Act(step))) => Some(Call::Act(Act {
+                    verb,
+                    value: key.map(str::to_owned),
+                    ..step
+                })),
+                _ => None,
+            }
+        }
         TYPE => act(Verb::Fill, Some(("text", MAX_TEXT_CHARS))),
         _ => act(Verb::Select, Some(("option", MAX_OPTION_CHARS))),
     }
@@ -332,11 +354,16 @@ fn admit(last: Option<&LastRead>, tab: &str, epoch: u64, act: &Act) -> Result<St
         return Err(Stop::Protected);
     }
     let fits = match act.verb {
-        Verb::Click => !matches!(element.role, Role::Field(_)) && !element.opaque_link,
+        Verb::Click => {
+            !matches!(element.role, Role::Field(_) | Role::Slider) && !element.opaque_link
+        }
         // A search box with suggestions reads as a select; the page rules
         // tell it from a plain drop-down.
         Verb::Fill => matches!(element.role, Role::Field(_) | Role::Select),
         Verb::Select => element.role == Role::Select,
+        // Return where it submits; a button or link is clicked instead.
+        Verb::Submit => matches!(element.role, Role::Field(_) | Role::Select),
+        Verb::Press => !matches!(element.role, Role::Link { .. }),
         _ => false,
     };
     if !fits {
@@ -422,7 +449,7 @@ fn weigh(
 }
 
 /// The element a step acts on, in the page's words, and the option it
-/// chooses. Text to type is left out.
+/// chooses or the key it presses. Text to type is left out.
 fn action_text(seen: &Readout, act: &Act) -> String {
     let name = seen
         .passages
@@ -432,7 +459,10 @@ fn action_text(seen: &Readout, act: &Act) -> String {
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "(no name)".to_owned());
     match (&act.value, act.verb) {
-        (Some(option), Verb::Select) => one_line(&format!("{option} ({name})"), ACTION_CHARS),
+        (_, Verb::Submit) => one_line(&format!("enter ({name})"), ACTION_CHARS),
+        (Some(option), Verb::Select | Verb::Press) => {
+            one_line(&format!("{option} ({name})"), ACTION_CHARS)
+        }
         _ => name,
     }
 }
@@ -759,13 +789,17 @@ fn describe(call: &Call, host: &str) -> ToolPreview {
         Call::Act(Act {
             verb: Verb::Fill, ..
         }) => "Type in the app's tab",
+        Call::Act(Act {
+            verb: Verb::Submit | Verb::Press,
+            ..
+        }) => "Press a key in the app's tab",
         Call::Act(_) => "Choose an option in the app's tab",
     };
     ToolPreview {
         label: label.to_owned(),
         rows: vec![("Site".to_owned(), one_line(host, HOST_CHARS))],
         body: None,
-        // Opening a page and each click, typing or choice changes something; a
+        // Opening a page and each click, typing, choice or key changes something; a
         // read and a scroll do not.
         items: u32::from(matches!(call, Call::Open { .. } | Call::Act(_))),
     }
@@ -809,6 +843,13 @@ fn spec(name: &str, description: &str, properties: Value, required: Value, risk:
         source: Source::Browser,
         risk,
     }
+}
+
+/// The keys `browse_type` presses.
+fn key_names() -> Vec<&'static str> {
+    std::iter::once("enter")
+        .chain(Key::ALL.into_iter().map(Key::name))
+        .collect()
 }
 
 fn tool_specs() -> Vec<ToolSpec> {
@@ -867,13 +908,16 @@ something waits for the person's approval. Payment pages are left to the person.
         ),
         spec(
             TYPE,
-            "Replace the text of a field of the page in your tab. Zephium never types passwords, \
+            "Replace the text of a field of the page in your tab, or press one key in a field, list, \
+menu or slider: give text or key. A date field takes 2027-01-15, a time field 09:30. Enter submits \
+and may wait for the person's approval. Some sliders ignore keys. Zephium never types passwords, \
 card numbers or codes. If the call is not valid for another field, the page changed; read it again.",
             json!({
                 "ref": reference,
-                "text": {"type": "string", "maxLength": MAX_TEXT_CHARS}
+                "text": {"type": "string", "maxLength": MAX_TEXT_CHARS},
+                "key": {"type": "string", "enum": key_names()}
             }),
-            json!(["ref", "text"]),
+            json!(["ref"]),
             Risk::Change,
         ),
         spec(
@@ -1135,6 +1179,10 @@ mod tests {
             (TYPE, json!({"ref": "e1", "text": "x".repeat(2001)})),
             (SELECT, json!({"ref": "e1", "option": "x".repeat(201)})),
             (SELECT, json!({"ref": "e1", "option": ""})),
+            (TYPE, json!({"ref": "e1", "text": "x", "key": "down"})),
+            (TYPE, json!({"key": "enter"})),
+            (TYPE, json!({"ref": "e1", "key": "delete"})),
+            (TYPE, json!({"ref": "e1", "key": "ctrl+a"})),
         ] {
             assert_eq!(parse(name, &args), Err(ToolRefusal::Invalid), "{name}");
         }
@@ -1172,6 +1220,21 @@ mod tests {
     }
 
     #[test]
+    fn every_offered_key_is_taken_and_enter_is_a_submit() {
+        for name in key_names() {
+            let Ok(Call::Act(act)) = parse(TYPE, &json!({"ref": "e4", "key": name})) else {
+                panic!("{name}")
+            };
+            let expected = if name == "enter" {
+                (Verb::Submit, None)
+            } else {
+                (Verb::Press, Some(name))
+            };
+            assert_eq!((act.verb, act.value.as_deref()), expected);
+        }
+    }
+
+    #[test]
     fn a_ref_has_one_spelling() {
         assert_eq!(parse_ref("e12"), Some(12));
         assert_eq!(parse_ref("e65535"), Some(65535));
@@ -1185,7 +1248,13 @@ mod tests {
     #[test]
     fn protected_fields_are_refused_for_every_step() {
         for target in [5, 6, 7] {
-            for verb in [Verb::Fill, Verb::Click, Verb::Select] {
+            for verb in [
+                Verb::Fill,
+                Verb::Click,
+                Verb::Select,
+                Verb::Press,
+                Verb::Submit,
+            ] {
                 assert_eq!(admitted(verb, target), Err(Stop::Protected), "{target}");
             }
         }
@@ -1271,6 +1340,9 @@ mod tests {
             (Verb::Fill, 4),
             (Verb::Fill, 8),
             (Verb::Select, 8),
+            (Verb::Submit, 4),
+            (Verb::Press, 4),
+            (Verb::Press, 8),
         ] {
             assert!(admitted(verb, target).is_ok(), "{verb:?} {target}");
         }
@@ -1279,7 +1351,9 @@ mod tests {
             (Verb::Click, 10),
             (Verb::Fill, 2),
             (Verb::Select, 4),
-            (Verb::Submit, 4),
+            (Verb::Submit, 2),
+            (Verb::Submit, 3),
+            (Verb::Press, 3),
         ] {
             assert_eq!(admitted(verb, target), Err(Stop::Unsuitable), "{verb:?}");
         }
@@ -1369,6 +1443,7 @@ e10 [link: Write to us]"
             (CLICK, json!({"ref": "e4"})),
             (TYPE, json!({"ref": "e4", "text": "x"})),
             (SELECT, json!({"ref": "e4", "option": "Red"})),
+            (TYPE, json!({"ref": "e4", "key": "down"})),
             (READ, json!({})),
             (SCROLL, json!({"direction": "down"})),
         ] {

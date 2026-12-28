@@ -95,6 +95,8 @@ pub enum Role {
     },
     /// A drop-down or list box.
     Select,
+    /// A slider; it takes keys only.
+    Slider,
     /// Anything else readable.
     Other,
 }

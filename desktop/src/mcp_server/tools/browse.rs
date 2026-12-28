@@ -118,6 +118,7 @@ pub(super) fn passage_line(passage: &Passage) -> Option<String> {
         Role::Field(kind) => Some(format!("[field: {} ({})]", named(&text), kind_name(kind))),
         Role::Button => Some(format!("[button: {}]", named(&text))),
         Role::Select => Some(format!("[select: {}]", named(&text))),
+        Role::Slider => Some(format!("[slider: {}]", named(&text))),
         Role::Checkbox { checked } => Some(format!(
             "[checkbox: {} ({})]",
             named(&text),

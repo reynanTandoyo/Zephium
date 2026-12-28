@@ -312,6 +312,7 @@ fn collect_blocks(passages: &[PagePassage], max_region: u8) -> Vec<ReaderBlockV1
             | PageRole::Field(_)
             | PageRole::Checkbox { .. }
             | PageRole::Select
+            | PageRole::Slider
             | PageRole::Other => continue,
         };
         if text == last_text {

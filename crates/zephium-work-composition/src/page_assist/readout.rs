@@ -39,6 +39,7 @@ fn kind(role: Role) -> &'static str {
         Role::Checkbox { checked: true } => "checkbox:on",
         Role::Checkbox { checked: false } => "checkbox:off",
         Role::Select => "select",
+        Role::Slider => "slider",
         Role::Other => "other",
     }
 }
@@ -47,7 +48,7 @@ fn kind(role: Role) -> &'static str {
 fn control(role: Role) -> bool {
     matches!(
         role,
-        Role::Field(_) | Role::Button | Role::Select | Role::Checkbox { .. }
+        Role::Field(_) | Role::Button | Role::Select | Role::Slider | Role::Checkbox { .. }
     )
 }
 
@@ -117,7 +118,7 @@ fn traits(passages: &[Passage]) -> PageTraits {
         match passage.role {
             Role::ListItem { ordered: true } => traits.steps = traits.steps.saturating_add(1),
             Role::Cell => traits.table_rows = traits.table_rows.saturating_add(1),
-            Role::Field(_) | Role::Select | Role::Checkbox { .. } => {
+            Role::Field(_) | Role::Select | Role::Slider | Role::Checkbox { .. } => {
                 traits.fields = traits.fields.saturating_add(1);
             }
             Role::Heading(_) => headings += 1,

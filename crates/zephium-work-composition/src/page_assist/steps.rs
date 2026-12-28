@@ -13,7 +13,7 @@ use zephium_agentic::{
     SemanticWaitCondition,
 };
 use zephium_ipc::page_assist::WorkConfirmCategoryV1;
-use zephium_page_assist::actions::{Direction, Verb};
+use zephium_page_assist::actions::{Direction, Key, Verb};
 
 use super::port::{ResolvedStep, StepEffect, StepFailure, StepRequest};
 use crate::open_objective::site_work::{classify, Consequence, SiteEffect};
@@ -27,6 +27,20 @@ pub struct PlannedStep {
     pub resolved: ResolvedStep,
     /// The closed action the engine prepares against the page as it is.
     pub proposal: SemanticActionProposal,
+}
+
+fn press_key(key: Key) -> SemanticPressKey {
+    match key {
+        Key::Escape => SemanticPressKey::Escape,
+        Key::Up => SemanticPressKey::ArrowUp,
+        Key::Down => SemanticPressKey::ArrowDown,
+        Key::Left => SemanticPressKey::ArrowLeft,
+        Key::Right => SemanticPressKey::ArrowRight,
+        Key::Home => SemanticPressKey::Home,
+        Key::End => SemanticPressKey::End,
+        Key::PageUp => SemanticPressKey::PageUp,
+        Key::PageDown => SemanticPressKey::PageDown,
+    }
 }
 
 fn category(consequence: Consequence) -> WorkConfirmCategoryV1 {
@@ -253,6 +267,22 @@ pub fn plan(
                 format!("Press Return in \"{label}\""),
             )
         }
+        Verb::Press => {
+            let key = step
+                .value
+                .as_deref()
+                .and_then(Key::parse)
+                .ok_or(StepFailure::Unsuitable)?;
+            (
+                SemanticActionIntent::Press {
+                    target,
+                    key: press_key(key),
+                },
+                SemanticActionKind::Press,
+                SemanticVerification::PageChanged,
+                format!("Press {} in \"{label}\"", key.name()),
+            )
+        }
         Verb::Select if matches!(role, SemanticRole::Combobox | SemanticRole::Listbox) => {
             let value = step.value.as_deref().ok_or(StepFailure::Unsuitable)?;
             let choice = option(snapshot, node, value).ok_or(StepFailure::Unsuitable)?;
@@ -278,7 +308,10 @@ pub fn plan(
         ),
         _ => return Err(StepFailure::Unsuitable),
     };
-    let key = (kind == SemanticActionKind::Press).then_some(SemanticPressKey::Enter);
+    let key = match &intent {
+        SemanticActionIntent::Press { key, .. } => Some(*key),
+        _ => None,
+    };
     let (effect, class) = match classify(kind, key, node, snapshot) {
         SiteEffect::Read => (StepEffect::Read, SemanticEffectClass::Read),
         SiteEffect::Draft => (StepEffect::Draft, SemanticEffectClass::LocalWrite),
@@ -392,7 +425,47 @@ mod tests {
         {"k":2,"p":0,"r":"button","n":"Place order","ak":1,"o":9,"fc":true,"b":{"x":10,"y":10,"w":100,"h":30}},
         {"k":3,"p":0,"r":"password","n":"Password","q":"secret","v":{"k":"redacted"}},
         {"k":4,"p":0,"r":"link","n":"Elsewhere","o":9,"u":"https://other.example.org/"},
-        {"k":5,"p":0,"r":"textbox","n":"Note","s":64,"o":2,"fc":true,"v":{"k":"text","value":""},"b":{"x":10,"y":130,"w":100,"h":30}}"#;
+        {"k":5,"p":0,"r":"textbox","n":"Note","s":64,"o":2,"fc":true,"v":{"k":"text","value":""},"b":{"x":10,"y":130,"w":100,"h":30}},
+        {"k":6,"p":0,"r":"slider","n":"Volume","o":9,"fc":true,"v":{"k":"ordinal","value":10},"b":{"x":10,"y":170,"w":100,"h":30}}"#;
+
+    #[test]
+    fn a_key_is_judged_as_the_key_it_is() {
+        let (observation, frame) = observed(PAGE);
+        let press = |index, verb, value| {
+            plan(
+                &observation,
+                &frame,
+                Some(reference(&observation, index)),
+                &step(verb, value),
+            )
+        };
+        let moved = press(5, Verb::Press, Some("right")).expect("slider");
+        assert_eq!(moved.resolved.label, "Press right in \"Volume\"");
+        assert_eq!(moved.resolved.effect, StepEffect::Draft);
+        assert!(matches!(
+            moved.proposal.intent(),
+            SemanticActionIntent::Press {
+                key: SemanticPressKey::ArrowRight,
+                ..
+            }
+        ));
+        for value in [None, Some("enter"), Some("Delete")] {
+            assert_eq!(
+                press(5, Verb::Press, value).err(),
+                Some(StepFailure::Unsuitable)
+            );
+        }
+        assert_eq!(
+            press(5, Verb::Fill, Some("70")).err(),
+            Some(StepFailure::Unsuitable)
+        );
+        for key in Key::ALL {
+            assert_eq!(
+                press(2, Verb::Press, Some(key.name())).err(),
+                Some(StepFailure::Refused)
+            );
+        }
+    }
 
     #[test]
     fn a_committing_control_waits_for_confirm() {

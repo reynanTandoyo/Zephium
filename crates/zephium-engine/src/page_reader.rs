@@ -116,6 +116,8 @@ pub enum PageRole {
     },
     /// A drop-down or list box.
     Select,
+    /// A slider.
+    Slider,
     /// Anything else.
     Other,
 }
@@ -644,6 +646,21 @@ pub(crate) mod read {
                         None => {}
                     }
                 }
+                (SemanticReadField::OrdinalValue, SemanticReadContent::Ordinal(at))
+                    if role == PageRole::Slider =>
+                {
+                    let value = Some(at.to_string());
+                    match previous {
+                        Some(previous) => previous.value = value,
+                        None => passages.push((
+                            PagePassage {
+                                value,
+                                ..unnamed(fragment.id().get(), role, fragment.region())
+                            },
+                            reference,
+                        )),
+                    }
+                }
                 (SemanticReadField::OrdinalValue, _)
                     if previous.is_none() && role == PageRole::Select =>
                 {
@@ -703,6 +720,7 @@ pub(crate) mod read {
                 checked: node.states().contains(SemanticState::Checked),
             },
             SemanticRole::Combobox | SemanticRole::Listbox => PageRole::Select,
+            SemanticRole::Slider => PageRole::Slider,
             _ => PageRole::Other,
         }
     }
@@ -714,6 +732,7 @@ pub(crate) mod read {
             PageRole::Field(PageFieldKind::Text | PageFieldKind::Search | PageFieldKind::Number)
                 | PageRole::Checkbox { .. }
                 | PageRole::Select
+                | PageRole::Slider
         )
     }
 
