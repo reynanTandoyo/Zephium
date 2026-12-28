@@ -30011,10 +30011,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1546, T-1547
 
 ### T-1546 · Work out the Chrome Web Store search for an Edge add-on page
-- status: claimed
+- status: done
 - owner: phase-T-1546-claude
-- claimed: 2026-12-29T00:22+01:00
-- session: 85296a28-631e-45e0-bea3-3ea40376ea2e
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1471
 - why: reynan wanted Keepa, ended up on the Edge store and read 'Incompatible with your browser'.
@@ -30029,7 +30027,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: Keepa title, slug fallback, lookalike host, http, wrong path, long title.
 - accept: Function returns the search address only for real Edge add-on pages.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/extensions/tests/store-listing.test.ts
+- commit: b7da4edaa3b4bc06a9f671706bcb894e0386fa8f
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1546-claude): verify deferred
+- note (2026-12-29, phase-T-1546-claude): done — Added edgeStoreSearchUrl in store-listing.ts, re-exported from extensions.svelte.ts, and added tests for the Keepa title, slug fallback, lookalike host, http, wrong path, long title and empty name. Tests were not run in CODE; phase run test covers them at the end of the cycle.
 
 ### T-1547 · On an Edge add-on page show 'Find in Chrome Web Store' in the store button's place
 - status: open
@@ -30093,10 +30095,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1491 · Downloads 2: a short lock by a virus scanner does not break a finished download
-- status: claimed
+- status: done
 - owner: phase-T-1491-claude
-- claimed: 2026-12-29T00:23+01:00
-- session: f6734883-5846-43b1-8b48-bac80cb61ebc
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1473
 - why: A virus scanner holds the finished file for a moment and the download fails.
@@ -30109,7 +30109,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: The tests of both commits pass.
 - verify: cargo test -p zephium-engine --lib --locked download_files
+- commit: 80fd4ec4f74752b1b477ae3c078695947429878f
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1491-claude): verify deferred
+- note (2026-12-29, phase-T-1491-claude): done — Ported upstream 71a8565c4 (staging folder held without delete access during transfers) and f31c1ae40 (retry a busy Windows rename after completion) into crates/zephium-engine/src/host/download_files_windows.rs with git apply --3way; both faults were present in this version, both patches applied cleanly, and their tests came with them. Only that one file changed, one copy of each change, rustfmt --check passes; the cargo tests (download_files) were not run in CODE and are left to phase run test.
 
 ### T-1492 · Downloads 3: folders of Google Drive or a backup program work
 - status: open
