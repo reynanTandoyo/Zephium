@@ -49,6 +49,14 @@ import type {
   WebExtensionStoreClicked,
 } from "./bindings";
 
+/** A page the AI translated: closed values, no page text and no address. */
+export type PageTranslated = {
+  tab: string;
+  target_lang: string;
+  source_lang: string | null;
+  partial: boolean;
+};
+
 type PayloadEvent<T> = { payload: T };
 type Listener<T> = (event: PayloadEvent<T>) => void;
 type PresentationTab = { tab: TabChanged; active: string | null };
@@ -110,6 +118,7 @@ export const nativeEventNames = {
   importProgress: "zephium:import-progress",
   find: "zephium:find",
   screenshot: "zephium:screenshot",
+  pageTranslated: "zephium:page-translated",
   pageMenu: "zephium:page-menu",
   floatCard: "zephium:float-card",
   searchChanged: "zephium:search",
@@ -185,6 +194,7 @@ export const events = {
   importProgress: scopedEvent<ImportJobView>(nativeEventNames.importProgress),
   find: scopedEvent<FindResultView>(nativeEventNames.find),
   screenshot: scopedEvent<ScreenshotCapturedView>(nativeEventNames.screenshot),
+  pageTranslated: scopedEvent<PageTranslated>(nativeEventNames.pageTranslated),
   pageMenu: scopedEvent<PageMenuV1>(nativeEventNames.pageMenu),
   /** The card the float window shows now, or none, with its generation. */
   floatCard: scopedEvent<FloatCardStateV1>(nativeEventNames.floatCard),

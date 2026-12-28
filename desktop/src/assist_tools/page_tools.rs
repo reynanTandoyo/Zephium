@@ -220,9 +220,12 @@ impl AppTools for PageTools {
                 }
                 Plan::Translate(language) => {
                     // A task of its own, so waiting no longer never stops it.
-                    let pass = tauri::async_runtime::spawn(crate::page_translate::run_translation(
-                        tab, language,
-                    ));
+                    let app = self.app.clone();
+                    let pass = tauri::async_runtime::spawn(async move {
+                        let done = crate::page_translate::run_translation(tab, language).await;
+                        crate::page_translate::announce(&app, &done);
+                        done
+                    });
                     match tokio::time::timeout(TRANSLATE_WAIT, pass).await {
                         Ok(Ok(done)) => said(done.outcome, done.partial).to_owned(),
                         Ok(Err(_)) => return Err(ToolRefusal::Unavailable),

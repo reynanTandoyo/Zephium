@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("$shared/ipc/bindings", () => ({ commands: mocks }));
 
 import {
+  adoptTranslation,
   closeTranslate,
   showTranslated,
   translateActiveTab,
@@ -119,6 +120,32 @@ describe("translate state", () => {
     await translatePage("t1", "fr");
     await translateActiveTab("t2");
     expect(mocks.pageTranslateRun).toHaveBeenLastCalledWith("t2", "fr");
+  });
+
+  it("shows the bar for a page the AI translated, without a model call", async () => {
+    mocks.pageTranslateShow.mockResolvedValue(true);
+    adoptTranslation("t1", { target: "en", source: "de", partial: true }, "https://a.test/");
+    expect(translateState.view("t1")).toEqual({
+      phase: "translated",
+      target: "en",
+      source: "de",
+      partial: true,
+      url: "https://a.test/",
+    });
+    await showTranslated("t1", false);
+    expect(translateState.view("t1")?.phase).toBe("original");
+    expect(mocks.pageTranslateRun).not.toHaveBeenCalled();
+  });
+
+  it("does not replace a pass that is still working", async () => {
+    let finish!: (value: unknown) => void;
+    mocks.pageTranslateRun.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const pending = translatePage("t1", "fr", "https://a.test/");
+    adoptTranslation("t1", { target: "en", source: "de", partial: false }, "https://a.test/");
+    expect(translateState.view("t1")).toMatchObject({ phase: "working", target: "fr" });
+    finish(translated());
+    expect(await pending).toBe("translated");
+    expect(translateState.view("t1")).toMatchObject({ phase: "translated", target: "fr" });
   });
 
   it("ignores a missing tab", async () => {

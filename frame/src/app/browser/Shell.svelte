@@ -40,6 +40,7 @@
   import { loadNavigationError, loadTabCapacityState } from "$features/tabs";
   import { selectionGlide } from "$features/tabs";
   import * as tabDrag from "$session/tab-drag.svelte";
+  import { adoptTranslation } from "$session/translate.svelte";
   import { requestTab } from "$session/work-tab.svelte";
   import {
     expanded as sidebarWidth,
@@ -520,6 +521,29 @@
         if (screenshot.onCaptured(event.payload) && event.payload.error) {
           notices.show(m.screenshot_capture_failed());
         }
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  });
+
+  // Fork (T-1423): a page the AI translated gets the same bar as the button's.
+  $effect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void screenshotNativeEvents.pageTranslated
+      .listen(({ payload }) => {
+        if (!active) return;
+        adoptTranslation(
+          payload.tab,
+          { target: payload.target_lang, source: payload.source_lang, partial: payload.partial },
+          tabs.tabs().find((tab) => tab.id === payload.tab)?.url ?? null,
+        );
       })
       .then((fn) => {
         if (active) unlisten = fn;

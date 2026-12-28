@@ -1864,6 +1864,9 @@ const EVENT_MEDIA_PLAYER: &str = "zephium:media-player";
 
 const EVENT_FIND: &str = "zephium:find";
 const EVENT_SCREENSHOT: &str = "zephium:screenshot";
+// Fork (T-1423): the AI translated a page, so the frame shows its bar.
+#[cfg(feature = "work-product")]
+const EVENT_PAGE_TRANSLATED: &str = "zephium:page-translated";
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct LayoutChanged(zephium_ipc::LayoutState);

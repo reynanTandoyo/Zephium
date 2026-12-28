@@ -62,6 +62,36 @@ pub(crate) struct PageTranslateV1 {
     pub(crate) partial: bool,
 }
 
+/// Tells the frame that a pass it did not start translated a page: closed
+/// values only, never page text or an address.
+#[cfg(feature = "work-product")]
+#[derive(Clone, Serialize)]
+struct PageTranslated<'a> {
+    tab: &'a str,
+    target_lang: &'a str,
+    source_lang: Option<&'a str>,
+    partial: bool,
+}
+
+/// Shows the translate bar for a finished pass; other outcomes show nothing.
+#[cfg(feature = "work-product")]
+pub(crate) fn announce(app: &tauri::AppHandle, done: &PageTranslateV1) {
+    if done.outcome != PageTranslateOutcomeV1::Translated {
+        return;
+    }
+    crate::emit_to_privileged(
+        app,
+        crate::MAIN_LABEL,
+        crate::EVENT_PAGE_TRANSLATED,
+        &PageTranslated {
+            tab: &done.tab,
+            target_lang: &done.target_lang,
+            source_lang: done.source_lang.as_deref(),
+            partial: done.partial,
+        },
+    );
+}
+
 fn result(
     tab: &str,
     target: &str,

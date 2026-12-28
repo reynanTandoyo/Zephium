@@ -75,6 +75,21 @@ export async function translatePage(
   }
 }
 
+/**
+ * Shows the bar for a pass the AI finished in `tab`; the page is already
+ * translated, so nothing is asked of the model. A pass the button started
+ * and that is still working keeps its own bar.
+ */
+export function adoptTranslation(
+  tab: string,
+  done: { target: string; source: string | null; partial: boolean },
+  url: string | null,
+): void {
+  if (views[tab]?.phase === "working") return;
+  bump(tab);
+  set(tab, { phase: "translated", ...done, url });
+}
+
 /** The "Translate page" command: into the last chosen language, else the interface language. */
 export function translateActiveTab(
   tab: string | null | undefined,
