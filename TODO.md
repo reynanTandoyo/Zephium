@@ -28733,6 +28733,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: An answer with several tool steps goes on after the panel is closed and is complete when it is opened again; the log shows 'end done', not 'cancelled'.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Seen in the same chat: after the stop, the next answer called mail_folders with a wrong argument (reason=invalid, log reply=10) and had to list the accounts again. Possible cause, not checked: the results of the stopped answer are not passed on to the next one. Check this while fixing.
+- note (2026-12-28, reynan-claude): The wrong mail_folders call has its own cause and entry: T-1441 (results of earlier answers are never passed on, stopped or not).
+
+### T-1441 · Ask Zephium: remember what tools found earlier in the same chat
+- status: open
+- owner: —
+- priority: P1 · difficulty: 4 · type: bug · area: ai-apps
+- why: reynan, 2026-12-28: after the chat went on, the AI listed the mail accounts and mail folders again. It costs time and tokens at every message.
+- summary: With each new message the AI sees only the texts of the earlier answers, not what it had looked up (accounts, folders, message lists, page contents). It should keep using what it found earlier in the same chat, also after a stop.
+- files: crates/zephium-page-assist/src/prompt.rs,crates/zephium-page-assist/src/context.rs,crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/mod.rs
+- read: docs/fork-ai-tools.md,crates/zephium-work-composition/src/page_assist/session_port.rs
+- problem: Reply::history() builds the earlier exchanges with prompt::history_after(), which passes on one short text per answer (block_note, cut at MAX_HISTORY_REPLY_CHARS) and no tool results. Log 2026-12-28, conversation c1a2bde0534d-1: mail_accounts ran in replies 2, 6, 8 and 10 and mail_folders in 2, 8 and 10 with the same result sizes (213 and 637 bytes). Reply 10 first guessed an account id and was refused (reason=invalid).
+- steps:
+  1. Pass on the calls and results of earlier answers with the history, also of an answer that was stopped: small results (accounts, folders, ids) whole, large ones (message lists, pages) shortened with a note that they can be read again.
+  2. A result keeps its frame as untrusted data. What the chat has read (mail, sites) still counts for every question and limit, as today.
+  3. Results get old: name the time of the lookup, and drop a list once the AI changed that folder, calendar or tab, so it does not act on an old state.
+  4. Count the results in the context meter (replay_tokens_of) and in the compaction; set an upper size.
+  5. Decide what is kept when Zephium is restarted: mail contents stay in memory only unless the chat already stores them; look at session_port.rs first.
+  6. Tests: a second message uses the account id without a new lookup; after a stopped answer too; a changed folder is read again; the size limit holds.
+- accept: In one chat, 'list my folders' and then 'look inside Receipts' runs mail_accounts and mail_folders only once in the log, also when the first answer was stopped.
+- final: The history sent to the model, the size limits and the rules for untrusted data change together.
+- note (2026-12-28, reynan-claude): added
 
 ## Done
 
