@@ -28700,101 +28700,282 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 58c1df84439b03e00f46b0c79f3defe9d8970172
 - note (2026-12-28, reynan-claude): Live check passed on the build of 958adcf8: moved date goes with its series, a single event stays; the changes named only by id were read (by_id single=2).
 
-### T-1439 · Check: the AI goes on after a link that opens in a new tab
+### T-1439 · Test page: an ordinary link that opens a new tab
 - status: open
 - owner: —
-- priority: P3 · difficulty: 2 · type: test · area: ai-apps
+- priority: P2 · difficulty: 1 · type: test · area: ai-apps
+- milestone: T-1444
 - why: DEC-144: clicking and opening links is normal use. The probe T-1383 tried only a script pop-up (window.open), not an ordinary link with target=_blank.
-- summary: Tries an ordinary link that opens in a new tab, with Ask Zephium and with an outside AI app: does the tab open, and can the AI read it and go on there?
-- files: scripts/fork/live/pages/ai-elements.html,docs/fork-ai-tools.md
-- read: docs/fork-ai-tools.md,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/page_assist.rs
+- summary: Adds an ordinary link that opens in a new tab to the test page for the AI, so the live check can try it.
+- files: scripts/fork/live/pages/ai-elements.html,scripts/fork/live/pages/ai-next.html
+- read: docs/fork-ai-tools.md
 - steps:
-  1. Add a part 10 to the test page: an ordinary link with target=_blank to a second page with one button.
-  2. In the installed app click it through Ask Zephium and through browse_click; note if the tab opens and can be read.
-  3. Write the result into the table in docs/fork-ai-tools.md. If it does not work, add a fix task; do not fix it here.
-- accept: The table in docs/fork-ai-tools.md says for both connections whether a link that opens a new tab works.
+  1. Make scripts/fork/live/pages/ai-next.html: a small page with the title 'Next page', the text 'The code is 4711' and one button 'Confirm' that writes 'done' into an output element.
+  2. In ai-elements.html add part 10 after part 9: <section><h2>10 Link in a new tab</h2><a href='ai-next.html' target='_blank' rel='noopener'>Open the next page</a></section>.
+  3. Change nothing else in the page; parts 1 to 9 keep their ids.
+- accept: The page shows part 10 and the link opens ai-next.html in a new tab.
+- verify: node -e "const s=require('fs').readFileSync('scripts/fork/live/pages/ai-elements.html','utf8');process.exit(s.includes('ai-next.html')&&require('fs').existsSync('scripts/fork/live/pages/ai-next.html')?0:1)"
 - note (2026-12-28, reynan-claude): added
 
 ### T-1440 · Ask Zephium: closing the panel must not stop a running answer
 - status: open
 - owner: —
-- priority: P1 · difficulty: 3 · type: bug · area: ai-apps
+- priority: P1 · type: milestone · area: ai-apps
+- milestone: T-1444
+- goal: The AI goes on while its panel is closed, and the person sees whether it works, waits or is done.
 - why: reynan, 2026-12-28: closing Ask Zephium ends the AI's work; it must stay alive.
 - summary: When the Ask Zephium panel is closed while the AI is working, the answer is stopped. It should go on in the background and be there, finished or still running, when the panel is opened again.
-- files: crates/zephium-work-composition/src/page_assist/mod.rs,frame/src/features/assist/lib/shared-session.ts,frame/src/features/assist/lib/assist-session.svelte.ts,frame/src/features/assist/components/AssistPanel.svelte,desktop/src/page_assist.rs
-- read: docs/fork-ui-rules.md,docs/fork-ai-tools.md
 - problem: The last release of the shared session calls dispose(), which calls pageAssistClose(space); close() in page_assist/mod.rs then calls stop(space). Log 2026-12-28: conversation c1a2bde0534d-1 reply=8 ended 'cancelled reason=Stopped' in the middle of a tool round.
-- steps:
-  1. Closing the panel only lets go of the view (marks and picks on the page go away): it no longer stops an answer that is running. Opening it again shows the same chat with everything that arrived meanwhile.
-  2. Only these stop an answer: the Stop button (and Escape in the message box), deleting the chat, closing a private window, quitting Zephium.
-  3. A question that needs a yes (approval card) waits while the panel is closed; nothing is approved without the person. Decide how the closed panel shows that the AI is working, is done or needs an answer (a small mark on the Ask button that moves nothing).
-  4. Keep what T-793 and T-1435 built (switching between panel, full page and sheet).
-  5. Tests: close while running and reopen; close with an open approval card; private window still stops; memory is let go once the answer has ended and no panel is open.
 - accept: An answer with several tool steps goes on after the panel is closed and is complete when it is opened again; the log shows 'end done', not 'cancelled'.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Seen in the same chat: after the stop, the next answer called mail_folders with a wrong argument (reason=invalid, log reply=10) and had to list the accounts again. Possible cause, not checked: the results of the stopped answer are not passed on to the next one. Check this while fixing.
 - note (2026-12-28, reynan-claude): The wrong mail_folders call has its own cause and entry: T-1441 (results of earlier answers are never passed on, stopped or not).
+- note (2026-12-28, reynan-claude): split into T-1447, T-1448, T-1449, T-1450
+
+### T-1447 · Closed panel 1: closing the panel no longer stops the answer
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-1440
+- why: reynan: closing Ask Zephium must not end the work of the AI.
+- summary: The AI goes on when the Ask Zephium panel is closed. Opening it again shows the same chat with everything that arrived meanwhile.
+- depends: T-1445
+- files: crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-work-composition/src/page_assist/tests/closed_panel.rs
+- read: desktop/src/page_assist.rs,frame/src/features/assist/lib/shared-session.ts
+- steps:
+  1. In PageAssist::close(space) (mod.rs) remove self.stop(space). Marks are released only when the chat is not running, as detach_from_space() does; picks go as today. Correct the doc comment.
+  2. Leave stop(), leave(), delete(), closing a chat tab, end_all() and global_stop() (private window) as they are.
+  3. The test closing_the_panel_drops_its_running_call in tests.rs states the old behaviour: replace it by closing_the_panel_keeps_its_running_call (changed on purpose, reynan 2026-12-28).
+  4. tests/closed_panel.rs: close while running, then read the snapshot of the Space: same chat, answer complete; close while a card asks, then decide() with yes: the tool runs once; close and then Stop from the reopened panel ends it; global_stop still ends a chat whose panel is closed; evict() keeps a running chat of a closed panel.
+- accept: After close() a running answer ends with Done and its text is in the snapshot.
+- verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- final: Small, but the places and the tests have to be found; it touches what stops an answer.
+- note (2026-12-28, reynan-claude): added
+
+### T-1448 · Closed panel 2: a yes that comes late asks again instead of failing
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-1440
+- why: A yes for sending or deleting is valid for 2 minutes. With a closed panel the person often answers later and would only see a refusal.
+- summary: When the person answers a card for sending or deleting after more than two minutes, Zephium shows the same card fresh and asks once more, instead of refusing.
+- depends: T-1446, T-1447
+- files: crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/tests/closed_panel.rs
+- read: crates/zephium-work-composition/src/page_assist/permission.rs
+- steps:
+  1. Keep the 2 minute limit (APPROVAL_TTL) and the check of the arguments unchanged.
+  2. In app_run.rs, when consume() gives ApprovalError::Expired: build the preview again, set the same block back to Asking, issue a new approval and wait again. Any other ApprovalError is refused as today.
+  3. Nothing runs on the expired yes. Log verdict "expired_asked_again" once per round.
+  4. Tests with a paused clock (tokio time, no real waiting): yes after 3 minutes shows the card again and runs nothing; a second yes in time runs it once; a no after 3 minutes declines; changed arguments are refused.
+- accept: A late yes never sends or deletes anything by itself and never ends in a refusal.
+- verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- final: A safety check: the worker has to understand the approval store first.
+- note (2026-12-28, reynan-claude): added
+
+### T-1449 · Closed panel 3: the interface knows whether the AI works, waits or is done
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: ai-apps
+- milestone: T-1440
+- why: With the panel closed the person cannot see what the AI does.
+- summary: A small store in the interface that follows the state of all chats, also while the panel is closed.
+- files: frame/src/domain/ai/ask-status.svelte.ts,frame/src/domain/ai/index.ts,frame/src/domain/ai/tests/ask-status.svelte.test.ts,frame/src/features/assist/lib/shared-session.ts,frame/src/features/assist/tests/shared-session.test.ts
+- read: frame/src/domain/ai/mail-notice.svelte.ts,frame/src/features/assist/lib/assist-session.svelte.ts
+- steps:
+  1. Make ask-status.svelte.ts with `export const askStatus = { start(): Promise<() => void>, state(): "waiting" | "running" | "done" | null, seen(): void }`.
+  2. start() listens to events.pageAssistChanged (as assist-session.svelte.ts line 213 does) and takes only kind.type === "tabs". waiting: any tab waits. Else running: any tab runs. Else done: a tab ran or waited before and none does now, until seen() is called. Else null.
+  3. An "invalidated" event clears everything.
+  4. Export askStatus from domain/ai/index.ts.
+  5. In shared-session.ts and shared-session.test.ts correct only the comments that say closing stops a running answer: it now goes on in Rust.
+  6. Tests (node environment, mocked events): each state, waiting before running, done until seen(), invalidated.
+- accept: All states are covered by the unit test; nothing is shown yet.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/ai/tests/ask-status.svelte.test.ts
+- note (2026-12-28, reynan-claude): added
+
+### T-1450 · Closed panel 4: a small mark on the tools button shows it
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1440
+- why: With the panel closed the person must see that the AI works, waits for a yes or is done.
+- summary: A small dot on the tools button at the foot of the sidebar and on its Ask Zephium row: pulsing while the AI works, a ring when it waits for you, steady when it is done. It goes away when Ask Zephium is opened.
+- depends: T-1449
+- files: frame/src/features/dock/components/ToolShelf.svelte,frame/src/features/dock/tests/ToolShelfAsk.component.test.ts,frame/src/app/browser/BrowserApp.svelte,frame/messages/*.json
+- read: docs/fork-ui-rules.md,frame/src/features/assist/components/ChatTabs.svelte,frame/src/features/dock/components/NoticePip.svelte
+- steps:
+  1. Start askStatus once where the main window starts its other listeners; call seen() while Ask Zephium is open (tools.activeTool() === "ai" or the Ask page is in front).
+  2. In ToolShelf.svelte draw the dot on the trigger and on the row of kind "ai", placed absolutely so that nothing moves (DEC-022); same look as mark-running and mark-waiting in ChatTabs.svelte; no movement with reduced motion. No dot while Ask Zephium is open.
+  3. Name it for screen readers: ask2_tab_running, ask2_tab_waiting and one new message ask2_tab_done ("Answer is ready") in all 13 languages; run the i18n script.
+  4. New component test file ToolShelfAsk.component.test.ts: the three states, gone when open, the size of the button is the same with and without the dot.
+- accept: The dot shows the three states on both places and changes no layout.
+- verify: pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfAsk.component.test.ts
+- final: The worker has to find where listeners start and match the look; 13 languages.
+- note (2026-12-28, reynan-claude): added
 
 ### T-1441 · Ask Zephium: remember what tools found earlier in the same chat
 - status: open
 - owner: —
-- priority: P1 · difficulty: 4 · type: bug · area: ai-apps
+- priority: P1 · type: milestone · area: ai-apps
+- milestone: T-1444
+- goal: Within one chat the AI uses what its tools already found and changed.
 - why: reynan, 2026-12-28: after the chat went on, the AI listed the mail accounts and mail folders again. It costs time and tokens at every message.
 - summary: With each new message the AI sees only the texts of the earlier answers, not what it had looked up (accounts, folders, message lists, page contents). It should keep using what it found earlier in the same chat, also after a stop.
-- files: crates/zephium-page-assist/src/prompt.rs,crates/zephium-page-assist/src/context.rs,crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/mod.rs
-- read: docs/fork-ai-tools.md,crates/zephium-work-composition/src/page_assist/session_port.rs
 - problem: Reply::history() builds the earlier exchanges with prompt::history_after(), which passes on one short text per answer (block_note, cut at MAX_HISTORY_REPLY_CHARS) and no tool results. Log 2026-12-28, conversation c1a2bde0534d-1: mail_accounts ran in replies 2, 6, 8 and 10 and mail_folders in 2, 8 and 10 with the same result sizes (213 and 637 bytes). Reply 10 first guessed an account id and was refused (reason=invalid).
-- steps:
-  1. Pass on the calls and results of earlier answers with the history, also of an answer that was stopped: small results (accounts, folders, ids) whole, large ones (message lists, pages) shortened with a note that they can be read again.
-  2. A result keeps its frame as untrusted data. What the chat has read (mail, sites) still counts for every question and limit, as today.
-  3. Results get old: name the time of the lookup, and drop a list once the AI changed that folder, calendar or tab, so it does not act on an old state.
-  4. Count the results in the context meter (replay_tokens_of) and in the compaction; set an upper size.
-  5. Decide what is kept when Zephium is restarted: mail contents stay in memory only unless the chat already stores them; look at session_port.rs first.
-  6. Tests: a second message uses the account id without a new lookup; after a stopped answer too; a changed folder is read again; the size limit holds.
 - accept: In one chat, 'list my folders' and then 'look inside Receipts' runs mail_accounts and mail_folders only once in the log, also when the first answer was stopped.
-- final: The history sent to the model, the size limits and the rules for untrusted data change together.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Seen again on 2026-12-28: after a stopped answer the AI said 180 mails were moved, although the card of the next 20 said Done. The results of the stopped answer were missing for it.
+- note (2026-12-28, reynan-claude): split into T-1451, T-1452
+
+### T-1451 · Memory 1: a bounded list of what the AI looked up in a chat
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1441
+- why: The AI looks up accounts and folders again at every message.
+- summary: The part that remembers what the tools found in a chat: small results whole, long ones shortened, old ones marked.
+- files: crates/zephium-page-assist/src/lookups.rs,crates/zephium-page-assist/src/lib.rs
+- read: crates/zephium-page-assist/src/prompt.rs,crates/zephium-page-assist/src/context.rs
+- steps:
+  1. New module lookups.rs, plain logic without a clock (the caller gives now_ms). `Lookups` holds entries { reply, app, tool, args, source, change, at_ms, text, outdated, undone }.
+  2. note(entry): a look with the same app, tool and arguments replaces the older one; a change is always added and marks every earlier look of the same source as outdated. A tool that was started and stopped before its result is noted with "stopped before the result was known".
+  3. Limits as constants: 2 KiB per result (cut at a line end, with the line "(shortened; look again for the rest)"), 300 bytes of arguments, 40 entries, 16 KiB for everything; the oldest go first, changes stay longer than looks.
+  4. text_for(app, now_ms) -> Option<String>: one prompt::tool_block per entry, so the arguments and the result are inside the fence as untrusted data. First line inside: tool, arguments, "n minutes ago", and for outdated ones "older than a later change; look again before you rely on it", for undone changes "undone by the person". Entries of source Mail go only to the app that read them.
+  5. forget_through(reply) drops entries a compaction covers. tokens() estimates as context.rs does.
+  6. Tests in the module: replace, outdated, limits, cut, other app gets no mail, undone, a result that holds TOOL>>> cannot close its block.
+- accept: The module is complete and tested, and nothing uses it yet.
+- verify: cargo test -p zephium-page-assist --lib --locked
+- final: Rules are written down, but the worker shapes a new module.
+- note (2026-12-28, reynan-claude): added
+
+### T-1452 · Memory 2: Ask Zephium uses what it found earlier in the chat
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: ai-apps
+- milestone: T-1441
+- why: The AI looked up mail accounts and folders again and miscounted moved mails after a stop.
+- summary: With each new message the AI also gets what its tools found and changed earlier in the same chat, also after a stopped answer.
+- depends: T-1451, T-1446, T-1447, T-1448
+- files: crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tests/lookups.rs,crates/zephium-page-assist/src/prompt.rs,docs/fork-ai-tools.md
+- read: crates/zephium-page-assist/src/lookups.rs,crates/zephium-work-composition/src/page_assist/session_port.rs,crates/zephium-work-composition/src/page_assist/undo.rs
+- steps:
+  1. Live gets `lookups: Lookups`, in memory only: never saved, gone with the chat and after a restart of Zephium. Say so in docs/fork-ai-tools.md (new short part "What the AI remembers in a chat").
+  2. app_run.rs notes every finished call of an app tool, and a call that Stop cut off (Stoppable). Page tools are not noted: their references are valid for one answer only.
+  3. agent.rs body(): put text_for(app) as first part of the new user message, after the history, so the history stays the same for the cache. One sentence in prompt::SYSTEM: use what is listed there and look again only when it is missing, shortened or marked as older.
+  4. undo_change() marks the change as undone. compact_core() calls forget_through(). replay_tokens_of() adds tokens().
+  5. The rules for what a chat has read (mail_read, sources, read_sites) stay as they are: nothing becomes allowed by remembering.
+  6. Tests: the second message holds the folder list once and in a fence; after Stop too; after a move the mail list is marked and the move is listed; another AI app gets no mail entries; nothing of it is in the saved chat.
+- accept: In a test chat the request of the second message holds the results of the first; the stored chat does not.
+- verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- final: Connects the loop, stop, undo, compaction and the privacy rules of a chat.
+- note (2026-12-28, reynan-claude): added
 
 ### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
 - status: open
 - owner: —
-- priority: P1 · difficulty: 2 · type: bug · area: ai-apps
+- priority: P1 · difficulty: 1 · type: bug · area: ai-apps
+- milestone: T-1444
 - why: reynan, 2026-12-28: Ask Zephium said the mail folders are all empty (0), although they hold mail. The AI may act on that, for example suggest deleting a folder.
 - summary: The folder list for the AI has one bare number, the unread count. A folder whose mails are all read shows 0 and the AI takes it as empty. It should show how many mails there are and how many are unread.
 - files: desktop/src/mail.rs,desktop/src/mcp_server/tools/mail.rs
-- read: desktop/src/assist_tools/mail_folders.rs,desktop/src/assist_tools/mail_drafts.rs,docs/fork-ai-tools.md
+- read: desktop/src/assist_tools/mail_folders.rs
 - problem: folders_text() writes 'path | role | unread' without saying what the number is; only the tool description does. The total is stored (MailFolderRecord.total) but AskFolder leaves it out. ask_folders also gives Some(unread) for a folder that was never counted (counts_known false), so unknown looks like 0 too. Affects Ask Zephium and outside AI apps: same tool.
 - steps:
-  1. Add total to AskFolder. While the counts of a folder are not known yet (Runtime mark, counts_known false) give None for both, never 0.
-  2. Write each line with words: 'path | role or - | 12 messages, 0 unread'; unknown: 'count not known yet'. Say the same in the tool description, and that only '0 messages' means empty.
-  3. ask_recent: cached_headers(...).unwrap_or_default() turns a failed read into 'No messages.'; return the error instead.
-  4. Tests: all read gives '3 messages, 0 unread'; empty gives '0 messages'; not counted is not 0; a failed cache read is an error. Existing tests of the line format change with the format.
+  1. desktop/src/mail.rs, struct AskFolder: add total: Option<u32> and counts_known: bool; unread stays as it is, because other tools use it. Correct the doc comment ('No name, delimiter or total').
+  2. ask_folders_with(): before the db call take the paths still being counted: runtime().pending_counts.lock().get(&id).cloned().unwrap_or_default(). Per record: total Some(record.total), counts_known = the path is not among them.
+  3. ask_recent_with(): replace .await.unwrap_or_default() after cached_headers by .await?, so a failed read is an error and not 'No messages.'.
+  4. desktop/src/mcp_server/tools/mail.rs, folders_text(): 'path | role or - | 12 messages, 3 unread'; with counts_known false 'path | role or - | not counted yet'. Same words in the doc comment.
+  5. Description of FOLDERS in tool_specs(): 'one per line as: path | role or - | how many messages, how many unread. Only "0 messages" means a folder is empty; "not counted yet" means unknown. Use the path with mail_list.'
+  6. Tests in the same file: give the four AskFolder values the new fields and adjust the expected lines; add: all read gives '3 messages, 0 unread', empty gives '0 messages, 0 unread', not counted gives 'not counted yet'.
+  7. In mail.rs add a test for ask_folders_with() with a pending path if the existing tests there have a cache to use; otherwise test the mapping of one record in a small function.
 - accept: Asked 'which of my mail folders are empty?', Ask Zephium names only folders with no messages; Receipts (all read) is not among them.
-- verify: cargo test -p zephium-desktop --lib --locked mcp_server::tools::mail
+- verify: cargo test -p zephium-desktop --lib --locked mail
 - note (2026-12-28, reynan-claude): added
 
 ### T-1443 · Ask Zephium hangs in long answers: the approval card is not shown after 24 blocks
 - status: open
 - owner: —
-- priority: P0 · difficulty: 3 · type: bug · area: ai-apps
+- priority: P0 · type: milestone · area: ai-apps
+- milestone: T-1444
+- goal: No answer hangs on a card that cannot be seen; a long job runs on or ends with a clear text.
 - why: reynan, 2026-12-28: the AI gets stuck every couple of prompts, shows nothing, but still looks like it is running.
 - summary: One answer can hold at most 24 parts (texts and tool cards). In a longer job the next card that asks for a yes is dropped without a word, so the AI waits forever for an answer to a question nobody can see. Later texts and cards are lost too.
-- files: crates/zephium-page-assist/src/conversation.rs,crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,frame/src/features/assist/lib/conversation.ts
-- read: crates/zephium-work-composition/src/page_assist/steps.rs,frame/src/features/assist/components/Reply.svelte,docs/fork-ui-rules.md
 - problem: MAX_BLOCKS = 24 in conversation.rs and conversation.ts: a block with index 24 or more is ignored, but add_block() still returns its number and app_run.rs then waits in decision() without a time limit. Log 2026-12-28, conversation c1a2bde0534d-1: replies 30 and 32 both stopped at text_blocks=24 right after a model call with stop=ToolUse, with no app_tool line, until the person pressed Stop after 70 s and 31 s. Reply 10 also reached 24 blocks; its last text (929 bytes) came after that.
-- steps:
-  1. First a test that shows the hang: 13 rounds of text plus a tool that asks; the 13th card must be visible.
-  2. A long job must fit: raise the limit clearly (size and memory stay bounded), or let finished tool cards of the same kind fold into one line. Rust and the interface use the same number, given by Rust.
-  3. Never wait for a card that was not stored: add_block() reports a refused block. Then nothing runs, and the answer ends with a clear text ('This answer got too long; write continue').
-  4. Nothing may run without its card: a tool that needs no question must not run hidden after the limit either.
-  5. The last text of an answer always has room.
-  6. One log line when a block is refused and one when the AI starts to wait for a yes, so a wait can be seen in the log.
-  7. Check the other waits with the same pattern (page steps, take-over, hand-off).
 - accept: A job with 30 rounds of 'search, then move 20 to Trash' runs to its end in the installed app; every question is visible; the last text is shown.
-- verify: cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-work-composition --lib --locked page_assist
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Second limit, same place: MAX_CALLS = 16 model calls and MAX_TOOLS = 40 per answer (agent.rs). After 15 calls the AI is told to stop and sum up, so 30 rounds in one answer need this limit too: raise it, or end with a clear 'write continue' (a button). The 24 blocks are reached first (about 12 rounds of text plus card).
+- note (2026-12-28, reynan-claude): split into T-1445, T-1446
+
+### T-1445 · Long answers 1: one answer holds 200 parts, and only Rust keeps the limit
+- status: open
+- owner: —
+- priority: P0 · difficulty: 1 · type: bug · area: ai-apps
+- milestone: T-1443
+- why: The 25th part of an answer is dropped, so an approval card can get lost.
+- summary: Raises the number of texts and cards one answer can hold from 24 to 200 and prepares the test files of this cycle.
+- files: crates/zephium-page-assist/src/conversation.rs,frame/src/features/assist/lib/conversation.ts,frame/src/features/assist/tests/conversation.test.ts,crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-work-composition/src/page_assist/tests/long_answers.rs,crates/zephium-work-composition/src/page_assist/tests/closed_panel.rs,crates/zephium-work-composition/src/page_assist/tests/lookups.rs
+- read: crates/zephium-store/src/assist_sessions.rs
+- steps:
+  1. In crates/zephium-page-assist/src/conversation.rs set MAX_BLOCKS to 200. Add `pub const MAX_REPLY_TEXT_BYTES: usize = 640 * 1024;` with the comment that a stored message may have 1 MiB (assist_sessions.rs, MAX_MESSAGE_BYTES).
+  2. In Event::Text return None also when the texts of all text blocks of the reply plus the delta are longer than MAX_REPLY_TEXT_BYTES.
+  3. In frame/src/features/assist/lib/conversation.ts remove the constant MAX_BLOCKS, its comment and both `kind.block < MAX_BLOCKS` checks. Write above applyReply: Rust sends only events it has folded itself, so the interface needs no limit of its own.
+  4. In conversation.rs add tests: block 199 is kept, block 200 is refused (apply returns None), a text over the total is refused. In conversation.test.ts add a test: a tool block with index 24 and one with index 60 (after filling up) are shown.
+  5. Make the three files tests/long_answers.rs, tests/closed_panel.rs and tests/lookups.rs next to crates/zephium-work-composition/src/page_assist/tests.rs, each with one `//!` line that says its topic, and add `mod closed_panel; mod long_answers; mod lookups;` below the imports of tests.rs. Later tasks fill them.
+- accept: An answer with 60 blocks shows all of them in Rust and in the interface; the crate builds with the three new test modules.
+- verify: cargo test -p zephium-page-assist --lib --locked
+- note (2026-12-28, reynan-claude): added
+
+### T-1446 · Long answers 2: the AI never waits for a card that is not shown, and ends a full answer properly
+- status: open
+- owner: —
+- priority: P0 · difficulty: 3 · type: bug · area: ai-apps
+- milestone: T-1443
+- why: The AI waited without end for a yes to a card nobody could see.
+- summary: A long job runs on in one answer. Before an answer is full, the AI stops using tools, says what is done and what is left, and that the person can write "continue".
+- depends: T-1445
+- files: crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/tests/long_answers.rs
+- read: crates/zephium-page-assist/src/conversation.rs,crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-work-composition/src/page_assist/steps.rs
+- steps:
+  1. First write the test that hangs today, in tests/long_answers.rs with the fake client and FakeAppTools of tests.rs: 30 rounds of text plus a tool that asks; every card is visible and gets a yes; the reply ends Done.
+  2. agent.rs: MAX_CALLS 64, MAX_TOOLS 100. Before the tools of a call run, and before the next call, check the room: fewer than 8 blocks left counts like calls_left == 1 (no more tools, the tools of this call get a closed error text, then the sum-up request). Extend that request: say what is left and that the person can write "continue". The last text must always have a block.
+  3. add_block() returns Option<u16>: None when apply() refused the block. Every caller handles None. A caller that would wait (decision() in agent.rs three times, app_run.rs once) does not wait and runs nothing. A tool whose verdict is Run does not run without its card either.
+  4. Log lines, no arguments: "block refused at=<n>" and "waiting for the person block=<n>" with "answered after_ms=<n>" when the decision came.
+  5. Tests: 30 asking rounds; an answer that gets full ends with a text and no waiting; a refused block never runs a tool; Stop while waiting still ends at once.
+- accept: The test with 30 asking rounds passes; no code path calls decision() for a block that was refused.
+- verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- final: Changes the main loop of an answer; the limits, the waiting and the end of an answer belong together.
+- note (2026-12-28, reynan-claude): added
+
+### T-1444 · Milestone: Ask Zephium finishes long jobs and remembers what it did
+- status: open
+- owner: —
+- type: milestone
+- goal: A long mail job in Ask Zephium runs to its end with every question visible, goes on when the panel is closed, keeps what it found, and folders with read mail do not look empty.
+- summary: One cycle with the four faults reynan reported on 2026-12-28, plus the check of links that open in a new tab.
+- note (2026-12-28, reynan-claude): added
+
+### T-1453 · Live check: Ask Zephium in long jobs, with a closed panel and over several messages
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: test · area: ai-apps
+- milestone: T-1444
+- why: LES-019: one pass on the installed app after one build.
+- summary: Tries every repair of this cycle once in the installed app with test data, before it counts as done.
+- final: Judged by the agent that runs the cycle, in the installed app; not a job for a worker.
+- depends: T-1439,T-1442,T-1446,T-1448,T-1450,T-1452
+- files: scripts/fork/live/checklists/ask-long.mjs,docs/fork-ai-tools.md
+- read: scripts/fork/live/checklists/ai-coverage.mjs,docs/fork-ai-tools.md
+- steps:
+  1. During CODE write scripts/fork/live/checklists/ask-long.mjs. Test data only: the mail folder 'Zephium test' with own mails and own test events. Print counts and verdicts, never mail text. Never move or open other mails.
+  2. 1 Long job: ask to move the test mails one by one into a second test folder and back, at least 14 questions in one answer. Every card is visible, the last text is there, the log has no 'block refused'.
+  3. 2 Closed panel: start a job with several steps, close the panel at once, wait, open it: the answer is complete, the log says 'end done'. Then the same with a card that asks: the dot shows 'waits', yes after opening works. Yes after more than 2 minutes on a send card to the own address: the card comes again.
+  4. 3 The dot on the tools button: works, waits, done, gone after opening; nothing moves.
+  5. 4 Memory: 'list my mail folders', then 'look into Zephium test': the log has mail_accounts and mail_folders once. Again after a Stop in between.
+  6. 5 Folders: 'which of my mail folders are empty?' names only folders with no mail; compare with the counts of the Mail page.
+  7. 6 Link in a new tab (part 10 of the test page) with Ask Zephium and with an outside app: does it open, can the AI read it and press Confirm? Write the result into the table of docs/fork-ai-tools.md; if not, only file a task.
+  8. 7 Private window: opening one stops a running answer, as before.
+  9. Put everything back: test folder, test events, AI access as found.
+- accept: All seven points pass or a found fault is filed as a task.
+- note (2026-12-28, reynan-claude): added
 
 ## Done
 
