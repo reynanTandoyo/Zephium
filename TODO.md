@@ -29063,7 +29063,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1444
 - why: reynan, 2026-12-28: Ask Zephium says my folders are empty although they hold mail. Showing the total (T-1442) does not help while the saved total is old.
 - summary: After mails are moved or deleted, Zephium keeps the old number of mails for the folders until the next full mail refresh. The AI reads the old number and says a folder with 16 mails is empty.
-- files: desktop/src/mail.rs,desktop/src/mcp_server/tools/mail.rs,scripts/fork/live/checklists/ask-long.mjs
+- files: desktop/src/mail.rs, desktop/src/mcp_server/tools/mail.rs, scripts/fork/live/checklists/ask-long.mjs, docs/fork-ai-tools.md
 - read: crates/zephium-mail/src/engine.rs
 - problem: mail_move, mail_delete and move_to()/DeleteForGood of the AI tools remove the rows from the cache and announce it, but never count the folders again; only refresh_folders() does. ask_folders() reads the saved list only.
 - steps:
@@ -29072,6 +29072,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: saving counts keeps uid_next; ask-long.mjs: compare the tools button only with the panel closed, no mail_sync after the move.
 - accept: ask-long.mjs passes without its own mail_sync after moving: checks 1 and 5 see the right numbers.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): files added: docs/fork-ai-tools.md — The live check result of part 10 is written there
 
 ### T-1455 · Outside AI app: a link that opens a new tab does nothing, but the app is told Done
 - status: open
