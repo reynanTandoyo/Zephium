@@ -150,10 +150,23 @@ test("connecting Claude Code shows its command in the same place and copies it",
   expect(copy.getBoundingClientRect().width).toBe(width);
 
   await screen.getByRole("button", { name: "Set up for me" }).click();
-  expect(native.setUp).toHaveBeenCalledWith("app-1");
+  expect(native.setUp).toHaveBeenCalledWith("app-1", []);
   await screen.getByRole("button", { name: "Close" }).click();
   await expect.element(screen.getByText(COMMAND)).not.toBeInTheDocument();
   expect(content.scrollHeight).toBe(height);
+});
+
+test("the setup offers a switch per area that is not Off", async () => {
+  native.snippet.mockResolvedValue(ok(snippet));
+  native.setUp.mockResolvedValue(ok(null));
+  const screen = await open();
+  await screen.getByRole("button", { name: m.settings_mcp_server_show_setup() }).click();
+  expect(native.snippet).toHaveBeenLastCalledWith("app-1", ["calendar", "browse"]);
+  await expect.element(screen.getByRole("switch", { name: "Mail" })).toBeDisabled();
+  await screen.getByRole("switch", { name: "Calendar" }).click();
+  await expect.poll(() => native.snippet.mock.lastCall).toEqual(["app-1", ["browse"]]);
+  await screen.getByRole("button", { name: "Set up for me" }).click();
+  expect(native.setUp).toHaveBeenCalledWith("app-1", ["browse"]);
 });
 
 test("a right changes with the exact rights, by pointer and by arrow key", async () => {

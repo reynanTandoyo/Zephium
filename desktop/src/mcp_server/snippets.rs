@@ -22,9 +22,9 @@ const CLAUDE_DESKTOP_PLACE: &str = "%APPDATA%/Claude/claude_desktop_config.json"
 const OTHER_PLACE: &str = "your app's MCP settings";
 
 /// One connection the app gets: its name and the bridge's arguments.
-struct Connection {
-    name: String,
-    args: Vec<String>,
+pub(super) struct Connection {
+    pub(super) name: String,
+    pub(super) args: Vec<String>,
 }
 
 /// The area's name on the bridge's `--area` argument. `area_of` reads it back.
@@ -54,7 +54,7 @@ fn bridge_args(identity: &str, app_id: &str, area: Option<Area>) -> Vec<String> 
 
 /// `zephium` alone with no area; otherwise one `zephium-<area>` per area, in
 /// the order given.
-fn connections_for(identity: &str, app_id: &str, areas: &[Area]) -> Vec<Connection> {
+pub(super) fn connections_for(identity: &str, app_id: &str, areas: &[Area]) -> Vec<Connection> {
     if areas.is_empty() {
         return vec![Connection {
             name: SERVER_NAME.to_owned(),

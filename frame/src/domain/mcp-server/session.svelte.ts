@@ -2,6 +2,7 @@ import { commands } from "$shared/ipc/bindings";
 import type {
   McpServerActivityV1,
   McpServerAppKindV1,
+  McpServerAreaV1,
   McpServerErrorV1,
   McpServerRightsV1,
   McpServerSnippetV1,
@@ -83,9 +84,9 @@ export class McpServerSession {
     );
   }
 
-  snippet(appId: string) {
+  snippet(appId: string, areas: McpServerAreaV1[]) {
     return this.change(
-      () => commands.mcpServerSnippet(appId),
+      () => commands.mcpServerSnippet(appId, areas),
       (result) => this.unwrap(result, (snippet) => (this.lastSnippet = snippet)),
     );
   }
@@ -108,9 +109,9 @@ export class McpServerSession {
     );
   }
 
-  setUp(appId: string) {
+  setUp(appId: string, areas: McpServerAreaV1[]) {
     return this.change(
-      () => commands.mcpServerSetUp(appId),
+      () => commands.mcpServerSetUp(appId, areas),
       (result) => this.unwrap(result, () => {}),
     );
   }

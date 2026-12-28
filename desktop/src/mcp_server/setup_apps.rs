@@ -16,9 +16,18 @@ use std::path::{Path, PathBuf};
 
 use zephium_core::mcp_server::McpAppKind;
 use zephium_mcp::server::keys::{app_id_ok, identity_ok};
+use zephium_mcp::server::policy::Area;
 
-/// The name the app lists Zephium under. The same as in `snippets.rs`.
-const SERVER_NAME: &str = "zephium";
+use super::snippets::connections_for;
+
+/// Every name Zephium may have registered itself under (`snippets.rs`). Only
+/// these entries are ever removed.
+const SERVER_NAMES: [&str; 4] = [
+    "zephium",
+    "zephium-mail",
+    "zephium-calendar",
+    "zephium-browser",
+];
 /// How long a window that closes by itself stays open to be read, in seconds.
 const REMOVE_WINDOW_SECONDS: u32 = 4;
 
@@ -35,15 +44,17 @@ fn strings(parts: &[&str]) -> Vec<String> {
     parts.iter().map(|part| (*part).to_owned()).collect()
 }
 
-/// The command that registers Zephium's bridge in the AI app. `None` for a
-/// kind without a command, or when `exe`, `identity` or `app_id` is not plain
-/// text (a control character, a malformed identity or app id).
-pub(super) fn add_command(
+/// The commands that register Zephium's bridge in the AI app, one per
+/// connection: `zephium` with no area, else one `zephium-<area>` per area.
+/// `None` for a kind without a command, or when `exe`, `identity` or `app_id`
+/// is not plain text (a control character, a malformed identity or app id).
+pub(super) fn add_commands(
     kind: McpAppKind,
     exe: &Path,
     identity: &str,
     app_id: &str,
-) -> Option<Vec<String>> {
+    areas: &[Area],
+) -> Option<Vec<Vec<String>>> {
     let exe = exe.to_str()?;
     if exe.is_empty() || exe.chars().any(char::is_control) {
         return None;
@@ -51,39 +62,42 @@ pub(super) fn add_command(
     if !identity_ok(identity) || !app_id_ok(app_id) {
         return None;
     }
-    let mut command = match kind {
-        McpAppKind::ClaudeCode => {
-            strings(&["claude", "mcp", "add", "--scope", "user", SERVER_NAME])
-        }
-        McpAppKind::Antigravity => strings(&["agy", "mcp", "add", SERVER_NAME]),
+    let add = match kind {
+        McpAppKind::ClaudeCode => strings(&["claude", "mcp", "add", "--scope", "user"]),
+        McpAppKind::Antigravity => strings(&["agy", "mcp", "add"]),
         McpAppKind::ClaudeDesktop | McpAppKind::Other => return None,
     };
-    command.push("--".to_owned());
-    command.push(exe.to_owned());
-    command.extend(strings(&[
-        "--mcp-bridge",
-        "--identity",
-        identity,
-        "--app",
-        app_id,
-    ]));
-    Some(command)
+    Some(
+        connections_for(identity, app_id, areas)
+            .into_iter()
+            .map(|connection| {
+                let mut command = add.clone();
+                command.push(connection.name);
+                command.push("--".to_owned());
+                command.push(exe.to_owned());
+                command.extend(connection.args);
+                command
+            })
+            .collect(),
+    )
 }
 
-/// The command that removes Zephium's bridge from the AI app again.
-pub(super) fn remove_command(kind: McpAppKind) -> Option<Vec<String>> {
-    match kind {
-        McpAppKind::ClaudeCode => Some(strings(&[
-            "claude",
-            "mcp",
-            "remove",
-            "--scope",
-            "user",
-            SERVER_NAME,
-        ])),
-        McpAppKind::Antigravity => Some(strings(&["agy", "mcp", "remove", SERVER_NAME])),
-        McpAppKind::ClaudeDesktop | McpAppKind::Other => None,
-    }
+/// The commands that remove every entry Zephium may have made in the AI app.
+/// Empty for a kind without a command.
+pub(super) fn remove_commands(kind: McpAppKind) -> Vec<Vec<String>> {
+    let remove = match kind {
+        McpAppKind::ClaudeCode => strings(&["claude", "mcp", "remove", "--scope", "user"]),
+        McpAppKind::Antigravity => strings(&["agy", "mcp", "remove"]),
+        McpAppKind::ClaudeDesktop | McpAppKind::Other => return Vec::new(),
+    };
+    SERVER_NAMES
+        .iter()
+        .map(|name| {
+            let mut command = remove.clone();
+            command.push((*name).to_owned());
+            command
+        })
+        .collect()
 }
 
 /// `command` with its program replaced by the located `program`.
@@ -115,19 +129,38 @@ fn quoted(argument: &str) -> String {
     text
 }
 
-/// The PowerShell text that runs `command`: the call operator, then each
-/// argument as a literal.
-fn script(command: &[String], keep_open: bool) -> String {
+/// One command as PowerShell text: the call operator, then each argument as a
+/// literal.
+fn call(command: &[String]) -> String {
     let line = command
         .iter()
         .map(|argument| quoted(argument))
         .collect::<Vec<_>>()
         .join(" ");
-    if keep_open {
-        format!("& {line}")
-    } else {
-        format!("& {line}; Start-Sleep -Seconds {REMOVE_WINDOW_SECONDS}")
+    format!("& {line}")
+}
+
+/// The PowerShell text that runs the removals, then the additions. With
+/// additions the removals are silent (most names are not there) and the window
+/// stays open; without, the window shows them and closes by itself.
+fn script(program: &Path, removes: Vec<Vec<String>>, adds: Vec<Vec<String>>) -> Option<String> {
+    let keep_open = !adds.is_empty();
+    let mut lines = Vec::new();
+    for command in removes {
+        let line = call(&with_program(command, program)?);
+        lines.push(if keep_open {
+            format!("{line} *> $null")
+        } else {
+            line
+        });
     }
+    for command in adds {
+        lines.push(call(&with_program(command, program)?));
+    }
+    if !keep_open {
+        lines.push(format!("Start-Sleep -Seconds {REMOVE_WINDOW_SECONDS}"));
+    }
+    Some(lines.join("; "))
 }
 
 /// `text` as PowerShell's `-EncodedCommand`: UTF-16LE in base64, so no shell
@@ -207,8 +240,9 @@ pub(super) async fn set_up(
     exe: &Path,
     identity: &str,
     app_id: &str,
+    areas: &[Area],
 ) -> Result<(), SetupFault> {
-    let outcome = set_up_inner(kind, exe, identity, app_id).await;
+    let outcome = set_up_inner(kind, exe, identity, app_id, areas).await;
     super::line(format_args!(
         "mcp: set_up kind={} result={}",
         kind.as_str(),
@@ -226,11 +260,12 @@ async fn set_up_inner(
     exe: &Path,
     identity: &str,
     app_id: &str,
+    areas: &[Area],
 ) -> Result<(), SetupFault> {
-    let command = add_command(kind, exe, identity, app_id).ok_or(SetupFault::Invalid)?;
+    let adds = add_commands(kind, exe, identity, app_id, areas).ok_or(SetupFault::Invalid)?;
     let program = locate(kind).await.ok_or(SetupFault::Unavailable)?;
-    let command = with_program(command, &program).ok_or(SetupFault::Invalid)?;
-    if open_terminal(&script(&command, true), true) {
+    let text = script(&program, remove_commands(kind), adds).ok_or(SetupFault::Invalid)?;
+    if open_terminal(&text, true) {
         Ok(())
     } else {
         Err(SetupFault::Unavailable)
@@ -241,13 +276,14 @@ async fn set_up_inner(
 /// it. Best effort: a missing app, a missing terminal or a failing command is
 /// only a diagnostics line. It never delays or fails the disconnect.
 pub(super) fn remove_in_background(kind: McpAppKind) {
-    let Some(command) = remove_command(kind) else {
+    let removes = remove_commands(kind);
+    if removes.is_empty() {
         return;
-    };
+    }
     tauri::async_runtime::spawn(async move {
         let opened = match locate(kind).await {
-            Some(program) => with_program(command, &program)
-                .is_some_and(|command| open_terminal(&script(&command, false), false)),
+            Some(program) => script(&program, removes, Vec::new())
+                .is_some_and(|text| open_terminal(&text, false)),
             None => false,
         };
         super::line(format_args!(
@@ -266,7 +302,7 @@ mod tests {
     const EXE: &str = r"C:\Users\Jo Doe\AppData\Local\Zephium\zephium.exe";
 
     fn add(kind: McpAppKind) -> Option<Vec<String>> {
-        add_command(kind, Path::new(EXE), IDENTITY, APP)
+        add_commands(kind, Path::new(EXE), IDENTITY, APP, &[])?.pop()
     }
 
     fn tail() -> Vec<String> {
@@ -287,8 +323,8 @@ mod tests {
         expected.extend(tail());
         assert_eq!(add(McpAppKind::ClaudeCode), Some(expected));
         assert_eq!(
-            remove_command(McpAppKind::ClaudeCode),
-            Some(strings(&[
+            remove_commands(McpAppKind::ClaudeCode).first(),
+            Some(&strings(&[
                 "claude", "mcp", "remove", "--scope", "user", "zephium"
             ]))
         );
@@ -300,16 +336,41 @@ mod tests {
         expected.extend(tail());
         assert_eq!(add(McpAppKind::Antigravity), Some(expected));
         assert_eq!(
-            remove_command(McpAppKind::Antigravity),
-            Some(strings(&["agy", "mcp", "remove", "zephium"]))
+            remove_commands(McpAppKind::Antigravity).first(),
+            Some(&strings(&["agy", "mcp", "remove", "zephium"]))
         );
+    }
+
+    #[test]
+    fn areas_add_one_entry_each_after_removing_only_zephiums_names() {
+        let adds = add_commands(
+            McpAppKind::Antigravity,
+            Path::new(EXE),
+            IDENTITY,
+            APP,
+            &[Area::Mail, Area::Browse],
+        )
+        .expect("commands");
+        assert_eq!(adds.len(), 2);
+        assert_eq!(
+            (adds[0][3].as_str(), adds[1][3].as_str()),
+            ("zephium-mail", "zephium-browser")
+        );
+        assert!(adds[1].ends_with(&strings(&["--area", "browser"])));
+        let removes = remove_commands(McpAppKind::Antigravity);
+        let names: Vec<&str> = removes.iter().map(|command| command[3].as_str()).collect();
+        assert_eq!(names, SERVER_NAMES);
+        let text = script(Path::new("agy.exe"), removes, adds).expect("script");
+        assert_eq!(text.matches("'remove'").count(), 4);
+        assert_eq!(text.matches(" *> $null").count(), 4);
+        assert!(text.find("'remove'") < text.find("'add'"));
     }
 
     #[test]
     fn kinds_without_a_command_get_none() {
         for kind in [McpAppKind::ClaudeDesktop, McpAppKind::Other] {
             assert_eq!(add(kind), None);
-            assert_eq!(remove_command(kind), None);
+            assert!(remove_commands(kind).is_empty());
         }
     }
 
@@ -317,14 +378,14 @@ mod tests {
     fn unsafe_values_get_no_command() {
         let kind = McpAppKind::ClaudeCode;
         let exe = Path::new(EXE);
-        assert_eq!(add_command(kind, exe, IDENTITY, "not-an-app-id"), None);
-        assert_eq!(add_command(kind, exe, "Bad Identity", APP), None);
-        assert_eq!(add_command(kind, exe, "x'; calc; '", APP), None);
-        assert_eq!(
-            add_command(kind, Path::new("a\nb.exe"), IDENTITY, APP),
-            None
-        );
-        assert_eq!(add_command(kind, Path::new(""), IDENTITY, APP), None);
+        let none = |exe: &Path, identity: &str, app_id: &str| {
+            add_commands(kind, exe, identity, app_id, &[]).is_none()
+        };
+        assert!(none(exe, IDENTITY, "not-an-app-id"));
+        assert!(none(exe, "Bad Identity", APP));
+        assert!(none(exe, "x'; calc; '", APP));
+        assert!(none(Path::new("a\nb.exe"), IDENTITY, APP));
+        assert!(none(Path::new(""), IDENTITY, APP));
     }
 
     #[test]
@@ -345,18 +406,18 @@ mod tests {
         assert_eq!(quoted("it's"), "'it''s'");
         // A typographic quote ends a PowerShell literal too.
         assert_eq!(quoted("a\u{2019}b"), "'a\u{2019}\u{2019}b'");
-        let command = with_program(
-            add(McpAppKind::ClaudeCode).expect("command"),
-            Path::new(r"C:\Tools\claude.exe"),
-        )
-        .expect("program");
-        let text = script(&command, true);
+        let program = Path::new(r"C:\Tools\claude.exe");
+        let command = add(McpAppKind::ClaudeCode).expect("command");
+        let text = script(program, Vec::new(), vec![command]).expect("script");
         assert!(text.starts_with(
             r"& 'C:\Tools\claude.exe' 'mcp' 'add' '--scope' 'user' 'zephium' '--' 'C:\Users\Jo Doe"
         ));
         assert!(text.ends_with("'--app' '0123456789abcdef01234567'"));
         assert!(!text.contains("Start-Sleep"));
-        assert!(script(&command, false).ends_with("; Start-Sleep -Seconds 4"));
+        let removal =
+            script(program, remove_commands(McpAppKind::ClaudeCode), Vec::new()).expect("script");
+        assert!(removal.ends_with("; Start-Sleep -Seconds 4"));
+        assert!(!removal.contains("$null"));
     }
 
     #[test]
@@ -370,7 +431,8 @@ mod tests {
         let key = zephium_mcp::server::keys::AppKey::generate().expect("random");
         let hex = key.to_hex();
         for kind in [McpAppKind::ClaudeCode, McpAppKind::Antigravity] {
-            let text = script(&add(kind).expect("command"), true);
+            let command = add(kind).expect("command");
+            let text = script(Path::new("app.exe"), Vec::new(), vec![command]).expect("script");
             assert!(!text.contains(&hex));
         }
     }

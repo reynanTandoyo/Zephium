@@ -107,6 +107,33 @@
   let connectForm = $state<HTMLFormElement>();
   let opener: HTMLElement | null = null;
 
+  // One connection per area switched on; an area that is Off is not offered.
+  let skipped = $state<Partial<Record<Area, boolean>>>({});
+  const offered = (app: McpServerAppV1 | undefined) =>
+    areaIds.filter((area) => !!app && app[area] !== "off" && !skipped[area]);
+  const setupApp = $derived(apps.find((app) => app.id === setup?.app_id));
+  const picked = $derived(offered(setupApp));
+  /** What the shown setup text was last asked for. */
+  let asked = { app: "", areas: "" };
+  $effect(() => {
+    const id = setup?.app_id;
+    const chosen = picked;
+    if (!id || session.busy) return;
+    const areas = chosen.join();
+    if (areas === (asked.app === id ? asked.areas : "")) return;
+    asked = { app: id, areas };
+    untrack(() => {
+      copied = null;
+      void session.snippet(id, chosen);
+    });
+  });
+
+  function show(app: McpServerAppV1, from: HTMLElement) {
+    const areas = offered(app);
+    asked = { app: app.id, areas: areas.join() };
+    void showSetup(session.snippet(app.id, areas), from);
+  }
+
   async function showSetup(request: Promise<boolean>, from: HTMLElement | null) {
     copied = null;
     if (!(await request)) return;
@@ -228,8 +255,7 @@
                 <div class="actions">
                   <Button
                     size="compact"
-                    onclick={(event) =>
-                      void showSetup(session.snippet(app.id), event.currentTarget as HTMLElement)}
+                    onclick={(event) => show(app, event.currentTarget as HTMLElement)}
                     >{m.settings_mcp_server_show_setup()}</Button
                   >
                   <Button size="compact" variant="ghost" onclick={() => askDisconnect(app)}
@@ -276,6 +302,21 @@
                 >{m.panel_close()}</Button
               >
             </header>
+            <p class="hint">{m.settings_mcp_server_setup_areas()}</p>
+            <div class="areas">
+              {#each areaIds as area (area)}
+                <div class="area">
+                  <span aria-hidden="true">{areas[area]()}</span>
+                  <Switch
+                    label={areas[area]()}
+                    labelHidden
+                    checked={picked.includes(area)}
+                    disabled={!setupApp || setupApp[area] === "off"}
+                    onchange={(on) => (skipped[area] = !on)}
+                  />
+                </div>
+              {/each}
+            </div>
             {#if setup.command_line}
               <div class="step">
                 <p>{m.settings_mcp_server_setup_command()}</p>
@@ -295,7 +336,7 @@
               {#if setup.can_set_up}<Button
                   size="compact"
                   variant="primary"
-                  onclick={() => void session.setUp(setup.app_id)}
+                  onclick={() => void session.setUp(setup.app_id, picked)}
                   >{m.settings_mcp_server_set_up()}</Button
                 >{/if}
             </div>
@@ -563,6 +604,25 @@
     font-size: var(--text-label);
     line-height: 1.5;
     overflow-wrap: anywhere;
+  }
+
+  .hint,
+  .area {
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    line-height: 1.5;
+  }
+
+  .areas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+  }
+
+  .area {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   pre {

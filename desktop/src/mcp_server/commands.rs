@@ -18,11 +18,12 @@ use zephium_core::mcp_server::{McpActivity, McpApp, McpAppKind, McpRight};
 use zephium_core::ports::store::Store as _;
 use zephium_ipc::{
     McpServerActivityV1, McpServerAgentTabV1, McpServerAppKindV1, McpServerAppV1,
-    McpServerApprovalV1, McpServerConnectV1, McpServerDecisionV1, McpServerErrorV1,
-    McpServerRightV1, McpServerRightsV1, McpServerSnippetV1, McpServerStateV1,
+    McpServerApprovalV1, McpServerAreaV1, McpServerConnectV1, McpServerDecisionV1,
+    McpServerErrorV1, McpServerRightV1, McpServerRightsV1, McpServerSnippetV1, McpServerStateV1,
 };
 use zephium_mcp::server::keys::{app_id_ok, new_app_id, AppKey};
 use zephium_mcp::server::limits::MAX_APPS_PER_PROFILE;
+use zephium_mcp::server::policy::Area;
 
 #[cfg(feature = "work-product")]
 use super::{agent_tab, undo};
@@ -87,6 +88,20 @@ fn kind_from_ipc(kind: &McpServerAppKindV1) -> McpAppKind {
         McpServerAppKindV1::Antigravity => McpAppKind::Antigravity,
         McpServerAppKindV1::Other => McpAppKind::Other,
     }
+}
+
+/// The areas a setup is written for: those the person picked whose right is
+/// not Off, in a fixed order. None of them gives the one connection `zephium`.
+fn offered_areas(app: &McpApp, picked: &[McpServerAreaV1]) -> Vec<Area> {
+    [
+        (McpServerAreaV1::Mail, app.mail, Area::Mail),
+        (McpServerAreaV1::Calendar, app.calendar, Area::Calendar),
+        (McpServerAreaV1::Browse, app.browse, Area::Browse),
+    ]
+    .into_iter()
+    .filter(|(name, right, _)| *right != McpRight::Off && picked.contains(name))
+    .map(|(_, _, area)| area)
+    .collect()
 }
 
 /// The state shown while nothing can be read or the window is private.
@@ -463,6 +478,7 @@ pub(crate) async fn mcp_server_snippet(
     caller: WebviewWindow,
     app: AppHandle,
     app_id: String,
+    areas: Vec<McpServerAreaV1>,
 ) -> Result<McpServerSnippetV1, McpServerErrorV1> {
     let admitted = admit(&caller, &app, "mcp_server_snippet").await?;
     let exe = std::env::current_exe().map_err(|_| McpServerErrorV1::Unavailable)?;
@@ -473,7 +489,7 @@ pub(crate) async fn mcp_server_snippet(
             &admitted.state.identity,
             &row.id,
             &exe,
-            &[],
+            &offered_areas(&row, &areas),
         ))
     })
     .await?
@@ -515,11 +531,13 @@ pub(crate) async fn mcp_server_set_up(
     caller: WebviewWindow,
     app: AppHandle,
     app_id: String,
+    areas: Vec<McpServerAreaV1>,
 ) -> Result<(), McpServerErrorV1> {
     let admitted = admit(&caller, &app, "mcp_server_set_up").await?;
     let exe = std::env::current_exe().map_err(|_| McpServerErrorV1::Unavailable)?;
     let row = blocking(move || find_app(admitted.state, admitted.profile, &app_id)).await??;
-    setup_apps::set_up(row.kind, &exe, &admitted.state.identity, &row.id)
+    let areas = offered_areas(&row, &areas);
+    setup_apps::set_up(row.kind, &exe, &admitted.state.identity, &row.id, &areas)
         .await
         .map_err(|fault| match fault {
             setup_apps::SetupFault::Invalid => McpServerErrorV1::Invalid,
@@ -814,6 +832,20 @@ mod tests {
         assert_eq!(view.created_at, "1700000000000");
         assert_eq!(view.last_used_at.as_deref(), Some("1700000001000"));
         assert!(view.live);
+    }
+
+    #[test]
+    fn an_area_that_is_off_is_not_offered() {
+        // Mail is Off, calendar and the browser are not.
+        let row = app(McpAppKind::ClaudeCode, "0123456789abcdef");
+        let all = [
+            McpServerAreaV1::Browse,
+            McpServerAreaV1::Mail,
+            McpServerAreaV1::Calendar,
+        ];
+        assert_eq!(offered_areas(&row, &all), [Area::Calendar, Area::Browse]);
+        assert_eq!(offered_areas(&row, &[McpServerAreaV1::Mail]), []);
+        assert_eq!(offered_areas(&row, &[]), []);
     }
 
     #[test]

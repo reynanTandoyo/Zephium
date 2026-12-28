@@ -1301,7 +1301,7 @@ export const commands = {
 	mcpServerState: () => __TAURI_INVOKE<McpServerStateV1>("mcp_server_state"),
 	mcpServerSetEnabled: (enabled: boolean) => __TAURI_INVOKE<McpServerStateV1>("mcp_server_set_enabled", { enabled }),
 	mcpServerConnect: (request: McpServerConnectV1) => typedError<McpServerSnippetV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_connect", { request })),
-	mcpServerSnippet: (appId: string) => typedError<McpServerSnippetV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_snippet", { appId })),
+	mcpServerSnippet: (appId: string, areas: McpServerAreaV1[]) => typedError<McpServerSnippetV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_snippet", { appId, areas })),
 	mcpServerSetRights: (request: McpServerRightsV1) => typedError<McpServerStateV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_set_rights", { request })),
 	mcpServerDisconnect: (appId: string) => typedError<McpServerStateV1, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_disconnect", { appId })),
 	/**
@@ -1309,7 +1309,7 @@ export const commands = {
 	 *  `mcp add` command for this connected app. `Invalid` for a kind without a
 	 *  command, `Unavailable` when the AI app is not installed.
 	 */
-	mcpServerSetUp: (appId: string) => typedError<null, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_set_up", { appId })),
+	mcpServerSetUp: (appId: string, areas: McpServerAreaV1[]) => typedError<null, McpServerErrorV1>(__TAURI_INVOKE("mcp_server_set_up", { appId, areas })),
 	mcpServerActivity: (limit: number) => __TAURI_INVOKE<McpServerActivityV1[]>("mcp_server_activity", { limit }),
 	mcpServerClearActivity: () => __TAURI_INVOKE<boolean>("mcp_server_clear_activity"),
 	/**  Stop all works in a private window too: ending everything is always safe. */
