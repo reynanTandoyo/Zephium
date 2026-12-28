@@ -27495,8 +27495,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1391-claude): done — focus_timer | Start or stop the focus timer | Change | app_control focus | undo no. Files: desktop/src/assist_tools/app_views.rs only. Start takes minutes 5 to 180, else setting focus.minutes (25 if missing or out of range), breaks from focus.breaks; stop takes no minutes; time feature off is refused as disabled; sends Command::Focus after validate() and the shutdown check that focus_control makes. Test added: no ASK_MAY_USE key names security, permissions, passwords, sites, the AI or its own rights. Static checks run in CODE on Windows, all clean: cargo fmt --all --check; cargo check -p zephium-desktop --lib --tests --locked; cargo clippy -p zephium-desktop --lib --tests --locked -- -D warnings. cargo test not run in CODE; it runs in TEST. Not verified: contract_tests every_row_and_every_tool_fit_together probably reports focus_timer and app_open as rows without adapters until the closing task adds them.
 
 ### T-1294 · Send mail without asking: a switch for each mail account
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: features/settings
 - milestone: T-1279
 - goal: Main switch on, account A on, account B off: a mail from A to an own address goes out at once, from B the card comes. After reading a mail the card comes for A too.
@@ -27504,8 +27504,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The setting that lets Ask Zephium send mail without asking stays, and gets a switch per mail account below it. Everything is off by default.
 - depends: T-1292
 - accept: Main switch on, account A on, account B off: a mail from A to an own address goes out at once, from B the card comes. After reading a mail the card comes for A too.
+- commit: c63442f4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1392, T-1393, T-1394, T-1395, T-1396
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1392 · Send without asking 1: the setting for each mail account
 - status: done
@@ -27554,10 +27557,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1393-claude): done — A mail goes out unasked only with the main switch on and the sending account listed (a new mail naming none is pinned to the default account); at most 5 per hour across chats. New AppTools::sending_account and Settings::auto_send_accounts; also changed app_tools.rs, assist_tools/mod.rs, desktop/src/page_assist.rs. Tests written, not run in CODE. A send taints its chat (existing rule), so a second unasked send in the same chat asks.
 
 ### T-1394 · Send without asking 3: a removed account loses its switch
-- status: claimed
+- status: done
 - owner: phase-T-1394-claude
-- claimed: 2026-12-28T06:14+01:00
-- session: d9a6e909-41f9-4d24-92b2-14f0c34a58e4
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1294
 - why: A new account with the same address must start off.
@@ -27570,8 +27571,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Put the change of the list into a pure function and test it.
 - accept: After removing an account its id is not in the setting.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: c63442f4b40d2cb81754434f7098266b79c6e57d
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1394-claude): verify deferred
+- note (2026-12-28, phase-T-1394-claude): done — Removing an account now drops its id from assist.auto_send_accounts, stored only when the list changed. Added pure auto_send_list_without, forget_auto_send and one test in desktop/src/mail.rs; rustfmt --check clean; tests not run in CODE, deferred to TEST.
 
 ### T-1395 · Send without asking 4: texts in 13 languages
 - status: done
