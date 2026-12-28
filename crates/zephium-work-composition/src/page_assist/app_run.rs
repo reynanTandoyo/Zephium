@@ -11,6 +11,7 @@ use serde_json::Value;
 use zephium_core::work::model::WorkModelToolCall;
 use zephium_ipc::page_assist::*;
 use zephium_mcp::server::limits::Amount;
+use zephium_page_assist::lookups::{Entry, STOPPED};
 use zephium_page_assist::prompt;
 use zephium_page_assist::text;
 
@@ -122,6 +123,42 @@ fn failed_card(spec: &ToolSpec, refusal: ToolRefusal) -> Option<PageAssistBlockV
     })
 }
 
+/// The entry a call leaves in the chat's memory. `None` for a tool that reads
+/// the page in front (`page_*`): which page that is changes with every click.
+fn entry(
+    service: &PageAssist,
+    reply: u32,
+    app: &str,
+    spec: &ToolSpec,
+    request: &ToolRequest,
+    text: String,
+) -> Option<Entry> {
+    let change = !matches!(spec.risk, Risk::Read | Risk::ReadPrivate);
+    if !change && spec.def.name.starts_with("page_") {
+        return None;
+    }
+    Some(Entry {
+        reply,
+        app: app.to_owned(),
+        tool: spec.def.name.clone(),
+        args: request.args.to_string(),
+        source: source_of(spec.source),
+        change,
+        at_ms: service.ports().clock.now_ms(),
+        text,
+        outdated: false,
+        undone: false,
+    })
+}
+
+/// `text` with how many things a call changed before it ended early.
+fn with_done(text: &str, done: usize) -> String {
+    match done {
+        0 => text.to_owned(),
+        done => format!("{text}\nDone before that: {done}"),
+    }
+}
+
 /// The row of a stopped card: how many things were changed before the stop.
 const DONE_ROW: &str = "Done";
 
@@ -130,6 +167,8 @@ struct Ending {
     service: PageAssist,
     conversation: String,
     reply: u32,
+    /// The AI app that made the call; the chat may have moved to another one.
+    app: String,
     block: u16,
     spec: ToolSpec,
     preview: ToolPreview,
@@ -151,11 +190,34 @@ impl Ending {
                 .amounts()
                 .done(&self.conversation, done, Instant::now());
         }
+        let (text, answered) = match &result {
+            Some(Ok(output)) => (output.content.clone(), true),
+            Some(Err(refusal)) => (with_done(&refusal.message(), done), false),
+            None => (with_done(STOPPED, done), false),
+        };
+        // Its text is remembered, so the chat has read Mail.
+        if answered && self.spec.source == Source::Mail {
+            self.service.note_mail_read(&self.conversation);
+        }
+        let kept = entry(
+            &self.service,
+            self.reply,
+            &self.app,
+            &self.spec,
+            &self.request,
+            text,
+        )
+        // A look that failed found nothing to keep.
+        .filter(|kept| kept.change || !matches!(result, Some(Err(_))));
         let undo_id = result
             .and_then(Result::ok)
             .and_then(|output| output.undo)
             .or_else(|| super::undo::mail_undo(&self.request.changed))
             .and_then(|action| self.service.record_undo(&self.conversation, action));
+        if let Some(kept) = kept {
+            self.service
+                .remember(&self.conversation, kept, !answered, undo_id.as_deref());
+        }
         let mut preview = self.preview;
         preview.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 2);
         // A tool that does not count what it did claims no number.
@@ -518,6 +580,10 @@ pub(super) async fn run(
             .or_else(|| card(&spec, None, state))
             .map(|tool| PageAssistBlockV1::Tool { tool })
     };
+    let app = reply
+        .service
+        .chat_app(&reply.conversation)
+        .unwrap_or_default();
     // A cancelled reply drops this future: `Stoppable` then writes the card.
     let (runner, asked) = (tools.clone(), request.clone());
     let result = Stoppable {
@@ -527,6 +593,7 @@ pub(super) async fn run(
                 service: reply.service.clone(),
                 conversation: reply.conversation.clone(),
                 reply: reply.reply,
+                app: app.clone(),
                 block,
                 spec: spec.clone(),
                 preview: preview.clone(),
@@ -548,6 +615,12 @@ pub(super) async fn run(
                 .undo
                 .or_else(|| super::undo::mail_undo(&request.changed))
                 .and_then(|action| record(reply, &request, action));
+            let text = content.clone();
+            if let Some(kept) = entry(&reply.service, reply.reply, &app, &spec, &request, text) {
+                reply
+                    .service
+                    .remember(&reply.conversation, kept, false, undo_id.as_deref());
+            }
             if let Some(mut done) = finish(PageAssistToolStateV1::Done) {
                 if let (PageAssistBlockV1::Tool { tool }, Some(id)) = (&mut done, undo_id) {
                     tool.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 1);
@@ -567,6 +640,17 @@ pub(super) async fn run(
         Err(refusal) => {
             if let Some(failed) = failed_card(&spec, refusal) {
                 reply.set_block(block, failed);
+            }
+            // A look that failed found nothing to keep; a change may have
+            // done a part of its work.
+            if !matches!(spec.risk, Risk::Read | Risk::ReadPrivate) {
+                let text = with_done(&refusal.message(), request.done.load(Ordering::Relaxed));
+                if let Some(kept) = entry(&reply.service, reply.reply, &app, &spec, &request, text)
+                {
+                    reply
+                        .service
+                        .remember(&reply.conversation, kept, false, None);
+                }
             }
             log(reply, &spec, verdict_name, false, Some(refusal));
             Some(Err(refusal.message().into_owned()))

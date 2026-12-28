@@ -797,6 +797,13 @@ async fn compact_rounds(
         .and_then(|last| pairs.get(last))
         .map(|(end, _)| *end)
         .ok_or(PageAssistFaultV1::Invalid)?;
+    let covered_reply = messages[..covered_end]
+        .iter()
+        .rev()
+        .find_map(|message| match message {
+            PageAssistMessageV1::Reply { id, .. } => Some(*id),
+            PageAssistMessageV1::Person { .. } => None,
+        });
     let up_to = base.saturating_add(u32::try_from(covered_end).unwrap_or(u32::MAX));
     // The store takes a checkpoint only over messages it holds.
     service.persist(conversation);
@@ -823,6 +830,9 @@ async fn compact_rounds(
         )
     {
         return Err(PageAssistFaultV1::Unavailable);
+    }
+    if let Some(reply) = covered_reply {
+        service.forget_through(conversation, reply);
     }
     service.set_checkpoint(conversation, checkpoint);
     Ok(())
@@ -915,7 +925,16 @@ async fn body(reply: &Reply) -> End {
             let _ = compact_core(&reply.service, &reply.conversation, &model, &reply.cancel).await;
         }
     }
-    let parts = reply.context().await;
+    let mut parts = reply.context().await;
+    // In the new message only: the history before it stays the same for the
+    // provider's cache.
+    let app = model_app(model.entry.model.provider);
+    if let Some(earlier) = reply
+        .service
+        .remembered(&reply.conversation, &app, reply.now())
+    {
+        parts.insert(0, earlier);
+    }
     let mut messages = reply.history();
     messages.push(WorkModelMessage::User(
         parts.into_iter().map(WorkModelPart::Text).collect(),

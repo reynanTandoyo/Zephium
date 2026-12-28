@@ -101,6 +101,27 @@ No request opens one mail (a mail notification only shows the inboxes), so the A
   "Read and change" may sort mail without asking (DEC-112); for them the amount limit and
   undo are the guard.
 
+## What the AI remembers in a chat
+
+Ask Zephium keeps what its app tools found and changed in a chat, so a later message does
+not look up the same accounts and folders again (T-1441). The list is `Lookups` in
+`zephium-page-assist/src/lookups.rs`.
+
+- **Only in memory.** It is never saved, and it is gone with the chat and after a restart
+  of Zephium. A chat opened again from the history after that starts with an empty list.
+- **What is kept:** every answer of an app tool, every change (also one that failed or was
+  stopped, with how much was done), and a look that Stop cut off. A look that failed is not
+  kept. Page tools (`read_page`, `act` and so on, and `page_*`) are not kept: their
+  references are valid for one answer only, and the page in front changes.
+- **Limits:** 40 calls, 2 KiB for each result and 16 KiB together. The oldest looks go first.
+- **How the AI gets it:** as fenced data at the start of the new message, after the history,
+  so the history stays the same for the provider's cache. What was read from Mail goes only
+  to the AI app that read it.
+- **After a change,** older looks of the same area are marked: accounts, folder names and ids
+  still hold, lists and counts may have changed. An undone change says so.
+- **A summary of the chat** drops the calls of the answers it covers.
+- **It allows nothing.** What the chat may do or read is decided as before.
+
 ## Page elements
 
 Tried on 2026-12-28 in the installed app with `scripts/fork/live/pages/ai-elements.html`,

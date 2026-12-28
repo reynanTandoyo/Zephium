@@ -17,6 +17,10 @@ pub const MAX_BYTES: usize = 16 * 1024;
 /// The result of a call that was started and stopped before it answered.
 pub const STOPPED: &str = "stopped before the result was known";
 
+/// What the head of a look says after a later change of its source.
+const OUTDATED: &str = "from before a later change: accounts, folder names and ids still hold, \
+                        lists and counts may have changed";
+
 const SHORTENED: &str = "(shortened; look again for the rest)";
 
 /// One tool call the AI made in a chat.
@@ -76,6 +80,19 @@ impl Lookups {
         }
         self.entries.push(entry);
         self.trim();
+    }
+
+    /// Keeps a call that Stop cut off before it answered. A look is left out
+    /// when an earlier answer to it is kept, so a stop never loses one.
+    pub fn note_stopped(&mut self, entry: Entry) {
+        let args = start(&entry.args, MAX_ARGS_BYTES);
+        let answered = !entry.change
+            && self.entries.iter().any(|old| {
+                !old.change && old.app == entry.app && old.tool == entry.tool && old.args == args
+            });
+        if !answered {
+            self.note(entry);
+        }
     }
 
     /// Marks the newest change of `reply` with this tool and arguments as
@@ -177,7 +194,8 @@ fn block(entry: &Entry, now_ms: u64) -> String {
     let args = entry.args.replace(['\n', '\r'], " ");
     let mut head = format!("{} {args} · {minutes} {unit} ago", entry.tool);
     if entry.outdated {
-        head.push_str(" · older than a later change; look again before you rely on it");
+        head.push_str(" · ");
+        head.push_str(OUTDATED);
     }
     if entry.undone {
         head.push_str(" · undone by the person");
@@ -227,6 +245,18 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_look_keeps_an_earlier_answer() {
+        let mut lookups = Lookups::default();
+        lookups.note(look("list", "a", "answer"));
+        lookups.note_stopped(look("list", "a", STOPPED));
+        assert!(read(&lookups).contains("answer"));
+        assert!(!read(&lookups).contains(STOPPED));
+        lookups.note_stopped(look("list", "b", STOPPED));
+        lookups.note_stopped(change("move", STOPPED));
+        assert_eq!(read(&lookups).matches(STOPPED).count(), 2);
+    }
+
+    #[test]
     fn a_change_is_always_added_and_outdates_looks_of_its_source() {
         let mut lookups = Lookups::default();
         lookups.note(look("list", "a", "notes"));
@@ -239,10 +269,7 @@ mod tests {
         assert_eq!(lookups.entries.len(), 4);
         assert!(lookups.entries[0].outdated);
         assert!(!lookups.entries[1].outdated);
-        assert_eq!(
-            read(&lookups).matches("older than a later change").count(),
-            1
-        );
+        assert_eq!(read(&lookups).matches(OUTDATED).count(), 1);
         assert!(read(&lookups).contains(STOPPED));
     }
 

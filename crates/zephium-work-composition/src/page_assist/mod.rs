@@ -36,6 +36,7 @@ use zephium_ipc::page_assist::*;
 use zephium_mcp::server::limits::AmountLimiter;
 use zephium_page_assist::citations::CitationBook;
 use zephium_page_assist::conversation::Conversation;
+use zephium_page_assist::lookups::{Entry, Lookups};
 use zephium_page_assist::outline::Outline;
 use zephium_page_assist::page::{PageRead, PageTraits};
 use zephium_page_assist::policy::{self, TabFacts as PolicyFacts};
@@ -227,6 +228,11 @@ struct Live {
     queue: SessionQueue,
     /// Bounded in-memory undo stack for reversible Change tools.
     undo: undo::UndoStack,
+    /// The call each undo record belongs to: its reply, tool and arguments.
+    undo_calls: HashMap<String, (u32, String, String)>,
+    /// What the AI's tools found and changed in this chat. Memory only: never
+    /// saved, gone with the chat and after a restart. It allows nothing.
+    lookups: Lookups,
     /// The tab that was in front when the panel last asked for this chat.
     front: Option<String>,
 }
@@ -343,6 +349,8 @@ impl Live {
             session_state: AssistSessionStateV1::Ready,
             queue: SessionQueue::default(),
             undo: undo::UndoStack::default(),
+            undo_calls: HashMap::new(),
+            lookups: Lookups::default(),
             front: None,
         }
     }
@@ -362,7 +370,7 @@ impl Live {
 }
 
 /// An estimate of the tokens the model would be sent again for `live`: the
-/// checkpoint's summary and every message after it.
+/// checkpoint's summary, every message after it and what the tools found.
 fn replay_tokens_of(live: &Live) -> u32 {
     use zephium_page_assist::context::estimate_tokens;
     let base = live.conversation.base();
@@ -387,6 +395,7 @@ fn replay_tokens_of(live: &Live) -> u32 {
                 .fold(0, u32::saturating_add),
         })
         .fold(summary, u32::saturating_add)
+        .saturating_add(live.lookups.tokens())
 }
 
 /// Whether `message` is a reply that called a Mail tool.
@@ -3345,6 +3354,44 @@ impl PageAssist {
         Some(live.undo.push(action))
     }
 
+    /// Keeps a finished or stopped app tool call for the chat's later
+    /// messages, with the undo record it made.
+    fn remember(&self, conversation: &str, entry: Entry, stopped: bool, undo_id: Option<&str>) {
+        let mut state = self.state();
+        let Some(live) = state.live.get_mut(conversation) else {
+            return;
+        };
+        if let Some(id) = undo_id {
+            let undo = &live.undo;
+            live.undo_calls.retain(|known, _| undo.can_undo(known));
+            live.undo_calls.insert(
+                id.to_owned(),
+                (entry.reply, entry.tool.clone(), entry.args.clone()),
+            );
+        }
+        if stopped {
+            live.lookups.note_stopped(entry);
+        } else {
+            live.lookups.note(entry);
+        }
+    }
+
+    /// What the tools found earlier in the chat, as far as `app` may read it.
+    fn remembered(&self, conversation: &str, app: &str, now_ms: u64) -> Option<String> {
+        self.state()
+            .live
+            .get(conversation)?
+            .lookups
+            .text_for(app, now_ms)
+    }
+
+    /// Drops what the tools found up to `reply`, which a summary now covers.
+    fn forget_through(&self, conversation: &str, reply: u32) {
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            live.lookups.forget_through(reply);
+        }
+    }
+
     /// Undoes a recorded Change tool action on `conversation` using `executor`, refusing unknown or double-undo ids.
     pub fn undo_change(
         &self,
@@ -3361,6 +3408,11 @@ impl PageAssist {
             live.undo.take(undo_id)?
         };
         undo::apply_undo(&action, executor)?;
+        if let Some(live) = self.state().live.get_mut(conversation) {
+            if let Some((reply, tool, args)) = live.undo_calls.remove(undo_id) {
+                live.lookups.mark_undone(reply, &tool, &args);
+            }
+        }
         Ok(action)
     }
 }
