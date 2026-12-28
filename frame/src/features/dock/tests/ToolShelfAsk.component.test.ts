@@ -3,6 +3,7 @@ import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
 import { askStatus } from "$domain/ai";
 import * as tools from "$session/tools.svelte";
+import type { PageAssistEventV1 } from "$shared/ipc/bindings";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import ToolShelf from "../components/ToolShelf.svelte";
 
@@ -14,9 +15,15 @@ vi.mock("$shared/ipc/bindings", async () => {
   });
 });
 
+const send = (kind: PageAssistEventV1) =>
+  emitNativeEvent("pageAssistChanged", { space: "s1", conversation: "c1", reply: 0, seq: 0, kind });
+
 const strip = (running: boolean, waiting = false) =>
-  emitNativeEvent("pageAssistChanged", {
-    kind: { type: "tabs", tabs: [{ id: "c1", title: "Mail", running, waiting }] },
+  send({
+    type: "tabs",
+    tabs: [
+      { id: "c1", title: "Mail", running, waiting, pinned: false, permission: "always_ask" },
+    ],
   });
 
 let stop: () => void;
@@ -25,7 +32,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   tools.close();
-  emitNativeEvent("pageAssistChanged", { kind: { type: "invalidated" } });
+  send({ type: "invalidated" });
   stop();
 });
 
