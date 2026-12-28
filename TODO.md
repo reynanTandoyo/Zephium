@@ -27421,8 +27421,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1392, T-1393, T-1394, T-1395, T-1396
 
 ### T-1392 · Send without asking 1: the setting for each mail account
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1392-claude
+- claimed: 2026-12-28T04:42+01:00
+- session: 20590d38-7e68-45b5-9d6b-18980e5d592e
 - priority: P3 · difficulty: 1 · type: feature · area: features/settings
 - milestone: T-1294
 - why: reynan wants a switch per account.
@@ -27961,6 +27963,45 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: On the test page the hover menu opens and the dragged thing lands with both connections, or the document says plainly why not.
 - verify: cargo test -p zephium-agentic --lib --locked && cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
 - final: Touches the safety-checked mouse path of the engine; cannot be cut into simple parts.
+- note (2026-12-28, reynan-claude): added
+
+### T-1422 · AI in the browser: the page reader never reads sensitive sites
+- status: open
+- owner: —
+- priority: P0 · difficulty: 1 · type: bug · area: browser
+- milestone: T-1288
+- why: page_reader (T-1381) hands the text of a bank page to the model; every other page reading refuses such sites.
+- summary: page_reader refuses pages of sensitive sites, like page_translate and the reading of tabs do.
+- depends: T-1381
+- files: desktop/src/assist_tools/page_tools.rs,desktop/src/screenshot.rs
+- read: desktop/src/page_assist.rs,crates/zephium-app/src/work_sites.rs
+- steps:
+  1. FrontPage in screenshot.rs gets a field sensitive: true when the page address has no site or zephium_app::work_sites::is_sensitive(site) is true. Take the site the way desktop/src/page_assist.rs does near its is_sensitive call.
+  2. Page reader (Plan::Read): when sensitive, answer the plain sentence Outcome::Sensitive already has in said() and read nothing. Do it before crate::reader::extract is called. Screenshot stays allowed: the file stays on this PC and the answer has only its name.
+  3. The tab may navigate between check and reading: after extract, look at front_page() again and answer the same as for a missing page (ToolRefusal::NotFound) when the tab is another one or is now sensitive.
+  4. Unit test: front_of with a sensitive address (chase.com) sets the field, a normal one does not.
+- accept: On a sensitive site page_reader gives no page text.
+- verify: cargo test -p zephium-desktop --lib --locked
+- note (2026-12-28, reynan-claude): added
+
+### T-1423 · Translate: the bar with Show original also appears after the AI translated the page
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: browser
+- milestone: T-1288
+- why: After page_translate the page is changed, but the person has no Show original button.
+- summary: The app tells the interface that a tab was translated, and the interface shows the same bar as after the button.
+- depends: T-1381
+- files: desktop/src/page_translate.rs,desktop/src/assist_tools/page_tools.rs,desktop/src/lib.rs,frame/src/session/translate.svelte.ts,frame/src/features/translate/tests/translate-state.test.ts,frame/src/app/browser/Shell.svelte,frame/src/shared/ipc/native-events.ts
+- read: frame/src/features/translate/components/TranslateBar.svelte,desktop/src/screenshot.rs,docs/fork-ui-rules.md
+- steps:
+  1. Emit one event to the privileged main window when a pass started by page_translate ends with Translated, also when the tool stopped waiting after 20 seconds: tab, target language, source language, partial. Follow the way the event zephium:screenshot is sent and typed; no page text and no address in it.
+  2. translate.svelte.ts: a function that sets the view of that tab to translated with these values and the present address of the tab, and does nothing while a pass started by the button is working there. Shell.svelte or the session listens and unlistens like the other events.
+  3. The button in the address bar, Show original and Close then work as after a translation by the person; no second model call.
+  4. Tests in translate-state.test.ts: the bar appears, a working pass is not replaced.
+- accept: After the AI translated a page the bar shows, and Show original restores the text.
+- verify: pnpm --dir frame exec vitest run --project unit src/features/translate
+- final: Small, but goes from the native part to the interface.
 - note (2026-12-28, reynan-claude): added
 
 ## Done
