@@ -339,7 +339,10 @@ pub(super) enum Target {
         event: Event,
     },
     /// The series; `shown` is the occurrence new times are meant for.
-    All { master: Event, shown: Option<Event> },
+    All {
+        master: Event,
+        shown: Option<Box<Event>>,
+    },
 }
 
 impl Target {
@@ -391,7 +394,7 @@ pub(super) fn target_of(
                 return Err(ToolRefusal::Argument("date"));
             }
             let shown = match asked.date {
-                Some(date) => Some(occurrence_on(&parts, date, viewer)?.1),
+                Some(date) => Some(Box::new(occurrence_on(&parts, date, viewer)?.1)),
                 None => None,
             };
             match parts.pop() {
@@ -412,7 +415,7 @@ pub(super) fn target_draft(
 ) -> Result<CalendarEventDraftV1, ToolRefusal> {
     match target {
         Target::Single(event) | Target::One { event, .. } => updated_draft(event, update, viewer),
-        Target::All { master, shown } => series_draft(master, shown.as_ref(), update, viewer),
+        Target::All { master, shown } => series_draft(master, shown.as_deref(), update, viewer),
     }
 }
 
