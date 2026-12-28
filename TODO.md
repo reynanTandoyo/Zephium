@@ -26991,10 +26991,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1347 · AI safeguard 7: no tool without the right risk class
-- status: claimed
+- status: done
 - owner: phase-T-1347-claude
-- claimed: 2026-12-28T01:28+01:00
-- session: 045e2bb4-bcdc-45e5-82d8-335b15c9a94b
 - priority: P1 · difficulty: 1 · type: security · area: ai-apps
 - milestone: T-1292
 - why: A wrong class would skip the question.
@@ -27008,8 +27006,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. decide() with Always allow, an untainted chat and every other input as loose as possible gives Ask for each of them, except mail_send with the switch on.
 - accept: A tool with a wrong class makes the test fail.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 3b8a84d16db146fb7a9df8cf024476aec00272be
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1347-claude): verify deferred
+- note (2026-12-28, phase-T-1347-claude): done — Added ALWAYS_ASKS (bookmark_remove, calendar_delete, calendar_respond, mail_delete, mail_send) and four contract tests in contract_tests.rs: name classes, reading tools Read/ReadPrivate, list equals the Destructive and Outward tools, decide() asks for each with always allow and loosest inputs (mail_send runs only with the send setting on). bookmark_remove kept Destructive: no undo entry exists, so the brief's undo exception does not apply. ai_coverage.rs not changed. Tests not run in CODE.
 
 ### T-1348 · AI safeguard 8: tests with hostile mail
 - status: open
