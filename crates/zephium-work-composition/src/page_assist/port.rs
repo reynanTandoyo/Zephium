@@ -97,7 +97,7 @@ pub enum Role {
     },
     /// A drop-down or list box.
     Select,
-    /// A slider; it takes keys only.
+    /// A slider. The browser's own takes a number, any other keys only.
     Slider,
     /// Anything else readable.
     Other,

@@ -251,6 +251,23 @@ pub fn plan(
                 format!("Type into \"{label}\""),
             )
         }
+        // Only a number, and only in the browser's own slider: another one
+        // offers no fill. The page script refuses one outside its range.
+        Verb::Fill if role == SemanticRole::Slider => {
+            let value = step
+                .value
+                .clone()
+                .filter(|value| value.parse::<f64>().is_ok_and(f64::is_finite))
+                .ok_or(StepFailure::Unsuitable)?;
+            let text = format!("Set \"{label}\" to {value}");
+            let value = SemanticActionText::try_new(value).map_err(|_| StepFailure::Unsuitable)?;
+            (
+                SemanticActionIntent::Fill { target, value },
+                SemanticActionKind::Fill,
+                SemanticVerification::TargetValueMatchesInput,
+                text,
+            )
+        }
         Verb::Submit
             if matches!(
                 role,
@@ -426,7 +443,43 @@ mod tests {
         {"k":3,"p":0,"r":"password","n":"Password","q":"secret","v":{"k":"redacted"}},
         {"k":4,"p":0,"r":"link","n":"Elsewhere","o":9,"u":"https://other.example.org/"},
         {"k":5,"p":0,"r":"textbox","n":"Note","s":64,"o":2,"fc":true,"v":{"k":"text","value":""},"b":{"x":10,"y":130,"w":100,"h":30}},
-        {"k":6,"p":0,"r":"slider","n":"Volume","o":9,"fc":true,"v":{"k":"ordinal","value":10},"b":{"x":10,"y":170,"w":100,"h":30}}"#;
+        {"k":6,"p":0,"r":"slider","n":"Volume","o":9,"fc":true,"v":{"k":"ordinal","value":10},"b":{"x":10,"y":170,"w":100,"h":30}},
+        {"k":7,"p":0,"r":"slider","n":"Brightness","o":11,"fc":true,"v":{"k":"text","value":"10"},"b":{"x":10,"y":210,"w":100,"h":30}}"#;
+
+    #[test]
+    fn a_number_is_set_only_in_the_browsers_own_slider() {
+        let (observation, frame) = observed(PAGE);
+        let set = |index, value| {
+            plan(
+                &observation,
+                &frame,
+                Some(reference(&observation, index)),
+                &step(Verb::Fill, value),
+            )
+        };
+        let planned = set(6, Some("70")).expect("own slider");
+        assert_eq!(planned.resolved.label, "Set \"Brightness\" to 70");
+        assert_eq!(planned.resolved.effect, StepEffect::Draft);
+        assert!(matches!(
+            planned.proposal.intent(),
+            SemanticActionIntent::Fill { value, .. } if value.as_str() == "70"
+        ));
+        for value in [
+            None,
+            Some(""),
+            Some("loud"),
+            Some("inf"),
+            Some("2027-01-15"),
+        ] {
+            assert_eq!(
+                set(6, value).err(),
+                Some(StepFailure::Unsuitable),
+                "{value:?}"
+            );
+        }
+        // One the page scripts itself is moved with keys.
+        assert_eq!(set(5, Some("70")).err(), Some(StepFailure::Unsuitable));
+    }
 
     #[test]
     fn a_key_is_judged_as_the_key_it_is() {

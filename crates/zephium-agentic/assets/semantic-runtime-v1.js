@@ -154,6 +154,7 @@
   const fixedCancelAnimationFrame = globalThis.cancelAnimationFrame;
   const fixedTimeout = globalThis.setTimeout;
   const fixedClearTimeout = globalThis.clearTimeout;
+  const missing = (...calls) => calls.some(call => typeof call !== "function");
   const nativeInputEvent = globalThis.InputEvent;
   const nativeEvent = globalThis.Event;
   const nativeMutationObserver = globalThis.MutationObserver;
@@ -464,14 +465,7 @@
     ) {
       return null;
     }
-    const roles = [
-      "group", "document", "landmark", "heading", "paragraph", "link", "button",
-      "textbox", "password", "searchbox", "checkbox", "radio", "combobox", "listbox",
-      "option", "spinbutton", "slider", "tab", "menu_item", "dialog", "list",
-      "list_item", "table", "row", "cell_header", "cell", "image", "progress", "status",
-      "frame_boundary"
-    ];
-    if (!roles.includes(request.r) || !["click", "fill", "select", "press", "scroll"].includes(request.k)) {
+    if (descriptorRoleCode(request.r) === 0 || !["click", "fill", "select", "press", "scroll"].includes(request.k)) {
       return null;
     }
     if ((request.k === "select") !== (request.p > 0)) return null;
@@ -1655,17 +1649,16 @@
       case "checkbox":
       case "radio":
       case "option":
-      case "slider":
       case "tab":
       case "menu_item":
         return 1 | 8;
       case "textbox":
       case "searchbox":
+      case "spinbutton":
+      case "slider":
         return readonly || fillControlKind(descriptor, "") === 0 ? 1 | 8 : 1 | 2 | 8;
       case "password":
         return readonly ? 1 | 8 : 1 | 2 | 8;
-      case "spinbutton":
-        return readonly || fillControlKind(descriptor, "") === 0 ? 1 | 8 : 1 | 2 | 8;
       case "combobox":
         // Role alone grants neither Fill nor Select. A native select is only
         // chosen in: a click or key opens WebKit's own menu, whose modal loop
@@ -1880,6 +1873,14 @@
       return "sensitive";
     }
     return "public";
+  }
+
+  function readonlyState(element) {
+    return has(element, "readonly") || lower(attribute(element, "aria-readonly", 16) || "") === "true";
+  }
+
+  function credentialControl(element, descriptor) {
+    return credentialField(element, descriptor, attribute(element, "aria-label", 512) || "");
   }
 
   function credentialField(element, descriptor, accessibleName) {
@@ -2329,9 +2330,7 @@
     }
 
     const isDocument = element === document;
-    const readonly =
-      !isDocument &&
-      (has(element, "readonly") || lower(attribute(element, "aria-readonly", 16) || "") === "true");
+    const readonly = !isDocument && readonlyState(element);
     const states = isDocument ? 0 : stateBits(element, descriptor, disabled, focused);
     const operations = operationBits(descriptor, disabled, readonly, element);
     // Closed host diagnostics, omitted from model context.
@@ -2424,6 +2423,8 @@
           index = 0;
         }
         wire.v = { k: "ordinal", value: boundedOrdinal(index) };
+      } else if (descriptor.role === "slider" && descriptor.inputType === "range") {
+        addValue(record, read(inputValueGetter, element), state);
       } else if (descriptor.role === "slider" || descriptor.role === "progress") {
         const raw = attribute(element, "aria-valuenow", 64) || attribute(element, "value", 64) || "0";
         wire.v = { k: "ordinal", value: boundedOrdinal(raw) };
@@ -3526,13 +3527,20 @@
     };
   }
 
+  // What no step of ours changes: two valid descriptors of one control.
+  function sameControl(expected, actual) {
+    return validRuntimeDescriptor(expected) && validRuntimeDescriptor(actual) &&
+      expected.a === actual.a && expected.r === actual.r && expected.o === actual.o &&
+      expected.q === actual.q && expected.n === actual.n;
+  }
+
+  function sameValue(expected, actual) {
+    return expected.vk === actual.vk && expected.vt === actual.vt &&
+      expected.vo === actual.vo && expected.vb === actual.vb;
+  }
+
   function descriptorMatches(expected, actual) {
-    if (!validRuntimeDescriptor(expected) || !validRuntimeDescriptor(actual)) return false;
-    return (
-      expected.a === actual.a && expected.r === actual.r && expected.o === actual.o && expected.q === actual.q &&
-      expected.s === actual.s && expected.n === actual.n && expected.vk === actual.vk &&
-      expected.vt === actual.vt && expected.vo === actual.vo && expected.vb === actual.vb
-    );
+    return sameControl(expected, actual) && expected.s === actual.s && sameValue(expected, actual);
   }
 
   function editingStatesMatch(expected, actual) {
@@ -3550,42 +3558,25 @@
   }
 
   function descriptorMatchesFilledValue(expected, actual, value) {
-    if (!validRuntimeDescriptor(expected) || !validRuntimeDescriptor(actual)) return false;
-    const valueMatches = actual.vo === 0 && !actual.vb && actual.vk === 1 && actual.vt === value;
-    return (
-      expected.a === actual.a && expected.r === actual.r && expected.o === actual.o && expected.q === actual.q &&
-      editingStatesMatch(expected, actual) && expected.n === actual.n && valueMatches
-    );
+    return sameControl(expected, actual) && editingStatesMatch(expected, actual) &&
+      actual.vo === 0 && !actual.vb && actual.vk === 1 && actual.vt === value;
   }
 
   function descriptorMatchesRichValue(expected, actual, value) {
-    if (!validRuntimeDescriptor(expected) || !validRuntimeDescriptor(actual)) return false;
-    return (
-      expected.a === actual.a && expected.r === actual.r && expected.o === actual.o && expected.q === actual.q &&
-      expected.n === actual.n && actual.vo === 0 && !actual.vb && actual.vk === 1 &&
-      plainWords(actual.vt) === plainWords(value)
-    );
+    return sameControl(expected, actual) && actual.vo === 0 && !actual.vb && actual.vk === 1 &&
+      plainWords(actual.vt) === plainWords(value);
   }
 
   function descriptorMatchesSelectedValue(expected, actual, desired) {
-    if (!validRuntimeDescriptor(expected) || !validRuntimeDescriptor(actual)) return false;
-    return (
-      expected.a === actual.a && expected.r === actual.r && expected.o === actual.o && expected.q === actual.q &&
-      editingStatesMatch(expected, actual) && expected.n === actual.n &&
-      actual.vk === 4 && actual.vt === null && actual.vo === desired && !actual.vb
-    );
+    return sameControl(expected, actual) && editingStatesMatch(expected, actual) &&
+      actual.vk === 4 && actual.vt === null && actual.vo === desired && !actual.vb;
   }
 
   function descriptorMatchesSelectedOption(expected, actual) {
-    if (!validRuntimeDescriptor(expected) || !validRuntimeDescriptor(actual)) return false;
     const selectedBit = 2;
-    return (
-      expected.a === actual.a && expected.r === actual.r && expected.o === actual.o && expected.q === actual.q &&
+    return sameControl(expected, actual) &&
       (expected.s & ~(selectedBit | 64)) === (actual.s & ~(selectedBit | 64)) &&
-      (actual.s & selectedBit) !== 0 && expected.n === actual.n &&
-      expected.vk === actual.vk && expected.vt === actual.vt &&
-      expected.vo === actual.vo && expected.vb === actual.vb
-    );
+      (actual.s & selectedBit) !== 0 && sameValue(expected, actual);
   }
 
   function captureEditingContext(node) {
@@ -3595,11 +3586,10 @@
       if (current === document) return context;
       if (current === null || nodeType(current) !== 1 || read(nodeConnectedGetter, current) !== true ||
           apply(nodeGetRoot, current, []) !== document || disabledState(current, false) ||
-          has(current, "readonly") || has(current, "inert") || has(current, "hidden") ||
-          lower(attribute(current, "aria-readonly", 16) || "") === "true" ||
+          readonlyState(current) || has(current, "inert") || has(current, "hidden") ||
           lower(attribute(current, "aria-hidden", 16) || "") === "true" || !styleIsVisible(current) ||
           sensitivityFor(current) !== "public" ||
-          credentialField(current, { role: "group", tag: tagName(current) }, attribute(current, "aria-label", 512) || "")) return null;
+          credentialControl(current, { role: "group", tag: tagName(current) })) return null;
       context.push({ node: current, editable: read(editableGetter, current) === true });
       current = read(nodeParentGetter, current);
     }
@@ -3730,9 +3720,11 @@
   };
 
   function fillControlKind(descriptor, value) {
-    if (descriptor.tag === "input" && descriptor.role === "spinbutton") {
-      // Segmented date/time widgets use text inputs with a numeric ARIA role.
-      return ["text", "number"].includes(descriptor.inputType) && FILL_FORMATS.number.test(value) ? 1 : 0;
+    // Segmented date/time widgets use text inputs with a numeric ARIA role.
+    // Only the browser's own slider is set; one a page scripts takes keys.
+    const numeric = { spinbutton: ["text", "number"], slider: ["range"] }[descriptor.role];
+    if (descriptor.tag === "input" && numeric !== undefined) {
+      return numeric.includes(descriptor.inputType) && FILL_FORMATS.number.test(value) ? 1 : 0;
     }
     if (!textFillRole(descriptor.role)) return 0;
     if (descriptor.tag === "input") {
@@ -3812,7 +3804,7 @@
       } else if (!descriptorMatches({...expected,s:expected.s&~64},{...current,s:current.s&~64})) return false;
       if (target!==document) {
         const descriptor=classify(target);
-        if (descriptor===null || disabledState(target,false) || credentialField(target,descriptor,attribute(target,"aria-label",512)||"")) return false;
+        if (descriptor===null || disabledState(target,false) || credentialControl(target,descriptor)) return false;
         if (keyboard && !focusedElements().has(target)) return false;
         if (!keyboard && !started) {
           const currentPoint=actionPoint(target,elementRect(target),boundedViewport());
@@ -4022,9 +4014,7 @@
       // An empty or text-only editor becomes a rich one once its first
       // paragraph is typed, and that is the same editor.
       if (now === 0 || (kind >= 3 ? now < 3 : now !== kind) ||
-          disabledState(target, false) || has(target, "readonly") ||
-          lower(attribute(target, "aria-readonly", 16) || "") === "true" ||
-          credentialField(target, current, attribute(target, "aria-label", 512) || "")) return false;
+          disabledState(target, false) || readonlyState(target) || credentialControl(target, current)) return false;
       if (kind === 3 && now === 3) return editingContextMatches(target, request, current.editingContext);
       return kind < 3 || read(nodeParentGetter, target) === parentAtAdmission;
     };
@@ -4055,6 +4045,15 @@
     let input;
     try {
       if (!revalidate()) return "target_changed";
+      // The browser moves a number outside a slider's min, max and steps to
+      // one inside: such a number is refused before the page sees anything.
+      if (descriptor.role === "slider") {
+        const held = read(inputValueGetter, target);
+        write(valueSetter, target, value);
+        const stored = read(inputValueGetter, target);
+        write(valueSetter, target, held);
+        if (stored !== value) return "unsupported_interaction";
+      }
     } catch (_) { return "unsupported_interaction"; }
     try {
       apply(htmlElementFocus, target, [{ preventScroll: true }]);
@@ -4225,11 +4224,11 @@
     if (request.ap !== undefined && !approvalMatches(request.ap, target)) return actionFault("target_changed");
     const descriptor = classify(target);
     if (descriptor === null) return actionFault("target_changed");
-    const credential = target === document ? 0 : credentialField(target, descriptor, attribute(target, "aria-label", 512) || "");
+    const credential = target === document ? 0 : credentialControl(target, descriptor);
     if (credential || descriptor.role === "password") return actionFault("credential_boundary");
     if (descriptor.role !== request.r) return actionFault("target_changed");
     const disabled = target !== document && disabledState(target, false);
-    const readonly = target !== document && (has(target, "readonly") || lower(attribute(target, "aria-readonly", 16) || "") === "true");
+    const readonly = target !== document && readonlyState(target);
     if (disabled || ((request.k === "fill" || request.k === "select") && readonly)) {
       return actionFault("target_disabled");
     }
@@ -4312,7 +4311,7 @@
     if (request.k === "scroll") {
       if (request.sc[1] === "into_view") {
         const chain = target === document ? null : scrollAncestors(target);
-        if (!chain || chain.length === 0 || [fixedScrollIntoView, fixedAnimationFrame, fixedCancelAnimationFrame, fixedTimeout, fixedClearTimeout].some(call => typeof call !== "function")) return actionFault("unsupported_interaction");
+        if (!chain || chain.length === 0 || missing(fixedScrollIntoView, fixedAnimationFrame, fixedCancelAnimationFrame, fixedTimeout, fixedClearTimeout)) return actionFault("unsupported_interaction");
         pendingScrollSample = {a:request.a,i:request.i,g:request.g,t:request.t,chain};
         try { apply(fixedScrollIntoView,target,[{block:"center",inline:"nearest",behavior:"instant"}]); }
         catch (_) { pendingScrollSample = null; return actionFault("applied_unverified_postcondition"); }
@@ -4320,8 +4319,7 @@
       }
       const element = scrollElement(target);
       const before = element === null ? null : scrollPosition(element);
-      if (before === null || [fixedScrollBy, fixedAnimationFrame, fixedCancelAnimationFrame,
-          fixedTimeout, fixedClearTimeout].some(call => typeof call !== "function")) return actionFault("unsupported_interaction");
+      if (before === null || missing(fixedScrollBy, fixedAnimationFrame, fixedCancelAnimationFrame, fixedTimeout, fixedClearTimeout)) return actionFault("unsupported_interaction");
       const horizontal = request.sc[0] === "left" || request.sc[0] === "right";
       const extent = read(horizontal ? clientWidthGetter : clientHeightGetter, element);
       const distance = request.sc[1] === "line" ? 40 : mathMax(1, mathRound(extent * (request.sc[1] === "half_page" ? 0.5 : 0.9)));
@@ -4338,7 +4336,7 @@
     if (request.k === "click") {
       if (typeof htmlElementClick !== "function") return actionFault("unsupported_interaction");
       if (request.u === true) {
-        if ([fixedAnimationFrame, fixedCancelAnimationFrame, fixedTimeout, fixedClearTimeout].some(call => typeof call !== "function")) return actionFault("unsupported_interaction");
+        if (missing(fixedAnimationFrame, fixedCancelAnimationFrame, fixedTimeout, fixedClearTimeout)) return actionFault("unsupported_interaction");
         const before = sampleVisiblePageDialogs();
         if (!arrayIsArray(before)) return actionFault(before);
         pendingDialogSample = {a: request.a, i: request.i, g: request.g, before};
@@ -4375,10 +4373,9 @@
           return actionFault("applied_unverified_postcondition");
         }
         const finalDisabled = disabledState(target, false);
-        const finalReadonly = has(target, "readonly") || lower(attribute(target, "aria-readonly", 16) || "") === "true";
-        if (finalDisabled || finalReadonly) return actionFault("applied_unverified_postcondition");
+        if (finalDisabled || readonlyState(target)) return actionFault("applied_unverified_postcondition");
         if (
-          credentialField(target, finalDescriptor, attribute(target, "aria-label", 512) || "") ||
+          credentialControl(target, finalDescriptor) ||
           finalDescriptor.role === "password" || fillControlKind(finalDescriptor, request.z) === 0
         ) {
           return actionFault("applied_unverified_postcondition");
@@ -4453,8 +4450,7 @@
         if (!numericDefault || lastObservationInvocation !== request.i || lastObservationGeneration !== request.g ||
             resolveKeyAtGeneration(request.t, request.g) !== target || read(nodeConnectedGetter, target) !== true ||
             apply(nodeGetRoot, target, []) !== document || read(inputTypeGetter, target) !== "number" ||
-            disabledState(target, false) || has(target, "readonly") ||
-            lower(attribute(target, "aria-readonly", 16) || "") === "true" || read(inputValueGetter, target) !== value ||
+            disabledState(target, false) || readonlyState(target) || read(inputValueGetter, target) !== value ||
             ["min", "max", "step"].some((name, index) => apply(getAttribute, target, [name]) !== numberConstraints[index])) return false;
         const current = runtimeDescriptor(target, request.g);
         // Focusing is expected; every other descriptor field must still match.
@@ -4463,9 +4459,8 @@
       };
       // A key in an editor lands at its caret: one the step did not find
       // there is placed after the editor's text.
-      const editor = descriptor.contentEditable === true && [documentGetSelection, documentCreateRange,
-        rangeSelectNodeContents, rangeCollapse, selectionRemoveAllRanges, selectionAddRange, documentExecCommand]
-        .every(call => typeof call === "function");
+      const editor = descriptor.contentEditable === true && !missing(documentGetSelection, documentCreateRange,
+        rangeSelectNodeContents, rangeCollapse, selectionRemoveAllRanges, selectionAddRange, documentExecCommand);
       try {
         const caretHeld = editor && read(documentActiveGetter, document) === target && caretInside(target);
         if (target !== document) apply(htmlElementFocus, target, []);
@@ -4631,7 +4626,7 @@
       return globalThis.__zephiumPixelPrivacyV1.probe((element,value,field) => {
         if (element === null) return looksLikeSecret(value) || (field && classifyLiveValue(value) !== 2);
         const descriptor=classify(element)||{role:"group",tag:tagName(element)};
-        if(credentialField(element,descriptor,attribute(element,"aria-label",512)||"")!==0)return true;
+        if(credentialControl(element,descriptor)!==0)return true;
         if(!["input","textarea","select"].includes(descriptor.tag) && descriptor.role!=="textbox" && !descriptor.contentEditable)return false;
         return attribute(element,"maxlength",4)==="1" || /(?:^|[^a-z])(?:code|otp[0-9]*|pin)(?:$|[^a-z])|(?:verification|confirmation|security)code/iu.test(
           ["name","id","aria-label","placeholder"].map(name=>attribute(element,name,512)||"").join(" "));

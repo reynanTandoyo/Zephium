@@ -581,7 +581,7 @@ pub(crate) mod read {
                 continue;
             }
             let role = page_role(node, pending.site.as_deref());
-            let field = matches!(role, PageRole::Field(_));
+            let field = matches!(role, PageRole::Field(_) | PageRole::Slider);
             let protected = matches!(role, PageRole::Field(PageFieldKind::Password));
             let previous = passages
                 .last_mut()
@@ -1062,6 +1062,27 @@ pub(crate) mod read {
             assert_eq!(found("no file chosen; Photo"), file);
             assert_eq!(found("chosen: cv.pdf; Resume"), file);
             assert_eq!(found("chosen: cv.pdf"), Some(PageRole::Text));
+        }
+
+        #[test]
+        fn a_slider_reads_the_number_it_holds() {
+            let context = reader_context().expect("context");
+            let (invocation, pending) =
+                super::invocation(context, "https://shop.example.com/", 8).expect("invocation");
+            // The browser's own slider gives its exact number, one a page
+            // scripts itself the rounded number it declares.
+            let wire = r#"{"v":1,"i":8,"g":8,"c":"complete","n":[
+                {"k":1,"r":"document","o":16},
+                {"k":2,"p":0,"r":"slider","n":"Balance","o":11,"v":{"k":"text","value":"-0.5"}},
+                {"k":3,"p":0,"r":"slider","n":"Volume","o":9,"v":{"k":"ordinal","value":10}}
+            ]}"#;
+            let (passages, _) =
+                passages(pending, snapshot_for(&invocation, wire), 1, 7).expect("read");
+            for (name, value) in [("Balance", "-0.5"), ("Volume", "10")] {
+                let slider = passages.iter().find(|p| p.text == name).expect(name);
+                assert_eq!(slider.role, PageRole::Slider);
+                assert_eq!(slider.value.as_deref(), Some(value), "{name}");
+            }
         }
 
         #[test]

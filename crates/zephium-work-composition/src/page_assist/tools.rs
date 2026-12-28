@@ -137,7 +137,7 @@ pub fn definitions() -> Vec<WorkModelTool> {
         ),
         tool(
             "act",
-            "Runs small steps on one page, in order. Verbs: click, fill, select, check, uncheck, scroll, expand, open, submit (press Return in a field, as a search box needs after fill), press (one key: enter, escape, up, down, left, right, home, end, page_up, page_down), set (a date such as 2027-01-15, a time such as 09:30 or a number in a field). fill, select, press and set take a value. A slider takes only press; read the page again to see whether it moved. scroll takes a passage, or up or down.",
+            "Runs small steps on one page, in order. Verbs: click, fill, select, check, uncheck, scroll, expand, open, submit (press Return in a field, as a search box needs after fill), press (one key: enter, escape, up, down, left, right, home, end, page_up, page_down), set (a date such as 2027-01-15, a time such as 09:30 or a number in a field). fill, select, press and set take a value. A slider takes set with a number in its range, or press when set is refused; read the page again to see whether it moved. scroll takes a passage, or up or down.",
             json!({
                 "type": "object",
                 "properties": {

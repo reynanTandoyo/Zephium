@@ -529,7 +529,8 @@ fn decode_value(
     };
     let (value, secret) = match value {
         RawValue::Text { value } => {
-            if !role_accepts_text_value(role) {
+            // The browser's own slider reports the exact number it holds.
+            if !role_accepts_text_value(role) && role != SemanticRole::Slider {
                 return Err(SemanticDecodeError::NodeContract);
             }
             if value.len() > MAX_SEMANTIC_VALUE_BYTES {
@@ -596,13 +597,14 @@ fn allowed_operations(role: SemanticRole) -> Result<SemanticOperations, Semantic
         | SemanticRole::Checkbox
         | SemanticRole::Radio
         | SemanticRole::Option
-        | SemanticRole::Slider
         | SemanticRole::Tab
         | SemanticRole::MenuItem => &[Click, Press],
         SemanticRole::Textbox
         | SemanticRole::Password
         | SemanticRole::Searchbox
-        | SemanticRole::Spinbutton => &[Click, Fill, Press],
+        | SemanticRole::Spinbutton
+        // Fill only for the browser's own slider; the page script decides.
+        | SemanticRole::Slider => &[Click, Fill, Press],
         SemanticRole::Combobox => &[Click, Fill, Select, Press],
         SemanticRole::Listbox => &[Select, Press, Scroll],
         SemanticRole::Group
@@ -1975,6 +1977,37 @@ mod tests {
                 decode_semantic_snapshot(decode_context(), &payload(nodes)),
                 Err(SemanticDecodeError::NodeContract)
             );
+        }
+    }
+
+    #[test]
+    fn a_slider_holds_its_number_and_may_offer_fill() {
+        let decoded = |node| decode_semantic_snapshot(decode_context(), &payload(json!([node])));
+        let own = decoded(
+            json!({"k": 1, "r": "slider", "n": "Password length", "o": 11,
+            "v": {"k": "text", "value": "-0.5"}}),
+        )
+        .expect("the browser's own slider");
+        let node = &own.nodes()[0];
+        assert!(node.operations().contains(SemanticOperationClass::Fill));
+        // Its name makes no number a secret; the page script still refuses
+        // every step on a credential's control.
+        assert_eq!(node.sensitivity(), SemanticSensitivity::Public);
+        assert!(matches!(
+            node.value(),
+            Some(SemanticValueSummary::Text(value)) if value.as_str() == "-0.5"
+        ));
+        let scripted = decoded(json!({"k": 1, "r": "slider", "o": 9,
+            "v": {"k": "ordinal", "value": 3}}))
+        .expect("a page's own slider");
+        assert!(!scripted.nodes()[0]
+            .operations()
+            .contains(SemanticOperationClass::Fill));
+        for node in [
+            json!({"k": 1, "r": "slider", "o": 4}),
+            json!({"k": 1, "r": "progress", "v": {"k": "text", "value": "3"}}),
+        ] {
+            assert_eq!(decoded(node), Err(SemanticDecodeError::NodeContract));
         }
     }
 

@@ -1310,8 +1310,8 @@ impl SemanticPreparedAction {
     }
 }
 
-/// Roles whose fill the exact-value proof can verify; a number field's
-/// value reads back as the text that was set.
+/// Roles whose fill the exact-value proof can verify; a number field's and
+/// the browser's own slider's value read back as the text that was set.
 const fn fill_role(role: SemanticRole) -> bool {
     matches!(
         role,
@@ -1319,6 +1319,7 @@ const fn fill_role(role: SemanticRole) -> bool {
             | SemanticRole::Searchbox
             | SemanticRole::Combobox
             | SemanticRole::Spinbutton
+            | SemanticRole::Slider
     )
 }
 
@@ -2943,7 +2944,7 @@ mod tests {
 
     #[test]
     fn absent_fill_value_never_proves_an_already_satisfied_empty_input() {
-        for role in ["textbox", "spinbutton"] {
+        for role in ["textbox", "spinbutton", "slider"] {
             absent_fill_value_for_role(role);
         }
     }

@@ -437,10 +437,10 @@ mod tests {
             (&pays, 2, ActClass::PaymentPage),
             (&form, 2, ActClass::Plain),
         ] {
-            assert_eq!(
-                classify(readout, Embedded::None, target, Verb::Press),
-                expected
-            );
+            // A number set in a slider counts as the key that moves it.
+            for verb in [Verb::Press, Verb::Fill] {
+                assert_eq!(classify(readout, Embedded::None, target, verb), expected);
+            }
         }
         // Return is a submit, never a plain key.
         assert_eq!(

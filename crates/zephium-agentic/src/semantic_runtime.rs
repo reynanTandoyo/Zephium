@@ -94,8 +94,8 @@ pub const MAX_SEMANTIC_RUNTIME_CHANNEL_RESULT_BYTES: usize =
 
 const SEMANTIC_RUNTIME_SOURCE: &str = include_str!("../assets/semantic-runtime-v1.js");
 const SEMANTIC_RUNTIME_SOURCE_SHA256: [u8; 32] = [
-    0xcb, 0x4c, 0x8c, 0x95, 0x7b, 0x56, 0xb2, 0x57, 0x41, 0x4f, 0xf8, 0xc4, 0x17, 0x68, 0xc3, 0xb0,
-    0x37, 0xdc, 0x77, 0x5c, 0x21, 0x38, 0x11, 0xb9, 0x74, 0xf2, 0xdc, 0x8b, 0x7e, 0x94, 0x2c, 0x6b,
+    0x32, 0x54, 0x66, 0x50, 0x04, 0x4a, 0xdf, 0x80, 0xcd, 0x58, 0xf2, 0x37, 0x42, 0xbb, 0xf3, 0xe0,
+    0x8b, 0x68, 0x63, 0xee, 0x99, 0xc7, 0xa8, 0x0f, 0x5e, 0x0d, 0xb1, 0x77, 0x95, 0xaf, 0x17, 0x85,
 ];
 
 /// Immutable production program passed only to a trusted isolated-world adapter.
@@ -1838,6 +1838,21 @@ mod tests {
         let press = recipe.find("\"pointerdown\"");
         assert!(hover.is_some() && press.is_some() && hover < press);
         assert!(recipe.contains("`mouse${type}`") && recipe.contains("`pointer${type}`"));
+    }
+
+    #[test]
+    fn a_number_a_slider_would_move_is_refused_before_the_page_sees_it() {
+        let source = SEMANTIC_RUNTIME_PROGRAM.source();
+        let (_, recipe) = source
+            .split_once("function runFixedFill(target, descriptor, request, finish) {")
+            .expect("fill recipe");
+        let recipe = recipe.split_once("\n  }\n").expect("recipe end").0;
+        let refused = recipe.find("if (stored !== value) return \"unsupported_interaction\";");
+        let restored = recipe.find("write(valueSetter, target, held);");
+        let focus = recipe.find("apply(htmlElementFocus, target");
+        assert!(restored.is_some() && restored < refused && refused < focus);
+        // The browser's own slider alone takes a number.
+        assert!(source.contains("slider: [\"range\"] }[descriptor.role]"));
     }
 
     #[test]

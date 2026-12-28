@@ -387,8 +387,9 @@ fn admit(last: Option<&LastRead>, tab: &str, epoch: u64, act: &Act) -> Result<St
             !matches!(element.role, Role::Field(_) | Role::Slider) && !element.opaque_link
         }
         // A search box with suggestions reads as a select; the page rules
-        // tell it from a plain drop-down.
-        Verb::Fill => matches!(element.role, Role::Field(_) | Role::Select),
+        // tell it from a plain drop-down, and the browser's own slider from
+        // one the page scripts itself.
+        Verb::Fill => matches!(element.role, Role::Field(_) | Role::Select | Role::Slider),
         Verb::Select => element.role == Role::Select,
         // Return where it submits; a button or link is clicked instead.
         Verb::Submit => matches!(element.role, Role::Field(_) | Role::Select),
@@ -988,8 +989,9 @@ picking a file: ask them to press the file field.",
         spec(
             TYPE,
             "Replace the text of a field of the page in your tab, or press one key in a field, list, \
-menu or slider: give text or key. A date field takes 2027-01-15, a time field 09:30. Enter submits \
-and may wait for the person's approval. Some sliders ignore keys. Zephium never types passwords, \
+menu or slider: give text or key. A date field takes 2027-01-15, a time field 09:30, a slider a \
+number in its range (or a key when that is not valid). Enter submits \
+and may wait for the person's approval. Zephium never types passwords, \
 card numbers or codes. If the call is not valid for another field, the page changed; read it again.",
             json!({
                 "ref": reference,
@@ -1080,6 +1082,7 @@ mod tests {
                 passage(9, Role::Checkbox { checked: false }, "Gift"),
                 passage(10, Role::Link { same_site: false }, "Write to us"),
                 passage(11, Role::Field(FieldKind::File), "no file chosen; Photo"),
+                passage(12, Role::Slider, "Volume"),
             ],
         }
     }
@@ -1471,6 +1474,8 @@ mod tests {
             (Verb::Click, 9),
             (Verb::Fill, 4),
             (Verb::Fill, 8),
+            (Verb::Fill, 12),
+            (Verb::Press, 12),
             (Verb::Select, 8),
             (Verb::Submit, 4),
             (Verb::Press, 4),
@@ -1486,6 +1491,9 @@ mod tests {
             (Verb::Submit, 2),
             (Verb::Submit, 3),
             (Verb::Press, 3),
+            (Verb::Click, 12),
+            (Verb::Submit, 12),
+            (Verb::Select, 12),
         ] {
             assert_eq!(admitted(verb, target), Err(Stop::Unsuitable), "{verb:?}");
         }
@@ -1555,7 +1563,8 @@ mod tests {
 e4 [field: Name (text)]\ne5 [field: Password (password)]\ne6 [field: Card (card)]\n\
 e7 [field: Code (one-time code)]\ne8 [select: Size]\ne9 [checkbox: Gift (unchecked)]\n\
 e10 [link: Write to us]\n\
-e11 [field: no file chosen; Photo (file)]"
+e11 [field: no file chosen; Photo (file)]\n\
+e12 [slider: Volume]"
         );
         assert!(!text.contains("secret-value") && !text.contains("other.example"));
     }

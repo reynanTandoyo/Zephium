@@ -1953,7 +1953,7 @@ fn admissible(record: &ReadRecord, step: &StepRequest) -> Result<(), StepFailure
         return Err(StepFailure::Refused);
     }
     let fits = match (step.verb, passage.role) {
-        (Verb::Fill, Role::Field(_)) => true,
+        (Verb::Fill, Role::Field(_) | Role::Slider) => true,
         (Verb::Fill, _) => false,
         (Verb::Submit, Role::Field(_)) => true,
         (Verb::Submit, _) => false,
