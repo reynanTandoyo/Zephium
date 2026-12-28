@@ -29243,10 +29243,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1518, T-1519, T-1520, T-1521, T-1522
 
 ### T-1518 · Profile colour: store an optional own colour beside the old number
-- status: claimed
+- status: done
 - owner: phase-T-1518-claude
-- claimed: 2026-12-29T00:10+01:00
-- session: 3cd75f61-5050-47b7-a9ef-b0bceeb75438
 - priority: P3 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
@@ -29263,7 +29261,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. In the test avatars_round_trip_and_leave_with_their_profile: the bad `symbol: 16` case becomes `symbol: 28`; save one avatar with `tint: Some(0x3366cc)` and assert it loads back; save again with None and assert None; after the profile deletion assert no settings row with key 'profile.tint.<id>' is left.
 - accept: An own colour survives save and load, goes with its profile, and old saved avatars load unchanged.
 - verify: cargo test -p zephium-core --lib --locked profiles && cargo test -p zephium-store --lib --locked profile_avatars
+- commit: 0bbc8b409b1ce1c25298db370297c62e5fa12601
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1518-claude): verify deferred
+- note (2026-12-29, phase-T-1518-claude): done — Profile colour stored as optional tint beside the old number: settings row profile.tint.<id>, symbols 0-27, tint row removed in the profile delete commit. rustfmt --check clean on changed files; tests run in TEST.
 
 ### T-1519 · Profile colour: carry it between the app and the interface
 - status: open
