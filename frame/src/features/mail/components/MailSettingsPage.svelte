@@ -14,6 +14,7 @@
   import type { AddedAccounts } from "$domain/account-setup";
   import { tabs } from "$domain/tabs";
   import Button from "$shared/ui/Button";
+  import SettingsGroup from "$shared/ui/SettingsGroup";
   import { AddAccountForm } from "$features/accounts";
   import MailSettings from "./MailSettings.svelte";
 
@@ -43,26 +44,32 @@
 </script>
 
 <div class="mail-settings">
-  {#if store.accountsState === "idle" || store.accountsState === "loading"}
-    <p class="note" role="status">{m.mail_loading()}</p>
-  {:else if store.accountsState === "failed"}
-    <div class="note" role="alert">
-      <p>{m.mail_page_failed()}</p>
-      <Button onclick={() => void store.loadAccounts()}>{m.mail_retry()}</Button>
-    </div>
-  {:else if showSetup}
-    <AddAccountForm
-      embedded
-      colourSeed={store.accounts.length}
-      options={{
-        focus: "mail",
-        known: () => store.accounts.map((account) => account.email),
-      }}
-      onadded={(accounts) => void added(accounts)}
-      oncancel={store.accounts.length ? () => (adding = false) : undefined}
-    />
-  {:else}
+  {#if store.accountsState !== "idle" && store.accountsState !== "loading" && store.accountsState !== "failed" && !showSetup}
     <MailSettings embedded {store} onadd={() => (adding = true)} />
+  {:else}
+    <SettingsGroup title={m.mail_settings_title()}>
+      <div class="body">
+        {#if store.accountsState === "idle" || store.accountsState === "loading"}
+          <p class="note" role="status">{m.mail_loading()}</p>
+        {:else if store.accountsState === "failed"}
+          <div class="note" role="alert">
+            <p>{m.mail_page_failed()}</p>
+            <Button onclick={() => void store.loadAccounts()}>{m.mail_retry()}</Button>
+          </div>
+        {:else}
+          <AddAccountForm
+            embedded
+            colourSeed={store.accounts.length}
+            options={{
+              focus: "mail",
+              known: () => store.accounts.map((account) => account.email),
+            }}
+            onadded={(accounts) => void added(accounts)}
+            oncancel={store.accounts.length ? () => (adding = false) : undefined}
+          />
+        {/if}
+      </div>
+    </SettingsGroup>
   {/if}
 </div>
 
@@ -70,6 +77,10 @@
   .mail-settings {
     min-block-size: 120px;
     color: var(--color-text);
+  }
+
+  .body {
+    padding: 14px 16px;
   }
 
   .note {

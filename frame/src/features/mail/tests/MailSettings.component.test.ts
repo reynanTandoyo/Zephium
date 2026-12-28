@@ -121,6 +121,19 @@ test("accounts move one place with the arrows, and the ends cannot move further"
   expect(document.querySelector(".handle, .order-trigger")).toBeNull();
 });
 
+test("the add control is the last row, after the last account", async () => {
+  shown();
+  const add = page.getByRole("button", { name: "Add account" });
+  await expect.element(add).toBeVisible();
+  const last = sectionOf("c");
+  expect(last.compareDocumentPosition(add.element()) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+    0,
+  );
+  expect(add.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    last.getBoundingClientRect().bottom,
+  );
+});
+
 test("the arrows work from the keyboard alone", async () => {
   native.order.mockResolvedValue(ok(null));
   shown();

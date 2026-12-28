@@ -15,6 +15,8 @@
   import { ListMotion } from "$shared/lib/list-motion";
   import Button from "$shared/ui/Button";
   import Select from "$shared/ui/Select";
+  import SettingsGroup from "$shared/ui/SettingsGroup";
+  import { AddAccountRow } from "$features/accounts";
   import { reasonText } from "../lib/text";
   import AccountEditor from "./AccountEditor.svelte";
 
@@ -63,87 +65,99 @@
   }
 </script>
 
-<section class="settings" class:embedded aria-labelledby="mail-settings-title">
-  <header>
-    <h2 id="mail-settings-title" class:hidden={embedded}>{m.mail_settings_title()}</h2>
-    <div class="bar">
-      <Button variant="primary" onclick={onadd}>{m.mail_settings_add()}</Button>
-      {#if onback && !embedded}
+<section
+  class="settings"
+  class:embedded
+  aria-labelledby={embedded ? undefined : "mail-settings-title"}
+>
+  {#if !embedded}
+    <header>
+      <h2 id="mail-settings-title">{m.mail_settings_title()}</h2>
+      {#if onback}
         <Button variant="ghost" onclick={onback}>{m.mail_settings_back()}</Button>
       {/if}
-    </div>
-  </header>
-
-  {#if store.notice?.action === "account" || store.notice?.action === "order"}
-    <p class="bad" role="alert">
-      {m.mail_notice_failed({ reason: reasonText(store.notice.error) })}
-    </p>
+    </header>
   {/if}
 
-  <ul class="accounts" bind:this={list}>
-    {#each store.accounts as account, index (account.id)}
-      <AccountEditor {store} {account} {index} count={store.accounts.length} />
-    {/each}
-  </ul>
+  <SettingsGroup title={m.mail_settings_title()}>
+    <div class="card-body">
+      {#if store.notice?.action === "account" || store.notice?.action === "order"}
+        <p class="bad" role="alert">
+          {m.mail_notice_failed({ reason: reasonText(store.notice.error) })}
+        </p>
+      {/if}
+
+      <ul class="accounts" bind:this={list}>
+        {#each store.accounts as account, index (account.id)}
+          <AccountEditor {store} {account} {index} count={store.accounts.length} />
+        {/each}
+      </ul>
+
+      <div class="add">
+        <AddAccountRow label={m.accounts_add()} onclick={onadd} />
+      </div>
+    </div>
+  </SettingsGroup>
 
   {#if store.accounts.length > 1}
-    <section class="cache" aria-labelledby="mail-default-title">
-      <h3 id="mail-default-title">{m.mail_default_account_title()}</h3>
-      <p class="explain">{m.mail_default_account_help()}</p>
-      <Select
-        label={m.mail_default_account_title()}
-        labelHidden
-        value={defaultId}
-        disabled={preferences.saving()}
-        options={defaultOptions}
-        onchange={(value) => void preferences.set("mail.default_account", value)}
-      />
-    </section>
+    <SettingsGroup title={m.mail_default_account_title()}>
+      <div class="card-body stack">
+        <p class="explain">{m.mail_default_account_help()}</p>
+        <Select
+          label={m.mail_default_account_title()}
+          labelHidden
+          value={defaultId}
+          disabled={preferences.saving()}
+          options={defaultOptions}
+          onchange={(value) => void preferences.set("mail.default_account", value)}
+        />
+      </div>
+    </SettingsGroup>
   {/if}
 
-  <section class="cache" aria-labelledby="mail-cache-title">
-    <h3 id="mail-cache-title">{m.mail_settings_cache_title()}</h3>
-    <p class="explain">{m.mail_settings_cache_explain()}</p>
-    <div class="bar">
-      <Button
-        disabled={confirmingClear || clearing}
-        onclick={() => {
-          clearState = "idle";
-          confirmingClear = true;
-        }}
-      >
-        {m.mail_settings_cache_clear()}
-      </Button>
-      {#if clearState === "done"}
-        <span class="muted" role="status">{m.mail_settings_cache_cleared()}</span>
+  <SettingsGroup title={m.mail_settings_cache_title()}>
+    <div class="card-body stack">
+      <p class="explain">{m.mail_settings_cache_explain()}</p>
+      <div class="bar">
+        <Button
+          disabled={confirmingClear || clearing}
+          onclick={() => {
+            clearState = "idle";
+            confirmingClear = true;
+          }}
+        >
+          {m.mail_settings_cache_clear()}
+        </Button>
+        {#if clearState === "done"}
+          <span class="muted" role="status">{m.mail_settings_cache_cleared()}</span>
+        {/if}
+      </div>
+      {#if clearState !== "idle" && clearState !== "done"}
+        <p class="bad" role="alert">
+          {m.mail_notice_failed({ reason: reasonText(clearState) })}
+        </p>
+      {/if}
+      {#if confirmingClear}
+        <div class="confirm" role="alertdialog" aria-label={m.mail_settings_cache_clear()}>
+          <p>{m.mail_settings_cache_confirm()}</p>
+          <div class="bar">
+            <Button variant="danger" pending={clearing} onclick={() => void clearCache()}>
+              {m.mail_settings_cache_clear()}
+            </Button>
+            <Button disabled={clearing} onclick={() => (confirmingClear = false)}>
+              {m.mail_settings_cancel()}
+            </Button>
+          </div>
+        </div>
       {/if}
     </div>
-    {#if clearState !== "idle" && clearState !== "done"}
-      <p class="bad" role="alert">
-        {m.mail_notice_failed({ reason: reasonText(clearState) })}
-      </p>
-    {/if}
-    {#if confirmingClear}
-      <div class="confirm" role="alertdialog" aria-label={m.mail_settings_cache_clear()}>
-        <p>{m.mail_settings_cache_confirm()}</p>
-        <div class="bar">
-          <Button variant="danger" pending={clearing} onclick={() => void clearCache()}>
-            {m.mail_settings_cache_clear()}
-          </Button>
-          <Button disabled={clearing} onclick={() => (confirmingClear = false)}>
-            {m.mail_settings_cancel()}
-          </Button>
-        </div>
-      </div>
-    {/if}
-  </section>
+  </SettingsGroup>
 </section>
 
 <style>
   .settings {
     display: grid;
     align-content: start;
-    gap: 16px;
     inline-size: min(100%, 640px);
     margin-inline: auto;
     padding: 24px 16px;
@@ -157,16 +171,13 @@
     padding: 0;
   }
 
-  .hidden {
-    display: none;
-  }
-
   header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    margin-block-end: 16px;
   }
 
   h2 {
@@ -175,12 +186,26 @@
     font-weight: 600;
   }
 
+  .card-body {
+    padding: 14px 16px;
+  }
+
+  .stack {
+    display: grid;
+    gap: 10px;
+  }
+
   .accounts {
     display: grid;
-    gap: 8px;
+    gap: 0;
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  .accounts > :global(li + li),
+  .add {
+    border-block-start: 1px solid var(--color-border);
   }
 
   .bar {
@@ -194,22 +219,6 @@
     margin: 0;
     color: var(--color-danger);
     font-size: var(--text-body);
-  }
-
-  .cache {
-    display: grid;
-    gap: 10px;
-    padding: 16px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-  }
-
-  /* Cards titled like the other Settings cards; the help text has a settings
-     row's description size. */
-  .cache h3 {
-    margin: 0;
-    font-size: var(--text-page-title);
-    font-weight: 600;
   }
 
   .explain,
