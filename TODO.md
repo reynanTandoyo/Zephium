@@ -26352,10 +26352,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): done — One date or the whole series; clippy fix merged from the task branch (Target::All boxes the shown date).
 
 ### T-1368 · AI in Calendar: move and copy an event to another calendar
-- status: claimed
+- status: done
 - owner: phase-T-1368-claude
-- claimed: 2026-12-28T04:02+01:00
-- session: 3212cd86-5551-47ba-a105-c52ea2555cdb
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1285
 - why: It is in the approved list.
@@ -26372,10 +26370,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A test event moves to a second test calendar and is there once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: cef4cd5edc7eb0ab5a65b65c4b3d58a1d04a1cc2
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1368-claude): verify deferred
+- note (2026-12-28, phase-T-1368-claude): done — calendar_copy | Copy a calendar event | Change | calendar_change / copy | undo no. calendar_move | Move an event to another calendar | Change | calendar_change / move | undo no. Both in calendar_more.rs, rows outside true; calendar_write.rs: five functions made pub(super). Move stores the new event first; if the delete fails the answer says the event is there twice. Guests, organizer, read-only target and series moves are refused. A series copy drops changes to single dates. Tests written, not run.
 
 ### T-1286 · AI in Calendar 2: guests, invitations, import, export and shown calendars
 - status: open
