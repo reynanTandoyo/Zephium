@@ -331,6 +331,25 @@ pub struct TabLayout {
     pub groups: Vec<(String, String)>,
 }
 
+/// A removed bookmark, so it can be made again. The address is kept only here
+/// and is never printed.
+#[derive(Clone, Eq, PartialEq)]
+pub struct RemovedBookmark {
+    pub title: String,
+    pub url: String,
+    pub parent: Option<i64>,
+    pub index: u32,
+}
+
+impl std::fmt::Debug for RemovedBookmark {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemovedBookmark").finish_non_exhaustive()
+    }
+}
+
+/// A bookmark or folder, and the folder and place it had before a move.
+pub type BookmarkPlace = (i64, Option<i64>, u32);
+
 /// Reversible change recorded when a Change-class tool executes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum UndoAction {
@@ -340,6 +359,16 @@ pub enum UndoAction {
     },
     BookmarkAdd {
         id: String,
+    },
+    BookmarkRemove(RemovedBookmark),
+    /// The title before.
+    BookmarkRename {
+        id: i64,
+        title: String,
+    },
+    /// In the order the call moved them.
+    BookmarkMove {
+        moved: Vec<BookmarkPlace>,
     },
     NoteCreate {
         id: String,
@@ -375,6 +404,9 @@ impl UndoAction {
         match self {
             Self::SettingsChange { .. } => "settings_change",
             Self::BookmarkAdd { .. } => "bookmark_add",
+            Self::BookmarkRemove(_) => "bookmark_remove",
+            Self::BookmarkRename { .. } => "bookmark_rename",
+            Self::BookmarkMove { .. } => "bookmark_move",
             Self::NoteCreate { .. } => "note_create",
             Self::TaskCreate { .. } => "task_create",
             Self::FocusTab { .. } => "focus_tab",
@@ -407,6 +439,11 @@ pub enum UndoError {
 pub trait UndoExecutor: Send + Sync {
     fn restore_setting(&self, key: &str, previous: Option<&str>) -> bool;
     fn delete_bookmark(&self, id: &str) -> bool;
+    /// Makes a removed bookmark again, in the top folder if its folder is gone.
+    fn restore_bookmark(&self, removed: &RemovedBookmark) -> bool;
+    fn rename_bookmark(&self, id: i64, title: &str) -> bool;
+    /// Moves back, to the top folder where the old folder is gone.
+    fn move_bookmarks_back(&self, moved: &[BookmarkPlace]) -> bool;
     fn delete_note(&self, id: &str) -> bool;
     fn delete_task(&self, id: &str) -> bool;
     fn focus_tab(&self, tab_id: &str) -> bool;
@@ -475,6 +512,9 @@ pub fn apply_undo(action: &UndoAction, executor: &dyn UndoExecutor) -> Result<()
             executor.restore_setting(key, previous.as_deref())
         }
         UndoAction::BookmarkAdd { id } => executor.delete_bookmark(id),
+        UndoAction::BookmarkRemove(removed) => executor.restore_bookmark(removed),
+        UndoAction::BookmarkRename { id, title } => executor.rename_bookmark(*id, title),
+        UndoAction::BookmarkMove { moved } => executor.move_bookmarks_back(moved),
         UndoAction::NoteCreate { id } => executor.delete_note(id),
         UndoAction::TaskCreate { id } => executor.delete_task(id),
         UndoAction::FocusTab { previous_tab } => executor.focus_tab(previous_tab),
@@ -527,6 +567,27 @@ mod tests {
         }
         fn delete_bookmark(&self, id: &str) -> bool {
             self.calls.lock().unwrap().push(format!("bookmark:{id}"));
+            true
+        }
+        fn restore_bookmark(&self, removed: &RemovedBookmark) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("restore-bookmark:{}", removed.title));
+            true
+        }
+        fn rename_bookmark(&self, id: i64, title: &str) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("rename:{id}:{title}"));
+            true
+        }
+        fn move_bookmarks_back(&self, moved: &[BookmarkPlace]) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("move-bookmarks:{}", moved.len()));
             true
         }
         fn delete_note(&self, id: &str) -> bool {
@@ -678,6 +739,37 @@ mod tests {
         assert_eq!(
             *exec.calls.lock().unwrap(),
             ["restore-note:n", "restore-task:t"]
+        );
+    }
+
+    #[test]
+    fn each_bookmark_change_is_undone_once_and_never_prints_the_address() {
+        let removed = UndoAction::BookmarkRemove(RemovedBookmark {
+            title: "T".into(),
+            url: "https://example.com/secret".into(),
+            parent: None,
+            index: 0,
+        });
+        assert!(!format!("{removed:?}").contains("secret"));
+        let mut stack = UndoStack::default();
+        let exec = FakeExecutor::default();
+        for action in [
+            removed,
+            UndoAction::BookmarkRename {
+                id: 3,
+                title: "Old".into(),
+            },
+            UndoAction::BookmarkMove {
+                moved: vec![(3, Some(1), 0)],
+            },
+        ] {
+            let id = stack.push(action);
+            apply_undo(&stack.take(&id).unwrap(), &exec).unwrap();
+            assert_eq!(stack.take(&id), Err(UndoError::AlreadyUndone));
+        }
+        assert_eq!(
+            *exec.calls.lock().unwrap(),
+            ["restore-bookmark:T", "rename:3:Old", "move-bookmarks:1"]
         );
     }
 

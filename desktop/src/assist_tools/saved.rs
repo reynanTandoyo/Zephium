@@ -23,6 +23,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::UndoAction;
 
 use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
 use super::data::bookmark_line;
@@ -759,6 +760,7 @@ impl AppTools for SavedTools {
             private_now()?;
             check(&request.name, &request.args)?;
             let profile = request.profile;
+            let mut undo = None;
             let content = match request.name.as_str() {
                 BOOKMARKS_LIST => {
                     let folder = parse_list(&request.args)?;
@@ -799,6 +801,7 @@ impl AppTools for SavedTools {
                 }
                 RENAME => {
                     let args = parse_rename(&request.args)?;
+                    let before = self.entry(profile, args.id).await?;
                     let reply = self
                         .ask(
                             profile,
@@ -811,6 +814,10 @@ impl AppTools for SavedTools {
                     if !matches!(reply, BookmarkReply::Done) {
                         return Err(ToolRefusal::Unavailable);
                     }
+                    undo = Some(UndoAction::BookmarkRename {
+                        id: args.id,
+                        title: before.title,
+                    });
                     "Renamed.".to_owned()
                 }
                 MOVE => {
@@ -820,7 +827,16 @@ impl AppTools for SavedTools {
                     self.no_cycle(profile, &args.ids, args.folder).await?;
                     let mut moved = 0_usize;
                     let mut stopped = None;
+                    let mut places = Vec::new();
                     for id in &args.ids {
+                        // Read right before its move: earlier moves shift places.
+                        let before = match self.entry(profile, *id).await {
+                            Ok(entry) => (entry.id, entry.parent, entry.index),
+                            Err(refusal) => {
+                                stopped = Some(refusal);
+                                break;
+                            }
+                        };
                         let call = BookmarkRequest::Move {
                             id: *id,
                             parent: args.folder,
@@ -828,7 +844,10 @@ impl AppTools for SavedTools {
                             index: u32::MAX,
                         };
                         match self.ask(profile, call).await {
-                            Ok(BookmarkReply::Done) => moved += 1,
+                            Ok(BookmarkReply::Done) => {
+                                moved += 1;
+                                places.push(before);
+                            }
                             Ok(_) => {
                                 stopped = Some(ToolRefusal::Unavailable);
                                 break;
@@ -839,6 +858,8 @@ impl AppTools for SavedTools {
                             }
                         }
                     }
+                    undo =
+                        (!places.is_empty()).then_some(UndoAction::BookmarkMove { moved: places });
                     match stopped {
                         None => format!("Moved {moved} bookmarks or folders."),
                         Some(refusal) if moved == 0 => return Err(refusal),

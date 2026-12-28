@@ -6,12 +6,14 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use tauri::AppHandle;
+use zephium_core::bookmarks::{BookmarkReply, BookmarkRequest};
 use zephium_core::ids::ProfileId;
 use zephium_core::mcp_server::{McpActivity, MAX_MCP_UNDO_BYTES};
+use zephium_core::ports::store::Store as _;
 use zephium_ipc::page_assist::MailRefV1;
 use zephium_work_composition::page_assist::undo::{
-    mail_undo, CalendarBefore, CalendarCreated, CalendarRestorer as _, MailChanges, MailFlags,
-    PlacedTab, TabLayout, UndoAction,
+    mail_undo, BookmarkPlace, CalendarBefore, CalendarCreated, CalendarRestorer as _, MailChanges,
+    MailFlags, PlacedTab, RemovedBookmark, TabLayout, UndoAction,
 };
 
 use crate::mail::AskOrg;
@@ -48,6 +50,20 @@ pub(super) enum UndoOp {
     MovedMail {
         moves: Vec<(String, String, String, String)>,
     },
+    /// See `UndoAction::BookmarkRemove`. The address is only in this text.
+    BookmarkRemove {
+        title: String,
+        url: String,
+        parent: Option<i64>,
+        index: u32,
+    },
+    BookmarkRename {
+        id: i64,
+        title: String,
+    },
+    BookmarkMove {
+        moved: Vec<BookmarkPlace>,
+    },
     /// The tabs of a call as they stood, and their groups' names.
     Tabs {
         tabs: Vec<StoredTab>,
@@ -65,7 +81,7 @@ type StoredTab = (
     Option<String>,
 );
 
-/// The Undo text of what a tool recorded: tabs or a calendar change.
+/// The Undo text of what a tool recorded: tabs, bookmarks or a calendar change.
 pub(super) fn tabs(action: &UndoAction) -> Option<String> {
     let layout = match action {
         UndoAction::Tabs(layout) => layout,
@@ -73,6 +89,28 @@ pub(super) fn tabs(action: &UndoAction) -> Option<String> {
             return UndoOp::CalendarChange {
                 delete: delete.clone(),
                 restore: restore.clone(),
+            }
+            .to_text();
+        }
+        UndoAction::BookmarkRemove(removed) => {
+            return UndoOp::BookmarkRemove {
+                title: removed.title.clone(),
+                url: removed.url.clone(),
+                parent: removed.parent,
+                index: removed.index,
+            }
+            .to_text();
+        }
+        UndoAction::BookmarkRename { id, title } => {
+            return UndoOp::BookmarkRename {
+                id: *id,
+                title: title.clone(),
+            }
+            .to_text();
+        }
+        UndoAction::BookmarkMove { moved } => {
+            return UndoOp::BookmarkMove {
+                moved: moved.clone(),
             }
             .to_text();
         }
@@ -385,6 +423,19 @@ async fn delete_created(
     true
 }
 
+/// Runs bookmark requests off the async runtime.
+async fn bookmarks(
+    profile: ProfileId,
+    work: impl FnOnce(&mut dyn FnMut(BookmarkRequest) -> BookmarkReply) -> bool + Send + 'static,
+) -> bool {
+    let Some(store) = crate::page_assist::store() else {
+        return false;
+    };
+    tokio::task::spawn_blocking(move || work(&mut |request| store.bookmarks(profile, request)))
+        .await
+        .unwrap_or(false)
+}
+
 /// Runs `op`. `true` when everything was put back; tabs that are gone since are
 /// left out and do not make it fail.
 pub(super) async fn apply(app: &AppHandle, profile: ProfileId, op: &UndoOp) -> bool {
@@ -411,6 +462,40 @@ pub(super) async fn apply(app: &AppHandle, profile: ProfileId, op: &UndoOp) -> b
                     crate::mail::ask_tools::ask_move_back(app, account, from, to, &places).await;
             }
             back == all
+        }
+        UndoOp::BookmarkRemove {
+            title,
+            url,
+            parent,
+            index,
+        } => {
+            let removed = RemovedBookmark {
+                title: title.clone(),
+                url: url.clone(),
+                parent: *parent,
+                index: *index,
+            };
+            bookmarks(profile, move |ask| {
+                crate::assist_v2::restore_bookmark(ask, &removed)
+            })
+            .await
+        }
+        UndoOp::BookmarkRename { id, title } => {
+            let (id, title) = (*id, title.clone());
+            bookmarks(profile, move |ask| {
+                matches!(
+                    ask(BookmarkRequest::Rename { id, title }),
+                    BookmarkReply::Done
+                )
+            })
+            .await
+        }
+        UndoOp::BookmarkMove { moved } => {
+            let moved = moved.clone();
+            bookmarks(profile, move |ask| {
+                crate::assist_v2::move_bookmarks_back(ask, &moved)
+            })
+            .await
         }
         UndoOp::Tabs { tabs, groups } => {
             let layout = TabLayout {
@@ -482,6 +567,28 @@ mod tests {
             read: true,
         };
         assert_eq!(long.to_text(), None);
+    }
+
+    #[test]
+    fn the_three_bookmark_changes_are_recorded() {
+        for action in [
+            UndoAction::BookmarkRemove(RemovedBookmark {
+                title: "T".to_owned(),
+                url: "https://example.com/".to_owned(),
+                parent: Some(1),
+                index: 0,
+            }),
+            UndoAction::BookmarkRename {
+                id: 2,
+                title: "Old".to_owned(),
+            },
+            UndoAction::BookmarkMove {
+                moved: vec![(2, None, 3)],
+            },
+        ] {
+            let text = tabs(&action).expect("fits");
+            assert!(UndoOp::from_text(&text).is_some());
+        }
     }
 
     #[test]

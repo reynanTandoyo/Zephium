@@ -20,7 +20,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
-use zephium_work_composition::page_assist::undo::UndoAction;
+use zephium_work_composition::page_assist::undo::{RemovedBookmark, UndoAction};
 
 use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
 
@@ -51,8 +51,8 @@ pub(super) const ROWS: &[Row] = &[
         outside: true,
     },
     Row {
-        group: "browser_delete",
-        action: "bookmark",
+        group: "saved_change",
+        action: "remove_bookmark",
         inner: "bookmark_remove",
         outside: true,
     },
@@ -299,7 +299,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             json!({"id": {"type": "integer", "minimum": 1, "maximum": i64::MAX}}),
             &["id"],
             Source::Bookmarks,
-            Risk::Destructive,
+            Risk::Change,
         ),
         spec(
             HISTORY_SEARCH,
@@ -527,12 +527,22 @@ impl AppTools for DataTools {
                 BOOKMARK_REMOVE => {
                     let id = parse_remove(&request.args)?;
                     // Looked up again: only a link goes, never a folder.
-                    self.link(profile, id).await?;
+                    let entry = self.link(profile, id).await?;
                     match self
                         .bookmark_request(profile, BookmarkRequest::Remove { id })
                         .await?
                     {
-                        BookmarkReply::Done => "Bookmark removed.".to_owned(),
+                        BookmarkReply::Done => {
+                            undo = entry.url.map(|url| {
+                                UndoAction::BookmarkRemove(RemovedBookmark {
+                                    title: entry.title,
+                                    url,
+                                    parent: entry.parent,
+                                    index: entry.index,
+                                })
+                            });
+                            "Bookmark removed.".to_owned()
+                        }
                         BookmarkReply::Failed(_) => return Err(ToolRefusal::NotFound),
                         _ => return Err(ToolRefusal::Unavailable),
                     }
@@ -734,6 +744,16 @@ mod tests {
     }
 
     #[test]
+    fn removing_one_bookmark_is_a_change_in_the_saved_change_group() {
+        let row = ROWS
+            .iter()
+            .find(|row| row.inner == BOOKMARK_REMOVE)
+            .unwrap();
+        assert_eq!((row.group, row.action), ("saved_change", "remove_bookmark"));
+        assert!(row.outside);
+    }
+
+    #[test]
     fn remove_takes_a_positive_id_only() {
         assert_eq!(parse_remove(&json!({"id": 5})), Ok(5));
         for (bad, refusal) in [
@@ -841,11 +861,7 @@ mod tests {
                     Risk::ReadPrivate
                 ),
                 (BOOKMARK_ADD.to_owned(), Source::Bookmarks, Risk::Change),
-                (
-                    BOOKMARK_REMOVE.to_owned(),
-                    Source::Bookmarks,
-                    Risk::Destructive
-                ),
+                (BOOKMARK_REMOVE.to_owned(), Source::Bookmarks, Risk::Change),
                 (
                     HISTORY_SEARCH.to_owned(),
                     Source::History,

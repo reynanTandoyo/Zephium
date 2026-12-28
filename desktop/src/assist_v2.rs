@@ -4,7 +4,11 @@
 //! the decisions belong to the page-assist service in `zephium-work-composition`
 //! (`docs/fork-ask-zephium.md`). The frame only asks; it never decides.
 use super::*;
+#[cfg(feature = "work-product")]
+use zephium_core::bookmarks::{BookmarkReply, BookmarkRequest};
 use zephium_ipc::page_assist::*;
+#[cfg(feature = "work-product")]
+use zephium_work_composition::page_assist::undo::{BookmarkPlace, RemovedBookmark};
 
 /// The answer of `page_assist_compact`: done, or the reason it was not.
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq, specta::Type)]
@@ -193,6 +197,62 @@ pub(crate) async fn assist_undo_change(
 #[cfg(feature = "work-product")]
 pub(crate) struct CalendarUndoHost(pub(crate) tauri::AppHandle);
 
+/// The folder a bookmark goes back into: `parent` while it is still a folder,
+/// else the top folder, which is logged.
+#[cfg(feature = "work-product")]
+fn folder_still_there(
+    ask: &mut impl FnMut(BookmarkRequest) -> BookmarkReply,
+    parent: Option<i64>,
+) -> Option<i64> {
+    let id = parent?;
+    let there = matches!(
+        ask(BookmarkRequest::Entries { ids: vec![id] }),
+        BookmarkReply::Entries(entries) if entries.iter().any(|e| e.id == id && e.url.is_none())
+    );
+    if !there {
+        eprintln!("undo: a bookmark folder is gone, using the top folder");
+    }
+    there.then_some(id)
+}
+
+/// Makes a removed bookmark again, for Ask and for outside AI apps.
+#[cfg(feature = "work-product")]
+pub(crate) fn restore_bookmark(
+    mut ask: impl FnMut(BookmarkRequest) -> BookmarkReply,
+    removed: &RemovedBookmark,
+) -> bool {
+    let parent = folder_still_there(&mut ask, removed.parent);
+    // The old place only means something in the old folder.
+    let index = (parent == removed.parent).then_some(removed.index);
+    matches!(
+        ask(BookmarkRequest::Create {
+            parent,
+            index,
+            title: removed.title.clone(),
+            url: Some(removed.url.clone()),
+        }),
+        BookmarkReply::Entries(_)
+    )
+}
+
+/// Moves bookmarks back, the last moved first, so each old place fits again.
+#[cfg(feature = "work-product")]
+pub(crate) fn move_bookmarks_back(
+    mut ask: impl FnMut(BookmarkRequest) -> BookmarkReply,
+    moved: &[BookmarkPlace],
+) -> bool {
+    let mut all = true;
+    for &(id, before, index) in moved.iter().rev() {
+        let parent = folder_still_there(&mut ask, before);
+        let index = if parent == before { index } else { u32::MAX };
+        all &= matches!(
+            ask(BookmarkRequest::Move { id, parent, index }),
+            BookmarkReply::Done
+        );
+    }
+    all
+}
+
 /// Puts back what an Ask tool changed, through the same shell and store calls
 /// the tools use. Blocking: run it off the async runtime.
 #[cfg(feature = "work-product")]
@@ -208,8 +268,8 @@ mod undo {
         ResourceCall, ResourceCommand, ResourceIntent, ResourceResponse,
     };
     use zephium_work_composition::page_assist::undo::{
-        CalendarBefore, CalendarCreated, CalendarRestorer as _, MailFlags, MovedMail, TabLayout,
-        UndoExecutor,
+        BookmarkPlace, CalendarBefore, CalendarCreated, CalendarRestorer as _, MailFlags,
+        MovedMail, RemovedBookmark, TabLayout, UndoExecutor,
     };
 
     use crate::mail::AskOrg;
@@ -260,6 +320,31 @@ mod undo {
                 store.bookmarks(self.profile, BookmarkRequest::Remove { id }),
                 BookmarkReply::Done
             )
+        }
+
+        fn restore_bookmark(&self, removed: &RemovedBookmark) -> bool {
+            let Some(store) = crate::page_assist::store() else {
+                return false;
+            };
+            super::restore_bookmark(|request| store.bookmarks(self.profile, request), removed)
+        }
+
+        fn rename_bookmark(&self, id: i64, title: &str) -> bool {
+            let Some(store) = crate::page_assist::store() else {
+                return false;
+            };
+            let title = title.to_owned();
+            matches!(
+                store.bookmarks(self.profile, BookmarkRequest::Rename { id, title }),
+                BookmarkReply::Done
+            )
+        }
+
+        fn move_bookmarks_back(&self, moved: &[BookmarkPlace]) -> bool {
+            let Some(store) = crate::page_assist::store() else {
+                return false;
+            };
+            super::move_bookmarks_back(|request| store.bookmarks(self.profile, request), moved)
         }
 
         /// To the trash, from where the person can still take it back.
@@ -420,6 +505,69 @@ mod undo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "work-product")]
+    use zephium_core::bookmarks::BookmarkFailure;
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn a_bookmark_of_a_gone_folder_comes_back_in_the_top_folder() {
+        let removed = RemovedBookmark {
+            title: "T".into(),
+            url: "https://example.com/".into(),
+            parent: Some(9),
+            index: 2,
+        };
+        let mut asked = Vec::new();
+        let ok = restore_bookmark(
+            |request| {
+                asked.push(request.clone());
+                match request {
+                    BookmarkRequest::Entries { .. } => {
+                        BookmarkReply::Failed(BookmarkFailure::Missing)
+                    }
+                    _ => BookmarkReply::Entries(Vec::new()),
+                }
+            },
+            &removed,
+        );
+        assert!(ok);
+        assert!(matches!(
+            asked.last(),
+            Some(BookmarkRequest::Create {
+                parent: None,
+                index: None,
+                ..
+            })
+        ));
+        let mut moves = Vec::new();
+        assert!(move_bookmarks_back(
+            |request| match request {
+                BookmarkRequest::Entries { .. } => {
+                    BookmarkReply::Failed(BookmarkFailure::Missing)
+                }
+                other => {
+                    moves.push(other);
+                    BookmarkReply::Done
+                }
+            },
+            &[(1, Some(9), 0), (2, None, 1)],
+        ));
+        assert_eq!(
+            moves,
+            [
+                BookmarkRequest::Move {
+                    id: 2,
+                    parent: None,
+                    index: 1
+                },
+                BookmarkRequest::Move {
+                    id: 1,
+                    parent: None,
+                    index: u32::MAX
+                },
+            ]
+        );
+    }
 
     #[test]
     fn only_the_two_exact_mode_names_are_admitted_and_never_in_a_private_window() {
