@@ -25612,14 +25612,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1333-claude): done — more_tools loads an area's on-demand groups into the chat (memory only), no card, counts toward the tool limit; prompt line added. Test written, not compiled or run (CODE).
 
 ### T-1334 · AI groups 5: a test keeps the tool list small
-- status: blocked
+- status: open
 - owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Otherwise it grows again with every new tool.
 - summary: Two limits for the size of the tool list, as a test.
 - depends: T-1332, T-1333
-- files: desktop/src/assist_tools/contract_tests.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tools.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/tools/mod.rs
+- files: desktop/src/assist_tools/contract_tests.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tools.rs,crates/zephium-work-composition/src/page_assist/agent.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/mod.rs,desktop/src/mcp_server/tools/mod.rs
 - read: docs/fork-ai-tools.md,crates/zephium-work-composition/src/page_assist/app_groups.rs
 - steps:
   1. Estimate tokens as bytes of the JSON (name, description, schema) divided by 4.
@@ -25631,6 +25631,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1334-claude): stuck — land conflict: desktop/src/mcp_server/handler.rs (main changed the same file after this branch; my edit there is two visibility words, calls and offered)
+- note (2026-12-28, phase-T-1334-claude): unblocked
 
 ### T-1335 · AI groups 6: outside AI apps get the groups
 - status: done
