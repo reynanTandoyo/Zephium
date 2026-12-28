@@ -25612,8 +25612,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1333-claude): done — more_tools loads an area's on-demand groups into the chat (memory only), no card, counts toward the tool limit; prompt line added. Test written, not compiled or run (CODE).
 
 ### T-1334 · AI groups 5: a test keeps the tool list small
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1334-claude
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Otherwise it grows again with every new tool.
@@ -25628,10 +25628,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The test passes and names the largest tools when it fails.
 - verify: cargo test -p zephium-desktop --lib --locked
 - attempts: 1
+- commit: ac9e2d82c4ab0f44841e594f78933cbef5cbbdf5
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, phase-T-1334-claude): stuck — land conflict: desktop/src/mcp_server/handler.rs (main changed the same file after this branch; my edit there is two visibility words, calls and offered)
 - note (2026-12-28, phase-T-1334-claude): unblocked
+- note (2026-12-28, phase-T-1334-claude): forced claim (files held by T-1339)
+- note (2026-12-28, phase-T-1334-claude): verify deferred
+- note (2026-12-28, phase-T-1334-claude): done — Three budget tests in contract_tests.rs: Ask starts within 3,900 tokens (page tools, more_tools and mail writing tools counted); each outside connection (mail, calendar, browser) within 2,500 tokens and 12 tools, via calls::offered with Some(area); failures list tools largest first; plus a row-coverage guard. Visibility-only edits so the test reaches the real lists, no behaviour change: page_assist mod agent (pub) and unloaded/more_tools_definition (pub), page_assist tools definitions (pub), mcp_server handler (pub(crate)) with calls and offered, mcp_server tools browse and browse_act (pub(crate)); mcp_server mod handler line. Not compiled or run in CODE; phase land compiles and runs the checks. Budget numbers not measured.
 
 ### T-1335 · AI groups 6: outside AI apps get the groups
 - status: done
