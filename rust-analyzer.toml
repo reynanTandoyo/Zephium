@@ -5,3 +5,9 @@ checkOnSave = false
 
 [cachePriming]
 enable = false
+
+[cargo.buildScripts]
+enable = false
+
+[procMacro]
+enable = false
