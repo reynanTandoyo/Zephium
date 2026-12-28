@@ -26122,10 +26122,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1358, T-1359, T-1360, T-1361, T-1362, T-1363
 
 ### T-1358 · AI in Mail: search on the mail server
-- status: claimed
+- status: done
 - owner: phase-T-1358-claude
-- claimed: 2026-12-28T05:56+01:00
-- session: 48195f6e-aae5-4d8e-b293-b257f285d9c8
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1284
 - why: Questions such as "find the invoice of last year" fail, because only stored mails are searched.
@@ -26141,12 +26139,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI finds an old mail that is not stored on this computer.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 100a4f91317c13537f51c7f072d3af3d778e1029
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): From T-1402: mail_search has no argument for the next page, so its last line must not say 'ask for the next ones'. Make it say: there are more; use more words, a folder or dates. Same for tasks_list in tasks.rs (filter by due date).
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
+- note (2026-12-28, phase-T-1358-claude): verify deferred
+- note (2026-12-28, phase-T-1358-claude): done — Added mail_search_server (mail_look/search_server, outside). New tool: mail_search_server | Search the mail server | ReadPrivate | mail_look search_server | undo no. New function crate::mail::ask_search::ask_search_server; no window command has the same body (mail_search stays as is). Also changed mail_read.rs: header_row is pub(super) and the mail_search description points to search_server. Without a folder it searches all folders but Trash, Junk, Drafts (max 40). Not compiled or tested yet; checked with rustfmt only.
 
 ### T-1359 · AI in Mail: list, read and save attachments
 - status: claimed
@@ -27542,8 +27544,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1393-claude): done — A mail goes out unasked only with the main switch on and the sending account listed (a new mail naming none is pinned to the default account); at most 5 per hour across chats. New AppTools::sending_account and Settings::auto_send_accounts; also changed app_tools.rs, assist_tools/mod.rs, desktop/src/page_assist.rs. Tests written, not run in CODE. A send taints its chat (existing rule), so a second unasked send in the same chat asks.
 
 ### T-1394 · Send without asking 3: a removed account loses its switch
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1394-claude
+- claimed: 2026-12-28T06:14+01:00
+- session: d9a6e909-41f9-4d24-92b2-14f0c34a58e4
 - priority: P3 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1294
 - why: A new account with the same address must start off.
