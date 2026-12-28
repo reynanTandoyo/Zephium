@@ -177,7 +177,6 @@ fn stored_guests(parts: &[Event], own: &str) -> Vec<String> {
 }
 
 /// A change of a meeting, ready to show and to write.
-#[derive(Debug)]
 struct Plan {
     target: Target,
     draft: CalendarEventDraftV1,
