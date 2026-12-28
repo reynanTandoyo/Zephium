@@ -27826,7 +27826,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1293
 - why: Every task of the cycle adds tools, and all would edit the same four files.
 - summary: Reads the done notes of the finished tasks and the tool specs in the code and enters every new tool once.
-- depends: T-1349,T-1350,T-1351,T-1352,T-1353,T-1354,T-1355,T-1356,T-1357,T-1358,T-1359,T-1360,T-1361,T-1362,T-1363,T-1364,T-1365,T-1368,T-1369,T-1370,T-1372,T-1373,T-1374,T-1375,T-1376,T-1378,T-1379,T-1380,T-1381,T-1389,T-1391,T-1398,T-1366,T-1367,T-1371,T-1377,T-1384,T-1385,T-1386,T-1390,T-1418
+- depends: T-1349,T-1350,T-1351,T-1352,T-1353,T-1354,T-1355,T-1356,T-1357,T-1358,T-1359,T-1360,T-1361,T-1362,T-1363,T-1364,T-1365,T-1368,T-1369,T-1370,T-1372,T-1373,T-1374,T-1375,T-1376,T-1378,T-1379,T-1380,T-1381,T-1389,T-1391,T-1398,T-1366,T-1367,T-1371,T-1377,T-1384,T-1385,T-1386,T-1390,T-1418,T-1420
 - files: frame/src/features/assist/lib/tool-names.ts,frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json,desktop/src/ai_coverage.rs,desktop/src/ai_coverage_commands.txt,desktop/src/assist_tools/contract_tests.rs
 - read: docs/fork-ai-tools.md,docs/fork-ai-coverage.md
 - steps:
@@ -27840,6 +27840,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: It has to compare the notes, the code and four lists.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: adapters() in contract_tests.rs needs a block for every adapter file that got tools in this cycle (calendar_files, calendar_more, mail_folders, spaces and the others), with its pure check; every_row_and_every_tool_fit_together shows what is missing. Also check ask_starts_within_its_token_budget: count the sizes by hand (bytes of name, description and schema divided by 4) and, when over 3,900, first shorten texts, then make whole groups on demand that a normal chat seldom needs. Never raise the limits.
+- note (2026-12-28, reynan-claude): Orchestrator: bookmark_remove is class Change with undo after T-1420: take it out of ALWAYS_ASKS and add no delete name for it.
 
 ### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
 - status: open
@@ -27878,6 +27879,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: In a test calendar every change by the AI can be undone once, and nothing else changes.
 - verify: cargo test -p zephium-desktop --lib --locked
 - final: Writing back and deleting must have the right order in several files.
+- note (2026-12-28, reynan-claude): added
+
+### T-1420 · AI in the browser: Undo for removed, renamed and moved bookmarks
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: browser
+- milestone: T-1288
+- why: Removing one bookmark asks every time, because nothing brings it back. With an undo it is a small change like deleting a note.
+- summary: Bookmark changes of the AI can be undone, so removing one no longer has to be the class delete for good.
+- depends: T-1378, T-1379, T-1419
+- files: crates/zephium-work-composition/src/page_assist/undo.rs,desktop/src/assist_v2.rs,desktop/src/assist_tools/data.rs,desktop/src/assist_tools/saved.rs,desktop/src/mcp_server/undo.rs
+- read: docs/fork-ai-tools.md
+- steps:
+  1. UndoAction for a removed bookmark (title, address, folder, place), a rename (id, title before) and a move (ids with the folder before). The address is kept only in the undo record, never in a log line.
+  2. bookmark_remove: class Change with undo; its row moves from browser_delete to saved_change, action remove_bookmark; the old single name stays callable. bookmark_folder_delete stays Destructive.
+  3. The outside server records the same three.
+  4. Undo of a removed bookmark whose folder is gone puts it into the top folder and says so.
+  5. Tests: each undo once, a folder that is gone, the class and the row.
+- accept: Remove, rename and move a test bookmark, Undo each: everything is as before.
+- verify: cargo test -p zephium-desktop --lib --locked
+- final: Three kinds of undo in five files.
 - note (2026-12-28, reynan-claude): added
 
 ## Done
