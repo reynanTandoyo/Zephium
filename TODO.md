@@ -28773,7 +28773,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: A yes for sending or deleting is valid for 2 minutes. With a closed panel the person often answers later and would only see a refusal.
 - summary: When the person answers a card for sending or deleting after more than two minutes, Zephium shows the same card fresh and asks once more, instead of refusing.
 - depends: T-1446, T-1447
-- files: crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/tests/closed_panel.rs
+- files: crates/zephium-work-composition/src/page_assist/app_run.rs, crates/zephium-work-composition/src/page_assist/tests/closed_panel.rs, crates/zephium-work-composition/src/page_assist/tests.rs
 - read: crates/zephium-work-composition/src/page_assist/permission.rs
 - steps:
   1. Keep the 2 minute limit (APPROVAL_TTL) and the check of the arguments unchanged.
@@ -28784,6 +28784,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
 - final: A safety check: the worker has to understand the approval store first.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1448-claude): files added: crates/zephium-work-composition/src/page_assist/tests.rs — The test clock of the harness has to be movable.
 
 ### T-1449 · Closed panel 3: the interface knows whether the AI works, waits or is done
 - status: done
@@ -28925,8 +28926,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1442-claude): done — Folder lines now show total and unread, or 'not counted yet' while a folder is being counted; a failed cache read in Ask Zephium's mail list is now an error. Code and unit tests written in CODE; tests not run here, they run in TEST.
 
 ### T-1443 · Ask Zephium hangs in long answers: the approval card is not shown after 24 blocks
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P0 · type: milestone · area: ai-apps
 - milestone: T-1444
 - goal: No answer hangs on a card that cannot be seen; a long job runs on or ends with a clear text.
@@ -28934,9 +28935,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: One answer can hold at most 24 parts (texts and tool cards). In a longer job the next card that asks for a yes is dropped without a word, so the AI waits forever for an answer to a question nobody can see. Later texts and cards are lost too.
 - problem: MAX_BLOCKS = 24 in conversation.rs and conversation.ts: a block with index 24 or more is ignored, but add_block() still returns its number and app_run.rs then waits in decision() without a time limit. Log 2026-12-28, conversation c1a2bde0534d-1: replies 30 and 32 both stopped at text_blocks=24 right after a model call with stop=ToolUse, with no app_tool line, until the person pressed Stop after 70 s and 31 s. Reply 10 also reached 24 blocks; its last text (929 bytes) came after that.
 - accept: A job with 30 rounds of 'search, then move 20 to Trash' runs to its end in the installed app; every question is visible; the last text is shown.
+- commit: 8012bee83
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Second limit, same place: MAX_CALLS = 16 model calls and MAX_TOOLS = 40 per answer (agent.rs). After 15 calls the AI is told to stop and sum up, so 30 rounds in one answer need this limit too: raise it, or end with a clear 'write continue' (a button). The 24 blocks are reached first (about 12 rounds of text plus card).
 - note (2026-12-28, reynan-claude): split into T-1445, T-1446
+- note (2026-12-28, reynan-claude): done — Long answers run on, and the AI never waits for a card that is not shown.
 
 ### T-1445 · Long answers 1: one answer holds 200 parts, and only Rust keeps the limit
 - status: done
