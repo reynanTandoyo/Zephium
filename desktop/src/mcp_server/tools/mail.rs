@@ -53,6 +53,8 @@ const MAX_REF_ACCOUNT: usize = 64;
 const MAX_REF_FOLDER: usize = 256;
 /// Most headers one `ask_recent` call gives (`MAX_ASK_RECENT` in desktop/src/mail.rs).
 const SOURCE_MAX_RECENT: usize = 50;
+/// What a folder line says while its counts are not known.
+const NOT_COUNTED: &str = "not counted yet";
 
 pub(crate) const ROWS: &[Row] = &[
     Row {
@@ -286,20 +288,25 @@ fn accounts_text(accounts: &[(String, String)]) -> String {
     join_bounded(&lines)
 }
 
-/// `path | role or - | unread count or -`, one line per folder. A path with a
-/// control character is left out: it could not be handed back to `mail_list`.
+/// `path | role or - | N messages, N unread`, one line per folder, or `not counted
+/// yet` while the counts are not known. Only `0 messages` means an empty folder. A
+/// path with a control character is left out: it could not be handed back to
+/// `mail_list`.
 fn folders_text(folders: &[AskFolder]) -> String {
     let lines: Vec<String> = folders
         .iter()
         .filter(|folder| !folder.path.chars().any(char::is_control))
         .map(|folder| {
+            let counts = match (folder.counts_known, folder.total, folder.unread) {
+                (true, Some(total), Some(unread)) => {
+                    format!("{total} messages, {unread} unread")
+                }
+                _ => NOT_COUNTED.to_owned(),
+            };
             format!(
-                "{} | {} | {}",
+                "{} | {} | {counts}",
                 folder.path,
-                folder.role.unwrap_or("-"),
-                folder
-                    .unread
-                    .map_or_else(|| "-".to_owned(), |count| count.to_string()),
+                folder.role.unwrap_or("-")
             )
         })
         .collect();
@@ -339,7 +346,7 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             FOLDERS,
-            "List the folders of one mail account already stored on this computer, one per line as: path | role or - | unread count or -. Use the path with mail_list.",
+            "List the folders of one mail account already stored on this computer, one per line as: path | role or - | how many messages, how many unread. Only \"0 messages\" means a folder is empty; \"not counted yet\" means unknown. Use the path with mail_list.",
             json!({
                 "account": {"type": "string", "maxLength": MAX_ACCOUNT}
             }),
@@ -1258,24 +1265,58 @@ mod tests {
             AskFolder {
                 path: "INBOX".to_owned(),
                 role: Some("inbox"),
+                total: Some(12),
                 unread: Some(3),
+                counts_known: true,
             },
             AskFolder {
                 path: "Projects/Q1 plans".to_owned(),
                 role: None,
+                total: None,
                 unread: None,
+                counts_known: false,
             },
             AskFolder {
                 path: "Bad\nPath".to_owned(),
                 role: None,
+                total: Some(1),
                 unread: Some(1),
+                counts_known: true,
             },
         ];
         assert_eq!(
             folders_text(&folders),
-            "INBOX | inbox | 3\nProjects/Q1 plans | - | -"
+            "INBOX | inbox | 12 messages, 3 unread\nProjects/Q1 plans | - | not counted yet"
         );
         assert_eq!(folders_text(&[]), "No folders.");
+    }
+
+    #[test]
+    fn a_folder_line_says_how_many_messages_and_unread_or_not_counted_yet() {
+        let folder = |total, unread, counts_known| AskFolder {
+            path: "Work".to_owned(),
+            role: None,
+            total,
+            unread,
+            counts_known,
+        };
+        assert_eq!(
+            folders_text(&[folder(Some(3), Some(0), true)]),
+            "Work | - | 3 messages, 0 unread"
+        );
+        assert_eq!(
+            folders_text(&[folder(Some(0), Some(0), true)]),
+            "Work | - | 0 messages, 0 unread"
+        );
+        assert_eq!(
+            folders_text(&[folder(Some(9), Some(2), false)]),
+            "Work | - | not counted yet"
+        );
+        assert_eq!(
+            folders_text(&[folder(None, Some(1), true)]),
+            "Work | - | not counted yet",
+            "a folder with no known total is not called empty"
+        );
     }
 
     #[test]
@@ -1284,11 +1325,18 @@ mod tests {
             .map(|n| AskFolder {
                 path: format!("Projects/2026/Clients/Client {n}/Invoices"),
                 role: None,
+                total: Some(n + 1),
                 unread: Some(n),
+                counts_known: true,
             })
             .collect();
         let expected: Vec<String> = (0..30)
-            .map(|n| format!("Projects/2026/Clients/Client {n}/Invoices | - | {n}"))
+            .map(|n| {
+                format!(
+                    "Projects/2026/Clients/Client {n}/Invoices | - | {} messages, {n} unread",
+                    n + 1
+                )
+            })
             .collect();
         assert_eq!(folders_text(&folders), expected.join("\n"));
     }

@@ -4081,20 +4081,40 @@ pub(crate) mod ask_tools {
     /// Most headers one `ask_recent` call returns.
     const MAX_ASK_RECENT: usize = 50;
 
-    /// One folder as an outside app sees it: its path, what it is for and its
-    /// unread count. No name, delimiter or total.
+    /// One folder as an outside app sees it: its path, what it is for, its
+    /// message total and its unread count. No name or delimiter.
     #[derive(Clone, Debug, Eq, PartialEq)]
     pub(crate) struct AskFolder {
         pub(crate) path: String,
         /// `inbox`, `sent`, `drafts`, `trash`, `archive`, `junk`, else `None`.
         pub(crate) role: Option<&'static str>,
+        /// The messages in the folder.
+        pub(crate) total: Option<u32>,
         pub(crate) unread: Option<u32>,
+        /// False while `total` and `unread` are the last saved figures and fresh
+        /// ones are still being read in the background (T-404).
+        pub(crate) counts_known: bool,
     }
 
     fn ask_role(text: &str) -> Option<&'static str> {
         match FolderRole::parse(text) {
             FolderRole::Other => None,
             role => Some(role.as_str()),
+        }
+    }
+
+    /// One saved folder as an outside app sees it. A path still being counted in
+    /// the background has `counts_known` false.
+    fn ask_folder_of(
+        record: &MailFolderRecord,
+        pending: &std::collections::HashSet<String>,
+    ) -> AskFolder {
+        AskFolder {
+            path: record.path.clone(),
+            role: ask_role(&record.role),
+            total: Some(record.total),
+            unread: Some(record.unread),
+            counts_known: !pending.contains(&record.path),
         }
     }
 
@@ -4153,17 +4173,19 @@ pub(crate) mod ask_tools {
             }
             let account = load_account(account).await?;
             let id = account.id;
+            let pending = runtime()
+                .pending_counts
+                .lock()
+                .get(&id)
+                .cloned()
+                .unwrap_or_default();
             let cached = db(move |cache| cache.folders(&id)).await?;
             Ok::<_, MailError>(
                 cached
                     .iter()
                     .filter(|record| record.selectable)
                     .take(MAX_ASK_FOLDERS)
-                    .map(|record| AskFolder {
-                        path: record.path.clone(),
-                        role: ask_role(&record.role),
-                        unread: Some(record.unread),
-                    })
+                    .map(|record| ask_folder_of(record, &pending))
                     .collect(),
             )
         }
@@ -4255,9 +4277,7 @@ pub(crate) mod ask_tools {
                 refreshed(read, ASK_REFRESH_BOUND).await
             };
             let (id, path) = (account.id.clone(), folder.to_owned());
-            let rows = db(move |cache| cache.cached_headers(&id, &path, before_uid, scan))
-                .await
-                .unwrap_or_default();
+            let rows = db(move |cache| cache.cached_headers(&id, &path, before_uid, scan)).await?;
             let headers = rows
                 .iter()
                 .filter(|row| !unread_only || row.flags & FLAG_SEEN == 0)
@@ -5186,6 +5206,30 @@ pub(crate) mod ask_tools {
             ] {
                 assert_eq!(ask_role(text), role, "{text:?}");
             }
+        }
+
+        #[test]
+        fn a_folder_still_being_counted_says_its_counts_are_not_known_yet() {
+            let record = MailFolderRecord {
+                path: "Label/a".into(),
+                name: "a".into(),
+                delimiter: Some("/".into()),
+                role: "other".into(),
+                unread: 2,
+                total: 6,
+                uid_validity: Some(1),
+                uid_next: Some(7),
+                highest_modseq: None,
+                selectable: true,
+            };
+            let pending: std::collections::HashSet<String> = ["Label/a".to_owned()].into();
+            let counting = ask_folder_of(&record, &pending);
+            assert_eq!(counting.path, "Label/a");
+            assert_eq!((counting.total, counting.unread), (Some(6), Some(2)));
+            assert!(!counting.counts_known);
+            let counted = ask_folder_of(&record, &std::collections::HashSet::new());
+            assert_eq!((counted.total, counted.unread), (Some(6), Some(2)));
+            assert!(counted.counts_known);
         }
 
         #[tokio::test]
