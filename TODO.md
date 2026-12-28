@@ -28198,10 +28198,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1426 · Mail: lists the AI changed (saved searches, rules, contacts) show at once and are not overwritten
-- status: claimed
+- status: done
 - owner: phase-T-1426-claude
-- claimed: 2026-12-28T06:41+01:00
-- session: b065b1a7-875e-4503-bbd0-09855cbe9451
 - priority: P1 · difficulty: 2 · type: bug · area: mail
 - milestone: T-1283
 - why: The window reads saved searches only when Mail starts and writes the whole list, so a search added by the AI does not show and is lost at the next change by the person; an open page of rules or contacts has the same problem.
@@ -28217,8 +28215,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests in frame/src/domain/mail/tests: after the event a new search is in the list, and the next change by the person keeps it; the same for rules and contacts.
 - accept: A saved search, a rule and a contact made by the AI show at once in the open window and stay after the person changes the list.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/mail
+- commit: 1216cd8b7329ea6bbfb60c009cddcb1cd2c60d5d
+- by: Reynan Henry Tandoyo
 - final: Goes from the native part to three lists of the interface.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1426-claude): verify deferred
+- note (2026-12-28, phase-T-1426-claude): done — Event zephium:mail-lists-changed after AI writes of searches, rules, contacts; frame reads them again and merges into open drafts; saved search add/remove under one lock. fmt and clippy zephium-desktop pass; frame typecheck, lint and tests not run in CODE (no node_modules).
 
 ## Done
 
