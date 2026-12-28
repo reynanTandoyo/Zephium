@@ -3,10 +3,11 @@
 //! service functions. A new event has no attendees (there is no such argument,
 //! and an unknown key is refused), so no invitation leaves this computer; it may
 //! repeat (`calendar_series`). A repeating event is edited or deleted only with a
-//! `scope` of one date or all; one with guests never (the invitation tools). Answering an invitation (`calendar_respond`) is not offered:
-//! the module's answer path only builds the REPLY for the Mail side to send and
-//! needs the invitation message, which a stored event does not keep; see the
-//! note on T-586.
+//! `scope` of one date or all; one with guests never (the invitation tools).
+//! Answering an invitation (`calendar_respond`) needs the `invitation_id` that
+//! reading the mail's invitation gives (`mail_find` with action `invitation`).
+//! A stored event does not keep the invitation message, so an answer is never
+//! built from the calendar alone (see the note on T-586).
 
 use std::sync::Arc;
 
@@ -792,7 +793,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             RESPOND,
-            "Answer a parsed calendar invitation (accept, tentative, or decline) and send the iTIP REPLY to the organizer. An AI app gets invitation_id from mail_invitation.",
+            "Answer a parsed calendar invitation (accept, tentative, or decline) and send the iTIP REPLY to the organizer. Get invitation_id from mail_find with action invitation; an outside AI app gets it from mail_invitation.",
             json!({
                 "invitation_id": {"type": "string", "maxLength": MAX_ID},
                 "response": {"type": "string", "enum": ["accept", "tentative", "decline"]},
@@ -1940,5 +1941,50 @@ mod tests {
             parse_respond(&json!({"invitation_id": "inv-1", "response": "tentative", "extra": 1})),
             Err(ToolRefusal::Invalid)
         );
+    }
+
+    #[test]
+    fn an_invitation_id_from_mail_is_accepted_and_an_unknown_one_is_not_found() {
+        // The shape of the ids `calendar::remember_invitation` hands out: `inv-`,
+        // 32 hex digits, `-` and a counter.
+        let id = format!("inv-{}-7", "0a".repeat(16));
+        assert!(parse_respond(&json!({"invitation_id": id, "response": "accept"})).is_ok());
+        // The lookup the card and the run both use: an id no invitation has.
+        assert!(matches!(
+            crate::calendar::ask_known_invitation(&format!("inv-{}-0", "f".repeat(32))),
+            Err(CalendarError::NotFound)
+        ));
+        assert!(tool_specs().iter().any(|tool| {
+            tool.def.name == RESPOND
+                && tool.def.description.contains("mail_find")
+                && tool.def.description.contains("invitation")
+        }));
+    }
+
+    #[test]
+    fn the_answer_card_shows_meeting_time_organizer_and_answer() {
+        let organizer = CalendarPersonV1 {
+            email: "o@x.org".to_owned(),
+            name: None,
+            partstat: "accepted".to_owned(),
+        };
+        let rows = respond_rows(
+            "Plan",
+            ("2026-12-08T08:00:00Z", "2026-12-08T09:00:00Z"),
+            Some(&organizer),
+            "Decline",
+            "Work",
+            &berlin(),
+        );
+        let row = |label: &str| {
+            rows.iter()
+                .find(|(name, _)| name == label)
+                .map(|(_, text)| text.as_str())
+        };
+        assert_eq!(row("Event"), Some("Plan"));
+        assert_eq!(row("When"), Some("2026-12-08 09:00 - 2026-12-08 10:00"));
+        assert_eq!(row("Organizer"), Some("o@x.org"));
+        assert_eq!(row("Response"), Some("Decline"));
+        assert_eq!(row("Calendar"), Some("Work"));
     }
 }
