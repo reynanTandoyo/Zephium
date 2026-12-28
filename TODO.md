@@ -25992,8 +25992,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1353-claude): done — Built mail_unlabel (mail_sort/unlabel, outside): moves mail listed in the label folder to Gmail All Mail; Gmail accounts and role-less folders only. No live probe run (not allowed in CODE); All Mail is found by the English or German name under [Gmail]/, other languages are refused. LIVE_TEST: check the label goes, mail stays in All Mail, and Undo puts it back. Tool line: mail_unlabel | Remove label | Change | mail_sort unlabel | undo yes
 
 ### T-1283 · AI in Mail 2: drafts, reply, forward, attachments and send later
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: mail
 - milestone: T-1279
 - goal: Mail only to reynan's own addresses: reply in the same conversation, forward with attachment, change a draft, plan and cancel a mail. The card shows sender, recipients, Cc, Bcc, subject and files.
@@ -26001,8 +26001,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Ask Zephium can only fill in a new mail or send a plain one. It cannot reply, forward, save or change a draft, attach a file or send later.
 - depends: T-1281,T-1292
 - accept: Mail only to reynan's own addresses: reply in the same conversation, forward with attachment, change a draft, plan and cancel a mail. The card shows sender, recipients, Cc, Bcc, subject and files.
+- commit: d9972cec4
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1354, T-1355, T-1356, T-1357
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1354 · AI in Mail: list, open, change and delete drafts
 - status: done
@@ -28084,8 +28087,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1419-claude): done — Undo for created, copied, moved and changed events and one-date changes/deletions, Ask and outside apps. Refused if the event changed since (no separate message: reply types are outside the file list). Not compiled or tested (CODE).
 
 ### T-1420 · AI in the browser: Undo for removed, renamed and moved bookmarks
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1420-claude
+- claimed: 2026-12-28T07:17+01:00
+- session: 44785de3-2d71-47e9-900c-6d503e8f8fe8
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1288
 - why: Removing one bookmark asks every time, because nothing brings it back. With an undo it is a small change like deleting a note.
@@ -28199,7 +28204,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1425 · Mail: the commands of the window use the same functions as the AI tools
-- status: blocked
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 1 · type: chore · area: mail
 - milestone: T-1283
@@ -28217,6 +28222,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - attempts: 1
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1425-claude): stuck — Blocked: the five commands that match the done notes (mail_contacts, mail_saved_contacts, mail_saved_searches, mail_sync, mail_rules) call functions in mail_ask_people.rs, mail_ask_saved.rs and mail_ask_rules.rs. Those three modules are declared with cfg(feature work-product) in mail.rs, but the commands are registered in every build (lib.rs), so calling them breaks a build without work-product. Fixing it needs the three files changed (split command-used functions out of the gate); this task allows only mail.rs. Also: mail_set_saved_contacts, mail_set_saved_searches, mail_set_rules, mail_save_attachments left alone (behaviour or private-function differences). Prepared diff saved outside the repo; nothing committed.
+- note (2026-12-28, reynan-claude): dropped — Little to gain: only five short reading commands share a body with an ask function. The ask files belong to the work-product feature while the commands exist in every build, so sharing would mean splitting three files. The writing commands differ on purpose (version check, folder window).
 
 ### T-1426 · Mail: lists the AI changed (saved searches, rules, contacts) show at once and are not overwritten
 - status: done
