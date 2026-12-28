@@ -927,10 +927,7 @@ impl AppTools for SavedTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
-            Ok(ToolOutput {
-                content,
-                undo: None,
-            })
+            Ok(ToolOutput { content, undo })
         })
     }
 }
