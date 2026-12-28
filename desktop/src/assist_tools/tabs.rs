@@ -15,6 +15,7 @@
 //! title and host of a tab, never its address.
 
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 use tauri::Manager as _;
 use zephium_core::ids::{ItemId, ProfileId, SpaceId};
 use zephium_core::split::Axis;
@@ -25,9 +26,10 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolRefusal, ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::{PlacedTab, TabLayout, UndoAction};
 
 use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
-use crate::page_assist::{all_groups, all_tabs, GroupInfo, TabInfo};
+use crate::page_assist::{all_groups, all_tabs, is_today_tab, GroupInfo, TabInfo};
 
 const RELOAD: &str = "tab_reload";
 const BACK: &str = "tab_back";
@@ -678,7 +680,10 @@ fn group_preview(request: &ToolRequest) -> Result<ToolPreview, ToolRefusal> {
 }
 
 /// Runs one group call after checking it again: one shell command per step.
-fn group_run(app: &tauri::AppHandle, request: &ToolRequest) -> Result<ToolOutput, ToolRefusal> {
+async fn group_run(
+    app: &tauri::AppHandle,
+    request: &ToolRequest,
+) -> Result<ToolOutput, ToolRefusal> {
     // Looked up again now: a group or tab changed since the preview is NotFound.
     let rows = all_tabs(&request.profile);
     let groups = all_groups(&request.profile);
@@ -689,17 +694,349 @@ fn group_run(app: &tauri::AppHandle, request: &ToolRequest) -> Result<ToolOutput
             undo: None,
         });
     }
+    // The tabs the call changes, remembered as they stand now.
+    let members = |id: &ItemId| group_by(&groups, id).map(|group| group.tabs.clone());
+    let named: Vec<String> = match &checked.call {
+        GroupCall::Create { tabs, .. } | GroupCall::Move { tabs, .. } => {
+            tabs.iter().map(ToString::to_string).collect()
+        }
+        GroupCall::Rename { group, .. } | GroupCall::End { group } | GroupCall::Close { group } => {
+            members(group)?
+        }
+    };
+    let closes = matches!(checked.call, GroupCall::Close { .. });
+    let layout = layout_of(&rows, &groups, &named, is_today_tab);
+    let closed_before = if closes {
+        closed_ids(app, request.profile).await
+    } else {
+        None
+    };
     let handle = app.state::<zephium_app::Handle>();
     for command in group_commands(checked.call) {
         if !crate::dispatch_operation(app, &handle, command).accepted {
             return Err(ToolRefusal::Unavailable);
         }
     }
+    let undo = if closes {
+        with_closed(app, request.profile, layout, &rows, closed_before).await
+    } else {
+        Some(layout)
+    };
     Ok(ToolOutput {
         content: group_answer(&request.name).to_owned(),
-        // The undo of a group change is not in the undo log yet.
-        undo: None,
+        undo: undo.map(UndoAction::Tabs),
     })
+}
+
+/// Where the tabs `named` stand in `rows` and `groups`.
+fn layout_of(
+    rows: &[TabInfo],
+    groups: &[GroupInfo],
+    named: &[String],
+    today: impl Fn(&str, &str) -> bool,
+) -> TabLayout {
+    let group_of = |tab: &str| {
+        groups
+            .iter()
+            .find(|group| group.tabs.iter().any(|member| member == tab))
+    };
+    let mut layout = TabLayout::default();
+    for (at, row) in rows.iter().enumerate() {
+        if !named.contains(&row.id) {
+            continue;
+        }
+        let group = group_of(&row.id);
+        if let Some(group) = group {
+            if !layout.groups.iter().any(|(id, _)| *id == group.id) {
+                layout.groups.push((group.id.clone(), group.name.clone()));
+            }
+        }
+        layout.tabs.push(PlacedTab {
+            tab: row.id.clone(),
+            space: row.space.clone(),
+            group: group.map(|group| group.id.clone()),
+            behind: rows
+                .get(at + 1)
+                .filter(|next| next.space == row.space)
+                .map(|next| (next.id.clone(), group_of(&next.id).map(|g| g.id.clone()))),
+            today: today(&row.space, &row.id),
+            closed: None,
+        });
+    }
+    layout
+}
+
+/// The layout of the tabs `named` of `profile` as they stand now.
+pub(super) fn remember(profile: &ProfileId, named: &[String]) -> TabLayout {
+    let rows = all_tabs(profile);
+    layout_of(&rows, &all_groups(profile), named, is_today_tab)
+}
+
+/// The closed-tab ids of the profile, or `None` when they cannot be read.
+pub(super) async fn closed_ids(
+    app: &tauri::AppHandle,
+    profile: ProfileId,
+) -> Option<HashSet<String>> {
+    let tabs = closed_tabs(app, profile).await.ok()?;
+    Some(tabs.into_iter().map(|tab| tab.id).collect())
+}
+
+/// Adds to `layout` the closed-tab ids a close made since `before`. `None`
+/// (no Undo) when they cannot be read.
+pub(super) async fn with_closed(
+    app: &tauri::AppHandle,
+    profile: ProfileId,
+    mut layout: TabLayout,
+    rows: &[TabInfo],
+    before: Option<HashSet<String>>,
+) -> Option<TabLayout> {
+    let before = before?;
+    let mut new = closed_tabs(app, profile).await.ok()?;
+    new.retain(|tab| !before.contains(&tab.id));
+    for placed in &mut layout.tabs {
+        let Some(row) = rows.iter().find(|row| row.id == placed.tab) else {
+            continue;
+        };
+        // Oldest first: tabs are closed in the order they are listed.
+        let found = new.iter().rposition(|tab| {
+            tab.title == row.title
+                && zephium_app::work_sites::host_of(&tab.url).unwrap_or_default() == row.host
+        });
+        placed.closed = found.map(|at| new.remove(at).id);
+    }
+    Some(layout)
+}
+
+/// One step that puts tabs back.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Put {
+    /// At the top level before `before`, or at the end.
+    Root {
+        tab: String,
+        before: Option<String>,
+    },
+    Into {
+        tab: String,
+        group: String,
+        before: Option<String>,
+    },
+    Create {
+        tabs: Vec<String>,
+        name: String,
+    },
+    Rename {
+        group: String,
+        name: String,
+    },
+}
+
+/// The steps for the open tabs of one Space. `tabs` are in their old order and
+/// `present` are the tabs open now; `standing` are the groups that still exist.
+/// Tabs are placed from the last to the first, so the tab behind is in place.
+fn put_back(
+    tabs: &[PlacedTab],
+    groups: &[(String, String)],
+    present: &HashSet<String>,
+    standing: &HashMap<String, String>,
+) -> Vec<Put> {
+    let stands = |group: &Option<String>| {
+        group
+            .as_ref()
+            .filter(|group| standing.contains_key(*group))
+            .cloned()
+    };
+    let behind = |placed: &PlacedTab| {
+        placed
+            .behind
+            .as_ref()
+            .filter(|(tab, _)| present.contains(tab))
+            .cloned()
+    };
+    let mut steps = Vec::new();
+    let ordered = || tabs.iter().rev().filter(|placed| placed.today);
+    for placed in ordered().filter(|placed| stands(&placed.group).is_none()) {
+        steps.push(Put::Root {
+            tab: placed.tab.clone(),
+            before: behind(placed).map(|(tab, group)| stands(&group).unwrap_or(tab)),
+        });
+    }
+    for placed in ordered() {
+        if let Some(group) = stands(&placed.group) {
+            steps.push(Put::Into {
+                tab: placed.tab.clone(),
+                before: behind(placed)
+                    .filter(|(_, other)| other.as_ref() == Some(&group))
+                    .map(|(tab, _)| tab),
+                group,
+            });
+        }
+    }
+    for (group, name) in groups {
+        let members: Vec<String> = tabs
+            .iter()
+            .filter(|placed| placed.today && placed.group.as_ref() == Some(group))
+            .map(|placed| placed.tab.clone())
+            .collect();
+        match standing.get(group) {
+            _ if members.is_empty() => {}
+            Some(now) if now != name => steps.push(Put::Rename {
+                group: group.clone(),
+                name: name.clone(),
+            }),
+            Some(_) => {}
+            None => steps.push(Put::Create {
+                tabs: members,
+                name: name.clone(),
+            }),
+        }
+    }
+    steps
+}
+
+fn put_command(put: Put) -> Option<zephium_app::Command> {
+    use zephium_app::{Command, GroupCommand, SpaceCommand};
+    let id = |text: &str| ItemId::parse(text);
+    let group = |command| Command::Space(Box::new(SpaceCommand::Group(command)));
+    Some(match put {
+        // The sidebar's own drop: it also takes a tab out of its group.
+        Put::Root { tab, before } => Command::SetTabEssential {
+            id: id(&tab)?,
+            essential: false,
+            before: before.as_deref().and_then(id),
+        },
+        Put::Into {
+            tab,
+            group: into,
+            before,
+        } => group(GroupCommand::MoveTab {
+            tab: id(&tab)?,
+            group: Some(id(&into)?),
+            before: before.as_deref().and_then(id),
+        }),
+        Put::Create { tabs, name } => group(GroupCommand::Create {
+            tabs: tabs.iter().filter_map(|tab| id(tab)).collect(),
+            name,
+        }),
+        Put::Rename { group: of, name } => group(GroupCommand::Rename {
+            group: id(&of)?,
+            name,
+        }),
+    })
+}
+
+fn open_ids(profile: &ProfileId) -> HashSet<String> {
+    all_tabs(profile).into_iter().map(|tab| tab.id).collect()
+}
+
+/// Reopens one closed tab and waits until it is listed; its new id.
+async fn reopen(app: &tauri::AppHandle, profile: ProfileId, closed: String) -> Option<String> {
+    let before = open_ids(&profile);
+    let call = HistoryCall::ReopenClosed { id: closed };
+    if !matches!(
+        history_send(app, profile, call).await,
+        Ok(HistoryResponse::Reopened)
+    ) {
+        return None;
+    }
+    for _ in 0..40 {
+        if let Some(id) = open_ids(&profile).difference(&before).next() {
+            return Some(id.clone());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    None
+}
+
+/// The one Undo of grouped, moved and closed tabs, for Ask Zephium and outside
+/// apps: each tab goes back to its Space, group and place, a closed one is
+/// reopened. Returns how many tabs are gone and were left out, or `None` when
+/// the shell refused a step or nothing could be put back.
+pub(crate) async fn restore_tabs(
+    app: &tauri::AppHandle,
+    profile: ProfileId,
+    layout: &TabLayout,
+) -> Option<usize> {
+    use zephium_app::{Command, SpaceCommand};
+    let handle = app.state::<zephium_app::Handle>();
+    let send = |command| crate::dispatch_operation(app, &handle, command).accepted;
+    let switch = |space| Command::Space(Box::new(SpaceCommand::Switch(space)));
+    let mut tabs = layout.tabs.clone();
+    let mut renamed: HashMap<String, String> = HashMap::new();
+    let mut gone = HashSet::new();
+    // Last closed first, so each returns to the position it was closed at.
+    for placed in tabs.iter_mut().rev() {
+        if open_ids(&profile).contains(&placed.tab) {
+            continue;
+        }
+        let new = match placed.closed.clone() {
+            Some(closed) => reopen(app, profile, closed).await,
+            None => None,
+        };
+        match new {
+            Some(new) => {
+                renamed.insert(placed.tab.clone(), new.clone());
+                placed.tab = new;
+            }
+            None => {
+                gone.insert(placed.tab.clone());
+            }
+        }
+    }
+    let left_out = gone.len();
+    tabs.retain(|placed| !gone.contains(&placed.tab));
+    if tabs.is_empty() {
+        return None;
+    }
+    for placed in &mut tabs {
+        if let Some((tab, _)) = &mut placed.behind {
+            if let Some(new) = renamed.get(tab) {
+                *tab = new.clone();
+            }
+        }
+    }
+    let mut ok = true;
+    let mut spaces: Vec<String> = Vec::new();
+    for placed in &tabs {
+        if !spaces.contains(&placed.space) {
+            spaces.push(placed.space.clone());
+        }
+    }
+    for space in spaces {
+        let target = SpaceId::parse(&space)?;
+        let here: Vec<PlacedTab> = tabs
+            .iter()
+            .filter(|placed| placed.space == space)
+            .cloned()
+            .collect();
+        // A tab moved to another Space is moved back from there.
+        let rows = all_tabs(&profile);
+        for placed in &here {
+            let Some(row) = rows.iter().find(|row| row.id == placed.tab) else {
+                continue;
+            };
+            if row.space != space {
+                let from = SpaceId::parse(&row.space)?;
+                let tab = ItemId::parse(&placed.tab)?;
+                ok &= send(switch(from));
+                ok &= send(Command::Space(Box::new(SpaceCommand::MoveTab {
+                    tab,
+                    space: target,
+                })));
+            }
+        }
+        ok &= send(switch(target));
+        let standing: HashMap<String, String> = all_groups(&profile)
+            .into_iter()
+            .filter(|group| group.space == space)
+            .map(|group| (group.id, group.name))
+            .collect();
+        for put in put_back(&here, &layout.groups, &open_ids(&profile), &standing) {
+            ok &= put_command(put).is_some_and(send);
+        }
+    }
+    // Counts only: never an id or a title.
+    crate::write_diagnostic(format_args!("tabs undo: ok={ok} left_out={left_out}"));
+    ok.then_some(left_out)
 }
 
 /// The `limit` argument of `tabs_closed`: 1 to 30, 30 when left out.
@@ -1072,7 +1409,7 @@ impl AppTools for TabsTools {
         Box::pin(async move {
             private_now()?;
             if GROUP_NAMES.contains(&request.name.as_str()) {
-                return group_run(&self.app, request);
+                return group_run(&self.app, request).await;
             }
             if CLOSED_NAMES.contains(&request.name.as_str()) {
                 return closed_run(&self.app, request).await;
@@ -1346,6 +1683,49 @@ mod tests {
             command_of(Step::LeaveSplit(tab)),
             Command::LeaveSplit(id) if id == tab
         ));
+    }
+
+    #[test]
+    fn ended_groups_are_made_again_after_the_order_is_back() {
+        let space = SpaceId::generate();
+        let (a, b, c) = (tab_id(), tab_id(), tab_id());
+        let rows = [row(&a, &space), row(&b, &space), row(&c, &space)];
+        let gid = group_id();
+        let groups = [group_of(&gid, &space, &[&a, &b])];
+        let named = [a.to_string(), b.to_string()];
+        let layout = layout_of(&rows, &groups, &named, |_, _| true);
+        assert_eq!(layout.tabs.len(), 2);
+        assert_eq!(layout.tabs[1].behind, Some((c.to_string(), None::<String>)));
+        let present: HashSet<String> = rows.iter().map(|row| row.id.clone()).collect();
+        let steps = put_back(&layout.tabs, &layout.groups, &present, &HashMap::new());
+        assert_eq!(
+            steps,
+            vec![
+                Put::Root {
+                    tab: b.to_string(),
+                    before: Some(c.to_string())
+                },
+                Put::Root {
+                    tab: a.to_string(),
+                    before: Some(b.to_string())
+                },
+                Put::Create {
+                    tabs: named.to_vec(),
+                    name: "Work".to_owned()
+                },
+            ]
+        );
+        // The group still stands: the tab goes back into it, before its old neighbour.
+        let standing = HashMap::from([(gid.to_string(), "Work".to_owned())]);
+        let one = layout_of(&rows, &groups, &named[..1], |_, _| true);
+        assert_eq!(
+            put_back(&one.tabs, &one.groups, &present, &standing),
+            vec![Put::Into {
+                tab: a.to_string(),
+                group: gid.to_string(),
+                before: Some(b.to_string())
+            }]
+        );
     }
 
     #[test]

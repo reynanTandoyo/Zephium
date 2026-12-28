@@ -754,7 +754,8 @@ pub(crate) mod calls {
                     let (answer, op) = undo::created(&output.content);
                     (answer, op.and_then(|op| op.to_text()))
                 } else {
-                    (output.content.as_str(), undo)
+                    let tabs = output.undo.as_ref().and_then(undo::tabs);
+                    (output.content.as_str(), undo.or(tabs))
                 };
                 let content = cut(answer, MAX_RESULT_BYTES);
                 Outcome {

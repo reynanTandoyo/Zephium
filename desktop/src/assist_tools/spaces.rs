@@ -15,6 +15,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::UndoAction;
 
 use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
 use crate::page_assist::{all_tabs, TabInfo};
@@ -475,6 +476,7 @@ impl AppTools for SpacesTools {
                 &spaces,
                 &all_tabs(&request.profile),
             )?;
+            let mut undo = None;
             let content = match planned.step {
                 Step::List => list_text(&spaces),
                 Step::Create { name } => self.accepted(
@@ -491,7 +493,12 @@ impl AppTools for SpacesTools {
                 Step::Switch(id) => {
                     self.accepted(SpaceCommand::Switch(id), "Asked to show the Space.")?
                 }
-                Step::MoveTabs { tabs, space } => self.move_tabs(&tabs, space)?,
+                Step::MoveTabs { tabs, space } => {
+                    let named: Vec<String> = tabs.iter().map(ToString::to_string).collect();
+                    let layout = super::tabs::remember(&request.profile, &named);
+                    undo = Some(UndoAction::Tabs(layout));
+                    self.move_tabs(&tabs, space)?
+                }
                 Step::Delete(id) => self.accepted(
                     SpaceCommand::Delete(id),
                     "Asked to delete the Space. Its tabs close.",
@@ -499,8 +506,8 @@ impl AppTools for SpacesTools {
             };
             Ok(ToolOutput {
                 content,
-                // None of these can be put back: `UndoAction` has no Space entry.
-                undo: None,
+                // Only a tab move can be put back.
+                undo,
             })
         })
     }

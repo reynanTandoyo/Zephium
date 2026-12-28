@@ -613,7 +613,7 @@ async fn undo_now(app: &AppHandle, admitted: Admitted, id: &str) -> bool {
         return false;
     };
     let started = Instant::now();
-    let done = undo::apply(app, &op).await;
+    let done = undo::apply(app, row.profile, &op).await;
     let entry = McpActivity {
         id: 0,
         at: now_ms(),

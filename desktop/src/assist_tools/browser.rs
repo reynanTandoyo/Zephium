@@ -281,6 +281,14 @@ impl AppTools for BrowserTools {
             let tab = ItemId::parse(&row.id).ok_or(ToolRefusal::Invalid)?;
             let steps = plan(&request.name, &tab, &row.space, &request.space)
                 .ok_or(ToolRefusal::Invalid)?;
+            let closes = request.name != FOCUS;
+            let named = [row.id.clone()];
+            let layout = closes.then(|| super::tabs::remember(&request.profile, &named));
+            let closed_before = if closes {
+                super::tabs::closed_ids(&self.app, request.profile).await
+            } else {
+                None
+            };
             let handle = self.app.state::<zephium_app::Handle>();
             for step in steps {
                 if !crate::dispatch_operation(&self.app, &handle, command_of(step)).accepted {
@@ -292,12 +300,24 @@ impl AppTools for BrowserTools {
             } else {
                 "Asked to close the tab. It can be reopened from recently closed tabs."
             };
-            Ok(ToolOutput {
-                content: content.to_owned(),
+            let undo = match layout {
+                Some(layout) => super::tabs::with_closed(
+                    &self.app,
+                    request.profile,
+                    layout,
+                    &rows,
+                    closed_before,
+                )
+                .await
+                .map(UndoAction::Tabs),
                 // The service fills in the tab to go back to.
-                undo: (request.name == FOCUS).then(|| UndoAction::FocusTab {
+                None => Some(UndoAction::FocusTab {
                     previous_tab: String::new(),
                 }),
+            };
+            Ok(ToolOutput {
+                content: content.to_owned(),
+                undo,
             })
         })
     }

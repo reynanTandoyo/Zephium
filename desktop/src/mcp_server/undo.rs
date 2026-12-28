@@ -1,14 +1,17 @@
 //! Undo for the changes of outside AI apps (T-1074): read or unread, flags and
-//! moved mail and
-//! a created event. The operation that puts things back is stored in the activity row and
+//! moved mail,
+//! a created event and grouped, moved or closed tabs. The operation that puts things back is stored in the activity row and
 //! runs once, only when the person asks for it.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use tauri::AppHandle;
+use zephium_core::ids::ProfileId;
 use zephium_core::mcp_server::{McpActivity, MAX_MCP_UNDO_BYTES};
 use zephium_ipc::page_assist::MailRefV1;
-use zephium_work_composition::page_assist::undo::{mail_undo, MailChanges, UndoAction};
+use zephium_work_composition::page_assist::undo::{
+    mail_undo, MailChanges, PlacedTab, TabLayout, UndoAction,
+};
 
 use crate::mail::AskOrg;
 
@@ -36,6 +39,38 @@ pub(super) enum UndoOp {
     MovedMail {
         moves: Vec<(String, String, String, String)>,
     },
+    /// The tabs of a call as they stood, and their groups' names.
+    Tabs {
+        tabs: Vec<StoredTab>,
+        groups: Vec<(String, String)>,
+    },
+}
+
+/// A [`PlacedTab`] without field names, so a full call fits in the row.
+type StoredTab = (
+    String,
+    String,
+    Option<String>,
+    Option<(String, Option<String>)>,
+    bool,
+    Option<String>,
+);
+
+/// The Undo text of a call that grouped, moved or closed tabs.
+pub(super) fn tabs(action: &UndoAction) -> Option<String> {
+    let UndoAction::Tabs(layout) = action else {
+        return None;
+    };
+    UndoOp::Tabs {
+        tabs: layout
+            .tabs
+            .iter()
+            .cloned()
+            .map(|t| (t.tab, t.space, t.group, t.behind, t.today, t.closed))
+            .collect(),
+        groups: layout.groups.clone(),
+    }
+    .to_text()
 }
 
 /// Sorted numbers as `1-50,60`: moved mail mostly gets numbers in a row.
@@ -286,8 +321,9 @@ async fn delete_created(app: &AppHandle, calendar: &str, uid: &str, series: bool
     true
 }
 
-/// Runs `op`. `true` when everything was put back.
-pub(super) async fn apply(app: &AppHandle, op: &UndoOp) -> bool {
+/// Runs `op`. `true` when everything was put back; tabs that are gone since are
+/// left out and do not make it fail.
+pub(super) async fn apply(app: &AppHandle, profile: ProfileId, op: &UndoOp) -> bool {
     match op {
         UndoOp::MarkRead { refs, read } => organize(app, refs, AskOrg::MarkRead(*read)).await,
         UndoOp::Flag { refs, flagged } => organize(app, refs, AskOrg::Flag(*flagged)).await,
@@ -306,6 +342,26 @@ pub(super) async fn apply(app: &AppHandle, op: &UndoOp) -> bool {
             }
             back == all
         }
+        UndoOp::Tabs { tabs, groups } => {
+            let layout = TabLayout {
+                tabs: tabs
+                    .iter()
+                    .cloned()
+                    .map(|(tab, space, group, behind, today, closed)| PlacedTab {
+                        tab,
+                        space,
+                        group,
+                        behind,
+                        today,
+                        closed,
+                    })
+                    .collect(),
+                groups: groups.clone(),
+            };
+            crate::assist_tools::restore_tabs(app, profile, &layout)
+                .await
+                .is_some()
+        }
     }
 }
 
@@ -313,7 +369,6 @@ pub(super) async fn apply(app: &AppHandle, op: &UndoOp) -> bool {
 mod tests {
     use super::*;
     use std::sync::Mutex;
-    use zephium_core::ids::ProfileId;
 
     fn reference(folder: &str, uid: u32) -> MailRefV1 {
         MailRefV1 {

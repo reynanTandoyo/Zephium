@@ -86,6 +86,27 @@ pub fn mail_undo(log: &MailChanges) -> Option<UndoAction> {
     }
 }
 
+/// A tab as it stood before a call grouped, moved or closed it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlacedTab {
+    pub tab: String,
+    pub space: String,
+    pub group: Option<String>,
+    /// The tab listed after it in its Space, and that tab's group.
+    pub behind: Option<(String, Option<String>)>,
+    /// In the open tabs of the sidebar, where its order can be put back.
+    pub today: bool,
+    /// The closed-tab id, when the call closed it.
+    pub closed: Option<String>,
+}
+
+/// The tabs of one call in sidebar order, and the names of their groups.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TabLayout {
+    pub tabs: Vec<PlacedTab>,
+    pub groups: Vec<(String, String)>,
+}
+
 /// Reversible change recorded when a Change-class tool executes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum UndoAction {
@@ -117,6 +138,7 @@ pub enum UndoAction {
     MailFlags {
         flags: Vec<MailFlags>,
     },
+    Tabs(TabLayout),
 }
 
 impl UndoAction {
@@ -131,6 +153,7 @@ impl UndoAction {
             Self::TaskDelete { .. } => "task_delete",
             Self::MovedMail { .. } => "mail_move",
             Self::MailFlags { .. } => "mail_flag",
+            Self::Tabs(_) => "tabs_change",
         }
     }
 }
@@ -164,6 +187,8 @@ pub trait UndoExecutor: Send + Sync {
     /// Moves mail back where it came from; `true` when all of it came back.
     fn move_mail_back(&self, moves: &[MovedMail]) -> bool;
     fn restore_mail_flags(&self, flags: &[MailFlags]) -> bool;
+    /// Puts grouped, moved and closed tabs back; tabs that are gone are left out.
+    fn restore_tabs(&self, layout: &TabLayout) -> bool;
 }
 
 /// Bounded in-memory undo stack for a single Ask conversation.
@@ -226,6 +251,7 @@ pub fn apply_undo(action: &UndoAction, executor: &dyn UndoExecutor) -> Result<()
         UndoAction::TaskDelete { id } => executor.restore_task(id),
         UndoAction::MovedMail { moves } => executor.move_mail_back(moves),
         UndoAction::MailFlags { flags } => executor.restore_mail_flags(flags),
+        UndoAction::Tabs(layout) => executor.restore_tabs(layout),
     };
     if ok {
         Ok(())
@@ -294,6 +320,13 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(format!("flags:{}", flags.len()));
+            true
+        }
+        fn restore_tabs(&self, layout: &TabLayout) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("tabs:{}", layout.tabs.len()));
             true
         }
     }

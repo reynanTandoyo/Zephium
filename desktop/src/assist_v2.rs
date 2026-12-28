@@ -202,7 +202,9 @@ mod undo {
     use zephium_core::resources::{
         ResourceCall, ResourceCommand, ResourceIntent, ResourceResponse,
     };
-    use zephium_work_composition::page_assist::undo::{MailFlags, MovedMail, UndoExecutor};
+    use zephium_work_composition::page_assist::undo::{
+        MailFlags, MovedMail, TabLayout, UndoExecutor,
+    };
 
     use crate::mail::AskOrg;
 
@@ -371,6 +373,15 @@ mod undo {
                 }
                 ok
             })
+        }
+
+        fn restore_tabs(&self, layout: &TabLayout) -> bool {
+            tauri::async_runtime::block_on(crate::assist_tools::restore_tabs(
+                &self.app,
+                self.profile,
+                layout,
+            ))
+            .is_some()
         }
 
         fn focus_tab(&self, tab_id: &str) -> bool {

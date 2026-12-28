@@ -51,6 +51,8 @@ mod saved;
 mod settings;
 mod spaces;
 mod tabs;
+
+pub(crate) use tabs::restore_tabs;
 mod tasks;
 
 /// Every adapter, in the order they were registered. A tool name offered twice

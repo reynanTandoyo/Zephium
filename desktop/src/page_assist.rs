@@ -185,6 +185,35 @@ mod product {
         apply(groups.get_or_insert_with(HashMap::new))
     }
 
+    /// Each Space's open tabs of the sidebar (not pinned, not Essentials).
+    static TODAY: Mutex<Option<HashMap<String, Vec<String>>>> = Mutex::new(None);
+
+    fn note_today(space: &str, nodes: &[zephium_ipc::SidebarNodeView]) {
+        let listed = nodes
+            .iter()
+            .filter(|node| matches!(node.section, zephium_ipc::SidebarSectionView::Today))
+            .filter_map(|node| match &node.kind {
+                zephium_ipc::SidebarNodeKindView::Tab { tab_id } => Some(tab_id.clone()),
+                zephium_ipc::SidebarNodeKindView::Folder { .. } => None,
+            })
+            .collect();
+        let mut today = TODAY.lock().unwrap_or_else(|p| p.into_inner());
+        let today = today.get_or_insert_with(HashMap::new);
+        if today.len() >= MAX_SPACES && !today.contains_key(space) {
+            today.clear();
+        }
+        today.insert(space.to_owned(), listed);
+    }
+
+    /// Whether `tab` is an open tab of its Space's sidebar, as last listed.
+    pub(crate) fn is_today_tab(space: &str, tab: &str) -> bool {
+        let today = TODAY.lock().unwrap_or_else(|p| p.into_inner());
+        today
+            .as_ref()
+            .and_then(|today| today.get(space))
+            .is_some_and(|tabs| tabs.iter().any(|listed| listed == tab))
+    }
+
     /// The groups a sidebar lists: folders at the top of its Today section, each
     /// with the tabs that sit directly in it.
     fn listed_groups(nodes: &[zephium_ipc::SidebarNodeView]) -> Vec<GroupEntry> {
@@ -402,6 +431,7 @@ mod product {
             });
         }
         if let Some(space) = space {
+            note_today(space, &state.nodes);
             with_groups(|groups| {
                 if private {
                     groups.remove(space);
@@ -1794,8 +1824,8 @@ mod product {
 
 #[cfg(feature = "work-product")]
 pub(crate) use product::{
-    all_groups, all_tabs, install, observe_items, observe_tab, page_port, preference_changed,
-    read_tab_text, GroupInfo, TabInfo,
+    all_groups, all_tabs, install, is_today_tab, observe_items, observe_tab, page_port,
+    preference_changed, read_tab_text, GroupInfo, TabInfo,
 };
 
 #[cfg(not(feature = "work-product"))]
