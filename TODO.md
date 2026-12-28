@@ -28841,8 +28841,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1450-claude): done — Dot on the tools button and Ask Zephium row (data-ask), askStatus started in BrowserApp, ask2_tab_done in 13 languages, new ToolShelfAsk component test. Tests not run in CODE.
 
 ### T-1441 · Ask Zephium: remember what tools found earlier in the same chat
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: ai-apps
 - milestone: T-1444
 - goal: Within one chat the AI uses what its tools already found and changed.
@@ -28850,9 +28850,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: With each new message the AI sees only the texts of the earlier answers, not what it had looked up (accounts, folders, message lists, page contents). It should keep using what it found earlier in the same chat, also after a stop.
 - problem: Reply::history() builds the earlier exchanges with prompt::history_after(), which passes on one short text per answer (block_note, cut at MAX_HISTORY_REPLY_CHARS) and no tool results. Log 2026-12-28, conversation c1a2bde0534d-1: mail_accounts ran in replies 2, 6, 8 and 10 and mail_folders in 2, 8 and 10 with the same result sizes (213 and 637 bytes). Reply 10 first guessed an account id and was refused (reason=invalid).
 - accept: In one chat, 'list my folders' and then 'look inside Receipts' runs mail_accounts and mail_folders only once in the log, also when the first answer was stopped.
+- commit: 0dd522531
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Seen again on 2026-12-28: after a stopped answer the AI said 180 mails were moved, although the card of the next 20 said Done. The results of the stopped answer were missing for it.
 - note (2026-12-28, reynan-claude): split into T-1451, T-1452
+- note (2026-12-28, reynan-claude): done — Within a chat the AI uses what its tools already found and changed, also after a stop.
 
 ### T-1451 · Memory 1: a bounded list of what the AI looked up in a chat
 - status: done
@@ -29008,8 +29011,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1453 · Live check: Ask Zephium in long jobs, with a closed panel and over several messages
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-28T20:55+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: test · area: ai-apps
 - milestone: T-1444
 - why: LES-019: one pass on the installed app after one build.
