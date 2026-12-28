@@ -1,7 +1,9 @@
 //! Mail organizing for Ask Zephium (T-584): `mail_mark_read`, `mail_flag`,
-//! `mail_move`, `mail_archive`, `mail_trash` and `mail_delete` (T-1406), up to
-//! 500 messages per call (`mail_delete`: 50), in parts (T-1345). Only `mail_delete` cannot be undone (the
-//! others note what each part changed, T-1346): it is
+//! `mail_move`, `mail_archive`, `mail_trash` and `mail_delete` (T-1406), and
+//! `mail_junk`, `mail_not_junk`, `mail_restore` and `mail_copy` (T-1349), up to
+//! 500 messages per call (`mail_delete`: 50), in parts (T-1345). Only `mail_delete`
+//! cannot be undone (the others note what each part changed, T-1346; `mail_copy`
+//! leaves the originals, so it has nothing to undo): it is
 //! `Destructive`, so the person is always asked, and it removes only messages
 //! that are already in Trash (or of an account without a Trash folder). Trash
 //! moves to the account's Trash folder and refuses when there is none, Archive
@@ -26,7 +28,7 @@ use zephium_work_composition::page_assist::undo::{
 
 use super::common::{join_bounded, one_line, spec};
 use super::mail_read::{id_text_ok, mail_gate, parse_ref, refusal_of};
-use crate::mail::ask_tools::ask_folders;
+use crate::mail::ask_tools::{ask_copy, ask_folders};
 use crate::mail::AskOrg;
 use crate::mcp_server::tools::mail::{in_parts, PART};
 
@@ -36,6 +38,10 @@ const MOVE: &str = "mail_move";
 const ARCHIVE: &str = "mail_archive";
 const TRASH: &str = "mail_trash";
 const DELETE: &str = "mail_delete";
+const JUNK: &str = "mail_junk";
+const NOT_JUNK: &str = "mail_not_junk";
+const RESTORE: &str = "mail_restore";
+const COPY: &str = "mail_copy";
 /// The answer when a message to delete for good is not in Trash yet.
 const NOT_IN_TRASH: &str = "Only mail in Trash can be deleted for good, so nothing was deleted. Move it with mail_trash first, then list the Trash folder.";
 /// Most messages one call names.
@@ -80,6 +86,30 @@ pub(super) const ROWS: &[Row] = &[
         outside: true,
     },
     Row {
+        group: "mail_sort",
+        action: "junk",
+        inner: "mail_junk",
+        outside: true,
+    },
+    Row {
+        group: "mail_sort",
+        action: "not_junk",
+        inner: "mail_not_junk",
+        outside: true,
+    },
+    Row {
+        group: "mail_sort",
+        action: "restore",
+        inner: "mail_restore",
+        outside: true,
+    },
+    Row {
+        group: "mail_sort",
+        action: "copy",
+        inner: "mail_copy",
+        outside: true,
+    },
+    Row {
         group: "mail_delete",
         action: "mail",
         inner: "mail_delete",
@@ -97,10 +127,19 @@ impl MailOrgTools {
     }
 }
 
+/// What a checked call does to its messages.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum Action {
+    /// A change of flags, of the place or a removal: `ask_organize` per part.
+    Organize(AskOrg),
+    /// A copy into this folder of each account: `ask_copy` per part.
+    Copy(String),
+}
+
 /// A checked call: what to do and to which messages (duplicates merged).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Plan {
-    action: AskOrg,
+    action: Action,
     refs: Vec<MailRefV1>,
 }
 
@@ -138,35 +177,48 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
     let allowed: &[&str] = match tool {
         MARK_READ => &["refs", "read"],
         FLAG => &["refs", "flagged"],
-        MOVE => &["refs", "to_folder"],
-        ARCHIVE | TRASH | DELETE => &["refs"],
+        MOVE | COPY => &["refs", "to_folder"],
+        ARCHIVE | TRASH | DELETE | JUNK | NOT_JUNK | RESTORE => &["refs"],
         _ => return Err(ToolRefusal::Invalid),
     };
     if !only_keys(args, allowed) {
         return Err(ToolRefusal::Invalid);
     }
     let action = match tool {
-        MARK_READ => AskOrg::MarkRead(flag_arg(args, "read")?),
-        FLAG => AskOrg::Flag(flag_arg(args, "flagged")?),
-        MOVE => {
+        MARK_READ => Action::Organize(AskOrg::MarkRead(flag_arg(args, "read")?)),
+        FLAG => Action::Organize(AskOrg::Flag(flag_arg(args, "flagged")?)),
+        MOVE | COPY => {
             let folder = str_arg(args, "to_folder", MAX_FOLDER)
                 .filter(|folder| id_text_ok(folder, MAX_FOLDER))
                 .ok_or(ToolRefusal::Argument("to_folder"))?;
-            AskOrg::Move(folder)
+            if tool == COPY {
+                Action::Copy(folder)
+            } else {
+                Action::Organize(AskOrg::Move(folder))
+            }
         }
-        ARCHIVE => AskOrg::Archive,
-        DELETE => AskOrg::DeleteForGood,
-        _ => AskOrg::Trash,
+        ARCHIVE => Action::Organize(AskOrg::Archive),
+        DELETE => Action::Organize(AskOrg::DeleteForGood),
+        JUNK => Action::Organize(AskOrg::Junk),
+        NOT_JUNK => Action::Organize(AskOrg::NotJunk),
+        RESTORE => Action::Organize(AskOrg::Restore),
+        _ => Action::Organize(AskOrg::Trash),
     };
     let max = if tool == DELETE {
         MAX_DELETE_REFS
     } else {
         MAX_REFS
     };
-    Ok(Plan {
-        action,
-        refs: parse_refs(args, max)?,
-    })
+    let refs = parse_refs(args, max)?;
+    // A copy into the folder a message is in would copy it onto itself.
+    let onto_itself = match &action {
+        Action::Copy(folder) => refs.iter().any(|reference| reference.folder == *folder),
+        Action::Organize(_) => false,
+    };
+    if onto_itself {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(Plan { action, refs })
 }
 
 fn label(tool: &str) -> &'static str {
@@ -176,15 +228,19 @@ fn label(tool: &str) -> &'static str {
         MOVE => "Move mail",
         ARCHIVE => "Archive mail",
         DELETE => "Delete mail for good",
+        JUNK => "Mark as junk",
+        NOT_JUNK => "Not junk",
+        RESTORE => "Restore from Trash",
+        COPY => "Copy mail",
         _ => "Move mail to Trash",
     }
 }
 
-/// `Messages` = the count, and for a move `To` = the folder. Never a subject.
-/// The count is also the number of things the call changes.
+/// `Messages` = the count, and for a move or a copy `To` = the folder. Never a
+/// subject. The count is also the number of things the call changes.
 fn preview_of(tool: &str, plan: &Plan) -> ToolPreview {
     let mut rows = vec![("Messages".to_owned(), plan.refs.len().to_string())];
-    if let AskOrg::Move(folder) = &plan.action {
+    if let Action::Organize(AskOrg::Move(folder)) | Action::Copy(folder) = &plan.action {
         rows.push(("To".to_owned(), one_line(folder, 100)));
     }
     ToolPreview {
@@ -219,6 +275,33 @@ fn groups(refs: &[MailRefV1]) -> Vec<(String, String, Vec<u32>)> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// The copy parts: [`groups`] as the references `ask_copy` takes, one account
+/// and one folder each.
+fn copy_parts(refs: &[MailRefV1]) -> Vec<Vec<MailRefV1>> {
+    groups(refs)
+        .into_iter()
+        .map(|(account, folder, uids)| {
+            uids.into_iter()
+                .map(|uid| MailRefV1 {
+                    account: account.clone(),
+                    folder: folder.clone(),
+                    uid,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The answer of a copy. The originals always stay; `rest_not_done` says that
+/// a later part did not run.
+fn copied_text(done: usize, rest_not_done: bool) -> String {
+    if rest_not_done {
+        format!("Done: {done} message(s) copied; the originals stay; the rest was not done.")
+    } else {
+        format!("Done: {done} message(s) copied; the originals stay.")
+    }
 }
 
 /// The path `name` means in one account's folders, or `None` when no folder or
@@ -430,6 +513,38 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             Source::Mail,
             Risk::Destructive,
         ),
+        spec(
+            JUNK,
+            "Mark up to 500 emails as junk (spam): move them to the account's Junk folder.",
+            json!({"refs": refs.clone()}),
+            &["refs"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            NOT_JUNK,
+            "Move up to 500 emails from the Junk folder to the Inbox. Other mail is refused.",
+            json!({"refs": refs.clone()}),
+            &["refs"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            RESTORE,
+            "Move up to 500 emails from the Trash folder back to the Inbox. Other mail is refused.",
+            json!({"refs": refs.clone()}),
+            &["refs"],
+            Source::Mail,
+            Risk::Change,
+        ),
+        spec(
+            COPY,
+            "Copy up to 500 emails into another folder of the same account. The originals stay. Use a path from mail_folders.",
+            json!({"refs": refs.clone(), "to_folder": {"type": "string", "maxLength": MAX_FOLDER}}),
+            &["refs", "to_folder"],
+            Source::Mail,
+            Risk::Change,
+        ),
     ]
 }
 
@@ -475,91 +590,137 @@ impl AppTools for MailOrgTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             let plan = live_check(&request.name, &request.args)?;
-            let jobs = groups(&plan.refs);
-            // A move finds its folder in every account before anything moves.
-            let targets = match &plan.action {
-                AskOrg::Move(name) => {
-                    let accounts = folders_of_accounts(&jobs).await?;
-                    match move_targets(name, &accounts) {
-                        Ok(targets) => targets,
-                        Err(listed) => {
-                            return Ok(ToolOutput {
-                                content: no_folder_text(&listed),
-                                undo: None,
-                            })
-                        }
-                    }
-                }
-                _ => Vec::new(),
-            };
-            // Every folder is checked before anything is deleted.
-            if plan.action == AskOrg::DeleteForGood {
-                for (account, folder, _) in &jobs {
-                    if !crate::mail::ask_tools::ask_may_delete(account, folder)
-                        .await
-                        .map_err(organize_refusal)?
-                    {
-                        return Ok(ToolOutput {
-                            content: NOT_IN_TRASH.to_owned(),
-                            undo: None,
-                        });
-                    }
+            match &plan.action {
+                Action::Copy(folder) => copy_run(&self.app, &plan.refs, folder, request).await,
+                Action::Organize(action) => {
+                    organize_run(&self.app, action, &plan.refs, request).await
                 }
             }
-            // Every part knows its folder before the first one runs.
-            let parts = jobs
-                .into_iter()
-                .map(|(account, folder, uids)| {
-                    let action = match &plan.action {
-                        AskOrg::Move(_) => AskOrg::Move(target_of(&targets, &account)?),
-                        other => other.clone(),
-                    };
-                    Ok((account, folder, uids, action))
-                })
-                .collect::<Result<Vec<_>, ToolRefusal>>()?;
-            let app = &self.app;
-            let result = noted_parts(
-                parts,
-                &request.done,
-                &request.changed,
-                |(_, _, uids, _)| uids.len(),
-                |(account, folder, uids, action)| async move {
-                    let marked = flags_before(&account, &folder, &uids, &action).await;
-                    let moved =
-                        crate::mail::ask_organize(app, &account, &folder, &uids, &action).await?;
-                    let moved_any = moved.as_ref().is_some_and(|(_, places)| !places.is_empty());
-                    Ok(match moved {
-                        Some((to, places)) => Some(MailChange::Moved(MovedMail {
-                            account,
-                            from: folder,
-                            to,
-                            places,
-                        }))
-                        .filter(|_| moved_any),
-                        None => marked.map(MailChange::Flags),
-                    })
-                },
-            )
-            .await;
-            let done = request.done.load(Ordering::Relaxed);
-            match result {
-                Ok(()) => {}
-                // Nothing was done: the refusal itself. Some was done: say
-                // how many, so the model does not repeat them.
-                Err(error) if done == 0 => return Err(organize_refusal(error)),
-                Err(_) => {
+        })
+    }
+}
+
+/// A copy: `ask_copy` per account and folder, in parts. The originals stay, so
+/// the call has no undo.
+async fn copy_run(
+    app: &tauri::AppHandle,
+    refs: &[MailRefV1],
+    folder: &str,
+    request: &ToolRequest,
+) -> Result<ToolOutput, ToolRefusal> {
+    let result = in_parts(
+        copy_parts(refs),
+        &request.done,
+        Vec::len,
+        |part| async move { ask_copy(app, &part, folder).await },
+    )
+    .await;
+    let done = request.done.load(Ordering::Relaxed);
+    match result {
+        Ok(()) => Ok(ToolOutput {
+            content: copied_text(done, false),
+            undo: None,
+        }),
+        // Nothing was done: the refusal itself. Some was done: say how many,
+        // so the model does not repeat them.
+        Err(error) if done == 0 => Err(refusal_of(error)),
+        Err(_) => Ok(ToolOutput {
+            content: copied_text(done, true),
+            undo: None,
+        }),
+    }
+}
+
+/// An organize call. A move finds its folder in every account first, a delete
+/// for good checks every folder first, and each part is noted for undo.
+async fn organize_run(
+    app: &tauri::AppHandle,
+    action: &AskOrg,
+    refs: &[MailRefV1],
+    request: &ToolRequest,
+) -> Result<ToolOutput, ToolRefusal> {
+    let jobs = groups(refs);
+    // A move finds its folder in every account before anything moves.
+    let targets = match action {
+        AskOrg::Move(name) => {
+            let accounts = folders_of_accounts(&jobs).await?;
+            match move_targets(name, &accounts) {
+                Ok(targets) => targets,
+                Err(listed) => {
                     return Ok(ToolOutput {
-                        content: format!("{}; the rest was not done.", done_text(done)),
+                        content: no_folder_text(&listed),
                         undo: None,
                     })
                 }
             }
-            Ok(ToolOutput {
-                content: done_text(done),
+        }
+        _ => Vec::new(),
+    };
+    // Every folder is checked before anything is deleted.
+    if *action == AskOrg::DeleteForGood {
+        for (account, folder, _) in &jobs {
+            if !crate::mail::ask_tools::ask_may_delete(account, folder)
+                .await
+                .map_err(organize_refusal)?
+            {
+                return Ok(ToolOutput {
+                    content: NOT_IN_TRASH.to_owned(),
+                    undo: None,
+                });
+            }
+        }
+    }
+    // Every part knows its folder before the first one runs.
+    let parts = jobs
+        .into_iter()
+        .map(|(account, folder, uids)| {
+            let part_action = match action {
+                AskOrg::Move(_) => AskOrg::Move(target_of(&targets, &account)?),
+                other => other.clone(),
+            };
+            Ok((account, folder, uids, part_action))
+        })
+        .collect::<Result<Vec<_>, ToolRefusal>>()?;
+    let result = noted_parts(
+        parts,
+        &request.done,
+        &request.changed,
+        |(_, _, uids, _)| uids.len(),
+        |(account, folder, uids, part_action)| async move {
+            let marked = flags_before(&account, &folder, &uids, &part_action).await;
+            let moved =
+                crate::mail::ask_organize(app, &account, &folder, &uids, &part_action).await?;
+            let moved_any = moved.as_ref().is_some_and(|(_, places)| !places.is_empty());
+            Ok(match moved {
+                Some((to, places)) => Some(MailChange::Moved(MovedMail {
+                    account,
+                    from: folder,
+                    to,
+                    places,
+                }))
+                .filter(|_| moved_any),
+                None => marked.map(MailChange::Flags),
+            })
+        },
+    )
+    .await;
+    let done = request.done.load(Ordering::Relaxed);
+    match result {
+        Ok(()) => {}
+        // Nothing was done: the refusal itself. Some was done: say
+        // how many, so the model does not repeat them.
+        Err(error) if done == 0 => return Err(organize_refusal(error)),
+        Err(_) => {
+            return Ok(ToolOutput {
+                content: format!("{}; the rest was not done.", done_text(done)),
                 undo: None,
             })
-        })
+        }
     }
+    Ok(ToolOutput {
+        content: done_text(done),
+        undo: None,
+    })
 }
 
 /// The closed mapping of the Mail tools, except that a missing Trash or
@@ -713,7 +874,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(plan.refs.len(), 2);
-        assert_eq!(plan.action, AskOrg::MarkRead(true));
+        assert_eq!(plan.action, Action::Organize(AskOrg::MarkRead(true)));
         assert_eq!(
             groups(&plan.refs),
             vec![("m1".to_owned(), "INBOX".to_owned(), vec![5, 6])]
@@ -754,7 +915,7 @@ mod tests {
             plan(FLAG, &json!({"refs": refs(1), "flagged": false}))
                 .unwrap()
                 .action,
-            AskOrg::Flag(false)
+            Action::Organize(AskOrg::Flag(false))
         );
         assert_eq!(
             plan(
@@ -772,7 +933,7 @@ mod tests {
         }
         assert_eq!(
             plan(DELETE, &json!({"refs": refs(1)})).unwrap().action,
-            AskOrg::DeleteForGood
+            Action::Organize(AskOrg::DeleteForGood)
         );
         assert_eq!(
             plan(DELETE, &json!({"refs": refs(1), "permanent": true})),
@@ -791,7 +952,10 @@ mod tests {
             &json!({"refs": refs(1), "to_folder": "Receipts/2026"}),
         )
         .unwrap();
-        assert_eq!(ok.action, AskOrg::Move("Receipts/2026".to_owned()));
+        assert_eq!(
+            ok.action,
+            Action::Organize(AskOrg::Move("Receipts/2026".to_owned()))
+        );
         for bad in [
             json!(""),
             json!("f".repeat(257)),
@@ -819,7 +983,9 @@ mod tests {
 
     #[test]
     fn the_gates_come_before_the_arguments_in_the_preview_and_the_run() {
-        for tool in [MARK_READ, FLAG, MOVE, ARCHIVE, TRASH, DELETE] {
+        for tool in [
+            MARK_READ, FLAG, MOVE, ARCHIVE, TRASH, DELETE, JUNK, NOT_JUNK, RESTORE, COPY,
+        ] {
             assert_eq!(
                 check(true, true, tool, &json!({"junk": 1})).map(|_| ()),
                 Err(ToolRefusal::Private),
@@ -854,8 +1020,110 @@ mod tests {
             (MARK_READ, "Mark mail as read"),
             (FLAG, "Flag mail"),
             (ARCHIVE, "Archive mail"),
+            (JUNK, "Mark as junk"),
+            (NOT_JUNK, "Not junk"),
+            (RESTORE, "Restore from Trash"),
+            (COPY, "Copy mail"),
         ] {
             assert_eq!(label(tool), text);
+        }
+    }
+
+    #[test]
+    fn a_copy_shows_its_folder_and_a_junk_call_has_no_folder() {
+        let copy = plan(COPY, &json!({"refs": refs(2), "to_folder": "Archive 2026"})).unwrap();
+        let preview = preview_of(COPY, &copy);
+        assert_eq!(preview.label, "Copy mail");
+        assert_eq!(
+            preview.rows,
+            [
+                ("Messages".to_owned(), "2".to_owned()),
+                ("To".to_owned(), "Archive 2026".to_owned()),
+            ]
+        );
+        assert_eq!(preview.items, 2);
+        let junk = plan(JUNK, &json!({"refs": refs(2)})).unwrap();
+        assert_eq!(junk.action, Action::Organize(AskOrg::Junk));
+        assert_eq!(
+            preview_of(JUNK, &junk).rows,
+            [("Messages".to_owned(), "2".to_owned())]
+        );
+        assert_eq!(
+            plan(NOT_JUNK, &json!({"refs": refs(1)})).unwrap().action,
+            Action::Organize(AskOrg::NotJunk)
+        );
+        assert_eq!(
+            plan(RESTORE, &json!({"refs": refs(1)})).unwrap().action,
+            Action::Organize(AskOrg::Restore)
+        );
+    }
+
+    #[test]
+    fn a_copy_never_targets_the_folder_a_message_is_in() {
+        let same = json!([{"account": "m1", "folder": "Archive", "uid": 1}]);
+        assert_eq!(
+            plan(COPY, &json!({"refs": same, "to_folder": "Archive"})),
+            Err(ToolRefusal::Invalid)
+        );
+        let other = plan(COPY, &json!({"refs": same, "to_folder": "Work"})).unwrap();
+        assert_eq!(other.action, Action::Copy("Work".to_owned()));
+        assert_eq!(
+            plan(COPY, &json!({"refs": refs(1)})),
+            Err(ToolRefusal::Argument("to_folder"))
+        );
+        assert_eq!(
+            plan(
+                COPY,
+                &json!({"refs": refs(1), "to_folder": "X", "permanent": true})
+            ),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_copy_runs_in_parts_per_account_and_folder_and_says_the_originals_stay() {
+        let other = json!({"account": "m2", "folder": "INBOX", "uid": 1});
+        let copy = plan(
+            COPY,
+            &json!({"refs": [reference(1), other, reference(2)], "to_folder": "Work"}),
+        )
+        .unwrap();
+        let parts: Vec<(String, String, usize)> = copy_parts(&copy.refs)
+            .iter()
+            .map(|part| (part[0].account.clone(), part[0].folder.clone(), part.len()))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                ("m1".to_owned(), "INBOX".to_owned(), 2),
+                ("m2".to_owned(), "INBOX".to_owned(), 1),
+            ]
+        );
+        assert_eq!(
+            copied_text(3, false),
+            "Done: 3 message(s) copied; the originals stay."
+        );
+        assert_eq!(
+            copied_text(50, true),
+            "Done: 50 message(s) copied; the originals stay; the rest was not done."
+        );
+    }
+
+    #[test]
+    fn the_sort_rows_name_the_new_tools_outside_too() {
+        for (action, inner) in [
+            ("junk", JUNK),
+            ("not_junk", NOT_JUNK),
+            ("restore", RESTORE),
+            ("copy", COPY),
+        ] {
+            assert!(
+                ROWS.iter().any(|row| row.group == "mail_sort"
+                    && row.action == action
+                    && row.inner == inner
+                    && row.outside),
+                "{action}"
+            );
         }
     }
 
@@ -868,6 +1136,10 @@ mod tests {
             (ARCHIVE, json!({"refs": refs(2)})),
             (TRASH, json!({"refs": refs(2)})),
             (DELETE, json!({"refs": refs(2)})),
+            (JUNK, json!({"refs": refs(2)})),
+            (NOT_JUNK, json!({"refs": refs(2)})),
+            (RESTORE, json!({"refs": refs(2)})),
+            (COPY, json!({"refs": refs(2), "to_folder": "Archive"})),
         ];
         for (tool, args) in cases {
             let risk = tool_specs()
@@ -1003,7 +1275,7 @@ mod tests {
     #[test]
     fn the_tools_are_closed_and_only_delete_is_destructive() {
         let specs = tool_specs();
-        assert_eq!(specs.len(), 6);
+        assert_eq!(specs.len(), 10);
         for tool in &specs {
             assert_eq!(tool.source, Source::Mail);
             let risk = if tool.def.name == DELETE {

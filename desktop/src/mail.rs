@@ -3870,6 +3870,12 @@ pub(crate) mod ask_tools {
         Trash,
         /// Removes messages that are in Trash for good (T-1406).
         DeleteForGood,
+        /// Moves messages to the account's Junk folder (T-1349).
+        Junk,
+        /// Moves messages from Junk to the Inbox; refused outside Junk (T-1349).
+        NotJunk,
+        /// Moves messages from Trash to the Inbox; refused outside Trash (T-1349).
+        Restore,
     }
 
     /// Mail is on (the `mail.enabled` setting is not an explicit off).
@@ -4320,10 +4326,11 @@ pub(crate) mod ask_tools {
         outcome.map_err(Into::into)
     }
 
-    /// Marks, flags, moves, archives or trashes messages of one folder. Trash
-    /// and Archive are moves into the account's own role folder; a missing
-    /// Trash answers `NoTrash` and a missing Archive `Unsupported`. A message
-    /// already in the target folder is refused. A move answers with the target
+    /// Marks, flags, moves, archives or trashes messages of one folder. Trash,
+    /// Archive and Junk are moves into the account's own role folder; a missing
+    /// Trash answers `NoTrash` and a missing Archive or Junk `Unsupported`. Not
+    /// junk and restore move back to the Inbox, only from Junk or Trash (T-1349).
+    /// A message already in the target folder is refused. A move answers with the target
     /// folder and the numbers the messages have there, as far as their
     /// Message-IDs are known (T-1346).
     pub(crate) async fn ask_organize(
@@ -4376,6 +4383,18 @@ pub(crate) mod ask_tools {
                         .await?
                         .ok_or(MailError::NoTrash)?;
                     move_noting(app, &account, folder, uids, &target).await
+                }
+                AskOrg::Junk => {
+                    let target = role_folder(&account, FolderRole::Junk)
+                        .await?
+                        .ok_or(MailError::Unsupported)?;
+                    move_noting(app, &account, folder, uids, &target).await
+                }
+                AskOrg::NotJunk => {
+                    back_to_inbox(app, &account, folder, uids, FolderRole::Junk).await
+                }
+                AskOrg::Restore => {
+                    back_to_inbox(app, &account, folder, uids, FolderRole::Trash).await
                 }
                 AskOrg::DeleteForGood => {
                     // The engine would move a message outside Trash instead.
@@ -4431,6 +4450,25 @@ pub(crate) mod ask_tools {
             .await
             .unwrap_or_default();
         Ok(Some((destination.to_owned(), places)))
+    }
+
+    /// Moves messages of `folder` to the Inbox, but only when `folder` is the
+    /// account's `from` folder (Junk for not junk, Trash for restore). Any other
+    /// folder is refused as an invalid call (T-1349).
+    async fn back_to_inbox(
+        app: &tauri::AppHandle,
+        account: &Account,
+        folder: &str,
+        uids: &[u32],
+        from: FolderRole,
+    ) -> Result<Option<(String, Vec<u32>)>, MailError> {
+        if role_folder(account, from).await?.as_deref() != Some(folder) {
+            return Err(MailError::InvalidInput);
+        }
+        let inbox = role_folder(account, FolderRole::Inbox)
+            .await?
+            .ok_or(MailError::Unsupported)?;
+        move_noting(app, account, folder, uids, &inbox).await
     }
 
     /// Undo of a move: `places` of `to` go back to `from`, in parts. Answers how
