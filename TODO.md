@@ -28194,10 +28194,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1425 · Mail: the commands of the window use the same functions as the AI tools
-- status: claimed
-- owner: phase-T-1425-claude
-- claimed: 2026-12-28T07:10+01:00
-- session: e8eeab2f-ef42-4b14-8baf-99f941a93fae
+- status: blocked
+- owner: —
 - priority: P2 · difficulty: 1 · type: chore · area: mail
 - milestone: T-1283
 - why: The same work must not be written twice.
@@ -28211,7 +28209,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Leave a command alone where the behaviour differs, and say so.
 - accept: No command and ask function share the same body; the behaviour of the window is unchanged.
 - verify: cargo test -p zephium-desktop --lib --locked
+- attempts: 1
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1425-claude): stuck — Blocked: the five commands that match the done notes (mail_contacts, mail_saved_contacts, mail_saved_searches, mail_sync, mail_rules) call functions in mail_ask_people.rs, mail_ask_saved.rs and mail_ask_rules.rs. Those three modules are declared with cfg(feature work-product) in mail.rs, but the commands are registered in every build (lib.rs), so calling them breaks a build without work-product. Fixing it needs the three files changed (split command-used functions out of the gate); this task allows only mail.rs. Also: mail_set_saved_contacts, mail_set_saved_searches, mail_set_rules, mail_save_attachments left alone (behaviour or private-function differences). Prepared diff saved outside the repo; nothing committed.
 
 ### T-1426 · Mail: lists the AI changed (saved searches, rules, contacts) show at once and are not overwritten
 - status: done
