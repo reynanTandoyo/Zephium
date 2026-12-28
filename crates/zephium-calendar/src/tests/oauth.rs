@@ -1523,11 +1523,15 @@ async fn graph_occurrences_are_changed_one_by_one_or_as_their_series() {
     assert_eq!(rig.http.requests().len(), before_bad);
 
     rig.http.push(204, &Value::Null);
+    rig.http.push(
+        200,
+        &json!({"value": [], "@odata.deltaLink": delta_link("d3")}),
+    );
     rig.service
         .delete_event(&calendar, "s1")
         .await
         .expect("delete series");
-    let at = rig.http.requests().len() - 1;
+    let at = rig.http.requests().len() - 2;
     assert_eq!(rig.http.requests()[at].method, Method::Delete);
     assert_eq!(
         rig.http.url(at),
@@ -1539,6 +1543,51 @@ async fn graph_occurrences_are_changed_one_by_one_or_as_their_series() {
         .expect("events")
         .occurrences
         .is_empty());
+}
+
+#[tokio::test]
+async fn deleting_a_graph_series_also_drops_a_date_moved_before() {
+    let rig = graph_rig().await;
+    let mut occurrence = graph_event(
+        "i1",
+        "Standup",
+        "2026-01-20T09:00:00",
+        "2026-01-20T09:30:00",
+    );
+    occurrence["type"] = json!("occurrence");
+    occurrence["seriesMasterId"] = json!("s1");
+    occurrence["originalStart"] = json!("2026-01-20T09:00:00Z");
+    // A moved date comes without its original start.
+    let mut moved = graph_event(
+        "e1",
+        "Standup",
+        "2026-01-28T11:00:00",
+        "2026-01-28T11:30:00",
+    );
+    moved["type"] = json!("exception");
+    moved["seriesMasterId"] = json!("s1");
+    rig.http.push(
+        200,
+        &json!({"value": [occurrence, moved], "@odata.deltaLink": delta_link("d1")}),
+    );
+    rig.service.sync_all().await;
+    let calendar = rig.service.calendars()[0].id.clone();
+
+    rig.http.push(204, &Value::Null);
+    rig.http.push(
+        200,
+        &json!({"value": [], "@odata.deltaLink": delta_link("d2")}),
+    );
+    rig.service
+        .delete_event(&calendar, "s1")
+        .await
+        .expect("delete series");
+    let last = rig.http.url(rig.http.requests().len() - 1);
+    assert!(
+        last.contains("/calendarView/delta?startDateTime="),
+        "{last}"
+    );
+    assert!(summaries(&rig, "2026-01-19T00:00:00Z", "2026-01-29T00:00:00Z").is_empty());
 }
 
 #[test]

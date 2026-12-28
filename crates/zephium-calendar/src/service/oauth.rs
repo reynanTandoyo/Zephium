@@ -438,6 +438,19 @@ impl CalendarService {
         let _ = self.sync_one(calendar_id, true).await;
     }
 
+    /// Reads the whole window of a calendar again after a Microsoft series
+    /// was deleted: a date moved before is cached as an event of its own,
+    /// which neither the delete nor a delta names (T-1438). A failed read
+    /// leaves no sync token, so the next sync reads in full.
+    async fn read_again_in_full(&self, calendar_id: &str) {
+        let _gate = self.sync_gate.lock().await;
+        if let Some(cache) = self.lock().caches.get_mut(calendar_id) {
+            cache.sync_token = None;
+            self.save_delta(calendar_id, cache, &[], &[]);
+        }
+        let _ = self.sync_one(calendar_id, true).await;
+    }
+
     // -- changing events ------------------------------------------------------
 
     /// Creates an event. A Graph series is read back with the next sync.
@@ -848,9 +861,14 @@ impl CalendarService {
                 self.apply_written(&calendar.id, vec![Item::Gone { href }])
             }
             _ => {
-                if let Some((href, _)) = self.locate(&calendar.id, uid) {
+                if let Some((href, resource)) = self.locate(&calendar.id, uid) {
+                    let series = resource.events.first().is_some_and(Event::is_recurring);
                     graph::delete(&api, uid).await?;
-                    self.apply_written(&calendar.id, vec![Item::Gone { href }])
+                    self.apply_written(&calendar.id, vec![Item::Gone { href }])?;
+                    if series {
+                        self.read_again_in_full(&calendar.id).await;
+                    }
+                    Ok(())
                 } else {
                     let instances = self.graph_series_instances(&calendar.id, uid);
                     if instances.is_empty() {
@@ -861,7 +879,9 @@ impl CalendarService {
                         .into_iter()
                         .map(|(href, _)| Item::Gone { href })
                         .collect();
-                    self.apply_written(&calendar.id, gone)
+                    self.apply_written(&calendar.id, gone)?;
+                    self.read_again_in_full(&calendar.id).await;
+                    Ok(())
                 }
             }
         }
