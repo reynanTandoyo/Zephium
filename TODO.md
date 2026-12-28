@@ -27448,10 +27448,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1328-claude): added
 
 ### T-1415 · AI groups 7: a tool marked for outside apps reaches them without a second list
-- status: claimed
+- status: done
 - owner: phase-T-1415-claude
-- claimed: 2026-12-28T00:56+01:00
-- session: 00b66ca4-d10e-46d5-ac0f-efb6debe8b0c
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1281
 - why: Every new tool is marked outside true in its row, but the server also needs an entry in catalog.rs. Without it the tool is silently missing for outside AI apps, as focus_tab, close_tab and the bookmark tools are now.
@@ -27467,9 +27465,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. docs/fork-mcp-server.md: say that the mark in the row is the only place where a tool is opened for outside apps.
 - accept: focus, close and the bookmark actions are listed for an app that may change the browser, and a new row with outside true needs no other change.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: a1dc1bd9d2921166d8de914b23d1b78b55e0f748
+- by: Reynan Henry Tandoyo
 - final: It decides what programs outside Zephium may reach.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: docs/fork-mcp-server.md must also describe the three connections of T-1337: the optional area in the hello (the proof covers nonce, | and area), the bridge argument --area mail|calendar|browser, the server names zephium-mail, zephium-calendar and zephium-browser, and that a connection without an area sees everything as before.
+- note (2026-12-28, phase-T-1415-claude): verify deferred
+- note (2026-12-28, phase-T-1415-claude): done — Outside apps get every tool whose group row is marked outside (focus_tab, close_tab, bookmarks_search, bookmark_add, bookmark_remove were missing); catalog.rs derives the entry, Personal never. Tests and docs updated. Not compiled or tested yet (CODE), deferred to TEST.
 
 ## Done
 
