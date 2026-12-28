@@ -24,6 +24,7 @@ pub mod css;
 #[cfg(test)]
 mod fixtures;
 pub mod guard;
+pub mod lookups;
 pub mod outline;
 pub mod pacer;
 pub mod page;
