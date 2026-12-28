@@ -26669,10 +26669,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1378-claude): done — New tools (name | card title | class | row group and action | undo): bookmarks_list | List bookmarks | ReadPrivate | saved_find bookmarks_list | undo no bookmark_folder_create | Create a bookmark folder | Change | saved_change bookmark_folder | undo no bookmark_rename | Rename a bookmark or folder | Change | saved_change rename_bookmark | undo no bookmark_move | Move bookmarks | Change | saved_change move_bookmarks | undo no bookmark_folder_delete | Delete a bookmark folder | Destructive | browser_delete bookmark_folder | undo no Files: saved.rs (tools, rows, tests) and data.rs (bookmark_line made pub(super); DataTools::bookmark_request delegates to saved::bookmark_request; added with todo set). Not run in CODE; rustfmt --check passes on both files. Expected lib-test failures until the closing task: contract_tests always_asks (bookmark_folder_delete not in ALWAYS_ASKS) and ai_coverage every_tool_is_named_by_a_row (five new names). Token budget tests not measured.
 
 ### T-1379 · AI in the browser: reading list
-- status: claimed
+- status: done
 - owner: phase-T-1379-claude
-- claimed: 2026-12-28T04:09+01:00
-- session: 5612c267-1dac-4186-8ad0-02b39003c402
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1288
 - why: It is in the approved list as rare.
@@ -26687,10 +26685,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: A test page is added, marked as read and removed.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: a61c3f950dc3a4b2c8211ec59741c7883d62165c
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1379-claude): verify deferred
+- note (2026-12-28, phase-T-1379-claude): done — Added reading_list, reading_list_add, reading_list_read and reading_list_remove to saved.rs with rows saved_find reading_list and saved_change read_later, mark_read_later, remove_read_later (outside true). reading_list_call body moved into reading_list_request in reading_list_commands.rs, shared by the command and the tools (window check stays in the command). Not run in CODE: rustfmt --check clean on both files, clippy not run. Expected lib-test failure: contract_tests reading_tools_are_read_or_read_private treats any name with the word list or read as a reading tool, so reading_list_add, reading_list_read and reading_list_remove fail it; the fix is in contract_tests.rs (T-1417). Done-note lines: reading_list | List the reading list | ReadPrivate | saved_find reading_list | undo no; reading_list_add | Add to the reading list | Change | saved_change read_later | undo no; reading_list_read | Mark a reading list item as read or unread | Change | saved_change mark_read_later | undo no; reading_list_remove | Remove from the reading list | Change | saved_change remove_read_later | undo no. Source is Bookmarks (no reading list source exists). Undo needs entries in page_assist/undo.rs, outside this task.
 
 ### T-1380 · AI in the browser: pause, resume, cancel and show downloads
 - status: done
