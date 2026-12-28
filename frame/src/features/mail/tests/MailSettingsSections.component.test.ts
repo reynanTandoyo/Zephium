@@ -240,6 +240,21 @@ test("Remove asks over the footer, takes the focus, and Cancel gives it back wit
   expect(box(section("c"))).toEqual(before);
 });
 
+// T-1460: with two or more accounts the up and down arrows stand one above the
+// other in one column, each at least 24px high, inside the 56px header row.
+test("the up and down arrows stack in one column inside the 56px header row", async () => {
+  await shown([google, company, third]);
+  const up = section("c").querySelector<HTMLElement>('.order [data-step="-1"] button')!;
+  const down = section("c").querySelector<HTMLElement>('.order [data-step="1"] button')!;
+  const upBox = box(up);
+  const downBox = box(down);
+  expect(downBox.y).toBeGreaterThanOrEqual(upBox.y + upBox.height);
+  expect(Math.abs(downBox.x - upBox.x)).toBeLessThanOrEqual(0.5);
+  expect(upBox.height).toBeGreaterThanOrEqual(24);
+  expect(downBox.height).toBeGreaterThanOrEqual(24);
+  expect(box(header("c")).height).toBe(56);
+});
+
 test("Rules, Contacts and Encryption are not part of the accounts view (T-916)", async () => {
   await shown([google]);
   for (const name of ["Rules", "Contacts", "Encryption"]) {

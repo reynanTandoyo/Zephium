@@ -261,7 +261,7 @@
             icon={ArrowUp01Icon}
             label={m.mail_settings_move_account_up({ email: account.email })}
             size={14}
-            buttonSize={22}
+            buttonSize={24}
             disabled={index === 0 || moving}
             onclick={() => void move(-1)}
           />
@@ -271,7 +271,7 @@
             icon={ArrowDown01Icon}
             label={m.mail_settings_move_account_down({ email: account.email })}
             size={14}
-            buttonSize={22}
+            buttonSize={24}
             disabled={index === count - 1 || moving}
             onclick={() => void move(1)}
           />
@@ -534,13 +534,18 @@
     border-radius: inherit;
   }
 
-  /* Two small arrows side by side: the row keeps its height (DEC-022). */
+  /* Two small arrows stacked, up above down, in one column. The stack is 48px
+     tall; the -4px block margins give back the row's 8px padding, so the
+     stack is centred in the row and the row keeps its 56px height (DEC-022). */
   .order {
     position: relative;
     z-index: 1;
     display: inline-flex;
     flex: none;
-    gap: 2px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    margin-block: -4px;
     margin-inline-start: -4px;
     color: var(--color-text-muted);
   }
