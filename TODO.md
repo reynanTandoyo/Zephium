@@ -25963,10 +25963,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1352-claude): done — mail_snooze, mail_unsnooze, mail_snoozed added; not compiled or tested yet (CODE). New tools to register: mail_snooze | Snooze mail | Change | mail_sort snooze | undo no. mail_unsnooze | End snooze | Change | mail_sort unsnooze | undo no. mail_snoozed | List snoozed mail | ReadPrivate | mail_look snoozed | undo no.
 
 ### T-1353 · AI in Mail: take a Gmail label off
-- status: claimed
+- status: done
 - owner: phase-T-1353-claude
-- claimed: 2026-12-28T05:06+01:00
-- session: cbb5cdf9-3964-45c5-b273-56762d786197
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1282
 - why: The approved list has "Add / remove label"; only adding exists.
@@ -25981,10 +25979,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: The label is gone and the mail is still in All Mail, or the document says why it is not offered.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 55f4aab21a838771cb1d8383b07e60d26c166426
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1353-claude): verify deferred
+- note (2026-12-28, phase-T-1353-claude): done — Built mail_unlabel (mail_sort/unlabel, outside): moves mail listed in the label folder to Gmail All Mail; Gmail accounts and role-less folders only. No live probe run (not allowed in CODE); All Mail is found by the English or German name under [Gmail]/, other languages are refused. LIVE_TEST: check the label goes, mail stays in All Mail, and Undo puts it back. Tool line: mail_unlabel | Remove label | Change | mail_sort unlabel | undo yes
 
 ### T-1283 · AI in Mail 2: drafts, reply, forward, attachments and send later
 - status: open
@@ -26888,7 +26890,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI opens the file window; the person picks.
 - final: Depends on the result of the probe.
 - depends: T-1383
-- files: desktop/src/mcp_server/tools/browse_act.rs,crates/zephium-page-assist/src/actions.rs,crates/zephium-agentic/assets/semantic-runtime-v1.js,crates/zephium-agentic/assets/semantic-runtime-cdp-v1.js,crates/zephium-agentic/assets/semantic-runtime-cdp-v1.json,crates/zephium-agentic/src/semantic_runtime.rs,crates/zephium-agentic/src/semantic_wire.rs,crates/zephium-agentic/src/semantic.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/readout.rs,crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,desktop/src/page_assist.rs,desktop/src/mcp_server/tools/browse.rs,docs/fork-ai-tools.md
+- files: crates/zephium-agentic/assets/semantic-runtime-cdp-v1.js,crates/zephium-agentic/assets/semantic-runtime-cdp-v1.json,crates/zephium-agentic/assets/semantic-runtime-v1.js,crates/zephium-agentic/src/semantic.rs,crates/zephium-agentic/src/semantic_runtime.rs,crates/zephium-agentic/src/semantic_wire.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-page-assist/src/prompt.rs,crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/readout.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/tools/browse.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/page_assist.rs,docs/fork-ai-tools.md,crates/zephium-page-assist/src/prompt.rs,crates/zephium-page-assist/src/actions.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. upload {ref}: clicks the upload field so that the window of the system opens; the AI waits up to 2 minutes and learns only the file name.
@@ -27539,8 +27541,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1395-claude): done — Added assist_auto_send_accounts, assist_auto_send_accounts_help and assist_auto_send_none to all 13 catalogs (en, de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW), each parsed as valid JSON; pnpm --dir frame run i18n ran with exit 0 and the generated output has the new keys. The verify check (pnpm --dir frame run check) was not run in CODE and is deferred to land.
 
 ### T-1396 · Send without asking 5: the switches in Settings
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1396-claude
+- claimed: 2026-12-28T05:24+01:00
+- session: 941311ab-c521-46ac-a81c-e2616197462b
 - priority: P3 · difficulty: 1 · type: feature · area: features/settings
 - milestone: T-1294
 - why: The person has to see which accounts are on.
