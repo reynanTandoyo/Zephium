@@ -51,6 +51,7 @@ const app = (over: Partial<McpServerAppV1> = {}): McpServerAppV1 => ({
   mail: "off",
   calendar: "read",
   browse: "change",
+  past: "ask",
   created_at: "1766500000000",
   last_used_at: null,
   live: false,
@@ -185,6 +186,7 @@ test("a right changes with the exact rights, by pointer and by arrow key", async
     mail: "read",
     calendar: "read",
     browse: "change",
+    past: "ask",
   });
   await expect.element(mail.getByRole("radio", { name: "Read", exact: true })).toBeChecked();
   await userEvent.keyboard("{ArrowRight}");
@@ -193,10 +195,48 @@ test("a right changes with the exact rights, by pointer and by arrow key", async
     mail: "change",
     calendar: "read",
     browse: "change",
+    past: "ask",
   });
   const change = mail.getByRole("radio", { name: "Read and change" });
   await expect.element(change).toBeChecked();
   await expect.element(change).toHaveFocus();
+});
+
+test("the history row shows its choice, and a change sends it alone", async () => {
+  native.state.mockResolvedValue(state(true, [app({ past: "allowed" })]));
+  native.setRights.mockResolvedValueOnce(ok(state(true, [app({ past: "ask" })])));
+  const screen = await open();
+  const past = screen.getByRole("radiogroup", { name: "My Claude: History and downloads" });
+  await expect.element(past.getByRole("radio", { name: "Allowed" })).toBeChecked();
+  await past.getByRole("radio", { name: "Ask me" }).click();
+  expect(native.setRights).toHaveBeenLastCalledWith({
+    app_id: "app-1",
+    mail: "off",
+    calendar: "read",
+    browse: "change",
+    past: "ask",
+  });
+  await expect.element(past.getByRole("radio", { name: "Ask me" })).toBeChecked();
+});
+
+test("the history row stays in place and is disabled while Tabs and pages is Off", async () => {
+  const screen = await open();
+  const past = screen.getByRole("radiogroup", { name: "My Claude: History and downloads" });
+  await expect.element(past.getByRole("radio", { name: "Ask me" })).toBeEnabled();
+  await settled();
+  const before = past.element().getBoundingClientRect();
+  emitNativeEvent("mcpServerChanged", state(true, [app({ browse: "off" })]));
+  for (const option of ["Off", "Ask me", "Allowed"]) {
+    await expect.element(past.getByRole("radio", { name: option, exact: true })).toBeDisabled();
+  }
+  await expect.element(past.getByRole("radio", { name: "Ask me" })).toBeChecked();
+  const after = past.element().getBoundingClientRect();
+  expect([after.top, after.height, after.left, after.width]).toEqual([
+    before.top,
+    before.height,
+    before.left,
+    before.width,
+  ]);
 });
 
 test("a refused right stays where it was and says so without moving the page", async () => {

@@ -45,6 +45,7 @@ const rights: McpServerRightsV1 = {
   mail: "read",
   calendar: "off",
   browse: "change",
+  past: "ask",
 };
 
 afterEach(() => {

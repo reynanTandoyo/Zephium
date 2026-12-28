@@ -27,6 +27,7 @@ const state = (live: boolean, enabled = true): McpServerStateV1 => ({
       mail: "read",
       calendar: "off",
       browse: "read",
+      past: "ask",
       created_at: "0",
       last_used_at: null,
       live,

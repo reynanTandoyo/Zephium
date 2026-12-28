@@ -19,7 +19,8 @@ use zephium_core::ports::store::Store as _;
 use zephium_ipc::{
     McpServerActivityV1, McpServerAgentTabV1, McpServerAppKindV1, McpServerAppV1,
     McpServerApprovalV1, McpServerAreaV1, McpServerConnectV1, McpServerDecisionV1,
-    McpServerErrorV1, McpServerRightV1, McpServerRightsV1, McpServerSnippetV1, McpServerStateV1,
+    McpServerErrorV1, McpServerPastV1, McpServerRightV1, McpServerRightsV1, McpServerSnippetV1,
+    McpServerStateV1,
 };
 use zephium_mcp::server::keys::{app_id_ok, new_app_id, AppKey};
 use zephium_mcp::server::limits::MAX_APPS_PER_PROFILE;
@@ -69,6 +70,22 @@ fn right_from_ipc(right: &McpServerRightV1) -> McpRight {
         McpServerRightV1::Off => McpRight::Off,
         McpServerRightV1::Read => McpRight::Read,
         McpServerRightV1::Change => McpRight::Change,
+    }
+}
+
+fn past_to_ipc(past: McpPast) -> McpServerPastV1 {
+    match past {
+        McpPast::Off => McpServerPastV1::Off,
+        McpPast::Ask => McpServerPastV1::Ask,
+        McpPast::Allowed => McpServerPastV1::Allowed,
+    }
+}
+
+fn past_from_ipc(past: &McpServerPastV1) -> McpPast {
+    match past {
+        McpServerPastV1::Off => McpPast::Off,
+        McpServerPastV1::Ask => McpPast::Ask,
+        McpServerPastV1::Allowed => McpPast::Allowed,
     }
 }
 
@@ -124,6 +141,7 @@ fn app_view(app: &McpApp, live: bool) -> McpServerAppV1 {
         mail: right_to_ipc(app.mail),
         calendar: right_to_ipc(app.calendar),
         browse: right_to_ipc(app.browse),
+        past: past_to_ipc(app.past),
         created_at: app.created_at.to_string(),
         last_used_at: app.last_used_at.map(|at| at.to_string()),
         live,
@@ -398,6 +416,15 @@ fn set_rights_now(
         right_from_ipc(&request.mail),
         right_from_ipc(&request.calendar),
         right_from_ipc(&request.browse),
+    ) {
+        Some(true) => {}
+        Some(false) => return Err(McpServerErrorV1::NotFound),
+        None => return Err(McpServerErrorV1::Unavailable),
+    }
+    match state.store.set_mcp_app_past(
+        profile,
+        request.app_id.clone(),
+        past_from_ipc(&request.past),
     ) {
         Some(true) => {}
         Some(false) => return Err(McpServerErrorV1::NotFound),
@@ -832,6 +859,7 @@ mod tests {
         assert_eq!(view.mail, McpServerRightV1::Read);
         assert_eq!(view.calendar, McpServerRightV1::Off);
         assert_eq!(view.browse, McpServerRightV1::Change);
+        assert_eq!(view.past, McpServerPastV1::Ask);
         assert_eq!(view.created_at, "1700000000000");
         assert_eq!(view.last_used_at.as_deref(), Some("1700000001000"));
         assert!(view.live);

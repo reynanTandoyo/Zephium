@@ -3595,6 +3595,8 @@ export type McpServerAppV1 = {
 	mail: McpServerRightV1,
 	calendar: McpServerRightV1,
 	browse: McpServerRightV1,
+	/**  Permission for the browser history and downloads tools. */
+	past: McpServerPastV1,
 	/**  Unix timestamp in milliseconds, as a decimal string. */
 	created_at: string,
 	/**  Unix timestamp in milliseconds, as a decimal string; `None` until the app first calls. */
@@ -3640,6 +3642,12 @@ export type McpServerDecisionV1 = {
 /**  Why a privileged AI access command was refused. */
 export type McpServerErrorV1 = "invalid" | "capacity" | "private" | "not_found" | "unavailable";
 
+/**
+ *  What an outside AI app may do with the browser history and downloads: nothing,
+ *  only after the person says yes, or without asking.
+ */
+export type McpServerPastV1 = "off" | "ask" | "allowed";
+
 /**  How much an outside AI app may do in one area. */
 export type McpServerRightV1 = "off" | "read" | "change";
 
@@ -3649,6 +3657,7 @@ export type McpServerRightsV1 = {
 	mail: McpServerRightV1,
 	calendar: McpServerRightV1,
 	browse: McpServerRightV1,
+	past: McpServerPastV1,
 };
 
 /**  One labelled line shown inside an approval. */

@@ -23,6 +23,16 @@ pub enum McpServerRightV1 {
     Change,
 }
 
+/// What an outside AI app may do with the browser history and downloads: nothing,
+/// only after the person says yes, or without asking.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum McpServerPastV1 {
+    Off,
+    Ask,
+    Allowed,
+}
+
 /// The areas of Zephium an outside AI app can be given.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -52,6 +62,8 @@ pub struct McpServerAppV1 {
     pub mail: McpServerRightV1,
     pub calendar: McpServerRightV1,
     pub browse: McpServerRightV1,
+    /// Permission for the browser history and downloads tools.
+    pub past: McpServerPastV1,
     /// Unix timestamp in milliseconds, as a decimal string.
     pub created_at: String,
     /// Unix timestamp in milliseconds, as a decimal string; `None` until the app first calls.
@@ -108,6 +120,7 @@ pub struct McpServerRightsV1 {
     pub mail: McpServerRightV1,
     pub calendar: McpServerRightV1,
     pub browse: McpServerRightV1,
+    pub past: McpServerPastV1,
 }
 
 impl McpServerRightsV1 {
@@ -236,6 +249,7 @@ mod tests {
             mail: McpServerRightV1::Read,
             calendar: McpServerRightV1::Off,
             browse: McpServerRightV1::Change,
+            past: McpServerPastV1::Ask,
         };
         assert!(rights("0123456789abcdef01234567").validate());
         for app_id in [
@@ -291,5 +305,23 @@ mod tests {
             serde_json::to_string(&McpServerAppKindV1::ClaudeCode).unwrap(),
             "\"claude_code\""
         );
+    }
+
+    #[test]
+    fn history_permission_serialises_and_refuses_unknown_words() {
+        assert_eq!(
+            serde_json::to_string(&McpServerPastV1::Allowed).unwrap(),
+            "\"allowed\""
+        );
+        assert_eq!(
+            serde_json::from_str::<McpServerPastV1>("\"ask\"").unwrap(),
+            McpServerPastV1::Ask
+        );
+        assert!(serde_json::from_str::<McpServerPastV1>("\"always\"").is_err());
+        let rights = r#"{"app_id":"0123456789abcdef01234567","mail":"off","calendar":"off","browse":"off","past":"off"}"#;
+        assert!(serde_json::from_str::<McpServerRightsV1>(rights).is_ok());
+        let missing =
+            r#"{"app_id":"0123456789abcdef01234567","mail":"off","calendar":"off","browse":"off"}"#;
+        assert!(serde_json::from_str::<McpServerRightsV1>(missing).is_err());
     }
 }

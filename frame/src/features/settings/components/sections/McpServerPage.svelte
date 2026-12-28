@@ -8,6 +8,7 @@
     type McpServerRightV1,
   } from "$domain/mcp-server";
   import { formatDateTime } from "$domain/time";
+  import type { McpServerPastV1 } from "$shared/ipc/bindings";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
   import SegmentedControl from "$shared/ui/SegmentedControl";
@@ -47,6 +48,11 @@
     { value: "off", label: m.settings_mcp_server_right_off() },
     { value: "read", label: m.settings_mcp_server_right_read() },
     { value: "change", label: m.settings_mcp_server_right_change() },
+  ]);
+  const pastRights = $derived([
+    { value: "off", label: m.settings_mcp_server_right_off() },
+    { value: "ask", label: m.settings_mcp_server_past_ask() },
+    { value: "allowed", label: m.settings_mcp_server_past_allowed() },
   ]);
   const tools = new Map<string, () => string>([
     ["connect_app", m.mcp_tool_connect_app],
@@ -89,7 +95,17 @@
       mail: app.mail,
       calendar: app.calendar,
       browse: app.browse,
+      past: app.past,
       [area]: right,
+    });
+
+  const setPast = (app: McpServerAppV1, past: McpServerPastV1) =>
+    void session.setRights({
+      app_id: app.id,
+      mail: app.mail,
+      calendar: app.calendar,
+      browse: app.browse,
+      past,
     });
 
   // Connect: the form and the setup take turns inside one fixed box.
@@ -278,6 +294,17 @@
                   />
                 </div>
               {/each}
+              <!-- Always in place: while Tabs and pages is Off it is only disabled. -->
+              <div class="right">
+                <span aria-hidden="true">{m.settings_mcp_server_past()}</span>
+                <SegmentedControl
+                  label={`${app.label}: ${m.settings_mcp_server_past()}`}
+                  size="compact"
+                  disabled={app.browse === "off"}
+                  options={pastRights}
+                  bind:value={() => app.past, (past) => setPast(app, past as McpServerPastV1)}
+                />
+              </div>
             </div>
           {/each}
         </SettingsGroup>
