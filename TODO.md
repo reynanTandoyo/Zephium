@@ -29437,8 +29437,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1525-claude): done — Mailboxes header is the shared AccountRow (T-1523): the order arrows go in its leading snippet (only with two or more accounts) and the sign-in badge in its badge snippet; the account card has no border or radius, and an open header keeps a divider. Test: the colour dot check now uses the shared mark, and a new test checks the shared row and the divider. Verified in CODE by prettier only; vitest runs in TEST via phase land.
 
 ### T-1526 · Mailboxes tab: one card, add row last, two settings as normal groups
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1526-claude
+- claimed: 2026-12-29T00:49+01:00
+- session: 49638346-f94a-41b5-8daa-576da2075c4b
 - priority: P2 · difficulty: 2 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
