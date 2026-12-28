@@ -48,13 +48,9 @@ pub(crate) async fn ask_saved_searches() -> Result<Vec<MailSavedSearchV1>, MailE
     Ok(stored_searches())
 }
 
-/// Replaces the saved searches: the body of `mail_set_saved_searches`. A list
-/// over 30 entries or 32 KiB, or a bad id or name, is refused whole.
-pub(crate) async fn ask_set_saved_searches(
-    searches: Vec<MailSavedSearchV1>,
-) -> Result<(), MailErrorV1> {
+/// Checks and stores the whole list. The caller holds `SAVED_SEARCHES_LOCK`.
+fn write_searches(searches: Vec<MailSavedSearchV1>) -> Result<(), MailErrorV1> {
     use zephium_core::ports::store::Store;
-    let _permit = ask_permit()?;
     let outcome = (|| {
         if searches.len() > MAX_SAVED_SEARCHES {
             return Err(MailError::TooLarge);
@@ -62,9 +58,6 @@ pub(crate) async fn ask_set_saved_searches(
         let list: Vec<zephium_mail::saved_search::SavedSearch> =
             searches.into_iter().map(Into::into).collect();
         let json = zephium_mail::saved_search::serialize_searches(&list)?;
-        let _guard = SAVED_SEARCHES_LOCK
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
         if APP_STORE
             .get()
             .is_some_and(|store| store.set_app_setting(SETTING_SAVED_SEARCHES.to_owned(), json))
@@ -80,14 +73,17 @@ pub(crate) async fn ask_set_saved_searches(
 
 /// Saves a search as a sidebar folder with a new id. Answers `false` and
 /// changes nothing when a search of that name is saved already. The list is
-/// written by `ask_set_saved_searches`, so its checks apply too.
+/// read and written under `SAVED_SEARCHES_LOCK` in one step.
 pub(crate) async fn ask_saved_search_add(
     name: &str,
     query: &str,
     filter: MailSearchFilterV1,
     everywhere: bool,
 ) -> Result<bool, MailErrorV1> {
-    admission(crate::private_window::private_in_front(), enabled())?;
+    let _permit = ask_permit()?;
+    let _guard = SAVED_SEARCHES_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let mut list = stored_searches();
     if list.iter().any(|known| same_name(&known.name, name)) {
         return Ok(false);
@@ -102,7 +98,7 @@ pub(crate) async fn ask_saved_search_add(
         filter,
         everywhere,
     });
-    ask_set_saved_searches(list).await?;
+    write_searches(list)?;
     Ok(true)
 }
 
@@ -118,13 +114,16 @@ pub(crate) async fn ask_saved_search_count(name: &str) -> Result<usize, MailErro
 /// Removes every saved search of that name and answers how many went. Nothing
 /// is written when none has the name. The mail itself is not touched.
 pub(crate) async fn ask_saved_search_remove(name: &str) -> Result<usize, MailErrorV1> {
-    admission(crate::private_window::private_in_front(), enabled())?;
+    let _permit = ask_permit()?;
+    let _guard = SAVED_SEARCHES_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let mut list = stored_searches();
     let before = list.len();
     list.retain(|known| !same_name(&known.name, name));
     let removed = before - list.len();
     if removed > 0 {
-        ask_set_saved_searches(list).await?;
+        write_searches(list)?;
     }
     Ok(removed)
 }

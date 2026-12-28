@@ -57,6 +57,11 @@ export type PageTranslated = {
   partial: boolean;
 };
 
+/** A Mail list the AI wrote: its name only. */
+export type MailListsChanged = {
+  list: "searches" | "rules" | "contacts";
+};
+
 type PayloadEvent<T> = { payload: T };
 type Listener<T> = (event: PayloadEvent<T>) => void;
 type PresentationTab = { tab: TabChanged; active: string | null };
@@ -112,6 +117,7 @@ export const nativeEventNames = {
   mailChanged: "zephium:mail-changed",
   mailCompose: "zephium:mail-compose",
   mailShowInbox: "zephium:mail-show-inbox",
+  mailListsChanged: "zephium:mail-lists-changed",
   mcpServerChanged: "zephium:mcp-server-changed",
   mcpServerApprovals: "zephium:mcp-server-approvals",
   mcpServerAgentTabs: "zephium:mcp-server-agent-tabs",
@@ -188,6 +194,7 @@ export const events = {
   mailChanged: scopedEvent<MailChanged>(nativeEventNames.mailChanged),
   mailCompose: scopedEvent<MailComposeRequested>(nativeEventNames.mailCompose),
   mailShowInbox: scopedEvent<MailShowInbox>(nativeEventNames.mailShowInbox),
+  mailListsChanged: scopedEvent<MailListsChanged>(nativeEventNames.mailListsChanged),
   mcpServerChanged: scopedEvent<McpServerChanged>(nativeEventNames.mcpServerChanged),
   mcpServerApprovals: scopedEvent<McpServerApprovals>(nativeEventNames.mcpServerApprovals),
   mcpServerAgentTabs: scopedEvent<McpServerAgentTabs>(nativeEventNames.mcpServerAgentTabs),

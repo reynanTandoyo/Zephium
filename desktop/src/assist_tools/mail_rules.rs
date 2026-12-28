@@ -57,11 +57,13 @@ pub(super) const ROWS: &[Row] = &[
     },
 ];
 
-pub(crate) struct MailRulesTools;
+pub(crate) struct MailRulesTools {
+    app: tauri::AppHandle,
+}
 
 impl MailRulesTools {
-    pub(crate) fn new(_app: tauri::AppHandle) -> Self {
-        Self
+    pub(crate) fn new(app: tauri::AppHandle) -> Self {
+        Self { app }
     }
 }
 
@@ -197,11 +199,11 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
     })
 }
 
+/// A new rule list with the changed rule before and after.
+type Applied = (Vec<Rule>, Option<Rule>, Option<Rule>);
+
 /// The list after `edit`, with the rule before and after it.
-fn apply(
-    list: &[Rule],
-    edit: &Edit,
-) -> Result<(Vec<Rule>, Option<Rule>, Option<Rule>), ToolRefusal> {
+fn apply(list: &[Rule], edit: &Edit) -> Result<Applied, ToolRefusal> {
     let mut new = list.to_vec();
     let index = |number: usize| {
         number
@@ -448,6 +450,7 @@ impl AppTools for MailRulesTools {
                         None => false,
                     };
                     if saved {
+                        crate::announce_mail_list(&self.app, "rules");
                         "Done: the rules were saved.".to_owned()
                     } else {
                         CHANGED.to_owned()

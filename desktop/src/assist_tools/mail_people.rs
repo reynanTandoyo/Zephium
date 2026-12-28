@@ -63,11 +63,13 @@ pub(super) const ROWS: &[Row] = &[
 ];
 
 /// The tools hold no state: every call reads what it needs from Mail.
-pub(crate) struct MailPeopleTools;
+pub(crate) struct MailPeopleTools {
+    app: tauri::AppHandle,
+}
 
 impl MailPeopleTools {
-    pub(crate) fn new(_app: tauri::AppHandle) -> Self {
-        Self
+    pub(crate) fn new(app: tauri::AppHandle) -> Self {
+        Self { app }
     }
 }
 
@@ -254,7 +256,7 @@ fn contact_lines(found: &[MailContactV1]) -> String {
 
 /// The call itself, after the gates and the checks. The contact work is in
 /// `mail_ask_people.rs`, which checks the saved list again.
-async fn run_plan(plan: &Plan) -> Result<ToolOutput, ToolRefusal> {
+async fn run_plan(app: &tauri::AppHandle, plan: &Plan) -> Result<ToolOutput, ToolRefusal> {
     let content = match plan {
         Plan::Find { query, limit } => {
             let found = ask_contacts(query, *limit).await.map_err(refusal_of)?;
@@ -262,10 +264,12 @@ async fn run_plan(plan: &Plan) -> Result<ToolOutput, ToolRefusal> {
         }
         Plan::Save { name, email } => {
             ask_save_contact(name.as_deref(), email).map_err(refusal_of)?;
+            crate::announce_mail_list(app, "contacts");
             format!("Done: contact saved: {}.", one_line(email, MAX_ADDRESS))
         }
         Plan::Remove { email } => {
             ask_remove_contact(email).map_err(refusal_of)?;
+            crate::announce_mail_list(app, "contacts");
             format!("Done: contact removed: {}.", one_line(email, MAX_ADDRESS))
         }
     };
@@ -336,7 +340,7 @@ impl AppTools for MailPeopleTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             let plan = live_check(&request.name, &request.args)?;
-            run_plan(&plan).await
+            run_plan(&self.app, &plan).await
         })
     }
 }

@@ -2,6 +2,7 @@ import { commands } from "$shared/ipc/bindings";
 import type { MailContactV1 } from "$shared/ipc/bindings";
 import { isEmailAddress } from "$shared/lib/email";
 import { callMail, READ_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
+import { mergeList, onMailList } from "./rules.svelte";
 
 /** Mirrors the bounds `zephium-mail` enforces; Rust refuses anything beyond them. */
 export const MAX_CONTACTS = 500;
@@ -31,6 +32,17 @@ export function contactProblem(
   return null;
 }
 
+type ContactValue = Omit<ContactDraft, "key">;
+
+function contactValue(contact: MailContactV1): ContactValue {
+  return { name: contact.name ?? "", email: contact.email };
+}
+
+const contactId = (contact: ContactValue) => contact.email.trim().toLowerCase();
+
+const sameContact = (a: ContactValue, b: ContactValue) =>
+  a.name.trim() === b.name.trim() && a.email.trim() === b.email.trim();
+
 export type AddressBookState = "idle" | "loading" | "ready" | "failed" | "saving";
 
 /**
@@ -46,6 +58,11 @@ export class MailAddressBook {
   private next = 0;
   private sequence = 0;
   private lifetime = new AbortController();
+  private origins = new Map<number, ContactValue>();
+  private unlisten: (() => void) | null = null;
+  private refreshSequence = 0;
+  /** A change arrived while the list was being read or saved. */
+  private stale = false;
 
   get full() {
     return this.contacts.length >= MAX_CONTACTS;
@@ -62,7 +79,46 @@ export class MailAddressBook {
     return this.contacts.every((contact) => this.problemOf(contact.key) === null);
   }
 
+  /** Reads the stored contacts again into the draft, keeping the person's edits. */
+  private async refresh() {
+    if (this.state === "loading" || this.state === "saving") {
+      this.stale = true;
+      return;
+    }
+    if (this.state !== "ready") return;
+    const sequence = this.sequence;
+    const refresh = ++this.refreshSequence;
+    const outcome = await callMail(
+      () => commands.mailSavedContacts(),
+      READ_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (sequence !== this.sequence || refresh !== this.refreshSequence) return;
+    if (outcome.ok !== true) return;
+    // A save began meanwhile: read again once it has settled.
+    if ((this.state as AddressBookState) !== "ready") {
+      this.stale = true;
+      return;
+    }
+    this.contacts = mergeList(
+      this.contacts,
+      this.origins,
+      outcome.value.map(contactValue),
+      contactId,
+      sameContact,
+      () => this.next++,
+    );
+  }
+
+  private settle() {
+    if (!this.stale) return;
+    this.stale = false;
+    void this.refresh();
+  }
+
   async load() {
+    this.unlisten ??= onMailList("contacts", () => void this.refresh());
+    this.stale = false;
     const sequence = ++this.sequence;
     this.state = "loading";
     this.failure = null;
@@ -78,12 +134,15 @@ export class MailAddressBook {
       this.failure = outcome.error;
       return;
     }
-    this.contacts = outcome.value.map((contact) => ({
-      key: this.next++,
-      name: contact.name ?? "",
-      email: contact.email,
-    }));
+    this.origins.clear();
+    this.contacts = outcome.value.map((contact) => {
+      const key = this.next++;
+      const value = contactValue(contact);
+      this.origins.set(key, value);
+      return { key, ...value };
+    });
     this.state = "ready";
+    this.settle();
   }
 
   /** Adds a contact at the top, optionally filled in (Add to contacts). */
@@ -110,6 +169,7 @@ export class MailAddressBook {
     const sequence = this.sequence;
     this.state = "saving";
     this.failure = null;
+    const sent = this.contacts;
     const wire: MailContactV1[] = this.contacts.map((contact) => ({
       name: contact.name.trim() || null,
       email: contact.email.trim(),
@@ -123,13 +183,18 @@ export class MailAddressBook {
     this.state = "ready";
     if (!outcome.ok) {
       this.failure = outcome.error;
+      this.settle();
       return false;
     }
+    this.origins = new Map(sent.map(({ key, ...value }) => [key, value]));
     this.saved = true;
+    this.settle();
     return true;
   }
 
   dispose() {
+    this.unlisten?.();
+    this.unlisten = null;
     this.sequence++;
     this.lifetime.abort();
     this.lifetime = new AbortController();

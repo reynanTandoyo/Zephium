@@ -31,6 +31,7 @@ import {
   type MailFailure,
   type MailOutcome,
 } from "./call";
+import { onMailList } from "./rules.svelte";
 import {
   composeFor,
   draftCompose,
@@ -309,9 +310,11 @@ export class MailStore {
       stopInbox();
       return;
     }
+    const stopLists = onMailList("searches", () => void this.reloadSavedSearches());
     this.stop = () => {
       stop();
       stopInbox();
+      stopLists();
     };
     await this.loadAccounts();
     void this.loadSavedSearches();
@@ -1995,6 +1998,15 @@ export class MailStore {
       this.lifetime.signal,
     );
     if (outcome.ok === true) this.savedSearches = outcome.value;
+  }
+
+  /** The AI wrote the list: read it, and leave a search that is gone. */
+  private async reloadSavedSearches() {
+    await this.loadSavedSearches();
+    const open = this.savedSearch;
+    if (open && !this.savedSearches.some((search) => search.id === open)) {
+      void this.select(ALL_INBOXES, "INBOX");
+    }
   }
 
   private async storeSearches(next: readonly MailSavedSearchV1[]) {

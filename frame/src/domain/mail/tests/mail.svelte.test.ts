@@ -38,6 +38,9 @@ const host = vi.hoisted(() => ({
   draftAttachment: vi.fn(),
   saveDraft: vi.fn(),
   keyStatus: vi.fn(),
+  listsChanged: null as null | ((event: { payload: unknown }) => void),
+  searches: vi.fn(),
+  setSearches: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -70,6 +73,8 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailDraftAttachment: host.draftAttachment,
     mailSaveDraft: host.saveDraft,
     mailCryptoKeyStatus: host.keyStatus,
+    mailSavedSearches: host.searches,
+    mailSetSavedSearches: host.setSearches,
   });
 });
 vi.mock("$shared/ipc/native-events", () => ({
@@ -79,6 +84,14 @@ vi.mock("$shared/ipc/native-events", () => ({
         host.changed = listener;
         return Promise.resolve(() => {
           host.changed = null;
+        });
+      },
+    },
+    mailListsChanged: {
+      listen: (listener: (event: { payload: unknown }) => void) => {
+        host.listsChanged = listener;
+        return Promise.resolve(() => {
+          host.listsChanged = null;
         });
       },
     },
@@ -1918,5 +1931,22 @@ test("a folder that fails keeps its saved hits in place while the others add the
   expect(store.listError).toBe("timeout");
   expect(store.offline).toBe(false);
   expect(store.searchProgress).toBeNull();
+  store.dispose();
+});
+
+test("a saved search the AI added shows, and the next change keeps it", async () => {
+  const mine = { id: "s-1", name: "Mine", query: "a", filter: "all", everywhere: false };
+  const theirs = { id: "ai-1", name: "Theirs", query: "b", filter: "all", everywhere: false };
+  host.searches.mockResolvedValue({ status: "ok", data: [mine] });
+  host.setSearches.mockResolvedValue({ status: "ok", data: null });
+  host.accounts.mockResolvedValue({ status: "ok", data: [] });
+  const store = new MailStore();
+  await store.start();
+  await vi.waitFor(() => expect(store.savedSearches).toHaveLength(1));
+  host.searches.mockResolvedValue({ status: "ok", data: [mine, theirs] });
+  host.listsChanged!({ payload: { list: "searches" } });
+  await vi.waitFor(() => expect(store.savedSearches).toHaveLength(2));
+  await store.removeSavedSearch("s-1");
+  expect(host.setSearches).toHaveBeenCalledExactlyOnceWith([theirs]);
   store.dispose();
 });

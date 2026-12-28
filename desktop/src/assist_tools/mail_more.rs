@@ -607,10 +607,13 @@ async fn saved_run(app: &tauri::AppHandle, plan: &SavedPlan) -> Result<ToolOutpu
             filter,
             everywhere,
         } => match ask_saved_search_add(name, query, *filter, *everywhere).await {
-            Ok(true) => format!(
-                "Done: saved search added: {}.",
-                one_line(name, MAX_SEARCH_NAME_CHARS)
-            ),
+            Ok(true) => {
+                crate::announce_mail_list(app, "searches");
+                format!(
+                    "Done: saved search added: {}.",
+                    one_line(name, MAX_SEARCH_NAME_CHARS)
+                )
+            }
             Ok(false) => format!(
                 "Nothing was changed: a saved search named {} exists already.",
                 one_line(name, MAX_SEARCH_NAME_CHARS)
@@ -622,10 +625,13 @@ async fn saved_run(app: &tauri::AppHandle, plan: &SavedPlan) -> Result<ToolOutpu
         },
         SavedPlan::Remove { name } => match ask_saved_search_remove(name).await {
             Ok(0) => return Err(ToolRefusal::NotFound),
-            Ok(removed) => format!(
-                "Done: {removed} saved search(es) removed: {}.",
-                one_line(name, MAX_SEARCH_NAME_CHARS)
-            ),
+            Ok(removed) => {
+                crate::announce_mail_list(app, "searches");
+                format!(
+                    "Done: {removed} saved search(es) removed: {}.",
+                    one_line(name, MAX_SEARCH_NAME_CHARS)
+                )
+            }
             Err(error) => saved_error(error)?,
         },
         SavedPlan::Check { account } => match ask_check_new(app, account.as_deref()).await {

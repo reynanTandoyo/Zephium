@@ -1867,6 +1867,24 @@ const EVENT_SCREENSHOT: &str = "zephium:screenshot";
 // Fork (T-1423): the AI translated a page, so the frame shows its bar.
 #[cfg(feature = "work-product")]
 const EVENT_PAGE_TRANSLATED: &str = "zephium:page-translated";
+// Fork (T-1426): the AI changed a Mail list, so the frame reads it again.
+#[cfg(feature = "work-product")]
+const EVENT_MAIL_LISTS_CHANGED: &str = "zephium:mail-lists-changed";
+
+/// Tells the frame which Mail list was written: the list's name and nothing else.
+#[cfg(feature = "work-product")]
+pub(crate) fn announce_mail_list(app: &tauri::AppHandle, list: &'static str) {
+    #[derive(Clone, Serialize)]
+    struct MailListsChanged {
+        list: &'static str,
+    }
+    emit_to_privileged(
+        app,
+        MAIN_LABEL,
+        EVENT_MAIL_LISTS_CHANGED,
+        &MailListsChanged { list },
+    );
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct LayoutChanged(zephium_ipc::LayoutState);
