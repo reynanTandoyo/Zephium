@@ -29081,105 +29081,406 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-1455 · Outside AI app: a link that opens a new tab does nothing, but the app is told Done
 - status: open
 - owner: —
-- priority: P2 · difficulty: 3 · type: bug · area: ai-apps
+- priority: P2 · type: milestone · area: ai-apps
+- milestone: T-1482
+- goal: An outside AI app is told when a link needs a new tab, and can open it.
 - why: DEC-144: opening ordinary links is normal use. Ask Zephium can do it, an outside app cannot.
 - summary: When an outside AI app clicks a link that opens a new tab, no tab opens and the page stays the same, yet the app reads 'Done'. In Ask Zephium the same link works.
-- read: scripts/fork/live/pages/ai-elements.html,docs/fork-ai-tools.md
 - problem: Live check 2026-12-28 with part 10 of scripts/fork/live/pages/ai-elements.html: browse_click answers Done, browse_read still shows the old page, no new tab exists.
 - accept: With part 10 of the test page an outside app reads the code 4711 and presses Confirm, or it is told clearly that the link opens a new tab and which address to open.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1544, T-1545
 
-### T-1456 · Settings still says 'Set as default' although Zephium is the default browser (Windows 11)
+### T-1544 · Remember when a tab was refused a new window
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: bug · area: modes
+- priority: P2 · difficulty: 1 · type: bug · area: ai-apps
+- milestone: T-1455
+- why: An outside app's own tab may not open new tabs, and nothing tells the app.
+- summary: Zephium notes that a page tried to open a new tab and was stopped, so the AI app can be told.
+- depends: T-1528
+- files: desktop/src/mcp_server/refused_window.rs,desktop/src/mcp_server/mod.rs,desktop/src/lib.rs
+- read: desktop/src/lib.rs,crates/zephium-core/src/ports/engine.rs
+- steps:
+  1. New file desktop/src/mcp_server/refused_window.rs; in mcp_server/mod.rs add pub(crate) mod refused_window;
+  2. static SEEN: Mutex<VecDeque<(ItemId, Option<String>, Instant)>> with at most 16 entries (drop the oldest). pub(crate) fn note(event: &zephium_core::ports::engine::EngineEvent): only for EngineEvent::PageOpenBlocked { id, url }; keep url only if it starts with https:// or http:// and is at most 8192 bytes.
+  3. pub(crate) fn since(tab: ItemId, start: Instant) -> Option<Option<String>>: newest entry of that tab noted at or after start, removed when returned. Never log the url.
+  4. lib.rs: in the engine sink, directly above the line `if mail::is_mailto_request(&event) {` add mcp_server::refused_window::note(&event); (one line, nothing else). Until the next task uses since(), mark it #[cfg_attr(not(test), expect(dead_code))].
+  5. Tests: other tab not returned; entry older than start not returned; a javascript: url gives Some(None); 17 entries keep 16.
+- accept: The engine's refusal is kept per tab, bounded and unlogged.
+- verify: cargo test -p zephium-desktop --lib --locked refused_window
+- note (2026-12-29, reynan-claude): added
+
+### T-1545 · Tell the outside app that a click opens a new tab, with its address
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: ai-apps
+- milestone: T-1455
+- why: Never report Done when nothing happened.
+- summary: Instead of 'Done' the AI app reads that the link opens a new tab, and gets the address so it can open it itself.
+- depends: T-1544
+- files: desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/refused_window.rs
+- read: desktop/src/mcp_server/tools/browse_act.rs
+- steps:
+  1. In act(), after allowed(...), take let start = Instant::now() (the Instant type the file already uses; refused_window must use the same one) before page.act. Remove the expect(dead_code) on since().
+  2. After page.act returns Ok(()) or Err(StepFailure::Failed), and only when weighed.step.verb is Verb::Click, Verb::Press or Verb::Submit and ItemId::parse(tab) is Some: poll refused_window::since(item, start) up to 10 times with tokio::time::sleep(Duration::from_millis(50)) between looks.
+  3. If found, return Ok(refused_answer(url)) instead of the normal text. fn refused_answer(url: Option<String>) -> String: with a url: "Nothing changed in your tab: this opens a new tab, which your tab cannot do. Open the address with browse_open: <url>"; without: "Nothing changed in your tab: the page tried to open a new window, which your tab cannot do." Also log line 'mcp: browse_act result=new_window' without the url.
+  4. Unit test refused_answer: with a url it contains browse_open and the url and not 'Done'; without a url it contains no 'Done'.
+- accept: With part 10 of scripts/fork/live/pages/ai-elements.html the app is told the address; browse_open then shows code 4711.
+- verify: cargo test -p zephium-desktop --lib --locked browse_act
+- note (2026-12-29, reynan-claude): added
+
+### T-1456 · Ask Windows itself whether Zephium is the default browser
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: modes
+- milestone: T-1482
 - why: reynan, 2026-12-28: I just set this as default now, why is it still like that?
-- summary: Windows already opens links with Zephium, but the General page in Settings still shows 'Make Zephium your everyday browser' with the button. Zephium looks at an old place in Windows that this Windows version no longer updates.
-- files: desktop/src/default_browser/windows.rs
-- read: desktop/src/default_browser.rs,desktop/src/oauth.rs,frame/src/domain/default-browser/default-browser.svelte.ts,frame/src/features/settings/components/sections/GeneralPage.svelte
+- summary: Settings shows the true answer again: Zephium asks Windows instead of reading an old place that Windows 11 no longer updates.
+- files: desktop/src/default_browser/windows.rs,desktop/src/default_browser/windows/query.rs
+- read: desktop/src/focus_alerts.rs
 - problem: is_default() reads only ...\UrlAssociations\<scheme>\UserChoice\ProgId. On this PC that still says ChromeHTML, while the new choice is in ...\UserChoiceLatest\ProgId (value ProgId). Measured 2026-12-28: AssocQueryString and IApplicationAssociationRegistration::QueryCurrentDefault both answer Zephium's own ProgId for http and https. The same wrong answer reaches oauth.rs (is_default_blocking), which decides whether a sign-in page opens in a Zephium tab.
 - fix: Ask Windows itself (QueryCurrentDefault for http and https) instead of reading the registry key, so it stays right when Windows moves the place again.
 - steps:
-  1. windows.rs: is_default() asks IApplicationAssociationRegistration::QueryCurrentDefault for both schemes and compares with registration().prog_id; COM is started on the blocking thread that calls it.
-  2. Test the comparison in a small function that takes the two answers: both ours, one ours, none, no answer.
-  3. It is an upstream file: keep the edit small and record a Fork change finding.
-  4. Live check: the General page shows the default state at once, also after changing the default in Windows Settings and coming back.
-- accept: With Zephium as the Windows default, the General page shows the tick and no 'Set as default' button; with another browser as default it shows the button.
+  1. New file desktop/src/default_browser/windows/query.rs (fork-only). Function pub(super) fn current_defaults(names: &[&str]) -> Vec<Option<String>>: joined = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok(); inside an inner block create let api: windows::core::Result<IApplicationAssociationRegistration> = CoCreateInstance(&ApplicationAssociationRegistration, None, CLSCTX_INPROC_SERVER); for each name call api.QueryCurrentDefault(&HSTRING::from(*name), kind, AL_EFFECTIVE) with kind = AT_FILEEXTENSION when the name starts with '.', else AT_URLPROTOCOL; turn the PWSTR into a String with to_string().ok() and free it with CoTaskMemFree(Some(p.0.cast())); any error gives None. Drop api (end of the inner block) before calling CoUninitialize(), which is called only when joined is true. Each unsafe block has a // SAFETY comment. Imports come from windows::Win32::System::Com and windows::Win32::UI::Shell (features are already on in desktop/Cargo.toml).
+  2. Same file: pub(super) fn all_ours(answers: &[Option<String>], ours: &str) -> bool { !answers.is_empty() && answers.iter().all(|a| a.as_deref() == Some(ours)) }.
+  3. windows.rs: add `mod query;` under the use lines; replace the body of is_default() by query::all_ours(&query::current_defaults(&SCHEMES), &registration().prog_id). Remove the function read_string (it has no other user; keep read_string_in and read_machine_string).
+  4. In query.rs add #[cfg(test)] tests for all_ours: both ours = true; one ours and one other = false; none ours = false; a None answer = false; empty list = false.
+- accept: is_default() no longer reads UserChoice from the registry; the four cases are tested; the Tauri command and oauth.rs need no change.
+- verify: cargo test -p zephium-desktop --lib --locked default_browser
 - note (2026-12-28, reynan-claude): added
 
 ### T-1457 · Profiles page: with one profile it looks useless, and 'This window' says nothing
 - status: open
 - owner: —
-- priority: P3 · difficulty: 2 · type: ux · area: modes
+- priority: P3 · type: milestone · area: modes
+- milestone: T-1482
+- goal: The Profiles page says in plain words what a profile is for.
 - why: reynan, 2026-12-28: this looks like a useless setting, and what does 'This window' mean?
 - summary: The page does not explain what a profile is good for. 'This window' only means 'the profile you are using now', which is pointless with a single profile.
-- files: frame/src/features/settings/components/sections/ProfilesPage.svelte,frame/messages/en.json
-- read: frame/src/features/settings/components/profiles/ProfileSheet.svelte,docs/fork-ui-rules.md
 - fix: Proposal, reynan has not chosen yet: with one profile show no such label; with several say 'In use'. Say in one plain sentence what a profile is for (for example work and private apart, or a second person), what is separate, and that Mail and Calendar accounts are shared by all profiles.
-- steps:
-  1. Check in the app what is really separate for each profile before writing the sentence: sign-ins on websites, history, tabs, extensions and Work are; the mail account table has no profile column.
-  2. ProfilesPage.svelte: label only with two or more profiles, new words.
-  3. Texts in all 13 languages through the message catalogs.
-  4. Upstream file: small edit, record a Fork change finding.
 - accept: With one profile there is no 'This window'; a person who does not know profiles understands from the page what they are for.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1515, T-1516, T-1517
+
+### T-1515 · Add all new interface texts for the settings, account and extension changes
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: modes
+- milestone: T-1457
+- why: Message files are shared by six tasks, so all new texts go in at once.
+- summary: The new words used by the profile, account and extension changes, in all 13 languages.
+- files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/messages/en.json
+- steps:
+  1. Add these 10 keys with exactly this English text to frame/messages/en.json: profiles_about = "A profile keeps work and private apart, or gives a second person their own space. Each has its own website sign-ins, history, tabs, extensions and Work. Mail and Calendar accounts are shared by all profiles."; profiles_in_use = "In use"; profiles_avatar_original = "Original colour"
+  2. Also add: webext_hide = "Hide from sidebar"; webext_show = "Show in sidebar"; webext_show_named = "Show {name} in sidebar"; webext_hidden_notice = "Hidden. Show it again in Manage extensions"; webext_hidden_help = "A hidden extension keeps working. Its number badge shows only in the site menu."
+  3. Also add: notice_undo = "Undo"; webext_show_in_sidebar = "Show in sidebar"
+  4. Add the same 10 keys to the other 12 files in frame/messages, translated, keeping {name} unchanged. Put each key next to the other keys with the same prefix. Use the wording those files already use for 'profile', 'extension', 'sidebar', 'Undo' and 'Manage extensions' (key webext_manage).
+  5. Run: pnpm --dir frame run i18n. Never edit anything under frame/src/shared/i18n by hand. Do not remove any key.
+- accept: All 13 files have the 10 new keys and the i18n script runs without error.
+- verify: pnpm --dir frame run i18n
+- note (2026-12-29, reynan-claude): added
+
+### T-1516 · Profiles page: say what a profile is for, and 'In use' only with several
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1457
+- why: reynan, 2026-12-28: this looks like a useless setting, and what does 'This window' mean?
+- summary: With one profile there is no label. With several, the one in use says 'In use'. A plain sentence explains what a profile is for.
+- depends: T-1515,T-1519
+- files: frame/src/features/settings/components/sections/ProfilesPage.svelte,frame/src/features/settings/tests/ProfilesPage.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/settings/tests/ProfilesLook.component.test.ts
+- steps:
+  1. In ProfilesPage.svelte, in the .actions block: keep the branch `{#if here}` for the current profile, but render `<span class="here">{m.profiles_in_use()}</span>` only when list.length > 1 (with one profile render nothing there). The `{:else}` Switch button stays as it is.
+  2. Replace `<p class="note">{m.profiles_list_note()}</p>` by `<p class="note">{m.profiles_about()}</p>` (same place, under the card).
+  3. In ProfilesPage.component.test.ts add two tests: a roster with one profile shows no 'In use' and no 'This window' and shows the sentence starting 'A profile keeps work and private apart'; a roster with two profiles shows 'In use' exactly once. Copy the roster mock already at the top of the file and change its profiles list per test (keep `tint: null` in each avatar).
+  4. Do not touch the message files.
+- accept: One profile: no label. Two or more: 'In use' on the current one. The sentence is under the list.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesPage.component.test.ts src/features/settings/tests/ProfilesLook.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1517 · Remove interface texts nobody uses any more
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: modes
+- milestone: T-1457
+- why: The changes leave old texts behind.
+- summary: The words no screen uses any more are removed from all 13 languages.
+- depends: T-1516,T-1522,T-1524,T-1527,T-1470,T-1531,T-1532,T-1489,T-1537,T-1547,T-1543
+- files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/messages/en.json
+- steps:
+  1. For each of these keys search crates, desktop/src and frame/src (not frame/src/shared/i18n): profiles_this_window, profiles_list_note, about_link_website, about_link_docs, about_links.
+  2. Delete each key that has no use from all 13 files in frame/messages (keep the files valid JSON). Keep webext_pin, webext_unpin, webext_pin_full (the Mac menu) and native_help.
+  3. Run: pnpm --dir frame run i18n.
+- accept: No file in frame/messages has an unused one of these keys and i18n runs.
+- verify: pnpm --dir frame run i18n
+- note (2026-12-29, reynan-claude): added
 
 ### T-1458 · Edit Profile: use Zephium's own colours and 12 new abstract icons
 - status: open
 - owner: —
-- priority: P3 · difficulty: 3 · type: ux · area: modes
+- priority: P3 · type: milestone · area: modes
+- milestone: T-1482
+- goal: Profiles use the colours of Zephium and the 12 new icons.
 - why: reynan, 2026-12-28: we have our own colours, why use this old stale colour? And those icons look like a cartoon.
 - summary: The profile picture has its own ten fixed colours and sixteen small icons from the original Zephium. Mail and Calendar already use Zephium's own colour picker with the person's own colours; the profile should too.
-- files: frame/src/features/settings/components/profiles/AvatarPicker.svelte, frame/src/shared/ui/ProfileAvatar/ProfileAvatar.svelte, frame/src/shared/ui/ProfileAvatar/index.ts, crates/zephium-core/src/profiles.rs, docs/fork-profile-icons.svg
-- read: frame/src/shared/ui/SwatchPicker/SwatchPicker.svelte,frame/src/domain/colours/colours.svelte.ts,frame/src/features/mail/components/AccountEditor.svelte,frame/src/domain/profiles/avatar.ts,docs/fork-ui-rules.md
 - problem: AvatarPicker.svelte draws AVATAR_COLORS (10) by number and the profile stores that number, not a colour value, so the own colours cannot be chosen. AVATAR_SYMBOLS are 16 hugeicons, stored by position.
 - fix: Colours: the shared SwatchPicker, and a colour value stored beside the old number so saved profiles keep their colour. Icons: the 16 old ones go (reynan, 2026-12-28), the 12 of docs/fork-profile-icons.svg come.
-- steps:
-  1. Store an optional colour value for a profile; old saved numbers keep working.
-  2. AvatarPicker.svelte: SwatchPicker instead of the ten dots.
-  3. Replace AVATAR_SYMBOLS by the 12 icons of docs/fork-profile-icons.svg under new stored numbers; a profile with an old icon shows its letter.
-  4. The picture is also drawn in the sidebar, the profile menu and Work: check all of them, large and small, light and dark.
-  5. Upstream files: small edits, record a Fork change finding.
 - accept: The profile colour can be any colour of Zephium's own list, also a custom one; existing profiles look as before until changed.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): files added: docs/fork-profile-icons.svg — reynan, 2026-12-28: remove the old icons, 12 new abstract, modern ones without a meaning. Drawn in docs/fork-profile-icons.svg (24x24, currentColor, depth by opacity; ids orbit to mosaic). The old 16 are stored by number 0 to 15: a profile that has one gets its letter, the new icons get new numbers.
+- note (2026-12-29, reynan-claude): split into T-1518, T-1519, T-1520, T-1521, T-1522
+
+### T-1518 · Profile colour: store an optional own colour beside the old number
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1458
+- why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
+- summary: The profile can remember any colour; saved profiles stay as they are.
+- files: crates/zephium-core/src/profiles.rs,crates/zephium-store/src/hub/profile_avatars.rs,crates/zephium-store/src/hub/session.rs,crates/zephium-app/src/shell/tests/profiles.rs,crates/zephium-app/src/shell/tests/favicons.rs,desktop/src/profiles.rs
+- read: crates/zephium-store/src/hub/settings.rs
+- steps:
+  1. crates/zephium-core/src/profiles.rs: add field `pub tint: Option<u32>` (0xRRGGBB) to ProfileAvatar; ProfileAvatar::initial sets `tint: None`; change PROFILE_AVATAR_SYMBOLS from 16 to 28 (numbers 0-15 are the old icons, 16-27 the new ones); valid() also requires `self.tint.map_or(true, |t| t <= 0x00FF_FFFF)`. In the test a_default_avatar_is_stable_initials_within_the_curated_set assert tint Some(0x01000000) is invalid and Some(0x00FFFFFF) is valid.
+  2. Do NOT add a database migration (lesson LES-002). The colour is stored in the meta table `settings` under key `profile.tint.<profile id>` with the decimal number as value.
+  3. profile_avatars.rs save_profile_avatar: after the existing checks, use `let tx = self.meta.transaction()?;`, do the existing INSERT on tx, then if avatar.tint is Some: `INSERT INTO settings(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, else `DELETE FROM settings WHERE key = ?1`; `tx.commit()`.
+  4. profile_avatars.rs profile_avatars(): when building each ProfileAvatar set tint from `SELECT value FROM settings WHERE key = ?1` (use rusqlite OptionalExtension::optional, parse as u32; missing or unparsable = None).
+  5. crates/zephium-store/src/hub/session.rs, at `tx.execute("DELETE FROM profiles WHERE id = ?1", [removed.to_string()])?;` add the line `tx.execute("DELETE FROM settings WHERE key = ?1", [format!("profile.tint.{removed}")])?;`.
+  6. Add `tint: None,` to every other ProfileAvatar literal: profile_avatars.rs tests, crates/zephium-app/src/shell/tests/profiles.rs, crates/zephium-app/src/shell/tests/favicons.rs, desktop/src/profiles.rs function avatar_of.
+  7. In the test avatars_round_trip_and_leave_with_their_profile: the bad `symbol: 16` case becomes `symbol: 28`; save one avatar with `tint: Some(0x3366cc)` and assert it loads back; save again with None and assert None; after the profile deletion assert no settings row with key 'profile.tint.<id>' is left.
+- accept: An own colour survives save and load, goes with its profile, and old saved avatars load unchanged.
+- verify: cargo test -p zephium-core --lib --locked profiles && cargo test -p zephium-store --lib --locked profile_avatars
+- note (2026-12-29, reynan-claude): added
+
+### T-1519 · Profile colour: carry it between the app and the interface
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1458
+- why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
+- summary: The interface can read and save the profile's own colour.
+- depends: T-1518
+- files: crates/zephium-ipc/src/lib.rs,crates/zephium-app/src/shell/profile_roster.rs,desktop/src/profiles.rs,frame/src/shared/ipc/bindings.ts,frame/src/features/settings/components/profiles/ProfileSheet.svelte,frame/src/app/browser/tests/ProfileFootLook.component.test.ts,frame/src/domain/profiles/tests/projection.test.ts,frame/src/features/dock/tests/ToolShelfAvatar.component.test.ts,frame/src/features/settings/tests/ProfileDeletion.component.test.ts,frame/src/features/settings/tests/ProfileDeletionCompletion.component.test.ts,frame/src/features/settings/tests/ProfileSheetLifetime.component.test.ts,frame/src/features/settings/tests/ProfilesLook.component.test.ts,frame/src/features/settings/tests/ProfilesPage.component.test.ts,frame/src/features/sidebar/tests/PrivateBar.component.test.ts
+- read: crates/zephium-core/src/profiles.rs
+- steps:
+  1. crates/zephium-ipc/src/lib.rs, struct ProfileAvatarView: add `pub tint: Option<u32>,` with a doc comment '0xRRGGBB, chosen by the person; None draws the numbered hue'.
+  2. crates/zephium-app/src/shell/profile_roster.rs, fn avatar_view: add `tint: avatar.tint,`.
+  3. desktop/src/profiles.rs: add `tint: Option<u32>,` to ProfileAvatarInputV1 and replace the `tint: None,` in avatar_of by `tint: input.tint,`.
+  4. Regenerate the bindings: cargo test -p zephium-desktop --locked export_typescript_bindings. Never edit bindings.ts by hand.
+  5. ProfileSheet.svelte, function draft(): add `tint: null,` to the returned object (a later task fills it).
+  6. In each listed test file add `tint: null` to every profile avatar object (search for `symbol: `); in ProfileSheetLifetime.component.test.ts also add `tint: null` to the expected draft object passed to toEqual.
+  7. frame/src/features/dock/tests/ToolShelf.component.test.ts gets the same line in the next task T-1520 (file limit); a type error in that one file is expected until then.
+- accept: bindings.ts has tint in ProfileAvatarView and ProfileAvatarInputV1 and all listed tests pass.
+- verify: cargo test -p zephium-app --lib --locked shell::tests::profiles && pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfileSheetLifetime.component.test.ts src/features/settings/tests/ProfilesLook.component.test.ts src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1520 · Profile icons: replace the 16 old icons by the 12 abstract ones
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1458
+- why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
+- summary: Twelve new abstract profile icons. A profile with an old icon shows its letters.
+- depends: T-1519
+- files: frame/src/shared/ui/ProfileAvatar/ProfileIcon.svelte,frame/src/shared/ui/ProfileAvatar/ProfileAvatar.svelte,frame/src/features/settings/components/profiles/AvatarPicker.svelte,frame/src/features/settings/tests/ProfilesLook.component.test.ts,frame/src/features/dock/tests/ToolShelfAvatar.component.test.ts,frame/src/features/dock/tests/ToolShelf.component.test.ts
+- read: docs/fork-profile-icons.svg
+- steps:
+  1. New file ProfileIcon.svelte: props `{ index: number; size: number }`. It renders `<svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">` with an `{#if index === 0}...{:else if index === 1}...` chain of 12 branches. Branch n holds the children of the n-th `<g id=...>` of docs/fork-profile-icons.svg (order orbit to mosaic), copied exactly, WITHOUT the outer <g> and its transform.
+  2. ProfileAvatar.svelte module script: remove all hugeicons imports and replace AVATAR_SYMBOLS by `export const AVATAR_SYMBOLS: readonly number[] = Array.from({ length: 12 }, (_, i) => 16 + i);` (the stored numbers of the new icons).
+  3. ProfileAvatar.svelte: `symbol` becomes `view.style === "symbol" && view.symbol >= 16 && view.symbol < 28 ? view.symbol - 16 : null`; render `{:else if symbol !== null}<ProfileIcon index={symbol} size={Math.round(size * 0.6)} />`; else the letters as now (so old numbers 0-15 show letters). Remove the unused Icon import.
+  4. AvatarPicker.svelte: the icon grid becomes `{#each AVATAR_SYMBOLS as stored, index (stored)}` with `aria-pressed={value.style === "symbol" && value.symbol === stored}`, `aria-label={m.profiles_avatar_symbol({ index: index + 1 })}`, `onclick={() => choose({ style: "symbol", symbol: stored })}` and `<ProfileIcon {index} size={20} />` (import ProfileIcon from "$shared/ui/ProfileAvatar/ProfileIcon.svelte").
+  5. Initials tile: `aria-pressed={value.style === "initials" || (value.style === "symbol" && value.symbol < 16)}`.
+  6. Tests: in ProfilesLook.component.test.ts and ToolShelfAvatar.component.test.ts use a new number (16 or more) wherever an icon is expected to be drawn, and add one assertion that `symbol: 1` shows letters.
+  7. In frame/src/features/dock/tests/ToolShelf.component.test.ts add `tint: null` to every profile avatar object (left over from T-1519).
+- accept: The picker shows the 12 new icons; a profile saved with an old icon shows its letters.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesLook.component.test.ts src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1521 · Profile picture: draw the person's own colour
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1458
+- why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
+- summary: A chosen colour shows on the profile picture everywhere.
+- depends: T-1520
+- files: frame/src/shared/ui/ProfileAvatar/tint.ts,frame/src/shared/ui/ProfileAvatar/tests/tint.test.ts,frame/src/shared/ui/ProfileAvatar/ProfileAvatar.svelte,frame/src/shared/ui/ProfileAvatar/index.ts,frame/src/domain/profiles/avatar.ts
+- read: frame/src/styles/tokens/avatar.css,frame/src/features/dock/components/ToolShelf.svelte
+- steps:
+  1. New tint.ts exporting: `tintToHex(tint: number)` -> '#rrggbb' lower case with padding; `hexToTint(hex: string): number | null` (only /^#[0-9a-fA-F]{6}$/); `validTint(tint: number | null | undefined): tint is number` (integer 0..0xffffff); `tintInk(tint: number): string` returning 'oklch(20% 0 0deg)' when (0.299*r + 0.587*g + 0.114*b) / 255 > 0.62, else 'var(--avatar-ink)'.
+  2. New node test tests/tint.test.ts: round trip 0, 0x3366cc and 0xffffff; bad strings give null; white gets dark ink, 0x000000 gets var(--avatar-ink).
+  3. index.ts: also export tintToHex, hexToTint, validTint from './tint'.
+  4. ProfileAvatar.svelte: add optional `tint?: number | null` to the type ProfileAvatarView; on the root span, only when validTint(view.tint), set `style:--avatar-top={`color-mix(in oklab, ${hex} 82%, white)`}`, `style:--avatar-bottom={hex}` and `style:color={tintInk(view.tint)}` (undefined otherwise). Without a tint nothing changes.
+  5. domain/profiles/avatar.ts: add `tint: number | null` to DrawnAvatar, take `tint` from profile.avatar in drawn() and return it. ToolShelf, ProfilesPage and ProfileSheet all draw through drawn(), so nothing else is needed.
+- accept: A profile with a tint is drawn in it; one without looks exactly as before.
+- verify: pnpm --dir frame exec vitest run --project unit src/shared/ui/ProfileAvatar/tests/tint.test.ts && pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1522 · Edit Profile: choose the colour from Zephium's colour list
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1458
+- why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
+- summary: Edit Profile offers Zephium's own colours and the person's custom ones instead of ten dots.
+- depends: T-1521,T-1515
+- files: frame/src/features/settings/components/profiles/AvatarPicker.svelte,frame/src/features/settings/components/profiles/ProfileSheet.svelte,frame/src/shared/ui/SwatchPicker/SwatchPicker.svelte,frame/src/features/settings/tests/ProfilesLook.component.test.ts,frame/src/features/settings/tests/ProfileSheetLifetime.component.test.ts
+- read: frame/src/features/mail/components/AccountEditor.svelte,frame/src/domain/colours/colours.svelte.ts,docs/fork-ui-rules.md
+- steps:
+  1. SwatchPicker.svelte: add optional prop `placeholder?: { name: string; fill: string }`. When value === "" and placeholder is given, the trigger text is placeholder.name and the dot background is placeholder.fill. Other callers stay unchanged.
+  2. AvatarPicker.svelte: add `tint: number | null` to the type AvatarChoice and `tint: value.tint` to the preview object.
+  3. Replace the `.swatches` block with `<SwatchPicker label={m.profiles_avatar_colors()} colours={colours.all()} value={value.tint === null ? "" : tintToHex(value.tint)} placeholder={{ name: m.profiles_avatar_original(), fill: `var(--avatar-${value.color}-bottom)` }} onpick={(hex) => choose({ tint: hexToTint(hex), style: value.style === "photo" ? "initials" : value.style })} onadd={(hex, name) => colours.addCustom(hex, name)} />` (colours from $domain/colours, as AccountEditor does). Keep the fieldset, legend and `disabled`. Delete the now unused .swatches/.swatch CSS and the AVATAR_COLORS import.
+  4. When value.tint is not null, the pressed tile must show it: on the tiles set `style:--tile-top` and `style:--tile-bottom` with the same two values ProfileAvatar uses (tint.ts tintToHex).
+  5. ProfileSheet.svelte: the initial `choice` and both objects in the $effect get `tint` (profile.avatar.tint, or null for a new profile); draft() returns `tint: choice.tint`; avatarChanged() also compares `choice.tint !== profile.avatar.tint`.
+  6. Tests: in ProfilesLook open the colour control inside the sheet, pick one colour by its name and check the large preview's style contains that hex; check the trigger reads 'Original colour' for tint null. In ProfileSheetLifetime keep the expected drafts in step (tint: null).
+- accept: Any colour of the list, also a new custom one, can be picked in the sheet and is saved; the sheet does not change size when picking.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesLook.component.test.ts src/features/settings/tests/ProfileSheetLifetime.component.test.ts
+- note (2026-12-29, reynan-claude): added
 
 ### T-1459 · Settings, Accounts: the tabs Accounts, Mailboxes and Calendars use one and the same style
 - status: open
 - owner: —
-- priority: P2 · difficulty: 3 · type: ux · area: modes
+- priority: P2 · type: milestone · area: modes
+- milestone: T-1482
+- goal: The tabs Accounts, Mailboxes and Calendars look the same.
 - why: reynan, 2026-12-28: these are under the same settings but they all look very different, please use the same style for all three.
 - summary: Three tabs of one page look like three different apps: plain rows in one card, outlined boxes in a card, filled boxes with buttons below. They should share one list style, one place for the add button and one way to write name, address and kind.
-- files: frame/src/features/accounts/components/AccountsList.svelte,frame/src/features/mail/components/MailSettings.svelte,frame/src/features/mail/components/AccountEditor.svelte,frame/src/features/calendar/components/AccountsPanel.svelte,frame/src/features/settings/components/sections/AccountsPage.svelte
-- read: docs/fork-ui-rules.md,frame/src/shared/ui
 - problem: Seen in reynan's three screenshots. Rows: no border / 1 px outline / own grey box. First line: address / name / name, second line in three patterns. Icon: provider logo / colour dot / none. Add: last row with a plus / white button on top / three buttons below, one white. Action: arrow / arrow / Remove. Notes: one in the card and one under it / none / none.
 - fix: The Accounts tab is the pattern: one card, plain rows with a thin line between, provider logo, name, below it address and kind, arrow at the end; the add row with a plus is always last. Mailboxes adds the colour dot and the order arrows, its two other settings become normal settings groups below. Calendars gets the arrow and has Remove inside; its three add choices move behind the one add row.
-- steps:
-  1. Look at the three tabs in the app in light and dark and list what each row must still be able to do.
-  2. One shared row and add row for accounts in shared/ui or features/accounts, used by all three tabs.
-  3. Move Mailboxes and Calendars over; nothing may get lost (DEC-086: each mail account stays its own collapsible section).
-  4. Switching the tab must not move the tabs or the card (docs/fork-ui-rules.md).
-  5. The panels are also shown inside Mail and Calendar: check them there.
 - accept: Side by side, the three tabs have the same card, rows, text sizes, icons and add row; every action of today still works.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1523, T-1524, T-1525, T-1526, T-1527
+
+### T-1523 · Accounts: one shared account row and add row
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1459
+- why: reynan, 2026-12-28: the three tabs look very different, use one style.
+- summary: One building block for a row of an account and for the 'Add account' row.
+- files: frame/src/features/accounts/components/AccountMark.svelte,frame/src/features/accounts/components/AccountRow.svelte,frame/src/features/accounts/components/AddAccountRow.svelte,frame/src/features/accounts/index.ts,frame/src/features/accounts/tests/AccountRow.component.test.ts
+- read: frame/src/features/accounts/components/AccountsList.svelte,docs/fork-ui-rules.md
+- steps:
+  1. AccountMark.svelte: props `{ kind: EntryKind (from $domain/accounts); colour?: string }`. Move the snippet providerMark and the CSS .mark from AccountsList.svelte into it (copy; AccountsList is changed by the next task). With `colour`, add `<span class="dot" style:background={colour}></span>` as a 10px round dot at the mark's bottom inline-end corner (position absolute, so the size never changes).
+  2. AccountRow.svelte props: kind, title, meta, colour?, expanded?: boolean, controls?: string, disabled?: boolean, heading?: boolean, onselect: () => void, leading?: Snippet, badge?: Snippet, aside?: Snippet.
+  3. Markup: `<div class="account-row header">` containing, in order: leading (in `<div class="leading">`); `<svelte:element this={heading ? "h3" : "span"} class="title">` with `<button type="button" class="row-button toggle" aria-expanded={expanded} aria-controls={controls} {disabled} onclick={onselect}>` holding AccountMark, `<span class="who"><strong>{title}</strong><span class="meta">{meta}</span></span>` and badge in `<span class="badge">`; aside in `<div class="aside">`; `<span class="chevron" aria-hidden="true">` with ArrowRight01Icon size 16 when expanded is undefined, else ArrowDown01Icon rotated -90deg when expanded is false (90deg in rtl).
+  4. CSS: .account-row position relative, display flex, align-items center, gap 12px, box-sizing border-box, min-block-size 56px, padding 8px 12px; .title flex 1, min-inline-size 0, margin 0; button transparent, no border, padding 0, inline-size 100%, flex row gap 12px, text-align start; .toggle::after content '' position absolute inset 0 (whole row clicks); .leading and .aside position relative, z-index 1; .chevron pointer-events none, muted; row hover `.account-row:has(.row-button:hover:not(:disabled))` background var(--color-fill); focus ring `.account-row:has(.row-button:focus-visible)` outline 2px var(--color-ring), offset -2px; strong/meta: same sizes and ellipsis as in AccountsList; reduced motion: no transition.
+  5. AddAccountRow.svelte: props `{ label: string; disabled?: boolean; onclick: () => void }`: a full-width button class `row-button add-row`, min-block-size 56px, padding 8px 12px, a 32px transparent mark with Add01Icon size 18 and `<strong>{label}</strong>`, same hover and focus as above.
+  6. index.ts: `export { default as AccountRow } from "./components/AccountRow.svelte";` and the same for AddAccountRow.
+  7. Component test: a row without expanded has no aria-expanded and clicking anywhere in it calls onselect; with expanded=false aria-expanded is 'false'; a button passed as aside is clickable and does not call onselect; two rows (with and without colour) have the same height; AddAccountRow calls onclick.
+- accept: The three components exist, are exported and tested.
+- verify: pnpm --dir frame exec vitest run --project component src/features/accounts/tests/AccountRow.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1524 · Accounts tab: use the shared rows with a thin line between
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1459
+- why: reynan, 2026-12-28: the three tabs look very different, use one style.
+- summary: The Accounts tab uses the shared row and add row, with a thin line between rows.
+- depends: T-1523
+- files: frame/src/features/accounts/components/AccountsList.svelte,frame/src/features/accounts/tests/AccountsList.component.test.ts
+- read: frame/src/features/settings/tests/AccountsPage.component.test.ts
+- steps:
+  1. In the list branch keep each `<li class="entry" data-kind=...>`; replace its row button by `<AccountRow kind={entry.kind} title={rowTitle(entry)} meta={...} disabled={directory.changing} onselect={() => openDetail(entry)}>`; meta = `entry.address && entry.name !== entry.address ? `${entry.name} · ${kindLabel(entry.kind)}` : kindLabel(entry.kind)` (same text the detail head shows).
+  2. Move the sign-in-mark button into the row's `{#snippet aside()}` (only when signInFailed), position static, same label, tooltip and click.
+  3. Replace the add row button by `<AddAccountRow label={m.accounts_add()} disabled={directory.changing} onclick={() => (adding = { focus: "any" })} />`.
+  4. In the detail head replace `{@render providerMark(...)}` by `<AccountMark kind={selectedEntry.kind} />`; delete the providerMark snippet and all CSS that only the old rows used.
+  5. CSS: .list gap 0; `.list > li + li { border-block-start: 1px solid var(--color-border); }`.
+  6. Keep the status line and the note under the list. Update the test's selectors only where the markup changed; add an assertion that the second li has a 1px top border.
+- accept: Rows look and behave as before, now with lines between; sign-in warning and add still work.
+- verify: pnpm --dir frame exec vitest run --project component src/features/accounts/tests/AccountsList.component.test.ts src/features/settings/tests/AccountsPage.component.test.ts src/features/settings/tests/AccountsPagePassword.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1525 · Mailboxes tab: each account's header is the shared account row
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1459
+- why: reynan, 2026-12-28: the three tabs look very different, use one style.
+- summary: A mail account's header looks like the rows of the Accounts tab; it still opens and closes.
+- depends: T-1523,T-1460
+- files: frame/src/features/mail/components/AccountEditor.svelte,frame/src/features/mail/tests/MailSettingsSections.component.test.ts,frame/src/features/mail/tests/AccountEditorLayout.component.test.ts
+- read: frame/src/features/mail/tests/MailSettings.component.test.ts
+- steps:
+  1. In AccountEditor.svelte replace the whole `<div class="header">...</div>` by `<AccountRow heading kind={account.oauth?.provider ?? "imap"} title={title} meta={meta} colour={account.colour} expanded={open} controls={bodyId} onselect={() => accountSections.toggle(account.id)}>` (import from $features/accounts).
+  2. Pass `{#snippet leading()}` only when count > 1 with the existing `.order` div (bind:this={orderBox}, data-step spans, IconButtons) unchanged, and `{#snippet badge()}` only when account.sign_in_failed with the existing Badge.
+  3. Delete the CSS of .header, .title, .toggle, .dot, .who, .name, .meta, .badge, .chevron; keep .order. Change .account: no border, no radius (the card around the list frames it); .account.open > :global(.header) gets box-shadow inset 0 -1px 0 var(--color-border).
+  4. Keep `<li class="account" data-account-id ... data-motion-key class:open>`, the body and all its groups unchanged (DEC-086: each account stays its own collapsible section). The `.body` of AccountEditor must not be renamed.
+  5. Update tests that relied on removed classes (.name becomes strong); keep every behaviour assertion.
+- accept: Header shows provider logo with colour dot, name, address and kind, chevron; arrows, badge and collapsing work as before.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettingsSections.component.test.ts src/features/mail/tests/MailSettings.component.test.ts src/features/mail/tests/AccountEditorSignIn.component.test.ts src/features/mail/tests/AccountEditorLayout.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1526 · Mailboxes tab: one card, add row last, two settings as normal groups
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: ux · area: modes
+- milestone: T-1459
+- why: reynan, 2026-12-28: the three tabs look very different, use one style.
+- summary: The mail accounts sit in one card with 'Add account' last; default account and stored mail are ordinary settings groups below.
+- depends: T-1525
+- files: frame/src/features/mail/components/MailSettings.svelte,frame/src/features/mail/components/MailSettingsPage.svelte,frame/src/features/settings/components/sections/MailPage.svelte,frame/src/features/mail/tests/MailSettings.component.test.ts,frame/src/features/settings/tests/MailCalendarPages.component.test.ts
+- read: frame/src/shared/ui/SettingsGroup/SettingsGroup.svelte,frame/src/shared/ui/SettingsRow,frame/src/features/settings/components/sections/CalendarPage.svelte,docs/fork-ui-rules.md
+- steps:
+  1. MailPage.svelte (settings section): remove the SettingsGroup and .body around the LazyView, so no card is nested in a card.
+  2. MailSettings.svelte: wrap the notice and `<ul class="accounts">` in `<SettingsGroup title={m.mail_settings_title()}><div class="card-body">` (padding 14px 16px); ul gap 0 with `.accounts > :global(li + li) { border-block-start: 1px solid var(--color-border) }`; after the ul (inside card-body) put `<AddAccountRow label={m.accounts_add()} onclick={onadd} />` with the same line above it. Remove the header's primary Add button; the header stays only when not embedded (title and Back).
+  3. Make the default-account section and the stored-mail section each a `<SettingsGroup title={m.mail_default_account_title()}>` / `title={m.mail_settings_cache_title()}` with their help text, Select, button, status and confirm inside a padded div; keep the confirm dialog's behaviour; remove the old bordered .cache CSS.
+  4. MailSettingsPage.svelte: wrap the loading, failed and AddAccountForm branches in the same `<SettingsGroup title={m.mail_settings_title()}><div class="body">` (padding 14px 16px) so every state has one card at the same place.
+  5. Update the tests: the add control is now the last row named 'Add account'; add an assertion that it comes after the last account.
+- accept: Same card, title place and add row as the Accounts tab; switching tabs does not move the card; nothing is lost.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettings.component.test.ts src/features/mail/tests/MailSettingsSections.component.test.ts src/features/settings/tests/MailCalendarPages.component.test.ts
+- final: Card layout across three files and a test must be adjusted by eye so nothing nests or jumps.
+- note (2026-12-29, reynan-claude): added
+
+### T-1527 · Calendars tab: shared rows, Remove inside, one add row
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: ux · area: modes
+- milestone: T-1459
+- why: reynan, 2026-12-28: the three tabs look very different, use one style.
+- summary: Calendar accounts look like the other tabs; opening a row shows Change password and Remove; the three ways to add sit behind 'Add account'.
+- depends: T-1526
+- files: frame/src/features/calendar/components/AccountsPanel.svelte,frame/src/features/calendar/tests/CalendarBuiltInSignIn.component.test.ts,frame/src/features/calendar/tests/CalendarCaldavPassword.component.test.ts,frame/src/features/calendar/tests/CalendarPageAccounts.component.test.ts,frame/src/features/settings/tests/MailCalendarPages.component.test.ts
+- read: docs/fork-ui-rules.md
+- steps:
+  1. AccountsPanel.svelte list step: each `<li>` is `<AccountRow kind={account.kind === "subscription" ? "feed" : account.kind} title={account.name} meta={kindLabel(account.kind) + (account.username ? ` · ${account.username}` : "")} expanded={openId === account.id} controls={bodyId} onselect={toggle}>` followed by a body div (hidden unless open; `let openId = $state<string | null>(null)`). Check the real kind values of CalendarAccountV1 in bindings.ts and map them to EntryKind.
+  2. Move into the body, unchanged: Change password button (caldav only), the password form, the saved status, Remove and its confirm text/buttons. openPassword(id) must also set openId = id before focusing the field (the calendar list's 'Sign in again' uses it).
+  3. Replace the three buttons under the list by `<AddAccountRow label={m.accounts_add()} onclick={() => go("choose")} />` as the last row; add Step "choose": three full-width Buttons (m.calendar_add_caldav, m.calendar_add_subscription, m.accounts_add_provider) and a Cancel button back to "list". Cancel/Back of the address, subscribe and provider steps still return to "list".
+  4. CSS: list gap 0, li + li 1px top line var(--color-border), no grey fill per li. The panel is also shown inside Calendar (embedded false, with header and close): keep that.
+  5. Update the four tests: click 'Add account' before the three choices; open a row before Change password or Remove.
+- accept: Same rows and add row as the other two tabs; add, subscribe, Google/Microsoft, change password and remove all work.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarBuiltInSignIn.component.test.ts src/features/calendar/tests/CalendarCaldavPassword.component.test.ts src/features/calendar/tests/CalendarPageAccounts.component.test.ts src/features/settings/tests/MailCalendarPages.component.test.ts
+- final: Turning a flat list into collapsible rows with a new step needs care with focus and four test files.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1460 · Mail accounts: put the up and down arrows below each other
 - status: open
 - owner: —
 - priority: P3 · difficulty: 1 · type: ux · area: mail
+- milestone: T-1482
 - why: reynan, 2026-12-28: instead of ^ v side by side, isn't both of them in one column better?
-- summary: The arrows that change the order of the mail accounts stand side by side. Below each other they match the direction they move and take less room.
-- files: frame/src/features/mail/components/AccountEditor.svelte
+- summary: The arrows that change the order of the mail accounts stand below each other, up above down.
+- files: frame/src/features/mail/components/AccountEditor.svelte,frame/src/features/mail/tests/MailSettingsSections.component.test.ts
+- read: frame/src/features/mail/components/MailSettings.svelte
 - steps:
-  1. AccountEditor.svelte, .order: one column, up above down, together centred in the row; each button at least 24 px high so it is easy to hit; the row keeps its height.
-  2. The focus still follows the moved account (orderBox).
+  1. AccountEditor.svelte template: in `.order` change both IconButton `buttonSize={22}` to `buttonSize={24}` (size 14 stays).
+  2. CSS .order: `flex-direction: column; justify-content: center; gap: 0; margin-block: -4px;` keep position relative, z-index, margin-inline-start and color. Update the comment above it. -4px keeps the row at its 56px (8px padding, 48px of arrows).
+  3. Do not change move(): focus keeps following the moved account through orderBox.
+  4. In MailSettingsSections.component.test.ts add a test with two or more accounts: the down button's top is >= the up button's bottom, both have the same left, both are at least 24px high, and the .header is 56px high.
 - accept: Up is above down, the row is as high as before, and both work with mouse and keyboard.
+- verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettingsSections.component.test.ts src/features/mail/tests/MailSettings.component.test.ts
 - note (2026-12-28, reynan-claude): added
 
 ### T-1461 · Milestone: Zephium as the Windows default for browsing, mail and calendar
 - status: open
 - owner: —
 - priority: P2 · type: milestone · area: modes
+- milestone: T-1482
 - goal: In Settings, General the person sees three lines, Browsing, Email and Calendar, each with its true state and a button to make Zephium the default.
 - why: reynan, 2026-12-28: can we also have the 'set as default' setting for email and calendar? This replaces the no of 2026-11-25 for mail (T-071, dropped).
 - summary: Mail links and calendar files clicked in other programs can open in Zephium, and Settings shows for browsing, mail and calendar whether Zephium is the default.
@@ -29188,87 +29489,292 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-1462 · Default apps 1: register Zephium in Windows for mail links and calendar files
 - status: open
 - owner: —
-- priority: P2 · difficulty: 3 · type: feature · area: modes
+- priority: P2 · type: milestone · area: modes
 - milestone: T-1461
+- goal: Windows offers Zephium for mail links and calendar files.
 - why: Windows only offers an app as default for something the app has registered for.
 - summary: Tells Windows that Zephium can open mail links and calendar files and links, so it appears in the Windows list of default apps for them.
 - depends: T-1456
-- files: desktop/src/default_browser/windows.rs,desktop/src/default_browser.rs,desktop/windows/installer-hooks.nsh
 - problem: Capabilities\URLAssociations holds only http and https; there is no FileAssociations key. Measured on 2026-12-28: mailto, webcal and webcals have no default here, .ics belongs to Outlook.
-- steps:
-  1. Register mailto, webcal and webcals as links and .ics as a file, each with its own class name and a plain name for the person; only add Zephium as a choice, never take a default over.
-  2. Report the state per kind (browsing, mail, calendar) with the Windows question of T-1456: mail = mailto, calendar = .ics, webcal and webcals.
-  3. The installer removes the new keys too, only those of this product.
-  4. Keep the fork parts in a fork-only file where possible.
 - accept: Windows Settings, Default apps, Zephium Custom lists mailto, webcal, webcals and .ics; uninstalling leaves no key behind.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1533, T-1534, T-1535
+
+### T-1533 · Register Zephium in Windows for mailto, webcal, webcals and .ics
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1462
+- why: Windows only offers an app as default for something the app has registered for.
+- summary: Zephium appears in Windows' list of default apps for mail links and calendar files and links. It never takes a default over.
+- depends: T-1456
+- files: desktop/src/default_browser/windows.rs,desktop/src/default_browser/windows/apps.rs
+- read: desktop/src/default_browser/windows.rs
+- steps:
+  1. New file desktop/src/default_browser/windows/apps.rs (fork-only), using super::write_string. Pure fn ids(prog_id: &str) -> (String, String, String): stem = prog_id.strip_suffix("URL").unwrap_or(prog_id); return (stem+"MTO", stem+"CAL", stem+"ICS") (never longer than prog_id when it ends in URL).
+  2. pub(super) fn register(client: &str, prog_id: &str, capabilities: &str, exe: &str) -> bool. open = format!("\"{exe}\" \"%1\""), icon = format!("\"{exe}\",0"). For each of (mail id, "{client} Mail Link", true), (cal id, "{client} Calendar Link", true), (ics id, "{client} Calendar File", false) write under Software\Classes\<id>: default value = that name; DefaultIcon default = icon; shell\open\command default = open; and only when the flag is true the value "URL Protocol" = "".
+  3. Also write: <capabilities>\URLAssociations values mailto = mail id, webcal = cal id, webcals = cal id; <capabilities>\FileAssociations value .ics = ics id; Software\Classes\.ics\OpenWithProgids value named <ics id> = "". Never write the default value of Software\Classes\.ics or of any UserChoice key. Return true only when every write succeeded.
+  4. windows.rs: add `mod apps;`; in register(), before the SHChangeNotify line, make written = written && apps::register(client, prog_id, &capabilities, &exe) (take the borrowed values before `client` is moved into the entries array).
+  5. Test in apps.rs: ids("ZephiumURL") == ("ZephiumMTO","ZephiumCAL","ZephiumICS"); a 39-character prog id ending in URL gives ids of at most 39 characters.
+- accept: register() writes the new keys next to the browser keys; only choices are added, no default is taken.
+- verify: cargo test -p zephium-desktop --lib --locked default_browser
+- note (2026-12-29, reynan-claude): added
+
+### T-1534 · The uninstaller removes the mail and calendar registration
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1462
+- why: Uninstalling must leave no key behind.
+- summary: Uninstalling Zephium also removes the mail and calendar entries it added to Windows, and only its own.
+- depends: T-1533
+- files: desktop/windows/installer-hooks.nsh
+- read: desktop/windows/installer-hooks.nsh
+- steps:
+  1. In !macro NSIS_HOOK_POSTUNINSTALL, BEFORE the line DeleteRegKey HKCU "Software\Clients\StartMenuInternet\${PRODUCTNAME}", add three blocks that copy the existing https block.
+  2. Block mail: ReadRegStr $R0 HKCU "Software\Clients\StartMenuInternet\${PRODUCTNAME}\Capabilities\URLAssociations" "mailto"; if $R0 != "": ReadRegStr $R1 HKCU "Software\Classes\$R0" ""; if $R1 == "${PRODUCTNAME} Mail Link": DeleteRegKey HKCU "Software\Classes\$R0".
+  3. Block calendar link: same with value "webcal" and name "${PRODUCTNAME} Calendar Link".
+  4. Block calendar file: read value ".ics" of ...\Capabilities\FileAssociations; when the class name is "${PRODUCTNAME} Calendar File": DeleteRegKey HKCU "Software\Classes\$R0" and DeleteRegValue HKCU "Software\Classes\.ics\OpenWithProgids" "$R0".
+- accept: Every key and value written by apps.rs is removed by the hook; other apps' values under .ics stay.
+- verify: grep -c "Calendar File\|Calendar Link\|Mail Link" desktop/windows/installer-hooks.nsh
+- note (2026-12-29, reynan-claude): added
+
+### T-1535 · Report mail and calendar default state to Settings
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1462
+- why: Settings needs one true state per kind.
+- summary: Zephium can tell for browsing, email and calendar separately whether Windows uses it.
+- depends: T-1533,T-1528
+- files: desktop/src/default_browser.rs,desktop/src/default_browser/windows.rs,desktop/src/default_browser/windows/apps.rs,frame/src/shared/ipc/bindings.ts
+- read: frame/src/domain/default-browser/tests/default-browser.svelte.test.ts
+- steps:
+  1. apps.rs: pub(crate) fn mail_is_default() -> bool: (mail, _, _) = ids(&super::registration().prog_id); super::query::all_ours(&super::query::current_defaults(&["mailto"]), &mail).
+  2. apps.rs: pub(crate) fn calendar_is_default() -> bool: (_, cal, ics); ask current_defaults(&[".ics", "webcal", "webcals"]) and require answer 0 == ics and answers 1 and 2 == cal. Put that comparison in a pure fn calendar_ours(answers, cal, ics) and test: all ours, one missing, webcal other.
+  3. windows.rs: pub(crate) use apps::{calendar_is_default, mail_is_default}; (mod apps may stay private).
+  4. default_browser.rs: add to DefaultBrowserStatus the fields pub(crate) mail_default: Option<bool> and pub(crate) calendar_default: Option<bool> (None = not offered on this platform). Windows branch of status(): Some(windows::mail_is_default()), Some(windows::calendar_is_default()). Every other constructor (macOS, Linux, fallback, the unwrap_or in read_status): None.
+  5. default_browser_request stays unchanged (it registers everything and opens Zephium's Windows page, which lists all kinds).
+  6. Run cargo test -p zephium-desktop --locked export_typescript_bindings; never edit bindings.ts by hand.
+- accept: bindings.ts DefaultBrowserStatus has mail_default and calendar_default (boolean | null).
+- verify: cargo test -p zephium-desktop --lib --locked default_browser && cargo test -p zephium-desktop --locked export_typescript_bindings
+- note (2026-12-29, reynan-claude): added
 
 ### T-1463 · Default apps 2: a mail link from another program opens a new message in Zephium Mail
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: feature · area: mail
+- priority: P2 · type: milestone · area: mail
 - milestone: T-1461
+- goal: A mail link from any program opens a new message in Zephium.
 - why: Without this the default would open an empty tab.
 - summary: Clicking an email address in Word, a PDF or another program opens the new message window of Zephium with the address filled in.
-- files: desktop/src/external_links.rs,desktop/src/mail.rs
 - problem: Links from outside arrive in external_links.rs as pages to open. mail.rs route_mailto() already opens the new message for a link clicked inside Zephium.
-- steps:
-  1. external_links.rs: a mailto link goes to the same way as a clicked one, also when Zephium was closed and is just starting.
-  2. It only fills in the new message, it never sends; attachment fields in the link are ignored.
-  3. With Mail off, no account or a private window in front (DEC-008): bring Zephium forward and say why nothing opened.
-  4. Never write the address to the log.
 - accept: With Zephium open and with Zephium closed, a mailto link opens one new message with address, subject and text.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1538, T-1539, T-1540
+
+### T-1538 · Recognise mail links, webcal links and .ics files among launch arguments
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: mail
+- milestone: T-1463
+- why: Outside links arrive as command line arguments that are dropped today.
+- summary: Zephium recognises an email address link, a calendar link or a calendar file handed to it by another program.
+- files: desktop/src/external_outside.rs,desktop/src/external_links.rs
+- read: desktop/src/external_links.rs,desktop/src/calendar_files.rs
+- steps:
+  1. New file desktop/src/external_outside.rs (fork-only). In external_links.rs add only: #[path = "external_outside.rs"] pub(crate) mod outside;
+  2. #[derive(Clone, Debug, PartialEq, Eq)] pub(crate) enum Outside { Mail(String), Webcal(String), Ics(std::path::PathBuf) }.
+  3. pub(crate) fn classify(argument: &str) -> Option<Outside>: trim; None when empty, longer than 8192 bytes or starting with '-'. zephium_mail::mailto::is_mailto(a) -> Mail(a). If url::Url::parse(a) gives scheme webcal or webcals with a host -> Webcal(a). Else the path: Some(Ics(path)) only when path.is_absolute() and crate::calendar::files::is_ics(path). Everything else None (http/https stays with external_target). Add #![allow(dead_code)] is NOT allowed: until the next task uses it, put #[cfg_attr(not(test), expect(dead_code))] on classify only and say so in a comment.
+  4. Tests: mailto any case; webcal and webcals; absolute C:\x\a.ics and A.ICS; relative a.ics, a.ics.exe, http URL, '--qa-control', 9000-byte string give None.
+- accept: classify is tested; no other behaviour changes; no address is logged.
+- verify: cargo test -p zephium-desktop --lib --locked external_links
+- note (2026-12-29, reynan-claude): added
+
+### T-1539 · Queue outside mail and calendar items for the interface
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: mail
+- milestone: T-1463
+- why: Without this the default would open an empty tab.
+- summary: A mail link from another program waits safely, also while Zephium is still starting, until the window can show it. Private window, switched-off Mail or no account give a plain reason.
+- depends: T-1538,T-1544,T-1535
+- files: desktop/src/external_outside.rs,desktop/src/external_links.rs,desktop/src/mail.rs,desktop/src/calendar_files.rs,desktop/src/lib.rs,desktop/src/ai_coverage_commands.txt,frame/src/shared/ipc/bindings.ts
+- read: desktop/src/calendar.rs,desktop/src/private_window.rs,desktop/src/mail.rs
+- steps:
+  1. external_outside.rs: static PENDING: Mutex<VecDeque<Outside>>, at most 4 (a fifth is dropped). pub(super) fn accept(app, arguments: &[String]): for each argument with classify() push it; if anything was pushed, crate::emit_to_privileged(app, MAIN_LABEL, "zephium:outside-open", &OutsideOpenRequested { version: 1 }). Remove the expect(dead_code).
+  2. Types (serde + specta::Type): OutsideOpenRequested { version: u32 } also deriving tauri_specta::Event with event_name "zephium:outside-open" (copy CalendarOpenRequested). #[serde(tag = "kind", rename_all = "snake_case")] enum OutsideOpenV1 { Mail { mailto: MailtoV1 }, CalendarFile { name: String, total: u32, events: Vec<OutsideEventV1> }, Subscribe { url: String }, Refused { reason: OutsideRefusalV1 } }; OutsideEventV1 { title: String, date: String }; OutsideRefusalV1 = Private, MailOff, NoAccount, CalendarOff, BadFile, BadLink (snake_case).
+  3. mail.rs: add pub(crate) fn outside_mailto(url: &str) -> Option<MailtoV1> (zephium_mail::mailto::parse then mailto_out) and pub(crate) async fn has_account() -> bool (matches!(db(|cache| cache.accounts()).await, Ok(a) if !a.is_empty())). calendar_files.rs: add pub(crate) fn calendar_on() -> bool { enabled() }.
+  4. Command #[tauri::command] #[specta::specta] pub(crate) async fn outside_take(caller: WebviewWindow) -> Option<OutsideOpenV1>: authorize(&caller, CallerPolicy::Main, "outside_take") else None; pop the front item (None if empty). Then: private_in_front() -> Refused Private. Mail: !crate::mail::enabled() MailOff; outside_mailto None -> BadLink; !has_account() NoAccount; else Mail. Webcal: !calendar_on() CalendarOff; else Subscribe. Ics: !calendar_on() CalendarOff; else Refused BadFile (T-1464 replaces this). write_diagnostic one line: outside: kind=<mail|webcal|ics> result=<name>. Never the address or path.
+  5. external_links.rs hand_off: first collect let arguments: Vec<String> = arguments.into_iter().collect(); then if cfg!(windows) && !shutdown_started(app) { outside::accept(app, &arguments); } before the existing url filtering, which now iterates the Vec. Single-instance already brings the window forward.
+  6. lib.rs: add external_links::outside::outside_take to collect_commands and external_links::outside::OutsideOpenRequested to collect_events (two lines, nothing else). ai_coverage_commands.txt: add 'outside_take | internal: interface state plumbing' in alphabetical place.
+  7. Unit tests for a pure queue function (order, limit 4). Run the bindings export.
+- accept: outside_take and OutsideOpenV1 are in bindings.ts; a mailto argument is queued also before the shell exists; refusals name their reason.
+- verify: cargo test -p zephium-desktop --lib --locked external_links && cargo test -p zephium-desktop --lib --locked ai_coverage && cargo test -p zephium-desktop --locked export_typescript_bindings
+- final: Rust across several files with private helpers and IPC types; compile errors need judgement.
+- note (2026-12-29, reynan-claude): added
+
+### T-1540 · The interface takes outside items: compose window, calendar request or notice
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: mail
+- milestone: T-1463
+- why: Without this the default would open an empty tab.
+- summary: A mail link opens the new message window with the address filled in; nothing is ever sent. If it cannot, a short notice says why.
+- depends: T-1539,T-1536
+- files: frame/src/app/browser/outside-open.ts,frame/src/app/browser/BrowserApp.svelte,frame/src/domain/calendar-link/incoming.svelte.ts,frame/src/domain/calendar-link/index.ts,frame/src/shared/ipc/native-events.ts,frame/src/app/browser/tests/outside-open.test.ts
+- read: frame/src/domain/calendar-link/new-event.svelte.ts,frame/src/domain/mail/mailto.svelte.ts,frame/src/session/notice.svelte.ts,frame/src/domain/default-browser/tests/default-browser.svelte.test.ts
+- steps:
+  1. native-events.ts: add the event outsideOpenRequested: "zephium:outside-open" in the same four places calendarOpenRequested appears (type import OutsideOpenRequested, name map, scopedEvent).
+  2. incoming.svelte.ts (copy the shape of new-event.svelte.ts, no surface call): type Incoming = { kind: "file"; name: string; total: number; events: { title: string; date: string }[] } | { kind: "subscribe"; url: string }; export pending(), request(value), clear(). index.ts: export * as calendarIncoming from "./incoming.svelte";
+  3. outside-open.ts: export function startOutsideOpen(): () => void. Listen events.outsideOpenRequested -> drain(); after the listener is installed call drain() once; the returned function stops the listener. drain(): up to 8 times item = await commands.outsideTake(); stop when null.
+  4. apply(item): mail -> (await import("$domain/mail")).mailtoInbox.receive(item.mailto); surface.open("mail"). calendar_file -> calendarIncoming.request({kind:"file",name,total,events}); surface.open("calendar"). subscribe -> calendarIncoming.request({kind:"subscribe",url}); surface.open("calendar"). refused -> notices.show(text, "data") with private->m.outside_private(), mail_off->m.outside_mail_off(), no_account->m.outside_mail_no_account(), calendar_off->m.outside_calendar_off(), bad_file->m.outside_bad_file(), bad_link->m.outside_bad_link().
+  5. BrowserApp.svelte onMount: declare let stopOutside: (() => void) | undefined; call stopOutside = startOutsideOpen() right after motion.reveal(); call stopOutside?.() in the existing cleanup. No other change.
+  6. Unit test outside-open.test.ts (mockBindings, mock $domain/surface, $domain/mail, $session/notice.svelte): a mail item reaches mailtoInbox and opens mail; a refused item shows its notice; an item waiting before start is taken.
+- accept: With Zephium open and closed a mailto link opens one new message; refusals show a notice.
+- verify: pnpm --dir frame exec vitest run --project unit src/app/browser/tests/outside-open.test.ts
+- note (2026-12-29, reynan-claude): added
 
 ### T-1464 · Default apps 3: a calendar file or calendar link from another program opens in Zephium Calendar
 - status: open
 - owner: —
-- priority: P2 · difficulty: 3 · type: feature · area: calendar
+- priority: P2 · type: milestone · area: calendar
 - milestone: T-1461
+- goal: Calendar files and links from any program open in Zephium.
 - why: Without this the default would open an empty tab.
 - summary: Opening an .ics file shows its events and asks into which calendar they go; a webcal link offers to subscribe.
-- files: desktop/src/external_links.rs,desktop/src/calendar_files.rs
-- read: desktop/src/calendar.rs,frame/src/features/calendar
 - problem: calendar_files.rs reads and imports .ics files that are picked or dropped, calendar.rs subscribes to webcal addresses; neither can be started from outside.
-- steps:
-  1. An .ics path from outside: read it with read_ics() and its size limit, open Calendar, show what is inside and ask for the calendar. Nothing is written without the person's yes.
-  2. A webcal or webcals link: open the subscribe window with the address filled in, ask first.
-  3. Also when Zephium was closed and is just starting. Broken or too large files get a plain message.
-  4. With Calendar off or a private window in front: say why nothing opened.
 - accept: Double-clicking an .ics file shows its events and imports them only after a yes; a webcal link offers the subscription.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1541, T-1542, T-1543
+
+### T-1541 · Read an outside .ics file, keep it, and import it only on a yes
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: calendar
+- milestone: T-1464
+- why: Nothing may be written without the person's yes.
+- summary: A calendar file from another program is read with the usual size limit; its events are listed and only added after the person agrees.
+- files: desktop/src/calendar_files.rs,desktop/src/external_outside.rs,desktop/src/lib.rs,desktop/src/ai_coverage_commands.txt,frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-calendar/src/ical.rs,crates/zephium-calendar/src/model.rs
+- steps:
+  1. calendar_files.rs: static HELD: Mutex<Option<String>>. pub(crate) fn preview(text) -> Option<(u32, Vec<(String, String)>)>: zephium_calendar::ical::parse_calendar(text).ok(), None when empty; total = count; first 10 as (summary cut to 200 chars, start.local.date().to_string()).
+  2. pub(crate) async fn incoming(path) -> Option<(name, total, events)>: spawn_blocking(read_ics), preview, then store the text in HELD (replacing an older one). name = file name, at most 80 chars.
+  3. external_outside.rs outside_take, Ics branch: call incoming(path): Some -> OutsideOpenV1::CalendarFile, None -> Refused BadFile.
+  4. New command calendar_import_outside(caller, app, calendar: String) -> Result<CalendarImportV1, CalendarError>: svc = service(&app,&caller,"calendar_import_outside")?; text = clone of HELD else Err(NotFound); outcome = import_text(&app,&svc,&calendar,&text).await; clear HELD only on Ok; log 'calendar: command=import_outside ok=..'.
+  5. lib.rs: add calendar::files::calendar_import_outside to collect_commands (one line). ai_coverage_commands.txt: 'calendar_import_outside | Calendar: Import / export .ics'. Run the bindings export.
+  6. Tests for preview: two events give total 2 and titles; text without events and garbage give None; 12 events give 10 listed, total 12.
+- accept: A large, broken or empty file gives BadFile; nothing is written before calendar_import_outside.
+- verify: cargo test -p zephium-desktop --lib --locked calendar && cargo test -p zephium-desktop --lib --locked ai_coverage && cargo test -p zephium-desktop --locked export_typescript_bindings
+- final: Touches the calendar crate's parser types and IPC registration; needs compiler judgement.
+- depends: T-1539
+- note (2026-12-29, reynan-claude): added
+
+### T-1542 · A webcal link opens the subscribe form with the address filled in
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: calendar
+- milestone: T-1464
+- why: A webcal link should offer the subscription and ask first.
+- summary: Clicking a webcal link opens Calendar's subscribe form with the address filled in; it is added only when you press Subscribe.
+- depends: T-1540,T-1527
+- files: frame/src/features/calendar/components/CalendarPage.svelte,frame/src/features/calendar/components/AccountsPanel.svelte,frame/src/features/calendar/tests/CalendarIncomingLink.component.test.ts
+- read: frame/src/features/calendar/tests/CalendarPageAccounts.component.test.ts,frame/src/features/calendar/tests/calendar-page.ts
+- steps:
+  1. AccountsPanel.svelte: add prop feed?: string; add $effect(() => { const value = feed; if (value) untrack(() => { feedUrl = value; go("subscribe"); }); });
+  2. CalendarPage.svelte: Panel type { kind: "accounts" } becomes { kind: "accounts"; feed?: string }; pass feed={panel.feed} to <Accounts>. Import calendarIncoming from $domain/calendar. Add an $effect: const item = calendarIncoming.pending(); if item?.kind === "subscribe": panel = { kind: "accounts", feed: item.url }; calendarIncoming.clear().
+  3. In the onMount cleanup next to eventOpen.clear() add calendarIncoming.clear().
+  4. New component test: before setup() call calendarIncoming.request({kind:"subscribe", url:"webcal://example.com/a.ics"}); the address field (label m.calendar_field_feed()) holds it and native saw no calendarAddSubscription call.
+- accept: The subscribe form opens filled in; nothing is added by itself.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarIncomingLink.component.test.ts src/features/calendar/tests/CalendarPageAccounts.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1543 · Calendar shows an outside .ics file and asks which calendar
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: calendar
+- milestone: T-1464
+- why: Nothing may be written without the person's yes.
+- summary: Opening a calendar file shows its events and a choice of calendar; they are added only after you press Add events.
+- depends: T-1541, T-1542
+- files: frame/src/features/calendar/components/IncomingFile.svelte,frame/src/features/calendar/components/CalendarPage.svelte,frame/src/domain/calendar/calendar.svelte.ts,frame/src/features/calendar/tests/CalendarIncomingFile.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/calendar/components/CalendarPage.svelte,frame/src/shared/ui/Select,frame/src/features/calendar/tests/calendar-native.ts
+- steps:
+  1. calendar.svelte.ts: export async function importIncoming(calendar: string) like importDropped, calling commands.calendarImportOutside(calendar) and refresh() when added > 0.
+  2. New IncomingFile.svelte with props file (name,total,events), calendars (writable: id,name), initial (defaultCalendar()), onimport(id), onclose: heading m.calendar_incoming_title({name}), m.calendar_incoming_count({count}), list of title (m.calendar_untitled() when empty) and date, m.calendar_incoming_more when total > events.length, Select labelled m.calendar_incoming_calendar(), buttons m.calendar_incoming_add() and m.calendar_cancel(); with no writable calendar show m.calendar_incoming_no_calendar() and only Cancel. Fault text via faultText.
+  3. CalendarPage.svelte: add Panel kind { kind: "incoming"; file }; extend the subscribe $effect so item.kind === "file" sets this panel and clears the request; render it in the same <aside> as the other panels (LazyView like Accounts). On success close the panel and showNote(m.calendar_imported({added, skipped})).
+  4. Component test: request a file item, see the titles, no calendarImportOutside call before the click, one call with the chosen calendar after it; Cancel writes nothing.
+- accept: Events are shown first and imported only after the click; the page's column and background do not move.
+- verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarIncomingFile.component.test.ts src/features/calendar/tests/CalendarPage.component.test.ts
+- final: New panel inside a large page with layout rules; needs judgement.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1465 · Default apps 4: Settings, General shows Browsing, Email and Calendar with their own button
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: feature · area: modes
+- priority: P2 · type: milestone · area: modes
 - milestone: T-1461
+- goal: Settings, General shows Browsing, Email and Calendar with their true state.
 - why: reynan asked for the setting for 1 browsing, 2 email, 3 calendar.
 - summary: The card on the General page gets three lines, each with a tick when Zephium is the default or a button when not.
 - depends: T-1462
-- files: frame/src/features/settings/components/sections/GeneralPage.svelte,frame/src/domain/default-browser/default-browser.svelte.ts
-- read: docs/fork-ui-rules.md
 - problem: Windows does not let an app make itself the default. The button opens the Windows page of Zephium, where the person chooses; one line should say so.
-- steps:
-  1. One card, three rows in the same style: Browsing, Email, Calendar; tick and 'Default' or the button 'Set as default'.
-  2. Read the state again when the window comes back to the front, as today; a row never jumps when the state changes.
-  3. Mail or Calendar switched off in Features: the row is not shown.
-  4. Texts in 13 languages; the settings search finds all three.
 - accept: The three rows always show what Windows really uses, also right after changing it in Windows.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1536, T-1537
+
+### T-1536 · New messages for default apps, outside links, the Edge store hint and cookie banners
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1465
+- why: All new texts must exist in the 13 languages.
+- summary: Adds the words the new screens and notices use, in all 13 languages.
+- depends: T-1515
+- files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/messages/en.json
+- steps:
+  1. Add these keys to frame/messages/en.json and a translation of each to the other 12 files (de es fr it ja ko pt-BR ru tr uk zh-CN zh-TW); keep {name} and {count} unchanged; 'Zephium', 'Windows Settings' and 'Chrome Web Store' follow how the file already writes them: general_default_apps_title = "Default apps"; general_default_apps_hint = "Windows lets only you choose. The button opens Zephium's page in Windows Settings."; general_default_apps_browsing = "Browsing"; general_default_apps_email = "Email"; general_default_apps_calendar = "Calendar"; general_default_apps_is_default = "Default"; outside_mail_off = "Mail is switched off, so the email link was not opened."; outside_mail_no_account = "Add a mail account first to write to this address."; outside_calendar_off = "Calendar is switched off, so nothing was opened."; outside_private = "A private window is in front, so nothing was opened."; outside_bad_file = "This calendar file could not be read. It may be broken or too large."; outside_bad_link = "This link could not be read."; calendar_incoming_title = "Add events from {name}?"; calendar_incoming_count = "Events in this file: {count}"; calendar_incoming_more = "And {count} more"; calendar_incoming_calendar = "Add to calendar"; calendar_incoming_add = "Add events"; calendar_incoming_no_calendar = "No calendar can take events yet. Add an account first."; webext_edge_hint = "Zephium installs from the Chrome Web Store, not from this store."; webext_edge_find = "Find in Chrome Web Store".
+  2. Also: blocker_cookie_banners = "Cookie banners"; blocker_cookie_banners_help = "Zephium answers them for you. It refuses all cookies, or allows only the necessary ones where refusing is not offered. It never accepts."; blocker_cookie_banners_refuse = "Refuse"; blocker_cookie_banners_hide = "Only hide"; blocker_cookie_banners_off = "Off"; ntp_banners_refused = "Cookie banners refused"; ntp_banners_refused_desc = the text of the matching help line for the blocked ads, written for cookie banners.
+  3. Change the two existing messages in all 13 files: pref_general_default = "Default apps"; pref_general_default_help = "Open links, email addresses and calendar files from other apps in Zephium."
+  4. Run pnpm --dir frame run i18n.
+- accept: All keys exist in 13 files and the message module compiles.
+- verify: pnpm --dir frame run i18n && pnpm --dir frame exec vitest run --project unit vitest-messages.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1537 · Settings, General: rows Browsing, Email and Calendar with their own button
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1465
+- why: reynan asked for the setting for 1 browsing, 2 email, 3 calendar.
+- summary: The General page shows three lines, each with a tick when Zephium is the default or a button when it is not.
+- depends: T-1535,T-1536
+- files: frame/src/features/settings/components/DefaultAppsCard.svelte,frame/src/features/settings/components/sections/GeneralPage.svelte,frame/src/features/settings/lib/search-words.ts,frame/src/features/settings/tests/DefaultAppsCard.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/settings/components/LoginItemRow.svelte,frame/src/shared/ui/SettingsRow,frame/src/shared/ui/SettingsGroup,frame/src/domain/default-browser/default-browser.svelte.ts,frame/src/domain/default-browser/tests/default-browser.svelte.test.ts
+- steps:
+  1. New DefaultAppsCard.svelte: status = $derived(defaultBrowser.current()). SettingsGroup title m.general_default_apps_title() and description m.general_default_apps_hint(). Three SettingsRow: Browsing (settingId "general.default", status.is_default), Email (status.mail_default, only if preferences.enabled("mail")), Calendar (status.calendar_default, only if preferences.enabled("calendar")).
+  2. Each row's control is one box of fixed size (min-inline-size 140px, block-size var(--control-height), content at the end): Icon Tick02Icon plus m.general_default_apps_is_default() when true, else Button size compact m.general_default_action(), disabled={defaultBrowser.pending()}, onclick defaultBrowser.request(). Row title m.general_default_apps_browsing/email/calendar(). Nothing else may appear or disappear, so rows never jump.
+  3. GeneralPage.svelte: wrap the existing settings-callout block in {#if status?.mail_default != null}<DefaultAppsCard />{:else}(old block unchanged){/if}. The onMount focus refresh stays as it is.
+  4. search-words.ts entry "general.default": append " browser email mail calendar kalender e-mail standard-app".
+  5. Component test (mock $shared/ipc/bindings with mockBindings as in default-browser.svelte.test.ts; call defaultBrowser.refresh): three rows with buttons; a true value shows 'Default' and no button; preferences mail off hides Email (mock $domain/preferences enabled); the row rectangles are equal for true and false states.
+- accept: Three rows show the true state; a switched-off feature has no row; no layout jump; searching 'email' or 'calendar' finds the setting.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/DefaultAppsCard.component.test.ts src/features/settings/tests/TimeFormatSetting.component.test.ts
+- note (2026-12-29, reynan-claude): added
 
 ### T-1466 · Milestone: Zephium refuses cookie banners by itself
 - status: open
 - owner: —
 - priority: P2 · type: milestone · area: blocker
+- milestone: T-1482
 - goal: On a website with a cookie banner Zephium chooses 'no cookies', or only the essential ones, and the banner is gone without a click by the person. On by default.
 - why: reynan, 2026-12-28: can you add block cookie banner too? Default should be no cookie, or at the very least essential cookies only.
 - summary: Today there is only 'Block cookie notices' among the filter lists, off by default, and it only hides banners. New: Zephium answers the banner with no, hides it only when there is no way to say no, and never accepts.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1467 · Cookie banners 1: try out how to say no on real websites
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · difficulty: 4 · type: research · area: blocker
 - milestone: T-1466
 - why: LES-019: prove the core idea before writing much code.
@@ -29280,82 +29786,253 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Per site: banner gone, choice stored as 'rejected', page still scrolls, sign-in and shop basket still work.
   4. Write the result and the choice down; one engine stays, no second blocker (T-252).
 - accept: A table with ten sites and one recommended way, with its licence.
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Official 2.0 has this (6fb44f4d9, crates/zephium-page-assist/src/consent.rs, git show upstream/next): finds the banner by its words, presses reject or necessary only, never accept; exact words in 6 languages, stems in about 15 more. Only on pages an AI agent opens, no rules for named consent tools, not in frames, no hiding. Third candidate for the try-out. The fork's own Work code (open_objective/consent.rs) also presses OK or Got it: do not reuse that part.
+- note (2026-12-29, reynan-claude): done — DuckDuckGo autoconsent 19.6.0 (MPL-2.0, no network use found, 2104 rules, about 1 MB) in a separate Edge with an empty profile, 27 websites. Banner gone without a click on 16: bbc, booking, chip, google, heise, mediamarkt, otto, spiegel, stackoverflow, theguardian, youtube, t-online, dhl, lidl, zalando, aldi-sued. It stayed on ikea and wetter.com. Odd: web.de showed a grey page with the rules, dhl did not scroll. No banner or test browser blocked: amazon, bahn, idealo, zeit, tagesschau, dm, kicker, reddit. Not tried: sign-in, shop basket, stored choice. The second candidate (own list of button names) was not measured. Accept-or-pay walls (spiegel, heise, chip, theguardian, t-online) are hidden by the rules without a consent. Chosen: autoconsent, only the rules a page needs; T-1468 begins with a probe in Zephium's own engine.
 
 ### T-1468 · Cookie banners 2: refuse the banner on every website
 - status: open
 - owner: —
-- priority: P2 · difficulty: 4 · type: feature · area: blocker
+- priority: P2 · type: milestone · area: blocker
 - milestone: T-1466
+- goal: On the ten sites of part 1 the banner is gone without a click and no site got 'accept'.
 - why: This is the feature itself.
 - summary: When a cookie banner shows up, Zephium presses 'reject all'. Is there none, it saves 'essential only'. Is there neither, it only hides the banner.
 - depends: T-1467
 - fix: Order: reject all, else only the essential ones, else hide with the existing cookie notice list. It never presses accept.
-- steps:
-  1. Build the way chosen in part 1 into the page code of the blocker; new code in fork-only files.
-  2. Only on banners of known consent tools or with clear names; never on other windows of a page, never in a payment or sign-in form.
-  3. 'Accept or pay' walls stay visible: the person decides.
-  4. Once per page load, with a time limit, so pages do not get slower.
-  5. The switch that turns protection off for one site also stops this.
-  6. One log line per outcome (rejected, essential, hidden, nothing found, failed), never an address.
 - accept: On the ten sites of part 1 the banner is gone without a click and no site got 'accept'.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1483, T-1484, T-1485, T-1486, T-1487
+
+### T-1483 · Refuse banners 1: probe in the real browser engine, also inside frames
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: research · area: blocker
+- milestone: T-1468
+- why: The try-out ran in Edge with a test tool; Zephium reaches pages in another way.
+- summary: Ten minutes: does the rule set work when Zephium runs it after a page has loaded, and does it reach the banner frames of heise and spiegel?
+- read: target/plan33/consent-probe.mjs
+- steps:
+  1. npm pack @duckduckgo/autoconsent@19.6.0 into a new empty folder (sha256 of the package e1deef17c27c3b113b15a6f0085c3d5da496574329592aad5d4819514d0aecfb); do not run its install scripts. Use dist/autoconsent.standalone.js.
+  2. A throw-away branch or example in the engine, never merged: run it with ExecuteScript after DOMContentLoaded in the page, and with ICoreWebView2_4 FrameCreated plus ICoreWebView2Frame2 ExecuteScript in child frames.
+  3. Sites: bbc.com, otto.de (banner in the page), heise.de, spiegel.de, theguardian.com (banner in a frame), and the two odd ones of the try-out: web.de (grey page with the rules), dhl.de (page did not scroll).
+  4. Write down per site: banner gone, page scrolls, time used. Also: does a strict page (content policy) stop it?
+- accept: A table of seven sites and a clear yes or no for page and frame.
+- verify: manual: the table of seven websites is in the note of the task
+- final: A research step that decides how the rest is built.
+- note (2026-12-29, reynan-claude): added
+
+### T-1484 · Refuse banners 2: the rules as an own crate, only the ones a page needs
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: blocker
+- milestone: T-1468
+- why: The full set is 1 MB; no page may get all of it.
+- summary: A small crate gives the script for one address: library, general rules and the rules of that site.
+- depends: T-1483,T-1508
+- files: crates/zephium-consent/Cargo.toml,crates/zephium-consent/src/lib.rs,crates/zephium-consent/src/rules.rs,crates/zephium-consent/assets/,Cargo.toml,Cargo.lock
+- read: docs/adblock.md,vendor/adblock/UPSTREAM.md
+- steps:
+  1. New crate zephium-consent (fork-only). assets/: the library, the compact rules, LICENSE (MPL-2.0) and UPSTREAM.md with version 19.6.0, source address, commit 43064e57b3d4b37c7c22db16808b7157bc72ac2e and the sha256 of each file; stored compressed like the block lists.
+  2. script_for(address, frame, mode) -> Option<String>: only http and https; filters the rules by address the same way as filterCompactRules of the library (port it to Rust, keep the index form); action optOut for Refuse; cosmetic rules on; search by words (heuristic) only up to the level that refuses, never one that accepts.
+  3. The script reports one word at the end: refused, essential, hidden, none, failed. It stops itself after 15 seconds and never reads or sends page text.
+  4. Tests: hash of the files; a site rule is only in the script of its site; a frame rule only in frames; a broken address gives None; the script holds no accept action and no network call; size limit 700 KB.
+- accept: The script for any address is built in under 5 ms after the first time, and the tests pass.
+- verify: cargo test -p zephium-consent --locked && cargo clippy -p zephium-consent --all-targets --locked -- -D warnings
+- final: Foreign code that runs in pages: selection and limits need care.
+- note (2026-12-29, reynan-claude): added
+
+### T-1485 · Refuse banners 3: the setting values in Rust
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: blocker
+- milestone: T-1468
+- why: The engine must know what the person chose.
+- summary: New setting blocker.cookie_banners with refuse (default), hide and off, and one for the figure on the new tab page.
+- files: crates/zephium-core/src/preferences.rs
+- read: frame/src/domain/preferences/preferences.svelte.ts
+- steps:
+  1. Add the key "blocker.cookie_banners" next to "blocker.list.cookies" in both lists of preferences.rs; allowed values refuse, hide, off; missing means refuse.
+  2. Add a function that says which value holds: refuse and hide also switch the list blocker.list.cookies on, off switches it off. Keep the old key working as the engine's list switch.
+  3. Tests: the three values, a wrong value, the default.
+  4. Add also "ui.newtab-banners" (true or false) in the three places where "ui.newtab-trackers" is.
+- accept: The tests pass.
+- verify: cargo test -p zephium-core --lib --locked preferences
+- note (2026-12-29, reynan-claude): added
+
+### T-1486 · Refuse banners 4: run it on every website, once per page
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: blocker
+- milestone: T-1468
+- why: This is the feature itself.
+- summary: After a page has loaded, Zephium refuses the banner in the page and in its banner frames.
+- depends: T-1484,T-1485,T-1504
+- files: crates/zephium-engine/src/host/consent.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/platform/windows/consent_frames.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-engine/Cargo.toml,crates/zephium-core/src/ports/engine.rs,crates/zephium-app/src/shell/consent.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/engine_events.rs,crates/zephium-app/src/shell/blocker_sites.rs
+- read: crates/zephium-engine/src/host/capture_watch.rs,docs/security-model.md
+- steps:
+  1. New fork-only files host/consent.rs and platform/windows/consent_frames.rs; follow capture_watch.rs: one answer per loaded document, tied to the exact navigation, late answers of an old page are dropped.
+  2. Runs only when the setting is refuse, protection is on for this site, and it is a normal page of the person: not in pages Work or the AI drives, not on Zephium's own pages, not in extension pages. Private windows: yes, without storing anything.
+  3. Frames as the probe showed; only frames for which a frame rule fits.
+  4. "Accept or pay" walls (spiegel.de, heise.de, chip.de, theguardian.com, t-online.de) stay visible, their rules are left out, unless a note on this task says that reynan wants them hidden.
+  5. Order: refuse all, else only essential, else hide. It never presses accept. Only where a rule or a clear banner is found; never in a window with a password or payment field.
+  6. A new EngineEvent with the outcome only (no address). One log line per outcome: cookie banner: refused, essential, hidden, none, failed.
+  7. Changing the setting or the switch of a site works from the next load on.
+  8. Tests: each reason not to run; old answer dropped; unknown word from a page is refused; private window stores nothing.
+- accept: On the test pages with a banner in the page and in a frame it is gone without a click, and "accept" was never pressed.
+- verify: cargo test -p zephium-engine -p zephium-app --lib --locked consent && cargo clippy -p zephium-engine -p zephium-app --all-targets --locked -- -D warnings
+- final: Runs code in every website; the hardest part of the milestone.
+- note (2026-12-29, reynan-claude): added
+
+### T-1487 · Refuse banners 5: count the refused banners per day
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: feature · area: blocker
+- milestone: T-1468
+- why: The new tab page is to show the number.
+- summary: The refused ones are counted next to the blocked ads, without any site name.
+- depends: T-1486,T-1541
+- files: crates/zephium-core/src/blocker/statistics.rs,crates/zephium-app/src/shell/blocker_statistics.rs,crates/zephium-ipc/src/lib.rs,crates/zephium-store/src/hub/blocker.rs,frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-app/src/shell/consent.rs
+- steps:
+  1. BlockerStatistics gets a second row of seven days "banners"; an old stored record without it must still be read (the struct refuses unknown fields but may default a missing one) and an old Zephium must not matter.
+  2. Count refused and essential, not hidden.
+  3. BlockerStatsView gets banners_today and banners_week in the same form as the present fields. Make the bindings new with cargo test -p zephium-desktop --locked export_typescript_bindings.
+  4. Tests: old record is read, day change moves both rows, private window counts only in memory.
+- accept: The numbers arrive in the interface.
+- verify: cargo test -p zephium-core -p zephium-app -p zephium-store --lib --locked statistics
+- final: Spans several crates or needs a careful look at stored data.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1469 · Cookie banners 3: setting, on by default, and the count on the new tab page
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: feature · area: blocker
+- priority: P2 · type: milestone · area: blocker
 - milestone: T-1466
+- goal: A new profile starts with Refuse; the number on the new tab page goes up after a refused banner and can be hidden.
 - why: reynan asked for it next to 'Ads & trackers blocked' and wants no cookies as the default.
 - summary: Settings, Privacy & security gets 'Cookie banners' with Refuse (default), Only hide and Off. The new tab page can show how many were refused, with its own switch under Figures.
 - depends: T-1468
-- files: frame/src/features/settings/components/ProtectionControls.svelte,frame/src/features/settings/components/sections/PrivacyPage.svelte,frame/src/features/settings/components/sections/NewTabPage.svelte,frame/src/domain/preferences/preferences.svelte.ts,crates/zephium-core/src/preferences.rs
-- read: docs/fork-ui-rules.md
-- steps:
-  1. One choice with three values: Refuse (default), Only hide, Off. It replaces the switch 'Block cookie notices' (blocker.list.cookies) in the filter lists; a person who had it on gets Refuse.
-  2. New tab, Figures: 'Cookie banners refused' with its own switch, in the same style as 'Ads & trackers blocked'.
-  3. Texts in 13 languages; the settings search finds 'cookie'.
 - accept: A new profile starts with Refuse; the number on the new tab page goes up after a refused banner and can be hidden.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1488, T-1489
+
+### T-1488 · Cookie banners in Settings: Refuse, Only hide, Off
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: blocker
+- milestone: T-1469
+- why: reynan wants no cookies as the default and a place to change it.
+- summary: One choice with three values in Privacy & security instead of the switch "Block cookie notices".
+- depends: T-1485,T-1536
+- files: frame/src/features/settings/components/ProtectionControls.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/domain/preferences/preferences.svelte.ts,frame/src/features/settings/tests/CookieBanners.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/settings/components/PreferenceSwitch.svelte
+- steps:
+  1. Take "blocker.list.cookies" out of OPTIONAL_LISTS in ProtectionControls.svelte. Put a SettingsRow above the lists with the same select control other rows use: Refuse (default), Only hide, Off; key blocker.cookie_banners.
+  2. When the choice changes, set blocker.list.cookies as part of the same action (on for Refuse and Only hide, off for Off).
+  3. Add the entry to catalog.ts so the search finds "cookie", "banner" and "consent".
+  4. Tests: default shows Refuse; each choice sends both values; the old switch is gone.
+- accept: A new profile shows Refuse; the three values work and the search finds it.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/CookieBanners.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1489 · New tab page: "Cookie banners refused" with its own switch
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: blocker
+- milestone: T-1469
+- why: reynan asked for it next to "Ads & trackers blocked".
+- summary: A new figure on the new tab page that can be switched off.
+- depends: T-1487,T-1488
+- files: frame/src/features/newtab/components/NewTab.svelte,frame/src/features/settings/components/sections/NewTabPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/domain/preferences/preferences.svelte.ts
+- read: frame/src/features/settings/lib/catalog.ts,docs/fork-ui-rules.md
+- steps:
+  1. Follow "trackers" everywhere: in NewTab.svelte showTrackers, the list of figures and the block of the figure; in preferences.svelte.ts "ui.newtab-trackers"; in NewTabPage.svelte and catalog.ts "ntp.trackers". Add "banners" with the preference "ui.newtab-banners" (default true), the settings entry "ntp.banners", the text m.ntp_banners_refused() and the value banners_today of blockerStats.
+  2. One call of blockerStats serves both figures; it is made when at least one of the two is on. In a private window neither is shown.
+  3. Same icon size and style; no layout jump when the number arrives.
+  4. Tests in the test file of the new tab page: shown with a number, hidden with the switch off.
+- accept: The figure shows the number and its switch hides it.
+- verify: pnpm --dir frame exec vitest run --project component src/features/newtab
+- note (2026-12-29, reynan-claude): added
 
 ### T-1470 · About page: remove the buttons Website, Help, GitHub, Discord and YouTube
 - status: open
 - owner: —
 - priority: P3 · difficulty: 1 · type: ux · area: modes
-- why: reynan, 2026-12-28: remove those YouTube, Discord, GitHub ... They lead to the original Zephium, not to this version.
-- summary: The five round buttons under the version on the About page go away. Logo, version and Windows line stay.
-- files: frame/src/features/settings/components/sections/AboutPage.svelte,frame/src/features/settings/components/about/AboutLinks.svelte,frame/src/features/settings/lib/links.ts
-- read: frame/src/features/search/lib/settings-index.ts,frame/src/features/settings/tests
+- milestone: T-1482
+- why: reynan, 2026-12-28: they lead to the original Zephium, not to this version.
+- summary: The five round buttons on the About page go away. Logo, version and Windows line stay.
+- files: frame/src/features/settings/components/sections/AboutPage.svelte,frame/src/features/settings/components/about/AboutLinks.svelte,frame/src/features/settings/lib/links.ts,frame/src/features/settings/tests/AboutPage.component.test.ts,frame/src/features/settings/tests/AboutLinksWindows.component.test.ts
+- read: frame/src/features/settings/tests/AboutLook.component.test.ts
 - steps:
-  1. AboutPage.svelte: remove <AboutLinks /> and its import.
-  2. Delete AboutLinks.svelte when nothing else uses it. In links.ts only WEBSITE stays, the update row still uses it.
-  3. Remove texts nobody uses any more from all 13 language files; adjust tests that expect the five buttons.
-  4. Close the gap so the space under the Windows line looks intended.
-  5. Upstream files: record in a Fork change finding that these stay deleted.
-  6. Keep the licence and the third-party notices the installer ships; only the buttons go.
-- accept: The About page shows logo, name, version and the Windows line, then directly 'Software'; no button leads to the original project's pages.
+  1. AboutPage.svelte: remove `<AboutLinks />` and its import. Keep the WEBSITE import (the update row uses it).
+  2. Delete components/about/AboutLinks.svelte and tests/AboutLinksWindows.component.test.ts.
+  3. lib/links.ts: keep only `export const WEBSITE = "https://zephium.app";`; remove the links list and its imports.
+  4. AboutPage.svelte CSS .hero: set padding-block to `18px 28px` so the space under the Windows line looks intended.
+  5. AboutPage.component.test.ts: replace the test 'the links open Zephium's own pages in a tab' by one asserting there is no navigation named 'Zephium on the web'. If AboutLook.component.test.ts fails on the removed buttons, remove only those expectations and add the file to the change.
+  6. Do not touch message files (another task removes unused texts) and do not touch the licence or third-party notices.
+- accept: The About page shows logo, name, version and the Windows line, then 'Software'.
+- verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AboutPage.component.test.ts src/features/settings/tests/AboutLook.component.test.ts
 - note (2026-12-28, reynan-claude): added
 
 ### T-1471 · Extensions: on Microsoft's Edge add-on store say that Zephium uses the Chrome Web Store
 - status: open
 - owner: —
-- priority: P3 · difficulty: 3 · type: ux · area: modes
+- priority: P3 · type: milestone · area: modes
+- milestone: T-1482
+- goal: An add-on page of the Edge store leads to the Chrome Web Store.
 - why: reynan, 2026-12-28: wanted Keepa, ended up on the Edge store and read 'Incompatible with your browser'.
 - summary: The Edge store shows 'Incompatible' for every extension, because Zephium installs only from the Chrome Web Store. Nothing tells the person that the same extension works from there.
-- read: frame/src/features/webext,docs/extensions-user-guide.md
 - fix: On an add-on page of the Edge store show the known 'Add to Zephium' place with 'Zephium installs from the Chrome Web Store' and a button that searches the name there. Never install from the Edge store.
-- steps:
-  1. Find out how the button on Chrome Web Store pages is shown and whether the same place can be used on microsoftedge.microsoft.com/addons.
-  2. Check why keepa.com and others send Zephium to the Edge store (probably the browser name Zephium reports); do not change that name only for this.
-  3. The button opens the Chrome Web Store search with the add-on's name.
 - accept: On the Keepa page of the Edge store one click leads to Keepa in the Chrome Web Store.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1546, T-1547
+
+### T-1546 · Work out the Chrome Web Store search for an Edge add-on page
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1471
+- why: reynan wanted Keepa, ended up on the Edge store and read 'Incompatible with your browser'.
+- summary: Zephium recognises an add-on page of Microsoft's store and knows what to search for in the Chrome Web Store.
+- files: frame/src/domain/extensions/store-listing.ts,frame/src/domain/extensions/extensions.svelte.ts,frame/src/domain/extensions/tests/store-listing.test.ts
+- read: frame/src/domain/extensions/store-listing.ts
+- steps:
+  1. store-listing.ts: export function edgeStoreSearchUrl(value: string, title: string): string | null. URL must be https, host exactly microsoftedge.microsoft.com, no user/password/port, path /addons/detail/<slug>/<32 letters a-p> (else null; also null without a slug and without a usable title).
+  2. Name: when title ends with " - Microsoft Edge Addons" use the part before it; else the slug with '-' replaced by space. Trim, cut to 100 characters; empty -> null.
+  3. Return "https://chromewebstore.google.com/search/" + encodeURIComponent(name).
+  4. extensions.svelte.ts: add edgeStoreSearchUrl to the existing export line from ./store-listing.
+  5. Tests: Keepa title, slug fallback, lookalike host, http, wrong path, long title.
+- accept: Function returns the search address only for real Edge add-on pages.
+- verify: pnpm --dir frame exec vitest run --project unit src/domain/extensions/tests/store-listing.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1547 · On an Edge add-on page show 'Find in Chrome Web Store' in the store button's place
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: ux · area: modes
+- milestone: T-1471
+- why: Nothing tells the person that the same extension works from the Chrome Web Store.
+- summary: Where 'Add to Zephium' normally appears, an Edge add-on page offers a button that searches the name in the Chrome Web Store. Nothing is installed from the Edge store.
+- depends: T-1546,T-1536
+- files: frame/src/features/address/components/AddressField.svelte,frame/src/features/webext/components/StoreInstallRail.svelte,frame/src/features/address/tests/AddressFieldEdgeStore.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/address/tests/AddressField.component.test.ts,frame/src/features/address/tests/AddressFieldHost.svelte
+- steps:
+  1. AddressField.svelte: edgeSearch = $derived(webext.isAvailable() && surface.currentPage() === null ? extensions.edgeStoreSearchUrl(activeUrl, tabs.activeTab()?.title ?? "") : null). In .store-slot add a last branch {:else if edgeSearch}: Button variant secondary size compact class w-full, title m.webext_edge_hint(), aria-description the same, text m.webext_edge_find(), onclick: id = tabs.activeId(); if id !== null tabs.navigate(id, edgeSearch).
+  2. StoreInstallRail.svelte: the same derived value and an {:else if edgeSearch} icon button (Search01Icon) in the existing slot, title and aria-label m.webext_edge_hint(), same onclick.
+  3. Do not change the user agent, engine or store-page.js (sites send to the Edge store because WebView2 calls itself Edge; leave that).
+  4. Component test: tab on https://microsoftedge.microsoft.com/addons/detail/keepa/<32 a-p> shows the button, click calls tabsNavigate with the search url; the field and slot rectangles equal those on a normal page.
+- accept: On the Keepa page of the Edge store one click leads to Keepa in the Chrome Web Store; nothing below the address field moves.
+- verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/AddressFieldEdgeStore.component.test.ts src/features/address/tests/AddressFieldLayout.component.test.ts
+- final: Component test setup and the no-movement rule need judgement.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1472 · Milestone: take the useful fixes of the official 2.0 branch
 - status: open
 - owner: —
 - priority: P2 · type: milestone · area: upstream-sync
+- milestone: T-1482
 - goal: About 50 single fixes of upstream/next are in this version, without its new interface.
 - why: reynan, 2026-12-28: check the official Zephium GitHub again for new commits and which can also be done here.
 - summary: The official main branch has nothing new. The 2.0 branch cannot be merged, its interface is rewritten, but it holds many small fixes in the parts both versions share. Looked at up to 77741dbd7 (2026-12-28): 1,277 commits, 221 read by three helpers, about 50 worth taking, 36 of them apply cleanly one after the other.
@@ -29364,114 +30041,559 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-1473 · Official fixes 1: downloads
 - status: open
 - owner: —
-- priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
+- priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
+- goal: The six fixes are in and downloads work as before, also with the booster.
 - why: A finished download must not fail because of a virus scanner or a backup program.
 - summary: Downloads survive a short lock by a virus scanner and folders of Google Drive or a backup program, no longer restart forever, keep names like .env, and warn for a file that is only called .exe.
-- read: crates/zephium-engine/src/host/download_files_windows.rs,crates/zephium-engine/src/host/downloads,crates/zephium-core/src/downloads.rs
-- steps:
-  1. Clean: 71a8565c4, f31c1ae40, dafbcc53e. By hand: 8076cd4a8 (after 71a8565c4), cba6fcada (before dafbcc53e), 8f79ffb68 (check against the download booster).
-  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
-  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
-  4. Live check: a normal, a large and a resumed download, one into a synced folder.
 - accept: The six fixes are in and downloads work as before, also with the booster.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1490, T-1491, T-1492, T-1493
+
+### T-1490 · Downloads 1: names like .env stay, a file only called .exe warns
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1473
+- why: A saved .env file lost its dot; a file named only .exe had no warning.
+- summary: Two fixes for file names of downloads.
+- files: crates/zephium-core/src/downloads.rs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: cba6fcada, dafbcc53e. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-core/src/downloads.rs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. cba6fcada touches one place the fork changed (about 17 lines): put it in by hand.
+- accept: The tests of both commits pass.
+- verify: cargo test -p zephium-core --lib --locked downloads
+- final: A conflict with changes of the fork is solved by hand.
+- note (2026-12-29, reynan-claude): added
+
+### T-1491 · Downloads 2: a short lock by a virus scanner does not break a finished download
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
+- milestone: T-1473
+- why: A virus scanner holds the finished file for a moment and the download fails.
+- summary: The folder is held during the transfer and the last rename is tried again.
+- files: crates/zephium-engine/src/host/download_files_windows.rs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: 71a8565c4, f31c1ae40. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-engine/src/host/download_files_windows.rs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+- accept: The tests of both commits pass.
+- verify: cargo test -p zephium-engine --lib --locked download_files
+- note (2026-12-29, reynan-claude): added
+
+### T-1492 · Downloads 3: folders of Google Drive or a backup program work
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
+- milestone: T-1473
+- why: A backup program links the same file, and Zephium threw the download away.
+- summary: A download with a second link by a backup program is kept.
+- depends: T-1491
+- files: crates/zephium-engine/src/host/download_files_windows.rs
+- read: docs/security-model.md
+- steps:
+  1. For each of these commits in this order: 8076cd4a8. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-engine/src/host/download_files_windows.rs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. This commit was made between 71a8565c4 and f31c1ae40, so one place conflicts: put it in by hand and keep all checks against foreign files.
+- accept: The tests of the commit pass; a file with a second link made before the download is still refused.
+- verify: cargo test -p zephium-engine --lib --locked download_files
+- final: File safety checks in one place with a conflict.
+- note (2026-12-29, reynan-claude): added
+
+### T-1493 · Downloads 4: a download that only starts again comes to an end
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
+- milestone: T-1473
+- why: Some servers restart a download forever.
+- summary: After a few starts without progress the download ends with an error.
+- files: crates/zephium-engine/src/host/downloads.rs,crates/zephium-engine/src/host/downloads/platform_windows.rs
+- read: crates/zephium-download-booster/src/lib.rs
+- steps:
+  1. For each of these commits in this order: 8f79ffb68. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-engine/src/host/downloads.rs crates/zephium-engine/src/host/downloads/platform_windows.rs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. Two places conflict. Check the download booster: a boosted download that falls back to the normal way must not count as a restart; add a test for that.
+- accept: Tests: ends after the limit; the booster fallback is not counted; progress resets the count.
+- verify: cargo test -p zephium-engine --lib --locked downloads
+- final: Touches the booster of the fork, needs judgement.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1474 · Official fixes 2: address bar, sign-in boxes, search in page, link address
 - status: open
 - owner: —
-- priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
+- priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
+- goal: Each case above behaves as described in the installed app.
 - why: Small faults of everyday browsing.
 - summary: localhost opens without https, a file path is not sent to the search engine, a very long address no longer stops saving the open tabs, find shows the right number, more than 64 own shortcuts are kept, pointing at a link shows where it leads.
-- read: crates/zephium-core/src/navigation.rs,crates/zephium-core/src/http_auth.rs,crates/zephium-engine/src/platform/windows/find.rs,crates/zephium-store/src/actor.rs
-- steps:
-  1. Clean, in this order: 85c321eeb, c14ed8945, 51631a593, 2792cba11, 303b7c818, bf0a451db, c69538521, d66d29f3e. By hand: e72accf5e (one line, status bar on) and from ca9b252b0 only the password question of the person's own proxy.
-  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
-  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
-  4. Search fork tests that expect https for localhost.
 - accept: Each case above behaves as described in the installed app.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1494, T-1495, T-1496, T-1497
+
+### T-1494 · Address bar: localhost without https, file paths are not searched
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
+- milestone: T-1474
+- why: Typing localhost:3000 or a file path did the wrong thing.
+- summary: Four small fixes in the reading of typed addresses.
+- files: crates/zephium-core/src/navigation.rs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: c14ed8945, 51631a593, 2792cba11, 303b7c818. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-core/src/navigation.rs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. Search the tests of the fork that expect https for localhost (git grep -n localhost -- crates desktop) and change only the ones the new rule makes wrong; name them in the note.
+- accept: localhost and 127.0.0.1 open with http; C:\ and \\server paths are never sent to the search engine.
+- verify: cargo test -p zephium-core --lib --locked navigation
+- note (2026-12-29, reynan-claude): added
+
+### T-1495 · Four small ones: long addresses, sign-in box, search in page, own shortcuts
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
+- milestone: T-1474
+- why: Small faults of everyday browsing.
+- summary: A very long address no longer stops saving the open tabs, find shows the right number, more than 64 own shortcuts are kept.
+- files: crates/zephium-store/src/actor.rs,crates/zephium-store/src/actor/tests.rs,crates/zephium-core/src/http_auth.rs,crates/zephium-engine/src/platform/windows/find.rs,crates/zephium-core/src/commands.rs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: 85c321eeb, bf0a451db, c69538521, d66d29f3e. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: the ones the commit touches, out of the files of this task. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+- accept: The tests of the four commits pass.
+- verify: cargo test -p zephium-core -p zephium-store --lib --locked && cargo test -p zephium-engine --lib --locked find
+- note (2026-12-29, reynan-claude): added
+
+### T-1496 · Pointing at a link shows where it leads; the browser engine is let go after cleaning up
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
+- milestone: T-1474
+- why: The address of a link was not visible before a click.
+- summary: Turns on the engine's own small address line and takes one fix for cleaning up profiles.
+- files: crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/profiles.rs,crates/zephium-core/src/webview2_runtime.rs
+- read: docs/fork-ui-rules.md
+- steps:
+  1. For each of these commits in this order: e72accf5e, ad2dc0c1c. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-engine/src/host/construction.rs crates/zephium-engine/src/host/profiles.rs crates/zephium-core/src/webview2_runtime.rs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. e72accf5e is one setting (status bar on): put it in by hand. It must stay off in Mail, Calendar, Work and private helper pages if those are made in the same place.
+- accept: The setting is on for normal pages; the tests of ad2dc0c1c pass.
+- verify: cargo test -p zephium-core --lib --locked webview2_runtime && cargo clippy -p zephium-engine --all-targets --locked -- -D warnings
+- note (2026-12-29, reynan-claude): added
+
+### T-1497 · A proxy that asks for a name and password shows the question
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: chore · area: upstream-sync
+- milestone: T-1474
+- why: With such a proxy pages failed without a word.
+- summary: The sign-in box appears and names the proxy.
+- depends: T-1496
+- files: crates/zephium-engine/src/host/construction.rs,crates/zephium-engine/src/host/http_auth.rs,crates/zephium-engine/src/network.rs
+- read: docs/security-model.md
+- steps:
+  1. Read git show ca9b252b0 -- crates/zephium-engine/src/host/construction.rs crates/zephium-engine/src/host/http_auth.rs crates/zephium-engine/src/network.rs docs/security-model.md. Take only the part for the question of a proxy on a page: native_challenge gets the profile, network::is_proxy says whether the asking address is the proxy the person set.
+  2. Leave out the rest of the commit (updates, lists, account, voice, extension sockets).
+  3. Tests: the address of the own proxy counts as proxy; the same host with another port and any website do not.
+- accept: The box says that the proxy asks; a website can never pose as the proxy.
+- verify: cargo test -p zephium-engine --lib --locked http_auth
+- final: Sign-in boxes are a safety matter; only a part of a big commit.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1475 · Official fixes 3: ad blocker, small ones and less memory
 - status: open
 - owner: —
-- priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
+- priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
+- goal: Seed check passes, YouTube and five usual websites work, memory is not higher than before.
 - why: Less memory and block rules that work as their authors meant.
 - summary: The ad blocker needs less memory and five kinds of rules work correctly, one of them for YouTube.
-- read: docs/adblock.md,vendor/adblock/FORK.toml,crates/zephium-blocker/src
-- steps:
-  1. Clean: 8e531391f (vendor/adblock, follow FORK.toml), f9c2a7647, e5d873b80, def5ce8fd, a38015115, 288b35cfb.
-  2. 6a3184758 last: list updates in a helper process; needs a start argument in desktop/src/main.rs. Leave it out when it gets big.
-  3. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
-  4. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
-  5. Renew compile-report.json and run cargo xtask check-blocker-seed; measure memory before and after.
 - accept: Seed check passes, YouTube and five usual websites work, memory is not higher than before.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1498, T-1499, T-1500
+
+### T-1498 · Five kinds of block rules work as meant, one for YouTube
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
+- milestone: T-1475
+- why: Some rules did nothing or too much.
+- summary: Five small fixes in the page scripts of the ad blocker.
+- files: crates/zephium-blocker/src/scriptlets/json-prune-fetch-response.js,crates/zephium-blocker/src/scriptlets/json-prune-xhr-response.js,crates/zephium-blocker/src/scriptlets/no-xhr-if.js,crates/zephium-blocker/src/scriptlets/constant.js,crates/zephium-blocker/src/scriptlets/zephium-player-marker.js,scripts/blocker-scriptlets/library.test.mjs
+- read: docs/adblock.md
+- steps:
+  1. For each of these commits in this order: f9c2a7647, e5d873b80, def5ce8fd, a38015115, 288b35cfb. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-blocker/src/scriptlets scripts/blocker-scriptlets/library.test.mjs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. Leave docs/adblock.md of 288b35cfb out here; name its text in the note.
+- accept: The page script tests pass.
+- verify: node --test scripts/blocker-scriptlets/library.test.mjs && cargo test -p zephium-blocker --lib --locked scriptlets
+- note (2026-12-29, reynan-claude): added
+
+### T-1499 · The ad blocker needs less memory for its patterns
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1475
+- why: Each prepared pattern was kept twice.
+- summary: One change in the reviewed copy of the block engine.
+- files: vendor/adblock/FORK.toml,vendor/adblock/UPSTREAM.md,vendor/adblock/src/regex_manager.rs
+- read: vendor/adblock/REBASE.md
+- steps:
+  1. For each of these commits in this order: 8e531391f. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: vendor/adblock. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. Follow vendor/adblock/REBASE.md for the entries in FORK.toml and UPSTREAM.md.
+- accept: The fork check and the own tests of the copy pass.
+- verify: cargo xtask check-blocker-security-fork && cargo test --manifest-path vendor/adblock/Cargo.toml --locked --lib regex_manager
+- final: A conflict with changes of the fork is solved by hand.
+- note (2026-12-29, reynan-claude): added
+
+### T-1500 · New block lists are prepared in a helper process that gives its memory back
+- status: open
+- owner: —
+- priority: P3 · difficulty: 4 · type: chore · area: upstream-sync
+- milestone: T-1475
+- why: Preparing the lists leaves a few hundred MB in the browser process.
+- summary: A second short start of the program prepares the lists and ends.
+- depends: T-1498,T-1502
+- files: crates/zephium-blocker/src/cache.rs,crates/zephium-blocker/src/lib.rs,crates/zephium-blocker/src/worker.rs,crates/zephium-blocker-service/src/lib.rs,desktop/src/main.rs
+- read: docs/adblock.md,docs/security-model.md
+- steps:
+  1. First measure: memory of the main process before and after a list update in the development app. When the update leaves less than 80 MB behind, stop here and close the task as not needed, with the numbers.
+  2. Then read git show 6a3184758 and take cache.rs, lib.rs and worker.rs from it (they apply).
+  3. The official version starts it from its new shell; here desktop/src/main.rs checks the first start argument before anything else (before the single-instance check, no window, no profile, no log lines with addresses) and calls the compile function.
+  4. When the helper fails or takes longer than the limit, the lists are prepared in the browser as today; one log line says which way was used.
+  5. Tests: result of both ways is the same; helper missing, killed and with a broken answer falls back.
+- accept: Lists are updated as before, the helper ends, and the memory after an update is lower than before; otherwise the task is closed with numbers.
+- verify: cargo test -p zephium-blocker -p zephium-blocker-service --lib --locked
+- final: A new start path of the program, with a measurement that decides.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1476 · Official fixes 4: ad blocker understands many more rules
 - status: open
 - owner: —
-- priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
+- priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
+- goal: More rules are counted as working in compile-report.json and none of the 15 websites breaks.
 - why: The lists hold thousands of rules Zephium skips today.
 - summary: Rules against pop-ups and anti-adblock scripts, and rules written for all countries of a site such as google.*, take effect.
-- read: docs/adblock.md,crates/zephium-blocker/src/scriptlets.rs,crates/zephium-blocker/src/cosmetics.rs
-- steps:
-  1. bb54d3a37 (applies, test library by hand), then 4fbcae569 (cosmetics.rs by hand, new dependency psl: check licence and cargo deny, raise the cache versions).
-  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
-  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
-  4. These rules put code into pages: try sign-in, shop, video and bank start pages on about 15 websites.
 - accept: More rules are counted as working in compile-report.json and none of the 15 websites breaks.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1501, T-1502, T-1503
+
+### T-1501 · Many more rules 1: rules against pop-ups and anti-adblock scripts
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
+- milestone: T-1476
+- why: The lists hold thousands of rules Zephium skips today.
+- summary: Takes the new page scripts of the official version.
+- files: crates/zephium-blocker/src/cosmetics.rs,crates/zephium-blocker/src/cosmetics/coverage.rs,crates/zephium-blocker/src/cosmetics/coverage.txt,crates/zephium-blocker/src/scriptlets.rs,crates/zephium-blocker/src/scriptlets/,scripts/blocker-scriptlets/library.test.mjs
+- read: docs/adblock.md,docs/security-model.md
+- steps:
+  1. For each of these commits in this order: bb54d3a37. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-blocker/src scripts/blocker-scriptlets. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. The test file library.test.mjs conflicts because of the fixes before: merge by hand and keep all tests.
+  5. Read every new script once: no network, no storage of page data, no channel to Zephium.
+- accept: The script tests pass and the coverage list says how many rules work now.
+- verify: node --test scripts/blocker-scriptlets/library.test.mjs && cargo test -p zephium-blocker --lib --locked
+- final: Scripts that run in every page need a careful reader.
+- depends: T-1498
+- note (2026-12-29, reynan-claude): added
+
+### T-1502 · Many more rules 2: rules for all countries of a website, such as google.*
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
+- milestone: T-1476
+- why: Rules with .* at the end did nothing.
+- summary: Rules match a site name with every real country ending, and never a foreign site.
+- depends: T-1501,T-1484
+- files: crates/zephium-blocker/src/cache.rs,crates/zephium-blocker/src/cosmetics.rs,crates/zephium-blocker/Cargo.toml,crates/zephium-blocker/tests/release_seed_cache.rs,crates/zephium-blocker/fuzz/Cargo.lock,Cargo.lock
+- read: docs/adblock.md
+- steps:
+  1. For each of these commits in this order: 4fbcae569. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-blocker. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. cosmetics.rs conflicts: by hand.
+  5. The commit needs the crate psl. Four crates of the workspace use it already (psl = "=2.1.220"): take exactly that version, and in Cargo.lock change only the entry of zephium-blocker.
+  6. Raise the version numbers of the stored lists as the commit does, so old files are made anew.
+- accept: google.* matches google.de and google.co.uk, not google.evil.com; cargo deny passes.
+- verify: cargo test -p zephium-blocker --locked && cargo deny check
+- final: Matching rules, a new dependency and stored data in one.
+- note (2026-12-29, reynan-claude): added
+
+### T-1503 · Many more rules 3: renew the report of the built-in lists
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1476
+- why: The report must fit the rules that work now.
+- summary: Makes compile-report.json new and brings the guide up to date.
+- depends: T-1502
+- files: assets/blocker-seed/v1/compile-report.json,assets/blocker-seed/v1/release-seed.json,docs/adblock.md
+- read: xtask/src/blocker_seed.rs,.github/RELEASE.md
+- steps:
+  1. Run cargo xtask check-blocker-seed. When it reports a difference, follow "official list maintenance" in docs/adblock.md with the list files that are already in assets/blocker-seed/v1 (no new download), never by hand.
+  2. Add the text of 288b35cfb and of the new rules to docs/adblock.md.
+  3. Write the number of working rules before and after into the note.
+- accept: The seed check passes and more rules count as working than before.
+- verify: cargo xtask check-blocker-seed
+- final: A conflict with changes of the fork is solved by hand.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1477 · Official fixes 5: sleeping tabs, extension windows, media, safety checks
 - status: open
 - owner: —
-- priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
+- priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
+- goal: Sleeping tabs stay asleep, password manager windows work as before.
 - why: Hidden tabs that stay awake cost memory and battery; an extension must not be able to close Zephium.
 - summary: Woken hidden tabs can sleep again, an extension that closes its window no longer closes Zephium, the player follows picture-in-picture.
-- read: crates/zephium-engine/src/host/stages.rs,crates/zephium-engine/src/host/media.rs,crates/zephium-webext/src/windows
-- steps:
-  1. Clean: aa7dfbca1, ad2dc0c1c, 6c6a1962f, 913566731, 224fb851c. By hand: d7316cd99 (over the fork's popout code), 988b357b9, 85f83b34b, d761c3568.
-  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
-  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
-  4. Live check: tabs sleep and wake, Bitwarden and NordVPN windows and the passkey page, video in picture-in-picture.
 - accept: Sleeping tabs stay asleep, password manager windows work as before.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1504, T-1505, T-1506, T-1507
+
+### T-1504 · Woken hidden tabs sleep again, and two safety checks before a page loads
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1477
+- why: Hidden tabs that stay awake cost memory and battery.
+- summary: Three small fixes in the Windows page code.
+- files: crates/zephium-engine/src/host/discard.rs,crates/zephium-engine/src/host/stages.rs,crates/zephium-engine/src/platform/windows/mod.rs,docs/security-model.md
+- read: docs/security-model.md
+- steps:
+  1. For each of these commits in this order: aa7dfbca1, 6c6a1962f, d761c3568. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-engine/src/host/discard.rs crates/zephium-engine/src/host/stages.rs crates/zephium-engine/src/platform/windows/mod.rs docs/security-model.md. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. d761c3568 conflicts in one place: by hand. It stops a page when the buttons Save and Print of the PDF bar cannot be hidden; check that the PDF view of the fork hides the same buttons, else leave d761c3568 out.
+- accept: The tests of the commits pass; PDF files still open.
+- verify: cargo test -p zephium-engine --lib --locked stages && cargo clippy -p zephium-engine --all-targets --locked -- -D warnings
+- final: A conflict with changes of the fork is solved by hand.
+- note (2026-12-29, reynan-claude): added
+
+### T-1505 · Extension packages: two stricter checks
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: upstream-sync
+- milestone: T-1477
+- why: A broken extension package must be refused early.
+- summary: Two small fixes in reading extension files and permissions.
+- files: crates/zephium-webext/src/archive.rs,crates/zephium-webext/src/manifest.rs,crates/zephium-webext/src/permissions.rs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: 913566731, 224fb851c. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-webext/src. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+- accept: The tests of both commits pass.
+- verify: cargo test -p zephium-webext --lib --locked
+- note (2026-12-29, reynan-claude): added
+
+### T-1506 · An extension that closes its window no longer closes Zephium
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
+- milestone: T-1477
+- why: chrome.windows.remove could end the whole browser.
+- summary: The call closes only the window of the extension.
+- files: crates/zephium-engine/src/host/scripts.rs,crates/zephium-engine/src/host/webext_windows.rs,crates/zephium-engine/src/host/webext_windows_qualification.rs,crates/zephium-webext/src/windows.rs,crates/zephium-webext/src/windows/window-remove.js,crates/zephium-webext/src/windows/window-remove.test.mjs
+- read: docs/security-model.md
+- steps:
+  1. For each of these commits in this order: d7316cd99. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-engine/src/host/scripts.rs crates/zephium-engine/src/host/webext_windows.rs crates/zephium-engine/src/host/webext_windows_qualification.rs crates/zephium-webext/src. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. Three places conflict with the fork's own code for extension windows and the passkey page: read dossier search "Fork change" for extension pop-up windows first.
+  5. The fork may already answer this call in its own way: then keep the fork's way and take only the missing case.
+- accept: Tests: closing the own window, a foreign window, the main window; Bitwarden's unlock window and the passkey page close as before.
+- verify: cargo test -p zephium-webext -p zephium-engine --lib --locked window && node --test crates/zephium-webext/src/windows/window-remove.test.mjs
+- final: Password manager and passkey windows depend on it.
+- note (2026-12-29, reynan-claude): added
+
+### T-1507 · The player follows the video in picture-in-picture and after a page change
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1477
+- why: The media control lost the video.
+- summary: Two fixes for the media control.
+- files: crates/zephium-engine/src/host/media.rs,crates/zephium-core/src/media.rs,scripts/test-automatic-pip.mjs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: 988b357b9, 85f83b34b. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-engine/src/host/media.rs crates/zephium-core/src/media.rs scripts/test-automatic-pip.mjs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. Both conflict in one small place each: by hand.
+- accept: The tests of both commits pass.
+- verify: cargo test -p zephium-core -p zephium-engine --lib --locked media
+- final: A conflict with changes of the fork is solved by hand.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1478 · Official fixes 6: import from other browsers
 - status: open
 - owner: —
-- priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
+- priority: P3 · type: milestone · area: upstream-sync
 - milestone: T-1472
+- goal: Import with the other browser open and closed gives the same bookmarks.
 - why: Import must not silently bring old or half-written data.
 - summary: Import from Chrome, Edge and Arc brings the current bookmarks, keeps duplicates, and says when the other browser locks them.
-- read: crates/zephium-import/src,crates/zephium-store/src/hub/bookmarks.rs,desktop/src/browser_import.rs
-- steps:
-  1. Clean: 77eb9e1eb, 59b57294c, b81f5197b, 1de3cd390, 8a5a0d525, 0bd9ce368. By hand: 511c946fc. 1de3cd390 needs a new message in 13 languages.
-  2. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
-  3. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
 - accept: Import with the other browser open and closed gives the same bookmarks.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1508, T-1509
+
+### T-1508 · Import: current bookmarks, never old or half-written ones
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1478
+- why: Import must not silently bring old data.
+- summary: Six fixes for reading Chrome, Edge and Arc.
+- files: crates/zephium-import/src/snapshot.rs,crates/zephium-import/src/chromium.rs,crates/zephium-import/src/arc.rs,crates/zephium-import/src/lib.rs,crates/zephium-import/Cargo.toml,Cargo.lock
+- read: desktop/src/browser_import.rs
+- steps:
+  1. For each of these commits in this order: 77eb9e1eb, 59b57294c, b81f5197b, 1de3cd390, 8a5a0d525, 0bd9ce368. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-import (without src/tabs.rs, which this version does not have). The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. Change Cargo.lock only for what 59b57294c needs.
+  5. 1de3cd390 says when the other browser locks its bookmarks: this version already has the case "locked" in desktop/src/browser_import.rs with a text; use it, no new text.
+- accept: The tests of the commits pass; a locked file gives the known message.
+- verify: cargo test -p zephium-import --lib --locked
+- final: A conflict with changes of the fork is solved by hand.
+- note (2026-12-29, reynan-claude): added
+
+### T-1509 · Import: bookmarks that are there twice stay twice
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1478
+- why: The second one was dropped.
+- summary: An import keeps the same link in two folders.
+- files: crates/zephium-store/src/hub/bookmarks.rs
+- read: crates/zephium-store/src/hub/mod.rs
+- steps:
+  1. For each of these commits in this order: 511c946fc. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-store/src/hub/bookmarks.rs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. One place conflicts: by hand.
+- accept: Test: the same link in two folders is there twice after an import; a second import adds nothing.
+- verify: cargo test -p zephium-store --lib --locked bookmarks
+- final: A conflict with changes of the fork is solved by hand.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1479 · Official fixes 7: AI page restyle, Notes, Work quotes, faster start
 - status: open
 - owner: —
-- priority: P3 · difficulty: 3 · type: chore · area: upstream-sync
+- priority: P3 · type: milestone · area: upstream-sync
 - milestone: T-1472
+- goal: The fixes are in; an existing profile opens unchanged.
 - why: Many small ones in one go.
 - summary: The AI cannot hide a whole page when it restyles it, Notes links with .MD and embedded notes count, Work accepts true quotes with other quotation marks, a new profile is made faster.
-- read: crates/zephium-page-assist/src/guard.rs,crates/zephium-notes/src,crates/zephium-store/src/migrations.rs,crates/zephium-app/src/work_lead/value_sources.rs
-- steps:
-  1. Clean: 169c79fc2, c88e4aefd, 13f0f07aa, 6172b2373, 9f4e08c57, ae9849203. By hand: f97440d3a, only contains_value from 24be949a8 and 3ef544950, 8ada3b2b3.
-  2. 21b72a9ec touches database code: only with a test that old profiles open, also with the fork's own database list; else leave it out.
-  3. Per commit only the files this version has: git diff <hash>^ <hash> -- <files> | git apply; write the hash into the commit message.
-  4. Check that the fault is still there before changing a file with fork changes; bring the tests of the commit along.
 - accept: The fixes are in; an existing profile opens unchanged.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1510, T-1511, T-1512, T-1513, T-1514
+
+### T-1510 · The AI cannot hide a whole page or make text unreadable when it restyles it
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: upstream-sync
+- milestone: T-1479
+- why: A wrong style could make a page empty.
+- summary: Three small fixes in the check of AI styles and page text.
+- files: crates/zephium-page-assist/src/text.rs,crates/zephium-page-assist/src/guard.rs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: 169c79fc2, c88e4aefd, 13f0f07aa. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-page-assist/src. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+- accept: The tests of the three commits pass.
+- verify: cargo test -p zephium-page-assist --lib --locked
+- note (2026-12-29, reynan-claude): added
+
+### T-1511 · Notes: links with .MD, embedded notes and odd file names
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: upstream-sync
+- milestone: T-1479
+- why: Some links between notes did not count.
+- summary: Three small fixes in Notes and one for time values.
+- files: crates/zephium-notes/src/markdown.rs,crates/zephium-notes/src/names.rs,crates/zephium-core/src/time.rs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: 6172b2373, f97440d3a, 9f4e08c57, ae9849203. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: the ones the commit touches, out of the files of this task. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. f97440d3a conflicts in one place of about 13 lines: by hand.
+- accept: The tests of the four commits pass.
+- verify: cargo test -p zephium-notes --lib --locked && cargo test -p zephium-core --lib --locked time
+- note (2026-12-29, reynan-claude): added
+
+### T-1512 · Work accepts true quotes with other quotation marks
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1479
+- why: A right answer was refused because of curly quotation marks or spaces.
+- summary: The check of a quote ignores the form of quotation marks, dashes and spaces.
+- files: crates/zephium-app/src/work_lead/value_sources.rs
+- read: docs/work.md
+- steps:
+  1. Read git show 24be949a8 and git show 3ef544950, both only for crates/zephium-app/src/work_lead/value_sources.rs. Take over only the function contains_value and its tests, in the form after 3ef544950.
+  2. Nothing else of the two commits.
+- accept: Tests: curly and straight marks match, a changed number or word never does.
+- verify: cargo test -p zephium-app --lib --locked value_sources
+- final: A conflict with changes of the fork is solved by hand.
+- note (2026-12-29, reynan-claude): added
+
+### T-1513 · A profile gives back memory after it was opened
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
+- milestone: T-1479
+- why: Pages read while opening stay in memory.
+- summary: One small change after opening the database.
+- files: crates/zephium-store/src/hub/filesystem.rs,crates/zephium-store/src/hub/mod.rs
+- read: docs/architecture.md
+- steps:
+  1. For each of these commits in this order: 8ada3b2b3. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-store/src/hub. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+- accept: An existing profile opens unchanged; the tests of the crate pass.
+- verify: cargo test -p zephium-store --lib --locked hub
+- final: A conflict with changes of the fork is solved by hand.
+- depends: T-1509
+- note (2026-12-29, reynan-claude): added
+
+### T-1514 · A new profile is made faster and in one step
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: chore · area: upstream-sync
+- milestone: T-1479
+- why: A stop in the middle could leave half a database.
+- summary: All tables of an empty database are made in one step.
+- files: crates/zephium-store/src/migrations.rs
+- read: crates/zephium-store/src/hub/mod.rs
+- steps:
+  1. For each of these commits in this order: 21b72a9ec. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-store/src/migrations.rs. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
+  2. Read each commit first (git show <hash>). When the fault it fixes is not in this version, leave that commit out and write so in the note.
+  3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
+  4. One place conflicts: by hand.
+  5. The fork has its own list of database steps next to the official one: add a test that an empty database, a database of the last version and one of the first fork version all end in the same form.
+  6. When that test cannot be made to pass without changing old steps, leave the commit out and close the task with the reason.
+- accept: The three starting points give the same tables, or the task is closed with the reason.
+- verify: cargo test -p zephium-store --lib --locked migrations
+- final: Database code; a mistake can lose data.
+- note (2026-12-29, reynan-claude): added
 
 ### T-1480 · Official fixes 8: the newest Claude models with an own API key refuse a forced tool
 - status: open
@@ -29480,6 +30602,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1472
 - why: Whoever uses Claude with an API key may get an error; the way through the Claude Code app is not affected.
 - summary: With an own Anthropic key, Work forces the model to use a tool. Anthropic's newest models refuse that with an error.
+- final: Request forms of several Claude models; a mistake breaks Work with an own key.
 - read: crates/zephium-agentic/src/provider_transport/lead/anthropic.rs,crates/zephium-agentic/src/provider_transport/decision/model.rs,crates/zephium-agentic/src/agent_provider/model_client.rs
 - problem: lead/anthropic.rs sends tool_choice any or tool. Anthropic's documentation: a 400 error on Claude Opus 5.5, Sonnet 5.5 and Fable 5.1 or newer. Not tried live here.
 - steps:
@@ -29491,24 +30614,149 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 ### T-1481 · Extensions: 'Hide' in the icon menu, without switching the extension off
 - status: open
 - owner: —
-- priority: P2 · difficulty: 3 · type: feature · area: modes
+- priority: P2 · type: milestone · area: modes
+- milestone: T-1482
+- goal: An extension icon can be hidden without switching the extension off.
 - why: reynan, 2026-12-28: maybe add 'hide' to hide the extension without disabling it?
 - summary: The icon row in the sidebar shows every extension that is switched on. The right-click menu gets 'Hide': the icon goes away, the extension keeps working. The pin in that menu goes, because it has no visible effect on this row.
-- files: frame/src/features/extensions/components/PinnedExtensions.svelte,frame/src/features/extensions/components/ExtensionActions.svelte,frame/src/features/extensions/lib/button-menu.ts,frame/src/features/webext/components/ExtensionRow.svelte,frame/src/domain/webext/webext.svelte.ts
-- read: docs/fork-ui-rules.md,frame/src/features/extensions/tests,crates/zephium-ipc/src/lib.rs
 - problem: Since DEC-044 PinnedExtensions.svelte lists every enabled extension and ignores 'pinned'. The menu still offers Pin/Unpin (at most 3), which only changes the list in the site menu (DEC-099), so it looks broken in this row.
 - fix: A saved 'hidden' mark for each extension, off by default, instead of the pin. Row: enabled and not hidden. Site menu: the hidden ones, so they stay one click away.
-- steps:
-  1. Store the mark so it survives a restart and an update of the extension; a removed extension loses it.
-  2. Menu of the icon: an eye symbol with the hover name 'Hide from sidebar' in the place of the pin; after a click a short notice 'Hidden. Show it again in Manage extensions' with Undo.
-  3. Site menu, Extensions: lists the hidden ones, their menu offers 'Show in sidebar'. The limit of 3 goes.
-  4. Manage extensions: one switch 'Show in sidebar' for each extension.
-  5. A hidden extension keeps its keyboard shortcut and its pop-up; check where that pop-up opens without the icon. A badge number of a hidden extension is not shown anywhere: say so in the help text.
-  6. An extension that needs the person (new access, error) is still announced.
-  7. The native menu (Mac) keeps its entries as they are.
-  8. Texts in 13 languages, tests for row, menu and site menu.
 - accept: Hide removes the Keepa icon, its price graph still shows on Amazon, after a restart it is still hidden, and it can be shown again in two places.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): split into T-1528, T-1529, T-1530, T-1531, T-1532
+
+### T-1528 · Extensions: save a 'hidden' mark for each extension
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1481
+- why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
+- summary: The program remembers which extensions are hidden, also after restarts and updates.
+- depends: T-1519
+- files: desktop/src/webext/mod.rs,desktop/src/webext/imp/mod.rs,desktop/src/webext/imp/install.rs,desktop/src/webext/imp/updates.rs,desktop/src/lib.rs,frame/src/shared/ipc/bindings.ts,frame/src/domain/webext/tests/refresh.svelte.test.ts,frame/src/features/extensions/tests/PinnedUseHere.component.test.ts,frame/src/features/settings/tests/PasswordManagerCard.component.test.ts,frame/src/features/webext/tests/ExtensionRow.component.test.ts,frame/src/features/webext/tests/WebExtensionManager.component.test.ts
+- read: desktop/src/webext/mod.rs
+- steps:
+  1. Copy the way `pinned` works, without removing anything of `pinned`. desktop/src/webext/mod.rs: add `#[serde(default)] hidden: bool,` to struct Entry (doc: 'Its icon is not shown in the sidebar') and `hidden: bool,` to WebExtensionView.
+  2. imp/mod.rs: add `hidden: entry.hidden,` where WebExtensionView is built; add `hidden: false,` to the test fixture `installed()`; add variant `Hidden { id: String, hidden: bool }` to RegistryMutation, include it in the id match, and handle it like Pinned (set the flag, `return extensions.save_existing(profile, &registry).map(|()| false);`); add `set_hidden` like `set_pinned`.
+  3. imp/install.rs: `hidden: existing.is_some_and(|entry| entry.hidden),`. imp/updates.rs: `hidden: entry.hidden,` next to `pinned: entry.pinned`.
+  4. mod.rs: add command `web_extension_set_hidden(caller, shell, extensions, id, hidden)` as an exact copy of web_extension_set_pinned (own authorize name, calls imp::set_hidden). Register it in desktop/src/lib.rs right after `webext::web_extension_set_pinned,`.
+  5. Regenerate bindings: cargo test -p zephium-desktop --locked export_typescript_bindings.
+  6. In the listed frame test files add `hidden: false` to each full extension object (search for `sideloaded`).
+- accept: web_extension_set_hidden exists, the list carries `hidden`; removal drops it because the whole entry goes.
+- verify: cargo test -p zephium-desktop --lib --locked webext && pnpm --dir frame exec vitest run --project component src/features/webext/tests/ExtensionRow.component.test.ts src/features/extensions/tests/PinnedUseHere.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1529 · A short notice can offer Undo
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1481
+- why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
+- summary: The small message at the bottom of the sidebar can carry an Undo button.
+- files: frame/src/session/notice.svelte.ts,frame/src/features/sidebar/components/SidebarNotice.svelte,frame/src/features/dock/components/NoticePip.svelte,frame/src/features/sidebar/tests/SidebarNoticeUndo.component.test.ts
+- read: docs/fork-ui-rules.md
+- steps:
+  1. notice.svelte.ts: add "extension" to NoticeKind; add to Notice an optional `undo?: { label: string; run: () => void }`; `show(text, kind = "link", undo?)` stores it.
+  2. SidebarNotice.svelte: GLYPHS gets `extension: ViewOffSlashIcon` (from @hugeicons/core-free-icons). When current.undo: linger 6000 ms instead of 1800, the .text wraps (white-space normal), and after it render `<button type="button" class="undo">{current.undo.label}</button>` that calls current.undo.run() then notices.dismiss(current.id). Style it as a small text button with a focus ring; flex none.
+  3. NoticePip.svelte: add the same `extension` glyph to its GLYPHS; nothing else.
+  4. New test: show("x", "extension", {label: "Undo", run}) renders the button, clicking calls run once and removes the notice; show("y") without undo renders no button.
+- accept: A notice with Undo stays long enough to click and runs the action once.
+- verify: pnpm --dir frame exec vitest run --project component src/features/sidebar/tests/SidebarNoticeUndo.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1530 · Extensions: 'Hide' in the icon menu and the sidebar row honours it
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1481
+- why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
+- summary: Right click on an extension icon offers Hide; the icon goes away, the extension keeps working, Undo brings it back.
+- depends: T-1528,T-1529,T-1515
+- files: frame/src/domain/webext/webext.svelte.ts,frame/src/features/extensions/lib/button-menu.ts,frame/src/features/extensions/components/PinnedExtensions.svelte,frame/src/features/extensions/tests/ExtensionButtonMenu.component.test.ts,frame/src/features/extensions/tests/PinnedExtensions.component.test.ts
+- read: frame/src/features/extensions/tests/MacExtensionButtonMenu.component.test.ts,frame/src/features/extensions/tests/PinnedUseHere.component.test.ts,frame/src/session/notice.svelte.ts
+- steps:
+  1. webext.svelte.ts: add `setHidden(id: string, hidden: boolean)` written like setPinned (optimistic map, commands.webExtensionSetHidden, on error set failure and refresh), without any limit. Leave setPinned, MAX_PINNED and both pin migrations untouched (the Mac menu still uses them).
+  2. PinnedExtensions.svelte: the filter becomes `extension.enabled && !extension.hidden`. Update the comment above the markup.
+  3. button-menu.ts: add a local type `Choice = ExtensionButtonChoice | "hide" | "show"`. In buttonMenuEntries the first entry: when IS_MAC keep the pin/unpin entry exactly as now; otherwise `{ kind: "item", choice: extension.hidden ? "show" : "hide", label: extension.hidden ? m.webext_show() : m.webext_hide(), enabled: true }` (widen the entry type locally; openButtonMenu passes only Mac entries to native, so cast there is safe).
+  4. buttonMenu(): cases "hide" and "show" push to `actions` with ViewOffSlashIcon / ViewIcon.
+  5. actOnButtonChoice accepts Choice: "show" -> webext.setHidden(extension.id, false); "hide" -> setHidden(true) then `notices.show(m.webext_hidden_notice(), "extension", { label: m.notice_undo(), run: () => void webext.setHidden(extension.id, false) })` (import * as notices from $session/notice.svelte). In PinnedExtensions/ExtensionActions the choice string is cast to the type; widen the cast in PinnedExtensions.
+  6. Tests: ExtensionButtonMenu: on Windows the first action is 'Hide from sidebar' (no pin), a hidden extension offers 'Show in sidebar', choosing hide calls setHidden(id, true) and shows a notice whose Undo calls setHidden(id, false); remove the pin-limit test. PinnedExtensions: a hidden extension has no button, a visible one does. Add setHidden and hidden to the mocks.
+- accept: Hide removes only the icon; Undo brings it back; the Mac menu is as before.
+- verify: pnpm --dir frame exec vitest run --project component src/features/extensions/tests/ExtensionButtonMenu.component.test.ts src/features/extensions/tests/PinnedExtensions.component.test.ts src/features/extensions/tests/PinnedUseHere.component.test.ts src/features/extensions/tests/MacExtensionButtonMenu.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1531 · Extensions: the site menu lists the hidden ones
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1481
+- why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
+- summary: Hidden extensions stay one click away in the site menu, where they can be shown again.
+- depends: T-1530
+- files: frame/src/features/extensions/components/ExtensionActions.svelte,frame/src/features/extensions/tests/ExtensionsSection.component.test.ts
+- read: frame/src/features/extensions/lib/button-menu.ts,frame/src/features/extensions/components/ExtensionsSection.svelte,docs/fork-ui-rules.md
+- steps:
+  1. ExtensionActions.svelte: replace isPinned by `const isHidden = (installId: string) => webext.byInstall(installId)?.hidden ?? false;` and `rows = actions.filter((action) => isHidden(action.runtime.install_id))`.
+  2. In the shortcut $effect: `const inSidebar = !isHidden(installId);` and use inSidebar where `pinned` was used (sidebar button as anchor, isInvoking check). A hidden one has a row here, and the existing anchor() falls back to the menu's own button, so its pop-up opens there.
+  3. Replace the pin button on each row by `<button type="button" class="pin" aria-label={m.webext_show()} title={m.webext_show()} onclick={() => void webext.setHidden(installed.id, false)}>` with ViewIcon size 14; remove `full`, `pinned`, PinIcon, PinOffIcon. Widen the choice cast in handleMenuSelect to the type of actOnButtonChoice.
+  4. Update the comments that say 'pinned'. The badge stays on the row.
+  5. ExtensionsSection tests: mock `hidden: native.hidden.includes(install)` and setHidden; rewrite the pin tests: only hidden ones have rows; with none hidden the group is empty; the eye button calls setHidden(id, false); a visible extension's key opens it from its sidebar button; a hidden one's key opens it anchored to the menu's button.
+- accept: The site menu lists exactly the hidden extensions; their menu and eye button show them again; keyboard shortcuts work for both.
+- verify: pnpm --dir frame exec vitest run --project component src/features/extensions/tests/ExtensionsSection.component.test.ts src/features/extensions/tests/ExtensionsFailureNotice.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1532 · Manage extensions: a switch 'Show in sidebar' for each
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: modes
+- milestone: T-1481
+- why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
+- summary: Each extension on the Extensions page has a second switch that shows or hides its icon.
+- depends: T-1530
+- files: frame/src/features/webext/components/ExtensionRow.svelte,frame/src/features/webext/components/WebExtensionManager.svelte,frame/src/features/webext/tests/ExtensionRow.component.test.ts
+- read: frame/src/features/webext/tests/WebExtensionManager.component.test.ts,frame/src/shared/ui/Switch/Switch.svelte,docs/fork-ui-rules.md
+- steps:
+  1. ExtensionRow.svelte: before the on/off Switch add `<span class="sidebar"><span class="caption">{m.webext_show_in_sidebar()}</span><Switch label={m.webext_show_named({ name: extension.name })} labelHidden checked={!extension.hidden} disabled={!extension.enabled} onchange={(on) => void webext.setHidden(extension.id, !on)} /></span>`. It is always rendered (disabled when off), so nothing shifts.
+  2. CSS .sidebar: flex none, display flex, gap 8px, align-items center; .caption: var(--text-label), var(--color-muted). The name column keeps ellipsis.
+  3. WebExtensionManager.svelte: directly under the list of ExtensionRow add one line `<p class="note">{m.webext_hidden_help()}</p>` (muted, --text-label), only when the list is shown.
+  4. Test: the switch is on for hidden false, off for hidden true, clicking calls setHidden with the right value, disabled when the extension is off.
+- accept: Every extension row can show or hide its icon; the help line explains the badge.
+- verify: pnpm --dir frame exec vitest run --project component src/features/webext/tests/ExtensionRow.component.test.ts src/features/webext/tests/WebExtensionManager.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1482 · Milestone: everything of 28 December: settings, default apps, cookie banners, extensions, official fixes
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: modes
+- goal: All points reynan named on 2026-12-28 are in the installed app and checked there.
+- why: reynan, 2026-12-28: can you make them into one single milestone and then plan it?
+- summary: One milestone for the 24 points of this evening: settings pages that look alike, Zephium as default for browsing, mail and calendar, cookie banners refused by themselves, extensions that can be hidden, and about 50 fixes taken over from the official version.
+- note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): Planned on 2026-12-29. The orchestrator writes one dossier finding 'Fork change' per topic after the code is in (workers write none). Open question to reynan: hide 'accept or pay' cookie walls too, or leave them visible. T-1486 leaves them visible until there is an answer.
+
+### T-1548 · Live checklist for everything of 28 December
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: chore · area: testing
+- milestone: T-1482
+- why: One pass in the installed app after the build, instead of trying things one by one.
+- summary: A written checklist, with a script where a script can check it, for all points of the milestone.
+- depends: T-1483, T-1484, T-1485, T-1486, T-1487, T-1488, T-1489, T-1490, T-1491, T-1492, T-1493, T-1494, T-1495, T-1496, T-1497, T-1498, T-1499, T-1500, T-1501, T-1502, T-1503, T-1504, T-1505, T-1506, T-1507, T-1508, T-1509, T-1510, T-1511, T-1512, T-1513, T-1514, T-1515, T-1516, T-1517, T-1518, T-1519, T-1520, T-1521, T-1522, T-1523, T-1524, T-1525, T-1526, T-1527, T-1460, T-1470, T-1528, T-1529, T-1530, T-1531, T-1532, T-1456, T-1533, T-1534, T-1535, T-1536, T-1537, T-1538, T-1539, T-1540, T-1541, T-1542, T-1543, T-1544, T-1545, T-1546, T-1547, T-1480
+- files: scripts/fork/live/checklists/december.mjs
+- read: scripts/fork/live/checklists/ask-long.mjs,scripts/fork/live/lib/checklist.mjs
+- steps:
+  1. Settings: profile text, 12 icons, own colour, three Accounts tabs side by side, arrows, About page, Hide with Undo and showing again.
+  2. Default apps: the true state for browsing; a mailto link, an .ics test file and a webcal link given to the running and to the closed app. Nothing is sent, imported or subscribed without a click. Windows defaults are not changed; reynan chooses them.
+  3. Cookie banners: 15 websites with an empty test profile, among them web.de, dhl.de, ikea.com, wetter.com, a sign-in page and a shop basket; page scrolls, count goes up, switch per website and Off work, nothing accepted.
+  4. Outside AI app: a link that needs a new tab gives the address, in the background and with Zephium in front.
+  5. Edge store page of Keepa leads to the Chrome Web Store.
+  6. Official fixes: normal, large and resumed download, localhost, search in page, sleeping tabs, Bitwarden and passkey windows, picture-in-picture, YouTube, 15 usual websites for the new block rules, import with the other browser open.
+  7. An existing profile opens unchanged; memory before and after.
+  8. No unread mail is opened, no address or mail text is written down, test data is removed at the end.
+- accept: Every point has passed or has its own new task.
+- verify: node --check scripts/fork/live/checklists/december.mjs
+- final: Drives the installed app through many areas and must not harm the person's data.
+- note (2026-12-29, reynan-claude): added
 
 ## Done
 
