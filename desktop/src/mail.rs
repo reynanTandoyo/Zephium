@@ -37,7 +37,7 @@ mod ask_drafts;
 #[path = "mail_ask_files.rs"]
 mod ask_files;
 #[path = "mail_ask_folders.rs"]
-mod ask_folders;
+pub(crate) mod ask_folders;
 #[path = "mail_ask_later.rs"]
 mod ask_later;
 #[path = "mail_ask_people.rs"]
@@ -5969,24 +5969,10 @@ pub(crate) async fn mail_create_folder(
     parent: Option<String>,
     name: String,
 ) -> Reply<String> {
-    let _permit = gate(&caller, "mail_create_folder")?;
+    // The gate's permit is released at once: the function takes its own.
+    gate(&caller, "mail_create_folder")?;
     let app = caller.app_handle().clone();
-    let outcome = async {
-        folder_name_input(&name)?;
-        if let Some(parent) = parent.as_deref() {
-            folder_path_input(parent)?;
-        }
-        let account = load_account(&account).await?;
-        let path = runtime()
-            .engine
-            .create_folder(&account, parent.as_deref(), &name)
-            .await?;
-        folders_changed(&app, &account).await;
-        Ok::<_, MailError>(path)
-    }
-    .await;
-    log("create_folder", outcome.is_ok());
-    outcome.map_err(Into::into)
+    ask_folders::ask_create_folder(&app, &account, parent.as_deref(), &name).await
 }
 
 /// Renames a folder and puts it under `new_parent` (`None` is the top level);
@@ -6000,25 +5986,10 @@ pub(crate) async fn mail_rename_folder(
     new_parent: Option<String>,
     new_name: String,
 ) -> Reply<String> {
-    let _permit = gate(&caller, "mail_rename_folder")?;
+    // The gate's permit is released at once: the function takes its own.
+    gate(&caller, "mail_rename_folder")?;
     let app = caller.app_handle().clone();
-    let outcome = async {
-        folder_path_input(&path)?;
-        folder_name_input(&new_name)?;
-        if let Some(parent) = new_parent.as_deref() {
-            folder_path_input(parent)?;
-        }
-        let account = load_account(&account).await?;
-        let renamed = runtime()
-            .engine
-            .rename_folder(&account, &path, new_parent.as_deref(), &new_name)
-            .await?;
-        folders_changed(&app, &account).await;
-        Ok::<_, MailError>(renamed)
-    }
-    .await;
-    log("rename_folder", outcome.is_ok());
-    outcome.map_err(Into::into)
+    ask_folders::ask_rename_folder(&app, &account, &path, new_parent.as_deref(), &new_name).await
 }
 
 /// Deletes a user folder with its messages; one with subfolders only when
@@ -6087,21 +6058,10 @@ pub(crate) async fn mail_mark_folder_read(
     account: String,
     folder: String,
 ) -> Reply<u32> {
-    let _permit = gate(&caller, "mail_mark_folder_read")?;
+    // The gate's permit is released at once: the function takes its own.
+    gate(&caller, "mail_mark_folder_read")?;
     let app = caller.app_handle().clone();
-    let outcome = async {
-        folder_path_input(&folder)?;
-        let account = load_account(&account).await?;
-        let changed = runtime().engine.mark_folder_read(&account, &folder).await?;
-        let runtime = runtime();
-        let _ = refresh_folders(&app, &runtime, &account).await;
-        // The cached rows still say unread: the open list is read again.
-        announce_removed(&app, &account.id, &folder);
-        Ok::<_, MailError>(changed)
-    }
-    .await;
-    log("mark_folder_read", outcome.is_ok());
-    outcome.map_err(Into::into)
+    ask_folders::ask_mark_folder_read(&app, &account, &folder).await
 }
 
 /// Removes every message of the Trash or Junk folder for good; returns how
