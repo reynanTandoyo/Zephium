@@ -7,6 +7,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use zephium_core::navigation::{external_target, MAX_EXTERNAL_TARGETS};
 
+#[path = "external_outside.rs"]
+pub(crate) mod outside;
+
 /// Hand-offs that arrive before the shell exists. macOS delivers a link that
 /// launched the app through the run loop, which can precede setup.
 static WAITING: Mutex<Vec<String>> = Mutex::new(Vec::new());
