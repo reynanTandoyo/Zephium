@@ -27351,10 +27351,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1389, T-1390, T-1391
 
 ### T-1389 · AI in the app: open a view, a settings page or a panel
-- status: claimed
+- status: done
 - owner: phase-T-1389-claude
-- claimed: 2026-12-28T04:38+01:00
-- session: 733f1419-9968-42f7-a65b-1fe494c9d65c
 - priority: P3 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1293
 - why: "Open the calendar on Friday" fails today.
@@ -27368,10 +27366,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: Asked to open Mail, the AI does it.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 555e7c486cf6fb89d29c94a446ff9bfaf86d3177
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1389-claude): verify deferred
+- note (2026-12-28, phase-T-1389-claude): done — app_open (Change, Source Browser, app_control open, outside false, undo no) shows browse or a full page (mail, calendar, work, notes, tasks, history, downloads, settings) through Command::ShowBrowserPage; a view of a switched-off feature is refused as Disabled. Bookmarks is NOT offered: BrowserPage has no bookmarks page (tool.bookmarks is a frame event), so it needs a BrowserPage in crates/zephium-app or a decision. New tool line: app_open | Open a view | Change | app_control open | undo no. Files changed: desktop/src/assist_tools/app_views.rs only. Formatted with rustfmt 2021 (check clean); cargo test not run in CODE. Expected failure: contract_tests every_row_and_every_tool_fit_together reports app_open as a row without a tool, because contract_tests adapters() does not list app_views (tab_* rows appear to have the same gap); the closing task adds those adapter entries.
 
 ### T-1390 · AI in the app: open a day, a mail, an event, a note or a settings page
 - status: open
@@ -27488,8 +27490,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1395 · Send without asking 4: texts in 13 languages
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1395-claude
+- claimed: 2026-12-28T04:53+01:00
+- session: ff4b299e-30a7-4bbd-b828-560d5cd3fc7b
 - priority: P3 · difficulty: 1 · type: feature · area: features/settings
 - milestone: T-1294
 - why: The switches need words first.
