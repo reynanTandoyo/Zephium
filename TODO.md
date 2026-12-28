@@ -28947,8 +28947,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1445-claude): done — Blocks raised from 24 to 200 in Rust and the frame; Rust refuses text past 640 KiB per reply; frame limit removed; Rust and frame tests added; three empty test modules added.
 
 ### T-1446 · Long answers 2: the AI never waits for a card that is not shown, and ends a full answer properly
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1446-claude
+- claimed: 2026-12-28T20:28+01:00
+- session: 08d09a89-c62e-40d6-ad9d-62b5fd8db642
 - priority: P0 · difficulty: 3 · type: bug · area: ai-apps
 - milestone: T-1443
 - why: The AI waited without end for a yes to a card nobody could see.
