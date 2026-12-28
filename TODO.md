@@ -29407,8 +29407,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1525 · Mailboxes tab: each account's header is the shared account row
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1525-claude
+- claimed: 2026-12-29T00:29+01:00
+- session: e723a3f1-9426-4403-b861-5cf6ca5682b7
 - priority: P2 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
