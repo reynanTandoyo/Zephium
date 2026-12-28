@@ -26322,8 +26322,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1366-claude): done — calendar_create takes repeat {every,interval,weekdays,until|count}; card adds Repeats and First dates; outside-app Undo deletes the whole new series (also changed mcp_server/undo.rs). No new tool name (same calendar_change/create, class Change, undo yes for outside apps; Ask Zephium has no Undo for creates, as before). Not compiled or tested yet.
 
 ### T-1367 · AI in Calendar: change or delete one date or the whole series
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1285
 - why: Without it the AI cannot move next week's meeting.
@@ -26340,13 +26340,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: In a weekly test event one date moves, the others stay; deleting one date leaves the rest.
 - verify: cargo test -p zephium-desktop --lib --locked
-- commit: 6cbc05cc4cdd8c13f9a45dcee18ecb150f1b7170
+- commit: 6cbc05cc4
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT edit frame/src/features/assist/lib/tool-names.ts, ask_tool_ texts in frame/messages, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs; T-1417 enters all new tools there. When you add a tool, write one line in your done note: name | short English card title | class | row group and action | undo yes or no. outside true in its ROW is enough for outside AI apps; catalog.rs needs no change.
 - note (2026-12-28, phase-T-1367-claude): verify deferred
 - note (2026-12-28, phase-T-1367-claude): done — calendar_update/delete take scope one|all + date; a repeating event without scope is refused (argument scope); no this-and-later (app has none); delete card shows Dates; scope all moves the series with the occurrence on date (weekly single weekday follows, other day rules refuse a day change); guests refused. No new tool name, no undo. Not compiled or tested yet.
 - note (2026-12-28, phase-T-1367-claude): reopened — reopened by its worker to land a lint fix (large_enum_variant)
+- note (2026-12-28, reynan-claude): verify deferred
+- note (2026-12-28, reynan-claude): done — One date or the whole series; clippy fix merged from the task branch (Target::All boxes the shown date).
 
 ### T-1368 · AI in Calendar: move and copy an event to another calendar
 - status: claimed
@@ -26721,7 +26724,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: They are in the approved list as rare.
 - summary: Three tools for the page in front.
 - final: Three features that so far start only from the interface.
-- files: desktop/src/assist_tools/page_tools.rs,desktop/src/reader.rs,desktop/src/page_translate.rs,desktop/src/screenshot.rs
+- files: desktop/src/assist_tools/page_tools.rs,desktop/src/reader.rs,desktop/src/page_translate.rs,desktop/src/screenshot.rs,desktop/src/lib.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. page_reader {}: the clean text of the page as page_reader_extract gives it, at most 24 KB. page_translate {language}: starts what the button in the address bar starts. page_screenshot {full?}: saves a picture to Downloads and answers with its name, never with the picture.
