@@ -1004,3 +1004,4 @@
 {"time":"2026-12-28T19:22:47+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-144","event":"created","detail":"approved"}
 {"time":"2026-12-28T19:22:47+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-145","event":"created","detail":"approved"}
 {"time":"2026-12-28T19:23:04+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"DEC-145","event":"changed","detail":"section Reason"}
+{"time":"2026-12-28T19:27:36+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"found","id":"FND-361","event":"created","detail":"approved"}

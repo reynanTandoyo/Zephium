@@ -28715,6 +28715,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The table in docs/fork-ai-tools.md says for both connections whether a link that opens a new tab works.
 - note (2026-12-28, reynan-claude): added
 
+### T-1440 · Ask Zephium: closing the panel must not stop a running answer
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: ai-apps
+- why: reynan, 2026-12-28: closing Ask Zephium ends the AI's work; it must stay alive.
+- summary: When the Ask Zephium panel is closed while the AI is working, the answer is stopped. It should go on in the background and be there, finished or still running, when the panel is opened again.
+- files: crates/zephium-work-composition/src/page_assist/mod.rs,frame/src/features/assist/lib/shared-session.ts,frame/src/features/assist/lib/assist-session.svelte.ts,frame/src/features/assist/components/AssistPanel.svelte,desktop/src/page_assist.rs
+- read: docs/fork-ui-rules.md,docs/fork-ai-tools.md
+- problem: The last release of the shared session calls dispose(), which calls pageAssistClose(space); close() in page_assist/mod.rs then calls stop(space). Log 2026-12-28: conversation c1a2bde0534d-1 reply=8 ended 'cancelled reason=Stopped' in the middle of a tool round.
+- steps:
+  1. Closing the panel only lets go of the view (marks and picks on the page go away): it no longer stops an answer that is running. Opening it again shows the same chat with everything that arrived meanwhile.
+  2. Only these stop an answer: the Stop button (and Escape in the message box), deleting the chat, closing a private window, quitting Zephium.
+  3. A question that needs a yes (approval card) waits while the panel is closed; nothing is approved without the person. Decide how the closed panel shows that the AI is working, is done or needs an answer (a small mark on the Ask button that moves nothing).
+  4. Keep what T-793 and T-1435 built (switching between panel, full page and sheet).
+  5. Tests: close while running and reopen; close with an open approval card; private window still stops; memory is let go once the answer has ended and no panel is open.
+- accept: An answer with several tool steps goes on after the panel is closed and is complete when it is opened again; the log shows 'end done', not 'cancelled'.
+- note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): Seen in the same chat: after the stop, the next answer called mail_folders with a wrong argument (reason=invalid, log reply=10) and had to list the accounts again. Possible cause, not checked: the results of the stopped answer are not passed on to the next one. Check this while fixing.
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
