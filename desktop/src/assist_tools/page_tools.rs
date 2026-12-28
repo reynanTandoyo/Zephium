@@ -15,6 +15,7 @@ use zephium_work_composition::page_assist::translate::target_name;
 
 use super::common::{join_bounded_within, no_arguments, one_line, private_now, spec};
 use crate::page_translate::PageTranslateOutcomeV1 as Outcome;
+use crate::screenshot::FrontPage;
 
 const READER: &str = "page_reader";
 const TRANSLATE: &str = "page_translate";
@@ -165,13 +166,22 @@ fn said(outcome: Outcome, partial: bool) -> &'static str {
 }
 
 /// The gates, then the arguments, then the web page in front of this profile.
-fn checked(request: &ToolRequest) -> Result<(Plan, String), ToolRefusal> {
+fn checked(request: &ToolRequest) -> Result<(Plan, FrontPage), ToolRefusal> {
     private_now()?;
     let plan = plan(&request.name, &request.args)?;
     let front = crate::screenshot::front_page()
         .filter(|front| front.profile == request.profile)
         .ok_or(ToolRefusal::NotFound)?;
-    Ok((plan, front.tab))
+    Ok((plan, front))
+}
+
+/// Whether `front` is still the page in front of this profile and is not on a
+/// sensitive site now: the tab may have moved on while the page was read.
+fn still_front(request: &ToolRequest, front: &FrontPage) -> Result<(), ToolRefusal> {
+    crate::screenshot::front_page()
+        .filter(|now| now.profile == request.profile && now.tab == front.tab && !now.sensitive)
+        .map(|_| ())
+        .ok_or(ToolRefusal::NotFound)
 }
 
 impl AppTools for PageTools {
@@ -191,10 +201,14 @@ impl AppTools for PageTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
-            let (plan, tab) = checked(request)?;
+            let (plan, front) = checked(request)?;
+            let tab = front.tab.clone();
             let content = match plan {
+                // A page on a sensitive site is never read: its text stays here.
+                Plan::Read if front.sensitive => said(Outcome::Sensitive, false).to_owned(),
                 Plan::Read => {
                     let article = crate::reader::extract(tab).await;
+                    still_front(request, &front)?;
                     if article.blocks.is_empty() {
                         "The page has no readable text.".to_owned()
                     } else {

@@ -268,6 +268,9 @@ mod for_tools {
     pub(crate) struct FrontPage {
         pub(crate) profile: ProfileId,
         pub(crate) tab: String,
+        /// The address has no site, or its site is a sensitive one (a bank,
+        /// a payment or a password manager): no model may read its text.
+        pub(crate) sensitive: bool,
     }
 
     static FRONT: Mutex<Option<FrontPage>> = Mutex::new(None);
@@ -276,7 +279,7 @@ mod for_tools {
     static WAITER: Mutex<Option<Waiter>> = Mutex::new(None);
 
     /// `None` for a private window and for Zephium's own pages.
-    fn front_of(state: &ItemsState) -> Option<FrontPage> {
+    pub(super) fn front_of(state: &ItemsState) -> Option<FrontPage> {
         let profile = state
             .profile
             .as_ref()
@@ -286,9 +289,12 @@ mod for_tools {
         let url = tab.url.as_deref()?;
         let web = tab.content == zephium_ipc::TabContentView::Web
             && (url.starts_with("http://") || url.starts_with("https://"));
+        let sensitive = zephium_app::work_sites::site_of(url)
+            .is_none_or(|site| zephium_app::work_sites::is_sensitive(&site));
         web.then_some(FrontPage {
             profile: ProfileId::parse(&profile.id)?,
             tab: tab.id.clone(),
+            sensitive,
         })
     }
 
@@ -392,7 +398,7 @@ mod for_tools {
 }
 
 #[cfg(feature = "work-product")]
-pub(crate) use for_tools::{claimed, front_page, observe_front, save_to_downloads};
+pub(crate) use for_tools::{claimed, front_page, observe_front, save_to_downloads, FrontPage};
 
 #[cfg(not(feature = "work-product"))]
 pub(crate) fn claimed(_: &zephium_ipc::ScreenshotCapturedView) -> bool {
@@ -524,6 +530,54 @@ mod tests {
             ("screenshot-7.png", "screenshot-7-2.png")
         );
         assert_eq!(std::fs::read(dir.path().join(first)).expect("read"), b"one");
+    }
+
+    #[cfg(feature = "work-product")]
+    fn front_state(url: &str) -> zephium_ipc::ItemsState {
+        zephium_ipc::ItemsState {
+            projection_revision: String::new(),
+            profile: Some(zephium_ipc::ProfileView {
+                id: "01ARZ3NDEKTSV4RRFFQ69G5FAV".into(),
+                name: "Profile".into(),
+                kind: zephium_ipc::ProfileKindView::Default,
+            }),
+            spaces: Vec::new(),
+            active_space_id: None,
+            nodes: Vec::new(),
+            tabs: vec![zephium_ipc::TabView {
+                id: "tab".into(),
+                projection_revision: String::new(),
+                title: "Page".into(),
+                url: Some(url.into()),
+                content: zephium_ipc::TabContentView::Web,
+                loading: false,
+                page_request: None,
+                page_request_serial: None,
+                availability: None,
+                failure: None,
+                certificate_exception: false,
+                can_go_back: false,
+                can_go_forward: false,
+                icon: None,
+                capture: None,
+                zoom: None,
+                audio: None,
+                extension_name: None,
+                pdf: None,
+                essential: None,
+            }],
+            active: Some("tab".into()),
+            split_group: None,
+        }
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn a_page_on_a_sensitive_site_is_marked_in_front() {
+        let bank = front_state("https://www.chase.com/accounts");
+        let normal = front_state("https://example.com/");
+        assert!(for_tools::front_of(&bank).is_some_and(|front| front.sensitive));
+        assert!(for_tools::front_of(&normal).is_some_and(|front| !front.sensitive));
     }
 
     #[test]
