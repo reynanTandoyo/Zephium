@@ -56,6 +56,8 @@ pub enum FieldKind {
     Card,
     /// A one-time code: never read, never typed into.
     OneTimeCode,
+    /// A file field: only the person picks the file.
+    File,
 }
 
 impl FieldKind {

@@ -36,6 +36,7 @@ fn kind(role: Role) -> &'static str {
         Role::Field(FieldKind::Password) => "field:password",
         Role::Field(FieldKind::Card) => "field:card",
         Role::Field(FieldKind::OneTimeCode) => "field:code",
+        Role::Field(FieldKind::File) => "field:file",
         Role::Checkbox { checked: true } => "checkbox:on",
         Role::Checkbox { checked: false } => "checkbox:off",
         Role::Select => "select",

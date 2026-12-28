@@ -26,8 +26,8 @@ use zephium_page_assist::{css, guard, prompt, suggest, text};
 use super::app_groups::{self, Area, Row};
 use super::app_tools::ToolSpec;
 use super::port::{
-    BringRequest, Glow, ReadFailure, ResolvedModel, Role, StepEffect, StepFailure, StepRequest,
-    WorkStart,
+    BringRequest, FieldKind, Glow, ReadFailure, ResolvedModel, Role, StepEffect, StepFailure,
+    StepRequest, WorkStart,
 };
 use super::tools::{self, Call, ItemCall};
 use super::{
@@ -1901,6 +1901,10 @@ async fn hand_off(
 
 // -------------------------------------------------------------------- steps
 
+/// What a step on a file field says.
+const PICKS_FILE: &str = "refused: the person has to press this button and pick the file; \
+read the page again afterwards, waiting for the file name";
+
 fn category(effect: StepEffect) -> Option<WorkConfirmCategoryV1> {
     match effect {
         StepEffect::Commit(category) => Some(category),
@@ -1942,6 +1946,10 @@ fn admissible(record: &ReadRecord, step: &StepRequest) -> Result<(), StepFailure
         (step.verb, passage.role),
         (Verb::Open | Verb::Click, Role::Link { same_site: false })
     ) {
+        return Err(StepFailure::Refused);
+    }
+    // Only the person picks a file.
+    if step.verb != Verb::Scroll && matches!(passage.role, Role::Field(FieldKind::File)) {
         return Err(StepFailure::Refused);
     }
     let fits = match (step.verb, passage.role) {
@@ -2060,12 +2068,29 @@ impl Plan {
         self.show(reply);
     }
 
+    fn on_file_field(&self, index: usize) -> bool {
+        self.requests
+            .get(index)
+            .filter(|step| step.verb != Verb::Scroll)
+            .and_then(|step| step.target)
+            .and_then(|target| {
+                self.record
+                    .readout
+                    .passages
+                    .iter()
+                    .find(|passage| passage.id == target)
+            })
+            .is_some_and(|passage| matches!(passage.role, Role::Field(FieldKind::File)))
+    }
+
     fn summary(&self) -> String {
         let rows: Vec<String> = self
             .rows
             .iter()
-            .map(|row| {
+            .enumerate()
+            .map(|(index, row)| {
                 let state = match (row.state, row.reason) {
+                    (PageAssistStepStateV1::Failed, _) if self.on_file_field(index) => PICKS_FILE,
                     (PageAssistStepStateV1::Failed, Some(PageAssistStepReasonV1::Refused)) => {
                         "refused: a secret, a protected field or a link to another site"
                     }

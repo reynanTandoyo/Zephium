@@ -108,7 +108,7 @@ steps, so the results are the same.
 | --- | --- | --- | --- |
 | 1 Date field | yes | yes | - |
 | 2 Own calendar | yes | yes | - |
-| 3 File upload | no | no | the button is seen, a click on it is refused; a way to hand over a file the person picks |
+| 3 File upload | the person picks | the person picks | the field and the chosen file names are read; the AI cannot open the window, a click is refused (T-1386) |
 | 4 Slider | no | no | not in the page text: `Role` (`page_assist/port.rs`) has no slider; keys for it |
 | 5 Drag and drop | no | no | the card is readable as a button; `SemanticActionKind` has no drag |
 | 6 Menu on hover | no | no | the entries are hidden until the pointer is there; no hover |

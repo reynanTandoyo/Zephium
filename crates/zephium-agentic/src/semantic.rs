@@ -1077,6 +1077,11 @@ impl SemanticFormFacts {
     }
 }
 
+/// Most chosen file names one file field reports.
+pub(crate) const MAX_SEMANTIC_FILE_NAMES: usize = 5;
+/// Longest chosen file name kept, in characters.
+pub(crate) const MAX_SEMANTIC_FILE_NAME_CHARS: usize = 100;
+
 /// One bounded allowlisted semantic node.
 #[derive(Clone, Eq, PartialEq)]
 pub struct SemanticNode {
@@ -1089,6 +1094,7 @@ pub struct SemanticNode {
     landmark_kind: Option<SemanticLandmarkKind>,
     link_destination: Option<crate::ContextNavigationTarget>,
     image_source: Option<crate::ContextNavigationTarget>,
+    file_choice: Option<Box<[String]>>,
     name: Option<SemanticText>,
     text: Option<SemanticText>,
     value: Option<SemanticValueSummary>,
@@ -1140,6 +1146,12 @@ impl SemanticNode {
     /// Exact observed public image URL; data only, never a navigation target grant.
     pub const fn image_source(&self) -> Option<&crate::ContextNavigationTarget> {
         self.image_source.as_ref()
+    }
+
+    /// Present exactly for a file field: the names of the files the person
+    /// chose, none of them when nothing is chosen. Never a path.
+    pub fn file_choice(&self) -> Option<&[String]> {
+        self.file_choice.as_deref()
     }
 
     /// Bounded accessible name.
@@ -1259,6 +1271,7 @@ pub(crate) struct SemanticNodeInput {
     pub(crate) landmark_kind: Option<SemanticLandmarkKind>,
     pub(crate) link_destination: Option<crate::ContextNavigationTarget>,
     pub(crate) image_source: Option<crate::ContextNavigationTarget>,
+    pub(crate) file_choice: Option<Box<[String]>>,
     pub(crate) name: Option<SemanticText>,
     pub(crate) text: Option<SemanticText>,
     pub(crate) value: Option<SemanticValueSummary>,
@@ -1513,6 +1526,7 @@ impl SemanticSnapshot {
                 landmark_kind: input.landmark_kind,
                 link_destination: input.link_destination,
                 image_source: input.image_source,
+                file_choice: input.file_choice,
                 name: input.name,
                 text: input.text,
                 value: input.value,
@@ -1671,6 +1685,7 @@ mod tests {
             landmark_kind: None,
             link_destination: None,
             image_source: None,
+            file_choice: None,
             name: Some(SemanticText::try_new("Save".to_owned(), 10).expect("name")),
             text: None,
             value: None,

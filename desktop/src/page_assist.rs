@@ -565,6 +565,7 @@ mod product {
                         Engine::Field(Field::Search) => Role::Field(FieldKind::Search),
                         Engine::Field(Field::Number) => Role::Field(FieldKind::Number),
                         Engine::Field(Field::Password) => Role::Field(FieldKind::Password),
+                        Engine::Field(Field::File) => Role::Field(FieldKind::File),
                         Engine::Checkbox { checked } => Role::Checkbox { checked },
                         Engine::Select => Role::Select,
                         Engine::Slider => Role::Slider,

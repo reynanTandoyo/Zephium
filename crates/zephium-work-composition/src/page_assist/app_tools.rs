@@ -129,6 +129,8 @@ pub enum ToolRefusal {
     Unavailable,
     /// The result would pass its bound.
     TooLarge,
+    /// A file field: only the person picks the file.
+    PersonPicksFile,
 }
 
 impl ToolRefusal {
@@ -146,6 +148,10 @@ impl ToolRefusal {
             Self::NotFound => "What this call names was not found.",
             Self::Unavailable => "This tool is not available on this computer right now.",
             Self::TooLarge => "The result is too large to return.",
+            Self::PersonPicksFile => {
+                "The person has to press this button and pick the file. Afterwards read the page \
+again; wait_text with the file name works."
+            }
         })
     }
 
@@ -159,6 +165,7 @@ impl ToolRefusal {
             Self::NotFound => "not_found",
             Self::Unavailable => "unavailable",
             Self::TooLarge => "too_large",
+            Self::PersonPicksFile => "person_picks_file",
         }
     }
 }
@@ -397,6 +404,7 @@ mod tests {
             ToolRefusal::NotFound,
             ToolRefusal::Unavailable,
             ToolRefusal::TooLarge,
+            ToolRefusal::PersonPicksFile,
         ];
         let mut seen = std::collections::HashSet::new();
         for refusal in all {

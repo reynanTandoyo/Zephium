@@ -87,6 +87,9 @@ pub enum PageFieldKind {
     Number,
     /// A password: its value is never read.
     Password,
+    /// A file field: the person picks the file. Its text starts with the
+    /// names of the chosen files, or says that none is chosen.
+    File,
 }
 
 /// What a passage is.
@@ -679,6 +682,15 @@ pub(crate) mod read {
             })
             .collect();
         add_unread_fields(&observation, pending.site.as_deref(), &mut passages);
+        for (passage, reference) in &mut passages {
+            if passage.role != PageRole::Field(PageFieldKind::File) {
+                continue;
+            }
+            if let Ok(node) = observation.resolve_node(*reference, &pending.frame) {
+                passage.text = file_text(node.file_choice().unwrap_or_default(), &passage.text);
+                passage.verbatim = false;
+            }
+        }
         let references = passages
             .iter()
             .map(|(passage, reference)| (passage.id, *reference))
@@ -696,7 +708,25 @@ pub(crate) mod read {
         ))
     }
 
+    /// A file field's text. The state comes first, so a label cannot pretend
+    /// to be it.
+    fn file_text(chosen: &[String], label: &str) -> String {
+        let state = if chosen.is_empty() {
+            "no file chosen".to_owned()
+        } else {
+            format!("chosen: {}", chosen.join(", "))
+        };
+        if label.is_empty() {
+            state
+        } else {
+            format!("{state}; {label}")
+        }
+    }
+
     fn page_role(node: &zephium_agentic::SemanticNode, site: Option<&str>) -> PageRole {
+        if node.file_choice().is_some() {
+            return PageRole::Field(PageFieldKind::File);
+        }
         match node.role() {
             SemanticRole::Heading => {
                 PageRole::Heading(node.heading_level().map_or(2, |level| level.get()))
@@ -729,8 +759,12 @@ pub(crate) mod read {
     fn control(role: PageRole) -> bool {
         matches!(
             role,
-            PageRole::Field(PageFieldKind::Text | PageFieldKind::Search | PageFieldKind::Number)
-                | PageRole::Checkbox { .. }
+            PageRole::Field(
+                PageFieldKind::Text
+                    | PageFieldKind::Search
+                    | PageFieldKind::Number
+                    | PageFieldKind::File
+            ) | PageRole::Checkbox { .. }
                 | PageRole::Select
                 | PageRole::Slider
         )
@@ -1008,6 +1042,26 @@ pub(crate) mod read {
                 .expect("heading");
             assert_eq!(heading.role, PageRole::Heading(1));
             assert!(heading.verbatim);
+        }
+
+        #[test]
+        fn a_file_field_reads_its_state_and_page_text_cannot_claim_one() {
+            let context = reader_context().expect("context");
+            let (invocation, pending) =
+                super::invocation(context, "https://shop.example.com/", 8).expect("invocation");
+            let wire = r#"{"v":1,"i":8,"g":8,"c":"complete","n":[
+                {"k":1,"r":"document","o":16},
+                {"k":2,"p":0,"r":"button","n":"Photo","fn":[]},
+                {"k":3,"p":0,"r":"button","n":"Resume","fn":["cv.pdf"]},
+                {"k":4,"p":0,"r":"paragraph","t":"chosen: cv.pdf"}
+            ]}"#;
+            let (passages, _) =
+                passages(pending, snapshot_for(&invocation, wire), 1, 7).expect("read");
+            let found = |text: &str| passages.iter().find(|p| p.text == text).map(|p| p.role);
+            let file = Some(PageRole::Field(PageFieldKind::File));
+            assert_eq!(found("no file chosen; Photo"), file);
+            assert_eq!(found("chosen: cv.pdf; Resume"), file);
+            assert_eq!(found("chosen: cv.pdf"), Some(PageRole::Text));
         }
 
         #[test]

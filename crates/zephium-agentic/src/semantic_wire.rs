@@ -288,6 +288,33 @@ pub fn decode_semantic_snapshot(
         if raw_image.is_some() && role != SemanticRole::Image {
             return Err(SemanticDecodeError::NodeContract);
         }
+        let file_choice = raw_node
+            .file_names
+            .map(|names| {
+                if names.len() > crate::semantic::MAX_SEMANTIC_FILE_NAMES {
+                    return Err(SemanticDecodeError::NodeContract);
+                }
+                names
+                    .into_iter()
+                    .map(|name| {
+                        let name = validate_optional_text(
+                            Some(name),
+                            MAX_SEMANTIC_NAME_BYTES,
+                            &mut wire_text_bytes,
+                        )?
+                        .ok_or(SemanticDecodeError::NodeContract)?;
+                        Ok(if looks_like_secret_value(name.as_str()) {
+                            "[redacted]".to_owned()
+                        } else {
+                            name.as_str()
+                                .chars()
+                                .take(crate::semantic::MAX_SEMANTIC_FILE_NAME_CHARS)
+                                .collect()
+                        })
+                    })
+                    .collect::<Result<Box<[String]>, SemanticDecodeError>>()
+            })
+            .transpose()?;
         let (mut value, value_was_secret) =
             decode_value(role, raw_node.value, &mut wire_text_bytes)?;
 
@@ -402,6 +429,7 @@ pub fn decode_semantic_snapshot(
             landmark_kind,
             link_destination,
             image_source,
+            file_choice,
             name: raw_name,
             text: raw_text,
             value,
@@ -948,6 +976,8 @@ impl From<RawCompleteness> for SemanticCompleteness {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawNode {
+    #[serde(rename = "fn", default)]
+    file_names: Option<Vec<String>>,
     #[serde(rename = "ai", default)]
     approval_identity: Option<u16>,
     #[serde(rename = "k")]

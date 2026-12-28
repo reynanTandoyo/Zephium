@@ -190,6 +190,11 @@
   const buttonTypeGetter = typeof HTMLButtonElement === "function" ? getter(HTMLButtonElement.prototype, "type") : null;
   const buttonFormGetter = typeof HTMLButtonElement === "function" ? getter(HTMLButtonElement.prototype, "form") : null;
   const inputTypeGetter = getter(HTMLInputElement.prototype, "type");
+  const inputFilesGetter = getter(HTMLInputElement.prototype, "files");
+  const fileListProto = typeof FileList === "function" ? FileList.prototype : null;
+  const fileListLengthGetter = getter(fileListProto, "length");
+  const fileListItem = fileListProto && fileListProto.item;
+  const fileNameGetter = typeof File === "function" ? getter(File.prototype, "name") : null;
   const inputFormGetter = getter(HTMLInputElement.prototype, "form");
   const textareaFormGetter = typeof HTMLTextAreaElement === "function" ? getter(HTMLTextAreaElement.prototype, "form") : null;
   const formProto = typeof HTMLFormElement === "function" ? HTMLFormElement.prototype : null;
@@ -2291,6 +2296,20 @@
     }
   }
 
+  // The names of the files the person picked, never a path or the value.
+  function chosenFileNames(element, state) {
+    const names = [];
+    try {
+      const files = read(inputFilesGetter, element);
+      const count = files === null ? 0 : mathMin(5, read(fileListLengthGetter, files));
+      for (let index = 0; index < count; index += 1) {
+        const name = consumeField(read(fileNameGetter, apply(fileListItem, files, [index])), 400, state).value;
+        names[names.length] = name === "" ? "file" : name;
+      }
+    } catch (_) {}
+    return names;
+  }
+
   function buildRecord(element, descriptor, parent, rect, disabled, focused, state) {
     const beforeFieldTruncations = state.fieldTruncations || 0;
     const wire = { k: keyFor(element, state.request.g), fc: true };
@@ -2300,6 +2319,7 @@
     }
     if (parent !== null) wire.p = parent;
     wire.r = descriptor.role;
+    if (descriptor.tag === "input" && descriptor.inputType === "file") wire.fn = chosenFileNames(element, state);
     if (descriptor.role === "landmark" && descriptor.landmark !== undefined) wire.lm = descriptor.landmark;
     if (descriptor.role === "heading") {
       const ariaLevel = Number(attribute(element, "aria-level", 8) || "0");

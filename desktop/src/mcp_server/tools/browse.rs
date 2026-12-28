@@ -100,6 +100,7 @@ fn kind_name(kind: FieldKind) -> &'static str {
         FieldKind::Password => "password",
         FieldKind::Card => "card",
         FieldKind::OneTimeCode => "one-time code",
+        FieldKind::File => "file",
     }
 }
 
