@@ -4,7 +4,7 @@
 //! previewed, and a result framed as untrusted data. No adapter can skip a
 //! step, and the frame never decides (`docs/fork-ask-zephium.md`, D6 and D9).
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use serde_json::Value;
@@ -17,10 +17,11 @@ use zephium_page_assist::text;
 use super::agent::{decision, Reply, Text, ToolOutcome};
 use super::app_groups::{self, Resolved, Row};
 use super::app_tools::{
-    self, AppTools, Risk, Source, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
+    self, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
 };
 use super::permission::{self, ApprovalStore, Ask, Verdict};
-use super::undo::UndoAction;
+use super::undo::{PartedRun, UndoAction};
+use super::PageAssist;
 
 /// What the model is told when the person says no.
 const NOT_ALLOWED: &str = "The person did not allow this.";
@@ -124,48 +125,106 @@ fn failed_card(spec: &ToolSpec, refusal: ToolRefusal) -> Option<PageAssistBlockV
 /// The row of a stopped card: how many things were changed before the stop.
 const DONE_ROW: &str = "Done";
 
-/// Held while a tool runs. Dropped armed, the run was stopped: what was done
-/// is counted for the amount limit and the card says how much it was.
-struct Stopped<'a> {
-    reply: &'a Reply,
+/// What a stopped run needs to write its card, also after its reply has ended.
+struct Ending {
+    service: PageAssist,
+    conversation: String,
+    reply: u32,
     block: u16,
-    spec: &'a ToolSpec,
-    preview: &'a ToolPreview,
-    done: &'a AtomicUsize,
-    request: &'a ToolRequest,
+    spec: ToolSpec,
+    preview: ToolPreview,
+    request: ToolRequest,
     /// A yes to the total already started a new hour, so nothing is added.
     over_limit: bool,
-    armed: bool,
 }
 
-impl Drop for Stopped<'_> {
-    fn drop(&mut self) {
-        let done = self.done.load(Ordering::Relaxed);
-        // A tool that does not work in parts counts nothing: its card stays.
-        if !self.armed || done == 0 {
-            return;
-        }
-        if !self.over_limit {
-            self.reply
-                .service
+type RunResult = Result<ToolOutput, ToolRefusal>;
+
+impl Ending {
+    /// Writes the card of the stopped run: failed, how much was done, and the
+    /// Undo when something can be put back. `result` is there when the run
+    /// ended with its last part.
+    fn write(self, result: Option<RunResult>) {
+        let done = self.request.done.load(Ordering::Relaxed);
+        if done > 0 && !self.over_limit {
+            self.service
                 .amounts()
-                .done(&self.reply.conversation, done, Instant::now());
+                .done(&self.conversation, done, Instant::now());
         }
-        let mut preview = self.preview.clone();
+        let undo_id = result
+            .and_then(Result::ok)
+            .and_then(|output| output.undo)
+            .or_else(|| super::undo::mail_undo(&self.request.changed))
+            .and_then(|action| self.service.record_undo(&self.conversation, action));
+        let mut preview = self.preview;
         preview.rows.truncate(app_tools::MAX_PREVIEW_ROWS - 2);
-        preview.rows.push((DONE_ROW.to_owned(), done.to_string()));
-        // What the finished parts changed can still be put back.
-        let undo_id = super::undo::mail_undo(&self.request.changed)
-            .and_then(|action| record(self.reply, self.request, action));
-        if let Some(mut tool) = card(self.spec, Some(&preview), PageAssistToolStateV1::Failed) {
+        // A tool that does not count what it did claims no number.
+        let counts = self.spec.source == Source::Mail
+            && preview.items > 0
+            && super::undo::counts_messages(&self.request.args);
+        if done > 0 || counts {
+            preview.rows.push((DONE_ROW.to_owned(), done.to_string()));
+        }
+        let state = PageAssistToolStateV1::Failed;
+        if let Some(mut tool) =
+            card(&self.spec, Some(&preview), state).or_else(|| card(&self.spec, None, state))
+        {
             if let Some(id) = undo_id {
                 tool.rows.push(PageAssistPreviewRowV1 {
                     label: UNDO_ROW.to_owned(),
                     value: id,
                 });
             }
-            self.reply
-                .set_block(self.block, PageAssistBlockV1::Tool { tool });
+            self.service.apply(
+                &self.conversation,
+                self.reply,
+                PageAssistEventV1::Block {
+                    block: self.block,
+                    value: PageAssistBlockV1::Tool { tool },
+                },
+            );
+        }
+        self.service.ports().diagnostics.note(format_args!(
+            "assist: conversation={} reply={} app_tool name={} verdict=stopped ok=false done={done}",
+            self.conversation, self.reply, self.spec.def.name
+        ));
+    }
+}
+
+/// Holds a tool's run. Dropped before the run ended, the run was stopped: the
+/// part that runs is waited for outside of the drop, then the card is written.
+struct Stoppable {
+    run: Option<(PartedRun<'static, RunResult>, Ending)>,
+}
+
+impl Stoppable {
+    async fn finish(mut self) -> RunResult {
+        let result = match self.run.as_mut() {
+            Some((run, _)) => run.finish().await,
+            None => Err(ToolRefusal::Unavailable),
+        };
+        self.run = None;
+        result
+    }
+}
+
+impl Drop for Stoppable {
+    fn drop(&mut self) {
+        let Some((mut run, ending)) = self.run.take() else {
+            return;
+        };
+        match tokio::runtime::Handle::try_current() {
+            Ok(runtime) if run.in_part() => {
+                runtime.spawn(async move {
+                    let result = run.stop().await;
+                    let (service, conversation) =
+                        (ending.service.clone(), ending.conversation.clone());
+                    ending.write(result);
+                    // The reply was saved when it ended, before this card.
+                    service.persist(&conversation);
+                });
+            }
+            _ => ending.write(None),
         }
     }
 }
@@ -397,19 +456,25 @@ pub(super) async fn run(
             .or_else(|| card(&spec, None, state))
             .map(|tool| PageAssistBlockV1::Tool { tool })
     };
-    // A cancelled reply drops this future: the guard then writes the card.
-    let mut stopped = Stopped {
-        reply,
-        block,
-        spec: &spec,
-        preview: &preview,
-        done: &request.done,
-        request: &request,
-        over_limit,
-        armed: true,
-    };
-    let result = tools.run(&request).await;
-    stopped.armed = false;
+    // A cancelled reply drops this future: `Stoppable` then writes the card.
+    let (runner, asked) = (tools.clone(), request.clone());
+    let result = Stoppable {
+        run: Some((
+            PartedRun::kept(async move { runner.run(&asked).await }),
+            Ending {
+                service: reply.service.clone(),
+                conversation: reply.conversation.clone(),
+                reply: reply.reply,
+                block,
+                spec: spec.clone(),
+                preview: preview.clone(),
+                request: request.clone(),
+                over_limit,
+            },
+        )),
+    }
+    .finish()
+    .await;
     match result {
         Ok(output) => {
             // What the person allowed over the limit is not counted again.

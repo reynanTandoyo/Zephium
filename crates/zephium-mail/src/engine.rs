@@ -18,7 +18,7 @@ use crate::crypto::keys::{self as crypto_keys, KeyPlan};
 use crate::crypto::{self, Crypto, CryptoProblem, Protection};
 use crate::error::{MailError, Result};
 use crate::imap::{ImapSession, ListRead, PreviewRead, Timings};
-use crate::limits::{MAX_ACCOUNTS, MAX_FOLDERS};
+use crate::limits::{MAX_ACCOUNTS, MAX_FOLDERS, MAX_PAGE};
 use crate::mime;
 use crate::model::{
     Account, AttachmentInfo, Draft, FlagKind, Folder, FolderCounts, FolderRole, HeaderPage,
@@ -266,6 +266,34 @@ fn find<'a>(folders: &'a [Folder], path: &str) -> Result<&'a Folder> {
         .iter()
         .find(|folder| folder.path == path)
         .ok_or(MailError::NotFound)
+}
+
+/// The UIDs of `rows` (newest first) that carry `ids`, one for each time an id
+/// is named, and the ids with too few rows, as often as they are named.
+fn match_moved(rows: &[MessageHeader], ids: &[String]) -> (Vec<u32>, Vec<String>) {
+    let mut by_id: HashMap<String, Vec<u32>> = HashMap::new();
+    for row in rows {
+        let id = row.message_id.as_deref();
+        if let Some(id) = id.and_then(crate::snooze::clean_message_id) {
+            by_id.entry(id).or_default().push(row.uid);
+        }
+    }
+    let mut wanted: HashMap<&str, usize> = HashMap::new();
+    for id in ids {
+        *wanted.entry(id).or_default() += 1;
+    }
+    let (mut found, mut missing) = (Vec::new(), Vec::new());
+    for id in ids {
+        // Taken at the first mention, so a repeated id is matched once.
+        let Some(count) = wanted.remove(id.as_str()) else {
+            continue;
+        };
+        match by_id.get(id) {
+            Some(uids) if uids.len() >= count => found.extend(uids.iter().take(count)),
+            _ => missing.extend(std::iter::repeat_n(id.clone(), count)),
+        }
+    }
+    (found, missing)
 }
 
 fn now() -> i64 {
@@ -946,6 +974,63 @@ impl MailEngine {
         })
     }
 
+    /// The highest UID in `folder`, 0 when it is empty (T-1416). Read before a
+    /// move, it tells the messages the move adds from the older ones.
+    pub async fn highest_uid(&self, account: &Account, folder: &str) -> Result<u32> {
+        let page = with_session!(self, account, |session| session
+            .list_page(folder, None, 1, None, false))?
+        .page;
+        match page.messages.first() {
+            Some(newest) => Ok(newest.uid),
+            None if page.total == 0 => Ok(0),
+            // Messages, but none near the top: the highest UID is not known.
+            None => Err(MailError::NotFound),
+        }
+    }
+
+    /// The UIDs in `folder` of messages just moved there (T-1416). The ones
+    /// newer than `above` are read in one go and matched by Message-ID; only
+    /// the ids that finds too few of are searched for one by one, and all of
+    /// them when `above` is not known.
+    pub async fn moved_uids(
+        &self,
+        account: &Account,
+        folder: &str,
+        above: Option<u32>,
+        message_ids: &[String],
+    ) -> Result<Vec<u32>> {
+        if message_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut rows = Vec::new();
+        if let Some(above) = above {
+            // Some room for mail that arrives at the same time.
+            let limit = u32::try_from(message_ids.len())
+                .unwrap_or(MAX_PAGE)
+                .saturating_add(20)
+                .min(MAX_PAGE);
+            if let Ok(read) = with_session!(self, account, |session| session
+                .list_page(folder, None, limit, None, false))
+            {
+                rows = read.page.messages;
+                rows.retain(|row| row.uid > above);
+            }
+        }
+        let (mut found, missing) = match_moved(&rows, message_ids);
+        if !missing.is_empty() {
+            match self
+                .newest_uids_by_message_id(account, folder, &missing)
+                .await
+            {
+                Ok(more) => found.extend(more),
+                Err(error) if found.is_empty() => return Err(error),
+                // What was found can still be put back.
+                Err(_) => {}
+            }
+        }
+        Ok(found)
+    }
+
     /// The folder snoozed messages wait in (T-711): one named
     /// [`crate::snooze::SNOOZED_FOLDER`] at the top level, created when missing.
     pub async fn snoozed_folder(&self, account: &Account) -> Result<String> {
@@ -1422,5 +1507,45 @@ impl MailEngine {
         let (session, outcome) = session.watch(folder, stop).await?;
         session.logout().await;
         Ok(outcome)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(uid: u32, id: &str) -> MessageHeader {
+        MessageHeader {
+            uid,
+            message_id: Some(id.to_owned()),
+            ..MessageHeader::default()
+        }
+    }
+
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|id| (*id).to_owned()).collect()
+    }
+
+    #[test]
+    fn moved_messages_are_matched_and_other_new_mail_is_left_out() {
+        let rows = [row(13, "<new@x>"), row(12, "<b@x>"), row(11, "a@x")];
+        assert_eq!(
+            match_moved(&rows, &ids(&["a@x", "b@x"])),
+            (vec![11, 12], Vec::new())
+        );
+    }
+
+    #[test]
+    fn an_id_with_too_few_rows_is_searched_for_as_often_as_it_is_named() {
+        let rows = [row(13, "<b@x>"), row(12, "<a@x>"), row(11, "<a@x>")];
+        let (found, missing) = match_moved(&rows, &ids(&["a@x", "b@x", "a@x", "b@x", "c@x"]));
+        assert_eq!(found, [12, 11]);
+        assert_eq!(missing, ["b@x", "b@x", "c@x"]);
+    }
+
+    #[test]
+    fn without_rows_every_id_is_searched_for() {
+        let wanted = ids(&["a@x", "b@x"]);
+        assert_eq!(match_moved(&[], &wanted), (Vec::new(), wanted));
     }
 }

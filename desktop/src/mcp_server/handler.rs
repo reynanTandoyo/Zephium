@@ -14,7 +14,8 @@
 //! under `CALL_DEADLINE`; a call that asks waits for the person through the
 //! approval broker and Zephium's approval card (no answer in time counts as
 //! No). A call still running when its session ends (Stop all,
-//! a private window, Disconnect) is dropped and recorded as `revoked`.
+//! a private window, Disconnect) is dropped and recorded as `revoked`. A part of
+//! a mail call that runs then, or at the deadline, is finished first (T-1416).
 //!
 //! Every call, refusals too, leaves one activity row and one diagnostics line
 //! with closed codes only: never the arguments, the result or the name an
@@ -188,7 +189,8 @@ impl Handler {
 /// The call path, apart from the server state so tests can drive it.
 #[cfg(feature = "work-product")]
 pub(crate) mod calls {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use serde_json::Value;
@@ -208,6 +210,7 @@ pub(crate) mod calls {
     };
     use zephium_work_composition::page_assist::core::prompt::tool_block;
     use zephium_work_composition::page_assist::port::BoxFuture;
+    use zephium_work_composition::page_assist::undo::{counts_messages, MailChanges, PartedRun};
 
     use super::{DATA_LINE, UNKNOWN_TOOL};
     use crate::mcp_server::approvals_ui;
@@ -243,6 +246,11 @@ pub(crate) mod calls {
         ) -> BoxFuture<'a, Option<String>> {
             Box::pin(async { None })
         }
+        /// The tools of the running server, which outlive any call, so a part
+        /// that has started can be finished without it.
+        fn lasting_tools(&self) -> Option<&'static dyn AppTools> {
+            None
+        }
         /// What a step in the agent tab counts as. Only the real store judges
         /// the live page.
         fn judge_step(&self, _request: &ToolRequest) -> Judged {
@@ -261,6 +269,11 @@ pub(crate) mod calls {
 
         fn undo_before<'a>(&self, tool: &'a str, args: &'a Value) -> BoxFuture<'a, Option<String>> {
             Box::pin(async move { undo::before(tool, args).await?.to_text() })
+        }
+
+        fn lasting_tools(&self) -> Option<&'static dyn AppTools> {
+            let state = crate::mcp_server::STATE.get()?;
+            Some(&state.tools)
         }
 
         fn judge_step(&self, request: &ToolRequest) -> Judged {
@@ -323,6 +336,22 @@ pub(crate) mod calls {
             }
         }
 
+        /// A call that was stopped after `done` messages. `undo` puts them back.
+        fn stopped(
+            verdict: &str,
+            result: &str,
+            message: &str,
+            done: usize,
+            undo: Option<String>,
+        ) -> Self {
+            let mut outcome = Self::failed(verdict, result, message);
+            if done > 0 {
+                outcome.text = format!("{message} Done: {done} message(s).");
+                outcome.undo = undo;
+            }
+            outcome
+        }
+
         fn failed(verdict: &str, result: &str, message: &str) -> Self {
             Self {
                 verdict: verdict.to_owned(),
@@ -332,6 +361,12 @@ pub(crate) mod calls {
                 undo: None,
             }
         }
+    }
+
+    /// Where a call counts and notes what it changed.
+    struct Counts {
+        done: Arc<AtomicUsize>,
+        changed: MailChanges,
     }
 
     /// The closed code of an Ask tool refusal.
@@ -503,8 +538,9 @@ pub(crate) mod calls {
 
     /// One call of `name` with `arguments`, from start to the answer. When
     /// `ended` completes first (the session ended: Stop all, a private window,
-    /// Disconnect, or the app cancelled the request), the call is dropped at
-    /// once, its slot is freed and it is recorded as `revoked`.
+    /// Disconnect, or the app cancelled the request), the call is dropped as
+    /// soon as no part of it runs, its slot is freed and it is recorded as
+    /// `revoked`, with the Undo of what it did.
     pub(in crate::mcp_server) async fn call_until(
         gate: &Gate<'_>,
         caller: &Caller<'_>,
@@ -544,10 +580,34 @@ pub(crate) mod calls {
         let (tool, area, risk, outcome) = match found {
             Named::Row(entry) => match spec_risk(entry) {
                 Some(risk) => {
+                    let (done, changed) = (Arc::default(), MailChanges::default());
+                    let counts = Counts {
+                        done: Arc::clone(&done),
+                        changed: Arc::clone(&changed),
+                    };
+                    let mut call = PartedRun::new(checked(
+                        gate, caller, entry, risk, &raised, arguments, counts,
+                    ));
                     let outcome = tokio::select! {
                         biased;
-                        () = ended => Outcome::failed("revoked", "revoked", SESSION_ENDED),
-                        outcome = checked(gate, caller, entry, risk, &raised, arguments) => outcome,
+                        () = ended => None,
+                        outcome = call.finish() => Some(outcome),
+                    };
+                    let outcome = match outcome {
+                        Some(outcome) => outcome,
+                        None => {
+                            // The answer of a call that ended with its last
+                            // part is not sent: the session is gone.
+                            call.stop().await;
+                            drop(call);
+                            Outcome::stopped(
+                                "revoked",
+                                "revoked",
+                                SESSION_ENDED,
+                                done.load(Ordering::Relaxed),
+                                undo::noted(&changed),
+                            )
+                        }
                     };
                     let risk = if raised.load(Ordering::Relaxed) {
                         Risk::Outward
@@ -607,6 +667,7 @@ pub(crate) mod calls {
         risk: Risk,
         raised: &AtomicBool,
         arguments: Option<JsonObject>,
+        counts: Counts,
     ) -> Outcome {
         let args = Value::Object(arguments.unwrap_or_default());
         let fits = serde_json::to_vec(&args).is_ok_and(|bytes| bytes.len() <= MAX_MESSAGE_BYTES);
@@ -630,8 +691,8 @@ pub(crate) mod calls {
             conversation: format!("mcp-{}", caller.app_id),
             name: entry.inner.to_owned(),
             args,
-            done: Default::default(),
-            changed: Default::default(),
+            done: counts.done,
+            changed: counts.changed,
         };
         let judged = if entry.area == Area::Browse {
             gate.records.judge_step(&request)
@@ -771,15 +832,31 @@ pub(crate) mod calls {
         outcome
     }
 
+    /// The result of `call`. Past `deadline` only the part that runs is still
+    /// finished; `None` when the call had more to do.
+    async fn in_time<T>(mut call: PartedRun<'_, T>, deadline: Duration) -> Option<T> {
+        match tokio::time::timeout(deadline, call.finish()).await {
+            Ok(result) => Some(result),
+            Err(_) => call.stop().await,
+        }
+    }
+
     /// Runs the Ask tool under the call deadline and frames its result as data.
     async fn run(gate: &Gate<'_>, entry: &Entry, request: &ToolRequest, verdict: &str) -> Outcome {
         let undo = gate.records.undo_before(entry.name, &request.args).await;
-        let result = tokio::time::timeout(gate.deadline, gate.tools.run(request)).await;
-        // A move's Undo comes from the parts that finished, however the call ended.
-        let done = request.done.load(std::sync::atomic::Ordering::Relaxed);
-        let undo = undo::moved(&request.changed).or(undo);
+        let result = match gate.records.lasting_tools() {
+            Some(tools) => {
+                let request = request.clone();
+                let work = async move { tools.run(&request).await };
+                in_time(PartedRun::kept(work), gate.deadline).await
+            }
+            None => in_time(PartedRun::new(gate.tools.run(request)), gate.deadline).await,
+        };
+        // The Undo comes from the parts that finished, however the call ended.
+        let done = request.done.load(Ordering::Relaxed);
+        let undo = undo::noted(&request.changed).or(undo);
         match result {
-            Ok(Ok(output)) => {
+            Some(Ok(output)) => {
                 let (answer, undo) = if entry.name == "calendar_create" {
                     let (answer, op) = undo::created(&output.content);
                     (answer, op.and_then(|op| op.to_text()))
@@ -796,19 +873,17 @@ pub(crate) mod calls {
                     undo,
                 }
             }
-            Ok(Err(refusal)) => Outcome::failed(
+            Some(Err(refusal)) => Outcome::failed(
                 verdict,
                 &format!("refused:{}", tool_code(refusal)),
                 &refusal.message(),
             ),
-            Err(_) => {
-                let mut outcome = Outcome::failed(verdict, "timeout", TOO_SLOW);
-                if done > 0 {
-                    outcome.text = format!("{TOO_SLOW} Done: {done} message(s).");
-                    outcome.undo = undo;
-                }
-                outcome
+            // A mail call that did nothing yet says so.
+            None if done == 0 && counts_messages(&request.args) && entry.area == Area::Mail => {
+                let message = format!("{TOO_SLOW} Done: 0 message(s).");
+                Outcome::failed(verdict, "timeout", &message)
             }
+            None => Outcome::stopped(verdict, "timeout", TOO_SLOW, done, undo),
         }
     }
 
@@ -959,6 +1034,9 @@ pub(crate) mod calls {
             self, Source, ToolOutput, ToolPreview,
         };
         use zephium_work_composition::page_assist::port::BoxFuture;
+        use zephium_work_composition::page_assist::undo::{
+            add_mail_change, run_part, MailChange, MovedMail,
+        };
 
         const APP: &str = "0123456789abcdef01234567";
         const NEEDLE: &str = "needle-7f3a";
@@ -976,6 +1054,8 @@ pub(crate) mod calls {
             items: u32,
             /// `run` refuses, so nothing changed.
             refuses: bool,
+            /// `run` moves 50 messages in a part that waits for this.
+            part: Option<Arc<tokio::sync::Notify>>,
         }
 
         impl FakeTools {
@@ -988,6 +1068,7 @@ pub(crate) mod calls {
                     hang: false,
                     items: 0,
                     refuses: false,
+                    part: None,
                 }
             }
 
@@ -1061,7 +1142,22 @@ pub(crate) mod calls {
                 let content = self.output.clone();
                 let hang = self.hang;
                 let refuses = self.refuses;
+                let part = self.part.clone();
                 Box::pin(async move {
+                    if let Some(looked_up) = part {
+                        run_part(async {
+                            looked_up.notified().await;
+                            let moved = MovedMail {
+                                account: "m1".to_owned(),
+                                from: "INBOX".to_owned(),
+                                to: "Trash".to_owned(),
+                                places: (1..=50).collect(),
+                            };
+                            add_mail_change(&request.changed, MailChange::Moved(moved));
+                            request.done.fetch_add(50, Ordering::Relaxed);
+                        })
+                        .await;
+                    }
                     if hang {
                         std::future::pending::<()>().await;
                     }
@@ -1492,6 +1588,30 @@ pub(crate) mod calls {
                 .map(|_| rig.in_flight.enter(APP).expect("slot"))
                 .collect();
             drop(held);
+        }
+
+        #[tokio::test]
+        async fn a_session_that_ends_inside_a_part_waits_for_it_and_keeps_its_undo() {
+            let mut rig = trash(50);
+            let looked_up = Arc::new(tokio::sync::Notify::new());
+            rig.tools.part = Some(Arc::clone(&looked_up));
+            rig.tools.hang = true;
+            // The part goes on only once the session is over.
+            let result = rig
+                .call_ended("mail_list", json!({}), async {
+                    while rig.tools.ran().is_empty() {
+                        tokio::task::yield_now().await;
+                    }
+                    looked_up.notify_one();
+                })
+                .await;
+            assert_eq!(
+                text(&result),
+                format!("{SESSION_ENDED} Done: 50 message(s).")
+            );
+            let row = rig.records.rows().pop().expect("a row");
+            assert_eq!(row.result, "revoked");
+            assert!(row.undo.expect("an undo").contains("1-50"));
         }
 
         #[tokio::test]

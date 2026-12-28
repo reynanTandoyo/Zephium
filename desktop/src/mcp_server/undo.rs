@@ -10,7 +10,7 @@ use zephium_core::ids::ProfileId;
 use zephium_core::mcp_server::{McpActivity, MAX_MCP_UNDO_BYTES};
 use zephium_ipc::page_assist::MailRefV1;
 use zephium_work_composition::page_assist::undo::{
-    mail_undo, MailChanges, PlacedTab, TabLayout, UndoAction,
+    mail_undo, MailChanges, MailFlags, PlacedTab, TabLayout, UndoAction,
 };
 
 use crate::mail::AskOrg;
@@ -115,10 +115,12 @@ fn from_ranges(text: &str) -> Vec<u32> {
 /// Most messages one call changes.
 const MAX_UNDO_MESSAGES: usize = 500;
 
-/// The Undo text of the moves the finished parts of a call made.
-pub(super) fn moved(changed: &MailChanges) -> Option<String> {
-    let Some(UndoAction::MovedMail { moves }) = mail_undo(changed) else {
-        return None;
+/// The Undo text of what the finished parts of a mail call changed.
+pub(super) fn noted(changed: &MailChanges) -> Option<String> {
+    let moves = match mail_undo(changed)? {
+        UndoAction::MovedMail { moves } => moves,
+        UndoAction::MailFlags { flags } => return marked(flags)?.to_text(),
+        _ => return None,
     };
     UndoOp::MovedMail {
         moves: moves
@@ -130,6 +132,30 @@ pub(super) fn moved(changed: &MailChanges) -> Option<String> {
             .collect(),
     }
     .to_text()
+}
+
+/// The marks to restore. One call sets one mark to one value.
+fn marked(flags: Vec<MailFlags>) -> Option<UndoOp> {
+    let (flagged, before) = flags.first().map(|marks| (marks.flagged, marks.before))?;
+    let refs = flags
+        .into_iter()
+        .flat_map(|marks| {
+            let (account, folder) = (marks.account, marks.folder);
+            marks.uids.into_iter().map(move |uid| MailRefV1 {
+                account: account.clone(),
+                folder: folder.clone(),
+                uid,
+            })
+        })
+        .collect();
+    Some(if flagged {
+        UndoOp::Flag {
+            refs,
+            flagged: before,
+        }
+    } else {
+        UndoOp::MarkRead { refs, read: before }
+    })
 }
 
 impl UndoOp {
@@ -425,7 +451,7 @@ mod tests {
     fn moved_mail_is_grouped_stored_as_ranges_and_bounded() {
         use zephium_work_composition::page_assist::undo::{add_mail_change, MailChange, MovedMail};
         let changed = MailChanges::default();
-        assert_eq!(moved(&changed), None);
+        assert_eq!(noted(&changed), None);
         for part in [(1..=50).collect::<Vec<u32>>(), (51..=100).collect()] {
             add_mail_change(
                 &changed,
@@ -437,7 +463,7 @@ mod tests {
                 }),
             );
         }
-        let text = moved(&changed).expect("fits");
+        let text = noted(&changed).expect("fits");
         assert_eq!(
             UndoOp::from_text(&text),
             Some(UndoOp::MovedMail {
@@ -456,6 +482,29 @@ mod tests {
         assert!(ranges.len() < MAX_MCP_UNDO_BYTES);
         assert_eq!(from_ranges("0,x,3-4,9-1"), [3, 4]);
         assert_eq!(from_ranges("1-4000000000").len(), MAX_UNDO_MESSAGES);
+    }
+
+    #[test]
+    fn marks_the_finished_parts_noted_are_put_back() {
+        use zephium_work_composition::page_assist::undo::{add_mail_change, MailChange};
+        let changed = MailChanges::default();
+        add_mail_change(
+            &changed,
+            MailChange::Flags(MailFlags {
+                account: "account".to_owned(),
+                folder: "INBOX".to_owned(),
+                uids: vec![3],
+                flagged: false,
+                before: false,
+            }),
+        );
+        assert_eq!(
+            UndoOp::from_text(&noted(&changed).expect("fits")),
+            Some(UndoOp::MarkRead {
+                refs: vec![reference("INBOX", 3)],
+                read: false,
+            })
+        );
     }
 
     #[test]

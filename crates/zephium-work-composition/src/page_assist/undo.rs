@@ -1,8 +1,15 @@
-//! Bounded per-session undo journal for reversible Ask Change tools (T-633).
+//! Bounded per-session undo journal for reversible Ask Change tools (T-633),
+//! and the end of a stopped call: the part that runs is finished and noted, and
+//! no further part starts (T-1416).
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::future::{poll_fn, Future};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use super::port::BoxFuture;
 
 /// Ids are unique across chats, so one chat's id never names another's record.
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -84,6 +91,183 @@ pub fn mail_undo(log: &MailChanges) -> Option<UndoAction> {
     } else {
         None
     }
+}
+
+/// The longest a stopped call waits for the part that runs. A part that takes
+/// longer still runs to its end, but the answer no longer waits for it.
+pub const PART_WAIT: Duration = Duration::from_secs(5);
+
+/// The parts of one call. A call inside another one also counts for that one.
+#[derive(Default)]
+struct Parts {
+    stopped: AtomicBool,
+    running: AtomicUsize,
+    outer: Option<Arc<Parts>>,
+}
+
+impl Parts {
+    fn chain(&self) -> impl Iterator<Item = &Self> {
+        std::iter::successors(Some(self), |parts| parts.outer.as_deref())
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.chain()
+            .any(|parts| parts.stopped.load(Ordering::Relaxed))
+    }
+
+    fn is_running(&self) -> bool {
+        self.running.load(Ordering::Relaxed) > 0
+    }
+}
+
+/// Counts one part as running for as long as it is held.
+struct RunningPart(Arc<Parts>);
+
+impl RunningPart {
+    fn new(parts: Arc<Parts>) -> Self {
+        for parts in parts.chain() {
+            parts.running.fetch_add(1, Ordering::Relaxed);
+        }
+        Self(parts)
+    }
+}
+
+impl Drop for RunningPart {
+    fn drop(&mut self) {
+        for parts in self.0.chain() {
+            parts.running.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
+tokio::task_local! {
+    static PARTS: Arc<Parts>;
+}
+
+/// Runs one part of a call: the change and the note of what it changed. Once it
+/// has started it is finished, also when the call is stopped. In a stopped call
+/// it never starts, and the call ends there.
+pub async fn run_part<T>(work: impl Future<Output = T>) -> T {
+    let Ok(parts) = PARTS.try_with(Arc::clone) else {
+        return work.await;
+    };
+    if parts.is_stopped() {
+        return std::future::pending().await;
+    }
+    let _running = RunningPart::new(parts);
+    work.await
+}
+
+/// A call that may work in parts ([`run_part`]) and can be stopped after the
+/// part that runs.
+pub struct PartedRun<'a, T> {
+    work: Option<BoxFuture<'a, T>>,
+    parts: Arc<Parts>,
+    /// Finishes the running part of a dropped call in a task of its own.
+    keep: Option<fn(BoxFuture<'a, T>, Arc<Parts>)>,
+}
+
+impl<'a, T> PartedRun<'a, T> {
+    /// A call that ends when it is dropped, also inside a part.
+    pub fn new(work: impl Future<Output = T> + Send + 'a) -> Self {
+        let parts = Arc::new(Parts {
+            outer: PARTS.try_with(Arc::clone).ok(),
+            ..Parts::default()
+        });
+        Self {
+            work: Some(Box::pin(PARTS.scope(Arc::clone(&parts), work))),
+            parts,
+            keep: None,
+        }
+    }
+
+    /// Whether a part has started and not finished.
+    pub fn in_part(&self) -> bool {
+        self.work.is_some() && self.parts.is_running()
+    }
+
+    /// The result of the whole call. Dropping this future loses nothing.
+    pub async fn finish(&mut self) -> T {
+        poll_fn(|cx| self.poll_work(cx)).await
+    }
+
+    /// Stops the call: no further part starts, and the running one is waited
+    /// for, at most [`PART_WAIT`]. The result, when the call ended with it.
+    pub async fn stop(&mut self) -> Option<T> {
+        self.parts.stopped.store(true, Ordering::Relaxed);
+        tokio::time::timeout(PART_WAIT, poll_fn(|cx| self.poll_last_part(cx)))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    fn poll_work(&mut self, cx: &mut Context<'_>) -> Poll<T> {
+        let Some(work) = self.work.as_mut() else {
+            return Poll::Pending;
+        };
+        let polled = work.as_mut().poll(cx);
+        if polled.is_ready() {
+            self.work = None;
+        }
+        polled
+    }
+
+    /// Ready when no part runs. Parts only start and end while the work is
+    /// polled, so nothing else has to wake this.
+    fn poll_last_part(&mut self, cx: &mut Context<'_>) -> Poll<Option<T>> {
+        if !self.in_part() {
+            return Poll::Ready(None);
+        }
+        match self.poll_work(cx) {
+            Poll::Ready(result) => Poll::Ready(Some(result)),
+            Poll::Pending if self.in_part() => Poll::Pending,
+            Poll::Pending => Poll::Ready(None),
+        }
+    }
+}
+
+impl<T: Send + 'static> PartedRun<'static, T> {
+    /// A call whose running part is finished even when the call is dropped.
+    pub fn kept(work: impl Future<Output = T> + Send + 'static) -> Self {
+        let mut run = Self::new(work);
+        run.keep = Some(finish_part);
+        run
+    }
+}
+
+/// Runs `work` to the end of its running part, in a task of its own.
+fn finish_part<T: Send + 'static>(work: BoxFuture<'static, T>, parts: Arc<Parts>) {
+    parts.stopped.store(true, Ordering::Relaxed);
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let mut rest = PartedRun {
+        work: Some(work),
+        parts,
+        keep: None,
+    };
+    runtime.spawn(async move {
+        poll_fn(|cx| rest.poll_last_part(cx)).await;
+    });
+}
+
+impl<T> Drop for PartedRun<'_, T> {
+    fn drop(&mut self) {
+        if !self.in_part() {
+            return;
+        }
+        if let (Some(work), Some(keep)) = (self.work.take(), self.keep) {
+            keep(work, Arc::clone(&self.parts));
+        }
+    }
+}
+
+/// Whether a mail call names a list of messages, so that it can always say how
+/// many of them are done, also none.
+pub fn counts_messages(args: &serde_json::Value) -> bool {
+    ["refs", "ids"]
+        .iter()
+        .any(|key| args.get(key).is_some_and(serde_json::Value::is_array))
 }
 
 /// A tab as it stood before a call grouped, moved or closed it.
@@ -329,6 +513,69 @@ mod tests {
                 .push(format!("tabs:{}", layout.tabs.len()));
             true
         }
+    }
+
+    /// A call of two parts of 50. The first waits for `lookup` after its move.
+    async fn two_parts(done: Arc<AtomicUsize>, lookup: Arc<tokio::sync::Notify>) {
+        for _ in 0..2 {
+            run_part(async {
+                lookup.notified().await;
+                done.fetch_add(50, Ordering::Relaxed);
+            })
+            .await;
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Polls `run` once, which starts its first part.
+    async fn start(run: &mut PartedRun<'_, ()>) {
+        tokio::select! {
+            biased;
+            () = run.finish() => panic!("the first part waits"),
+            () = std::future::ready(()) => {}
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stopped_call_finishes_its_part_and_starts_no_other() {
+        let (done, lookup) = (Arc::default(), Arc::default());
+        let mut run = PartedRun::new(two_parts(Arc::clone(&done), Arc::clone(&lookup)));
+        start(&mut run).await;
+        assert!(run.in_part());
+        lookup.notify_one();
+        assert_eq!(run.stop().await, None);
+        assert!(!run.in_part());
+        assert_eq!(done.load(Ordering::Relaxed), 50);
+    }
+
+    #[tokio::test]
+    async fn a_dropped_call_still_finishes_and_counts_its_part() {
+        let (done, lookup) = (Arc::default(), Arc::default());
+        let mut run = PartedRun::kept(two_parts(Arc::clone(&done), Arc::clone(&lookup)));
+        start(&mut run).await;
+        drop(run);
+        lookup.notify_one();
+        // The task that finishes the part ends and lets go of the counter.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while Arc::strong_count(&done) > 1 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the part ends");
+        assert_eq!(done.load(Ordering::Relaxed), 50);
+    }
+
+    #[tokio::test]
+    async fn stopping_the_outer_call_waits_for_a_part_of_the_inner_one() {
+        let (done, lookup) = (Arc::default(), Arc::default());
+        let inner = two_parts(Arc::clone(&done), Arc::clone(&lookup));
+        let mut run = PartedRun::new(async move { PartedRun::kept(inner).finish().await });
+        start(&mut run).await;
+        assert!(run.in_part());
+        lookup.notify_one();
+        assert_eq!(run.stop().await, None);
+        assert_eq!(done.load(Ordering::Relaxed), 50);
     }
 
     #[test]

@@ -4492,10 +4492,20 @@ pub(crate) mod ask_tools {
         })
         .await
         .unwrap_or_default();
+        // The moved messages get higher numbers than any message there now.
+        let above = if ids.is_empty() {
+            None
+        } else {
+            runtime()
+                .engine
+                .highest_uid(account, destination)
+                .await
+                .ok()
+        };
         move_to(app, account, folder, uids, destination).await?;
         let places = runtime()
             .engine
-            .newest_uids_by_message_id(account, destination, &ids)
+            .moved_uids(account, destination, above, &ids)
             .await
             .unwrap_or_default();
         Ok(Some((destination.to_owned(), places)))

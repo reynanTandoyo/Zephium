@@ -27,6 +27,7 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolRequest, ToolSpec, MAX_RESULT_BYTES,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::run_part;
 
 use crate::assist_tools::common::{join_bounded, join_bounded_within, one_line};
 use crate::mail::ask_tools::{ask_accounts, ask_copy, ask_folders, ask_recent, AskFolder};
@@ -530,6 +531,8 @@ fn parse_label(args: &Value) -> Result<LabelArgs, ToolRefusal> {
 
 /// Runs `part` on each of `parts` in turn and adds the `size` of each finished
 /// one to `done`. Between two parts it gives way, so a dropped call ends there.
+/// A part that has started runs to its end and is counted, also when the call
+/// is stopped (T-1416); then no further part starts.
 pub(crate) async fn in_parts<T, E, Fut>(
     parts: Vec<T>,
     done: &AtomicUsize,
@@ -544,8 +547,12 @@ where
             tokio::task::yield_now().await;
         }
         let count = size(&item);
-        part(item).await?;
-        done.fetch_add(count, Ordering::Relaxed);
+        run_part(async {
+            part(item).await?;
+            done.fetch_add(count, Ordering::Relaxed);
+            Ok(())
+        })
+        .await?;
     }
     Ok(())
 }

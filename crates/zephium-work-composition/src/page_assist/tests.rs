@@ -4290,6 +4290,13 @@ struct FakeAppTools {
     output: Mutex<String>,
     rows: Mutex<&'static [app_groups::Row]>,
     hang_after: Mutex<usize>,
+    /// A run waits forever before its first part.
+    hangs: Mutex<bool>,
+    /// A run moves mail in parts of 50; each waits for this between the move
+    /// and the lookup of the new places.
+    looked_up: Mutex<Option<Arc<Notify>>>,
+    /// How many parts have moved their mail.
+    moved: Arc<std::sync::atomic::AtomicUsize>,
     /// The items of a preview for the tools named here; others use `preview`.
     items_by_tool: Mutex<HashMap<String, u32>>,
     /// The account a call that names none would send from.
@@ -4373,9 +4380,32 @@ impl app_tools::AppTools for FakeAppTools {
         self.runs.lock().unwrap().push(request.clone());
         let part = *self.hang_after.lock().unwrap();
         let counter = request.done.clone();
+        let hangs = *self.hangs.lock().unwrap();
+        let looked_up = self.looked_up.lock().unwrap().clone();
+        let moved = self.moved.clone();
         let refusal = *self.run_refusal.lock().unwrap();
         let content = self.output.lock().unwrap().clone();
         Box::pin(async move {
+            if hangs {
+                std::future::pending::<()>().await;
+            }
+            for _ in 0..2 {
+                let Some(looked_up) = &looked_up else { break };
+                undo::run_part(async {
+                    moved.fetch_add(1, Ordering::Relaxed);
+                    looked_up.notified().await;
+                    let change = undo::MovedMail {
+                        account: "m1".into(),
+                        from: "INBOX".into(),
+                        to: "Trash".into(),
+                        places: (1..=50).collect(),
+                    };
+                    undo::add_mail_change(&request.changed, undo::MailChange::Moved(change));
+                    request.done.fetch_add(50, Ordering::Relaxed);
+                })
+                .await;
+                tokio::task::yield_now().await;
+            }
             if part > 0 {
                 // The first part is done and the next one never ends.
                 counter.store(part, std::sync::atomic::Ordering::Relaxed);
@@ -4762,6 +4792,106 @@ async fn stopping_after_the_first_part_says_how_many_were_done() {
     let row = card.rows.last().unwrap();
     assert_eq!((row.label.as_str(), row.value.as_str()), ("Done", "50"));
     assert_eq!(h.state().await, PageAssistReplyStateV1::Cancelled);
+}
+
+/// A chat that runs `name` on a list of mails without asking, stopped once
+/// `begun` says so.
+async fn stopped_run(
+    name: &str,
+    args: Value,
+    prepare: impl FnOnce(&FakeAppTools),
+    begun: impl Fn(&FakeAppTools) -> bool,
+) -> (Harness, Arc<FakeAppTools>) {
+    let h = harness(vec![tool(name, args), say("Done.")]);
+    let tools = fake_tools(&h);
+    prepare(&tools);
+    tools.preview.lock().unwrap().items = 100;
+    h.service.accept_mail_notice("open_ai");
+    set_mode(&h, "always_allow").await;
+    ask_in(&h, SPACE, TAB, "Do it").await.unwrap();
+    for _ in 0..400 {
+        if begun(&tools) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(begun(&tools), "the run has begun");
+    assert!(h.service.stop(SPACE));
+    h.settle().await;
+    (h, tools)
+}
+
+fn row_of(card: &PageAssistToolV1, label: &str) -> Option<String> {
+    let row = card.rows.iter().find(|row| row.label == label)?;
+    Some(row.value.clone())
+}
+
+#[tokio::test]
+async fn stopping_between_the_move_and_the_lookup_counts_the_part_and_keeps_its_undo() {
+    let looked_up = Arc::new(Notify::new());
+    let (h, tools) = stopped_run(
+        "mail_trash",
+        five_hundred_mails(),
+        |tools| *tools.looked_up.lock().unwrap() = Some(looked_up.clone()),
+        |tools| tools.moved.load(Ordering::Relaxed) == 1,
+    )
+    .await;
+    assert_eq!(h.state().await, PageAssistReplyStateV1::Cancelled);
+    looked_up.notify_one();
+    let mut card = card_at(&h, 0).await;
+    for _ in 0..400 {
+        if card.state != PageAssistToolStateV1::Running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        card = card_at(&h, 0).await;
+    }
+    assert_eq!(card.state, PageAssistToolStateV1::Failed);
+    assert_eq!(row_of(&card, "Done").as_deref(), Some("50"));
+    let undo_id = row_of(&card, "undo_id").expect("an undo record");
+    let id = h.conversation().await;
+    let action = h
+        .service
+        .state()
+        .live
+        .get_mut(&id)
+        .unwrap()
+        .undo
+        .take(&undo_id);
+    let Ok(undo::UndoAction::MovedMail { moves }) = action else {
+        panic!("the undo of a move: {action:?}");
+    };
+    assert_eq!(moves[0].places.len(), 50);
+    assert_eq!(tools.moved.load(Ordering::Relaxed), 1, "no second part");
+}
+
+#[tokio::test]
+async fn stopping_before_anything_ran_says_none_and_offers_no_undo() {
+    let (h, _tools) = stopped_run(
+        "mail_trash",
+        five_hundred_mails(),
+        |tools| *tools.hangs.lock().unwrap() = true,
+        |tools| !tools.runs().is_empty(),
+    )
+    .await;
+    let card = card_at(&h, 0).await;
+    assert_eq!(card.state, PageAssistToolStateV1::Failed);
+    assert_eq!(row_of(&card, "Done").as_deref(), Some("0"));
+    assert_eq!(row_of(&card, "undo_id"), None);
+}
+
+#[tokio::test]
+async fn a_stopped_tool_that_does_not_count_fails_without_a_number() {
+    let (h, _tools) = stopped_run(
+        "notes_read",
+        tool_args(),
+        |tools| *tools.hangs.lock().unwrap() = true,
+        |tools| !tools.runs().is_empty(),
+    )
+    .await;
+    let card = card_at(&h, 0).await;
+    assert_eq!(card.state, PageAssistToolStateV1::Failed);
+    assert_eq!(row_of(&card, "Done"), None);
 }
 
 #[tokio::test]
