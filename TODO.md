@@ -29980,10 +29980,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1470 · About page: remove the buttons Website, Help, GitHub, Discord and YouTube
-- status: claimed
+- status: done
 - owner: phase-T-1470-claude
-- claimed: 2026-12-29T00:25+01:00
-- session: 0e7b5122-9a85-49b5-92c6-75d0947821f1
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1482
 - why: reynan, 2026-12-28: they lead to the original Zephium, not to this version.
@@ -29999,7 +29997,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Do not touch message files (another task removes unused texts) and do not touch the licence or third-party notices.
 - accept: The About page shows logo, name, version and the Windows line, then 'Software'.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AboutPage.component.test.ts src/features/settings/tests/AboutLook.component.test.ts
+- commit: 56b0b4db081dad75410a111af56d07471b63c465
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, phase-T-1470-claude): verify deferred
+- note (2026-12-29, phase-T-1470-claude): done — About page: removed the Website, Help, GitHub, Discord and YouTube buttons (AboutLinks.svelte and its Windows test deleted); links.ts keeps only WEBSITE; hero padding 18px 28px; links test replaced by a no-navigation test. Prettier passed; land check cargo check --all-targets passed; vitest runs in TEST.
 
 ### T-1471 · Extensions: on Microsoft's Edge add-on store say that Zephium uses the Chrome Web Store
 - status: open
@@ -30257,8 +30259,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1498, T-1499, T-1500
 
 ### T-1498 · Five kinds of block rules work as meant, one for YouTube
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1498-claude
+- claimed: 2026-12-29T00:44+01:00
+- session: 25397077-786d-412a-b99c-8b2ef1515480
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1475
 - why: Some rules did nothing or too much.
