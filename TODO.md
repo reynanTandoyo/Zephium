@@ -28677,6 +28677,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Keep the id of the series with such a stored date, and remove those dates when the series is deleted (oauth_delete) or reported as removed.
 - accept: A test moves one date, deletes the series and finds no date left; a single event that only shares the title stays.
 - verify: cargo test -p zephium-calendar --locked oauth
+- verified: 2026-12-28
 - commit: d63690403
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28694,6 +28695,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): reopened — third live check passed; the log shows single events among the changes that are still not read by id
 - note (2026-12-28, reynan-claude): verify deferred
 - note (2026-12-28, reynan-claude): done — every entry the changes send incomplete is read by its id; live check to repeat
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 58c1df84439b03e00f46b0c79f3defe9d8970172
 
 ## Done
 
