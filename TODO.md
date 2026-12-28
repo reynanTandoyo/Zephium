@@ -26029,8 +26029,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1354-claude): done — Draft tools: list, read, change (keeps attachments and reply reference; refuses encrypted, cut, Bcc drafts) and delete = move to Trash with Undo (not a permanent delete; no draft undo type needed). Closing task entries: mail_drafts | List your drafts | ReadPrivate | mail_look drafts | undo no; mail_draft_read | Read a draft | ReadPrivate | mail_look read_draft | undo no; mail_draft_change | Change a draft | Change | mail_write change_draft | undo no; mail_draft_delete | Delete a draft | Change | mail_write delete_draft | undo yes
 
 ### T-1355 · AI in Mail: attach files the person chose
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1355-claude
+- claimed: 2026-12-28T05:40+01:00
+- session: 64b886a9-c0ae-434d-8de2-aeaa365ce85e
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1283
 - why: A mail often needs a file.
@@ -27646,10 +27648,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1397 · History for outside AI apps 1: store the permission for each app
-- status: claimed
+- status: done
 - owner: phase-T-1397-claude
-- claimed: 2026-12-28T05:13+01:00
-- session: 82d61632-ab42-43bb-bda2-505236062c99
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: reynan allows history and downloads for outside AI apps only with permission.
@@ -27664,8 +27664,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: a row written before the migration reads as Ask; set_mcp_app_past changes only its own app; a wrong text is refused by parse.
 - accept: Apps that are already connected have the value ask; nothing else changes.
 - verify: cargo test -p zephium-store --lib --locked && cargo test -p zephium-desktop --lib --locked
+- commit: c7cee6b08bb3870d004739d2d5f76f2f3f8186c2
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1397-claude): verify deferred
+- note (2026-12-28, phase-T-1397-claude): done — Store the history and downloads permission per outside AI app (off, ask, allowed) as FORK_META v17 mcp_server_apps.past, default ask; set_mcp_app_past through port, actor and hub. Also changed desktop/src/assist_tools/contract_tests.rs (one field). Pinned the v17 schema fingerprint 0xe38738ca5f5d03bb (replica matched the v1-v16 pins). fmt, clippy -D warnings for core, store, desktop (all targets) and the land check passed; tests not run in CODE.
 
 ### T-1398 · History for outside AI apps 2: search history and list downloads with permission
 - status: open
