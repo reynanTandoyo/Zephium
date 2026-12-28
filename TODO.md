@@ -30629,8 +30629,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1480 · Official fixes 8: the newest Claude models with an own API key refuse a forced tool
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1480-claude
+- claimed: 2026-12-29T00:38+01:00
+- session: 1852fcba-c80a-481a-ac65-d412a4d9a869
 - priority: P2 · difficulty: 3 · type: bug · area: upstream-sync
 - milestone: T-1472
 - why: Whoever uses Claude with an API key may get an error; the way through the Claude Code app is not affected.
