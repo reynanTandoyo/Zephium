@@ -157,6 +157,66 @@ mod product {
         apply(tabs.get_or_insert_with(HashMap::new))
     }
 
+    /// One tab group of the profile as the Ask tools list it (T-1374): its id, its
+    /// name and its tabs in sidebar order, every one of them listed in its Space.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub(crate) struct GroupInfo {
+        pub(crate) id: String,
+        pub(crate) space: String,
+        pub(crate) name: String,
+        pub(crate) tabs: Vec<String>,
+    }
+
+    /// A group as the last listing of its Space showed it.
+    #[derive(Clone)]
+    struct GroupEntry {
+        id: String,
+        name: String,
+        tabs: Vec<String>,
+    }
+
+    /// Each Space's groups as last listed, with the profile that listed them. A
+    /// private window keeps none.
+    type SpaceGroups = HashMap<String, (ProfileId, Vec<GroupEntry>)>;
+    static GROUPS: Mutex<Option<SpaceGroups>> = Mutex::new(None);
+
+    fn with_groups<T>(apply: impl FnOnce(&mut SpaceGroups) -> T) -> T {
+        let mut groups = GROUPS.lock().unwrap_or_else(|p| p.into_inner());
+        apply(groups.get_or_insert_with(HashMap::new))
+    }
+
+    /// The groups a sidebar lists: folders at the top of its Today section, each
+    /// with the tabs that sit directly in it.
+    fn listed_groups(nodes: &[zephium_ipc::SidebarNodeView]) -> Vec<GroupEntry> {
+        let mut groups: Vec<GroupEntry> = nodes
+            .iter()
+            .filter(|node| {
+                node.parent_id.is_none()
+                    && matches!(node.section, zephium_ipc::SidebarSectionView::Today)
+            })
+            .filter_map(|node| match &node.kind {
+                zephium_ipc::SidebarNodeKindView::Folder { name } => Some(GroupEntry {
+                    id: node.id.clone(),
+                    name: name.clone(),
+                    tabs: Vec::new(),
+                }),
+                zephium_ipc::SidebarNodeKindView::Tab { .. } => None,
+            })
+            .collect();
+        for node in nodes {
+            let zephium_ipc::SidebarNodeKindView::Tab { tab_id } = &node.kind else {
+                continue;
+            };
+            let Some(parent) = node.parent_id.as_deref() else {
+                continue;
+            };
+            if let Some(group) = groups.iter_mut().find(|group| group.id == parent) {
+                group.tabs.push(tab_id.clone());
+            }
+        }
+        groups
+    }
+
     /// One tab of the profile as the Ask tools list it (T-560).
     #[derive(Clone, Debug, Eq, PartialEq)]
     pub(crate) struct TabInfo {
@@ -220,6 +280,43 @@ mod product {
                 .collect()
         });
         with_tabs(|tabs| visible_tabs(&spaces, tabs, profile))
+    }
+
+    /// The tab groups of `profile` in every Space, Spaces in id order as
+    /// [`all_tabs`] lists them. A group keeps only the tabs `all_tabs` lists in its
+    /// Space, and a group left with none is not listed.
+    pub(crate) fn all_groups(profile: &ProfileId) -> Vec<GroupInfo> {
+        let listed: std::collections::HashSet<(String, String)> = all_tabs(profile)
+            .into_iter()
+            .map(|tab| (tab.space, tab.id))
+            .collect();
+        let mut spaces: Vec<(String, Vec<GroupEntry>)> = with_groups(|groups| {
+            groups
+                .iter()
+                .filter(|(_, (owner, _))| owner == profile)
+                .map(|(space, (_, list))| (space.clone(), list.clone()))
+                .collect()
+        });
+        spaces.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut found = Vec::new();
+        for (space, list) in spaces {
+            for group in list {
+                let tabs: Vec<String> = group
+                    .tabs
+                    .into_iter()
+                    .filter(|tab| listed.contains(&(space.clone(), tab.clone())))
+                    .collect();
+                if !tabs.is_empty() {
+                    found.push(GroupInfo {
+                        id: group.id,
+                        space: space.clone(),
+                        name: group.name,
+                        tabs,
+                    });
+                }
+            }
+        }
+        found
     }
 
     /// Follows one tab's committed address; a change is a navigation.
@@ -302,6 +399,18 @@ mod product {
                         state.tabs.iter().map(|tab| tab.id.clone()).collect(),
                     ),
                 );
+            });
+        }
+        if let Some(space) = space {
+            with_groups(|groups| {
+                if private {
+                    groups.remove(space);
+                } else {
+                    if groups.len() >= MAX_SPACES && !groups.contains_key(space) {
+                        groups.clear();
+                    }
+                    groups.insert(space.to_owned(), (profile, listed_groups(&state.nodes)));
+                }
             });
         }
         let (changes, closed) = with_tabs(|tabs| {
@@ -1550,6 +1659,76 @@ mod product {
     }
 
     #[cfg(test)]
+    mod tab_group_tests {
+        use super::*;
+        use zephium_ipc::{SidebarNodeKindView, SidebarNodeView, SidebarSectionView};
+
+        fn node(
+            id: &str,
+            parent: Option<&str>,
+            section: SidebarSectionView,
+            kind: SidebarNodeKindView,
+        ) -> SidebarNodeView {
+            SidebarNodeView {
+                id: id.into(),
+                parent_id: parent.map(str::to_owned),
+                section,
+                kind,
+            }
+        }
+
+        #[test]
+        fn a_group_is_a_folder_at_the_top_of_today_with_the_tabs_in_it() {
+            let nodes = vec![
+                node(
+                    "f1",
+                    None,
+                    SidebarSectionView::Today,
+                    SidebarNodeKindView::Folder {
+                        name: "Work".into(),
+                    },
+                ),
+                node(
+                    "t1",
+                    Some("f1"),
+                    SidebarSectionView::Today,
+                    SidebarNodeKindView::Tab {
+                        tab_id: "t1".into(),
+                    },
+                ),
+                node(
+                    "t2",
+                    None,
+                    SidebarSectionView::Today,
+                    SidebarNodeKindView::Tab {
+                        tab_id: "t2".into(),
+                    },
+                ),
+                node(
+                    "f2",
+                    None,
+                    SidebarSectionView::Pinned,
+                    SidebarNodeKindView::Folder {
+                        name: "Pinned".into(),
+                    },
+                ),
+                node(
+                    "t3",
+                    Some("f2"),
+                    SidebarSectionView::Pinned,
+                    SidebarNodeKindView::Tab {
+                        tab_id: "t3".into(),
+                    },
+                ),
+            ];
+            let groups = listed_groups(&nodes);
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].id, "f1");
+            assert_eq!(groups[0].name, "Work");
+            assert_eq!(groups[0].tabs, vec!["t1".to_owned()]);
+        }
+    }
+
     mod label_tests {
         use super::*;
 
@@ -1606,8 +1785,8 @@ mod product {
 
 #[cfg(feature = "work-product")]
 pub(crate) use product::{
-    all_tabs, install, observe_items, observe_tab, page_port, preference_changed, read_tab_text,
-    TabInfo,
+    all_groups, all_tabs, install, observe_items, observe_tab, page_port, preference_changed,
+    read_tab_text, GroupInfo, TabInfo,
 };
 
 #[cfg(not(feature = "work-product"))]

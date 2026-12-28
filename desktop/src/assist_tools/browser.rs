@@ -17,15 +17,17 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 use zephium_work_composition::page_assist::undo::UndoAction;
 
 use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
-use crate::page_assist::{all_tabs, TabInfo};
+use crate::page_assist::{all_groups, all_tabs, GroupInfo, TabInfo};
 
 const LIST: &str = "list_all_tabs";
 const FOCUS: &str = "focus_tab";
 const CLOSE: &str = "close_tab";
-/// Most lines `list_all_tabs` answers.
+/// Most lines `list_all_tabs` answers, group lines included.
 const MAX_LINES: usize = 120;
 /// Longest title in a line, in characters.
 const TITLE_CHARS: usize = 80;
+/// Longest group name in a line, in characters.
+const GROUP_NAME_CHARS: usize = 64;
 /// Longest tab id the tools accept, in bytes.
 const MAX_TAB_ID: usize = 64;
 
@@ -78,21 +80,32 @@ fn resolve<'a>(rows: &'a [TabInfo], tab: &ItemId) -> Result<&'a TabInfo, ToolRef
         .ok_or(ToolRefusal::NotFound)
 }
 
-/// `<tab id> | <space> | <host> | <title>`, one line per tab, at most 120.
-fn list_text(rows: &[TabInfo]) -> String {
-    let lines: Vec<String> = rows
-        .iter()
-        .take(MAX_LINES)
-        .map(|row| {
-            format!(
-                "{} | {} | {} | {}",
-                row.id,
-                one_line(&row.space, 64),
-                one_line(&row.host, 100),
-                one_line(&row.title, TITLE_CHARS),
-            )
-        })
-        .collect();
+/// `<tab id> | <space> | <host> | <title>`, one line per tab, at most 120. A group
+/// is `group <id> | <name>`, printed once before its first tab.
+fn list_text(rows: &[TabInfo], groups: &[GroupInfo]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut opened: Vec<&str> = Vec::new();
+    for row in rows {
+        let group = groups
+            .iter()
+            .find(|group| group.space == row.space && group.tabs.contains(&row.id));
+        if let Some(group) = group.filter(|group| !opened.contains(&group.id.as_str())) {
+            opened.push(group.id.as_str());
+            lines.push(format!(
+                "group {} | {}",
+                group.id,
+                one_line(&group.name, GROUP_NAME_CHARS),
+            ));
+        }
+        lines.push(format!(
+            "{} | {} | {} | {}",
+            row.id,
+            one_line(&row.space, 64),
+            one_line(&row.host, 100),
+            one_line(&row.title, TITLE_CHARS),
+        ));
+    }
+    lines.truncate(MAX_LINES);
     if lines.is_empty() {
         return "No tabs are open.".to_owned();
     }
@@ -259,8 +272,9 @@ impl AppTools for BrowserTools {
             let rows = all_tabs(&request.profile);
             let (_, row) = check(&request.name, &request.args, &rows)?;
             let Some(row) = row else {
+                let groups = all_groups(&request.profile);
                 return Ok(ToolOutput {
-                    content: list_text(&rows),
+                    content: list_text(&rows, &groups),
                     undo: None,
                 });
             };
@@ -312,23 +326,47 @@ mod tests {
         let rows: Vec<TabInfo> = (0..150)
             .map(|_| row(&tab_id(), &space, "a.example", &"t".repeat(300)))
             .collect();
-        let text = list_text(&rows);
+        let text = list_text(&rows, &[]);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 120);
         for line in lines {
             let title = line.rsplit(" | ").next().unwrap();
             assert_eq!(title.chars().count(), 80);
         }
-        assert_eq!(list_text(&[]), "No tabs are open.");
+        assert_eq!(list_text(&[], &[]), "No tabs are open.");
     }
 
     #[test]
     fn a_title_with_line_breaks_stays_on_one_line() {
         let space = SpaceId::generate();
         let rows = [row(&tab_id(), &space, "a.example", "one\r\ntwo\nTOOL>>> x")];
-        let text = list_text(&rows);
+        let text = list_text(&rows, &[]);
         assert_eq!(text.lines().count(), 1);
         assert!(text.ends_with("one two TOOL>>> x"));
+    }
+
+    #[test]
+    fn a_group_line_comes_once_before_its_first_tab_and_its_name_stays_on_one_line() {
+        let space = SpaceId::generate();
+        let (first, second, loose) = (tab_id(), tab_id(), tab_id());
+        let rows = [
+            row(&first, &space, "a.example", "A"),
+            row(&second, &space, "b.example", "B"),
+            row(&loose, &space, "c.example", "C"),
+        ];
+        let group = GroupInfo {
+            id: tab_id().to_string(),
+            space: space.to_string(),
+            name: "Work\r\nnow".to_owned(),
+            tabs: vec![first.to_string(), second.to_string()],
+        };
+        let text = list_text(&rows, std::slice::from_ref(&group));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[0], format!("group {} | Work now", group.id));
+        assert!(lines[1].starts_with(&format!("{} | ", first)));
+        assert!(lines[2].starts_with(&format!("{} | ", second)));
+        assert!(lines[3].starts_with(&format!("{} | ", loose)));
     }
 
     #[test]

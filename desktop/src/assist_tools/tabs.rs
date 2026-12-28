@@ -4,6 +4,11 @@
 //! (`browser.rs`). The shell acts on the focused Space only: split first shows a tab
 //! of another Space in its Space; every other action is answered with the step to
 //! take first (`focus_tab`). The shell still decides, so an answer says what was asked.
+//!
+//! Tab groups (T-1374): create, rename, end, move tabs into or out of a group, and
+//! close a group with its tabs. A group is named by the id `list_all_tabs` prints.
+//! Every group call reads the tabs and groups again in its run, and one that names a
+//! tab or group of another Space is answered with the step to take first.
 
 use serde_json::{json, Value};
 use tauri::Manager as _;
@@ -17,7 +22,7 @@ use zephium_work_composition::page_assist::app_tools::{
 use zephium_work_composition::page_assist::port::BoxFuture;
 
 use super::common::{one_line, private_now, spec};
-use crate::page_assist::{all_tabs, TabInfo};
+use crate::page_assist::{all_groups, all_tabs, GroupInfo, TabInfo};
 
 const RELOAD: &str = "tab_reload";
 const BACK: &str = "tab_back";
@@ -28,17 +33,57 @@ const SLEEP: &str = "tab_sleep";
 const ESSENTIAL: &str = "tab_essential";
 const SPLIT: &str = "tab_split";
 const UNSPLIT: &str = "tab_unsplit";
-/// Every tool of this file.
-const NAMES: &[&str] = &[
+const GROUP_CREATE: &str = "tab_group_create";
+const GROUP_RENAME: &str = "tab_group_rename";
+const GROUP_END: &str = "tab_group_end";
+const GROUP_MOVE: &str = "tab_group_move";
+const GROUP_CLOSE: &str = "tab_group_close";
+/// The single-tab tools of this file.
+const TAB_NAMES: &[&str] = &[
     RELOAD, BACK, FORWARD, DUPLICATE, MUTE, SLEEP, ESSENTIAL, SPLIT, UNSPLIT,
+];
+/// The group tools of this file.
+const GROUP_NAMES: &[&str] = &[
+    GROUP_CREATE,
+    GROUP_RENAME,
+    GROUP_END,
+    GROUP_MOVE,
+    GROUP_CLOSE,
+];
+/// Every tool of this file: the single-tab tools, then the group tools. The tests
+/// check the whole list; `check` only needs the two lists above.
+#[cfg(test)]
+const NAMES: &[&str] = &[
+    RELOAD,
+    BACK,
+    FORWARD,
+    DUPLICATE,
+    MUTE,
+    SLEEP,
+    ESSENTIAL,
+    SPLIT,
+    UNSPLIT,
+    GROUP_CREATE,
+    GROUP_RENAME,
+    GROUP_END,
+    GROUP_MOVE,
+    GROUP_CLOSE,
 ];
 /// Longest tab id the tools accept, in bytes (as `browser.rs`).
 const MAX_TAB_ID: usize = 64;
 /// Longest title in a preview row, in characters (as `browser.rs`).
 const TITLE_CHARS: usize = 80;
+/// Most tabs one group call names (as `spaces.rs` names for a move).
+const MAX_GROUP_TABS: usize = 50;
+/// Longest name a group call takes, in characters.
+const NAME_ARG_CHARS: usize = 60;
+/// Longest group name a preview shows, in characters: the shell keeps 64.
+const SHOWN_NAME_CHARS: usize = 64;
 /// The answer for a tab of another Space: the shell acts on the Space in front only.
 const OTHER_SPACE: &str =
     "That tab is in another Space. Use focus_tab with its tab id first, then call this tool again.";
+/// The answer for a group call that names a tab or group of another Space.
+const OTHER_SPACE_GROUP: &str = "Some of these are in another Space. Use focus_tab with one of their tab ids first, then call this tool again.";
 
 pub(super) const ROWS: &[Row] = &[
     Row {
@@ -93,6 +138,36 @@ pub(super) const ROWS: &[Row] = &[
         group: "tabs_change",
         action: "unsplit",
         inner: UNSPLIT,
+        outside: true,
+    },
+    Row {
+        group: "tabs_change",
+        action: "group",
+        inner: GROUP_CREATE,
+        outside: true,
+    },
+    Row {
+        group: "tabs_change",
+        action: "rename_group",
+        inner: GROUP_RENAME,
+        outside: true,
+    },
+    Row {
+        group: "tabs_change",
+        action: "end_group",
+        inner: GROUP_END,
+        outside: true,
+    },
+    Row {
+        group: "tabs_change",
+        action: "move_to_group",
+        inner: GROUP_MOVE,
+        outside: true,
+    },
+    Row {
+        group: "tabs_change",
+        action: "close_group",
+        inner: GROUP_CLOSE,
         outside: true,
     },
 ];
@@ -200,7 +275,7 @@ struct Checked {
 /// Validates the call against `rows` and describes it. Pure: no shell, no
 /// window state.
 fn check(tool: &str, args: &Value, rows: &[TabInfo]) -> Result<Checked, ToolRefusal> {
-    if !NAMES.contains(&tool) {
+    if !TAB_NAMES.contains(&tool) {
         return Err(ToolRefusal::Invalid);
     }
     let (tab, on) = parse_call(tool, args)?;
@@ -300,6 +375,306 @@ fn command_of(step: Step) -> zephium_app::Command {
     }
 }
 
+/// The arguments of one group call, read closed: nothing else may be present.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum GroupCall {
+    Create {
+        tabs: Vec<ItemId>,
+        name: String,
+    },
+    Rename {
+        group: ItemId,
+        name: String,
+    },
+    End {
+        group: ItemId,
+    },
+    Close {
+        group: ItemId,
+    },
+    /// Into `group`, or out of its group when `group` is `None`.
+    Move {
+        tabs: Vec<ItemId>,
+        group: Option<ItemId>,
+    },
+}
+
+/// The `tabs` argument: 1 to 50 tab ids of this app, a repeated one counted once.
+fn tabs_arg(args: &Value) -> Result<Vec<ItemId>, ToolRefusal> {
+    let refused = ToolRefusal::Argument("tabs");
+    let list = args.get("tabs").and_then(Value::as_array).ok_or(refused)?;
+    if !(1..=MAX_GROUP_TABS).contains(&list.len()) {
+        return Err(refused);
+    }
+    let mut tabs: Vec<ItemId> = Vec::with_capacity(list.len());
+    for value in list {
+        let id = value
+            .as_str()
+            .filter(|text| text.len() <= MAX_TAB_ID)
+            .and_then(ItemId::parse)
+            .ok_or(refused)?;
+        if !tabs.contains(&id) {
+            tabs.push(id);
+        }
+    }
+    Ok(tabs)
+}
+
+/// The `name` argument of a group call: 1 to 60 characters.
+fn group_name_arg(args: &Value) -> Result<String, ToolRefusal> {
+    str_arg(args, "name", NAME_ARG_CHARS).ok_or(ToolRefusal::Argument("name"))
+}
+
+/// The `group` argument: a group id as `list_all_tabs` printed it. Whether it is
+/// listed is [`group_by`]'s question.
+fn group_arg(args: &Value) -> Result<ItemId, ToolRefusal> {
+    str_arg(args, "group", MAX_TAB_ID)
+        .and_then(|text| ItemId::parse(&text))
+        .ok_or(ToolRefusal::Argument("group"))
+}
+
+/// The `group` argument of a move: a group id, or `null` for out of its group.
+fn target_arg(args: &Value) -> Result<Option<ItemId>, ToolRefusal> {
+    match args.get("group") {
+        Some(Value::Null) => Ok(None),
+        Some(_) => group_arg(args).map(Some),
+        None => Err(ToolRefusal::Argument("group")),
+    }
+}
+
+/// One group call with its arguments read, or the refusal for the first bad one.
+fn parse_group(tool: &str, args: &Value) -> Result<GroupCall, ToolRefusal> {
+    let keys: &[&str] = match tool {
+        GROUP_CREATE => &["tabs", "name"],
+        GROUP_RENAME => &["group", "name"],
+        GROUP_END | GROUP_CLOSE => &["group"],
+        GROUP_MOVE => &["tabs", "group"],
+        _ => return Err(ToolRefusal::Invalid),
+    };
+    if !only_keys(args, keys) {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(match tool {
+        GROUP_CREATE => GroupCall::Create {
+            tabs: tabs_arg(args)?,
+            name: group_name_arg(args)?,
+        },
+        GROUP_RENAME => GroupCall::Rename {
+            group: group_arg(args)?,
+            name: group_name_arg(args)?,
+        },
+        GROUP_END => GroupCall::End {
+            group: group_arg(args)?,
+        },
+        GROUP_CLOSE => GroupCall::Close {
+            group: group_arg(args)?,
+        },
+        _ => GroupCall::Move {
+            tabs: tabs_arg(args)?,
+            group: target_arg(args)?,
+        },
+    })
+}
+
+/// The listed group with this id, or `NotFound`.
+fn group_by<'a>(groups: &'a [GroupInfo], id: &ItemId) -> Result<&'a GroupInfo, ToolRefusal> {
+    let wanted = id.to_string();
+    groups
+        .iter()
+        .find(|group| group.id == wanted)
+        .ok_or(ToolRefusal::NotFound)
+}
+
+/// Whether one of `tabs` is in another Space than `space`. A tab that is not
+/// listed is `NotFound`.
+fn tabs_away(rows: &[TabInfo], tabs: &[ItemId], space: &str) -> Result<bool, ToolRefusal> {
+    let mut away = false;
+    for tab in tabs {
+        away |= resolve(rows, tab)?.space != space;
+    }
+    Ok(away)
+}
+
+/// A count for a preview's `items`, never more than `u32::MAX`.
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The card rows of a group: its name and how many tabs it holds.
+fn group_rows(group: &GroupInfo) -> Vec<(String, String)> {
+    vec![
+        ("Group".to_owned(), one_line(&group.name, SHOWN_NAME_CHARS)),
+        ("Tabs".to_owned(), group.tabs.len().to_string()),
+    ]
+}
+
+/// One group call checked against the listed tabs and groups.
+struct GroupChecked {
+    preview: ToolPreview,
+    call: GroupCall,
+    /// A tab or group of the call is in another Space than the one in front.
+    away: bool,
+}
+
+/// Validates one group call against `rows` and `groups` and describes it. Pure:
+/// no shell, no window state. `space` is the Space in front.
+fn check_group(
+    tool: &str,
+    args: &Value,
+    space: &str,
+    rows: &[TabInfo],
+    groups: &[GroupInfo],
+) -> Result<GroupChecked, ToolRefusal> {
+    let call = parse_group(tool, args)?;
+    let (label, card, items, away) = match &call {
+        GroupCall::Create { tabs, name } => (
+            "Group tabs",
+            vec![
+                ("Tabs".to_owned(), tabs.len().to_string()),
+                ("Name".to_owned(), one_line(name, SHOWN_NAME_CHARS)),
+            ],
+            tabs.len(),
+            tabs_away(rows, tabs, space)?,
+        ),
+        GroupCall::Rename { group, name } => {
+            let found = group_by(groups, group)?;
+            (
+                "Rename a tab group",
+                vec![
+                    ("Group".to_owned(), one_line(&found.name, SHOWN_NAME_CHARS)),
+                    ("New name".to_owned(), one_line(name, SHOWN_NAME_CHARS)),
+                ],
+                1,
+                found.space != space,
+            )
+        }
+        GroupCall::End { group } => {
+            let found = group_by(groups, group)?;
+            (
+                "End a tab group",
+                group_rows(found),
+                found.tabs.len(),
+                found.space != space,
+            )
+        }
+        GroupCall::Close { group } => {
+            let found = group_by(groups, group)?;
+            (
+                "Close a tab group and its tabs",
+                group_rows(found),
+                found.tabs.len(),
+                found.space != space,
+            )
+        }
+        GroupCall::Move { tabs, group } => {
+            let mut away = tabs_away(rows, tabs, space)?;
+            let target = match group {
+                Some(group) => {
+                    let found = group_by(groups, group)?;
+                    away |= found.space != space;
+                    one_line(&found.name, SHOWN_NAME_CHARS)
+                }
+                None => "None".to_owned(),
+            };
+            let label = if group.is_some() {
+                "Move tabs to a group"
+            } else {
+                "Take tabs out of their group"
+            };
+            (
+                label,
+                vec![
+                    ("Tabs".to_owned(), tabs.len().to_string()),
+                    ("Group".to_owned(), target),
+                ],
+                tabs.len(),
+                away,
+            )
+        }
+    };
+    Ok(GroupChecked {
+        preview: ToolPreview {
+            label: label.to_owned(),
+            rows: card,
+            body: None,
+            items: count(items),
+        },
+        call,
+        away,
+    })
+}
+
+/// The shell commands of one group call, in order: a move is one `MoveTab` per tab.
+fn group_commands(call: GroupCall) -> Vec<zephium_app::Command> {
+    use zephium_app::{Command, GroupCommand, SpaceCommand};
+    let send = |command: GroupCommand| Command::Space(Box::new(SpaceCommand::Group(command)));
+    match call {
+        GroupCall::Create { tabs, name } => vec![send(GroupCommand::Create { tabs, name })],
+        GroupCall::Rename { group, name } => vec![send(GroupCommand::Rename { group, name })],
+        GroupCall::End { group } => vec![send(GroupCommand::Ungroup(group))],
+        GroupCall::Close { group } => vec![send(GroupCommand::Close(group))],
+        GroupCall::Move { tabs, group } => tabs
+            .into_iter()
+            .map(|tab| {
+                send(GroupCommand::MoveTab {
+                    tab,
+                    group,
+                    before: None,
+                })
+            })
+            .collect(),
+    }
+}
+
+/// What the answer says the group call asked for. The service confirms nothing more.
+fn group_answer(tool: &str) -> &'static str {
+    match tool {
+        GROUP_CREATE => "Asked to group the tabs.",
+        GROUP_RENAME => "Asked to rename the tab group.",
+        GROUP_END => "Asked to end the tab group. Its tabs stay open.",
+        GROUP_MOVE => "Asked to move the tabs.",
+        _ => "Asked to close the tab group and its tabs.",
+    }
+}
+
+/// The preview of one group call. A call that names another Space counts nothing.
+fn group_preview(request: &ToolRequest) -> Result<ToolPreview, ToolRefusal> {
+    let rows = all_tabs(&request.profile);
+    let groups = all_groups(&request.profile);
+    let checked = check_group(&request.name, &request.args, &request.space, &rows, &groups)?;
+    let mut preview = checked.preview;
+    if checked.away {
+        // Nothing runs, so the call changes nothing and is not counted.
+        preview.items = 0;
+    }
+    Ok(preview)
+}
+
+/// Runs one group call after checking it again: one shell command per step.
+fn group_run(app: &tauri::AppHandle, request: &ToolRequest) -> Result<ToolOutput, ToolRefusal> {
+    // Looked up again now: a group or tab changed since the preview is NotFound.
+    let rows = all_tabs(&request.profile);
+    let groups = all_groups(&request.profile);
+    let checked = check_group(&request.name, &request.args, &request.space, &rows, &groups)?;
+    if checked.away {
+        return Ok(ToolOutput {
+            content: OTHER_SPACE_GROUP.to_owned(),
+            undo: None,
+        });
+    }
+    let handle = app.state::<zephium_app::Handle>();
+    for command in group_commands(checked.call) {
+        if !crate::dispatch_operation(app, &handle, command).accepted {
+            return Err(ToolRefusal::Unavailable);
+        }
+    }
+    Ok(ToolOutput {
+        content: group_answer(&request.name).to_owned(),
+        // The undo of a group change is not in the undo log yet.
+        undo: None,
+    })
+}
+
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let tab = json!({
         "tab": {
@@ -314,6 +689,29 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             "type": "boolean",
             "description": "true turns it on, false turns it off."
         }
+    });
+    let group = json!({
+        "type": "string",
+        "maxLength": MAX_TAB_ID,
+        "description": "A group id exactly as list_all_tabs printed it."
+    });
+    let group_or_none = json!({
+        "type": ["string", "null"],
+        "maxLength": MAX_TAB_ID,
+        "description": "A group id exactly as list_all_tabs printed it, or null for no group."
+    });
+    let name = json!({
+        "type": "string",
+        "minLength": 1,
+        "maxLength": NAME_ARG_CHARS,
+        "description": "The group's name."
+    });
+    let tabs = json!({
+        "type": "array",
+        "minItems": 1,
+        "maxItems": MAX_GROUP_TABS,
+        "items": {"type": "string", "maxLength": MAX_TAB_ID},
+        "description": "Tab ids exactly as list_all_tabs printed them."
     });
     vec![
         spec(
@@ -388,6 +786,46 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             Source::Browser,
             Risk::Change,
         ),
+        spec(
+            GROUP_CREATE,
+            "Put 1 to 50 open tabs of the Space in front into one new group with a name. Use tab ids from list_all_tabs.",
+            json!({"tabs": tabs.clone(), "name": name.clone()}),
+            &["tabs", "name"],
+            Source::Browser,
+            Risk::Change,
+        ),
+        spec(
+            GROUP_RENAME,
+            "Rename one tab group. Use a group id from list_all_tabs.",
+            json!({"group": group.clone(), "name": name}),
+            &["group", "name"],
+            Source::Browser,
+            Risk::Change,
+        ),
+        spec(
+            GROUP_END,
+            "End one tab group; its tabs stay open. Use a group id from list_all_tabs.",
+            json!({"group": group.clone()}),
+            &["group"],
+            Source::Browser,
+            Risk::Change,
+        ),
+        spec(
+            GROUP_MOVE,
+            "Move 1 to 50 open tabs into one group, or out of their group with group null. Use ids from list_all_tabs.",
+            json!({"tabs": tabs, "group": group_or_none}),
+            &["tabs", "group"],
+            Source::Browser,
+            Risk::Change,
+        ),
+        spec(
+            GROUP_CLOSE,
+            "Close one tab group and all its tabs. Use a group id from list_all_tabs.",
+            json!({"group": group}),
+            &["group"],
+            Source::Browser,
+            Risk::Change,
+        ),
     ]
 }
 
@@ -402,6 +840,9 @@ impl AppTools for TabsTools {
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
             private_now()?;
+            if GROUP_NAMES.contains(&request.name.as_str()) {
+                return group_preview(request);
+            }
             let rows = all_tabs(&request.profile);
             let checked = check(&request.name, &request.args, &rows)?;
             let mut preview = checked.preview;
@@ -419,6 +860,9 @@ impl AppTools for TabsTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             private_now()?;
+            if GROUP_NAMES.contains(&request.name.as_str()) {
+                return group_run(&self.app, request);
+            }
             // Looked up again now: a tab closed since the preview is NotFound.
             let rows = all_tabs(&request.profile);
             let checked = check(&request.name, &request.args, &rows)?;
@@ -529,7 +973,7 @@ mod tests {
         let listed = tab_id();
         let rows = [row(&listed, &space)];
         let stranger = tab_id();
-        for tool in NAMES {
+        for tool in TAB_NAMES {
             assert!(check(tool, &call(tool, &listed), &rows).is_ok(), "{tool}");
             assert!(
                 matches!(
@@ -557,7 +1001,7 @@ mod tests {
         let space = SpaceId::generate();
         let id = tab_id();
         let rows = [row(&id, &space)];
-        for tool in NAMES {
+        for tool in TAB_NAMES {
             let checked = check(tool, &call(tool, &id), &rows).unwrap();
             assert_eq!(checked.preview.items, 1, "{tool}");
             assert_eq!(checked.preview.body, None, "{tool}");
@@ -579,7 +1023,7 @@ mod tests {
     fn a_tab_of_another_space_is_out_of_reach_for_every_action_but_split() {
         let (here, there) = (SpaceId::generate(), SpaceId::generate());
         let other = row(&tab_id(), &there);
-        for tool in NAMES {
+        for tool in TAB_NAMES {
             assert_eq!(
                 out_of_reach(tool, &other, &here.to_string()),
                 *tool != SPLIT,
@@ -709,12 +1153,321 @@ mod tests {
         assert_eq!(seen, expected);
         for tool in &specs {
             assert_eq!(tool.def.schema["additionalProperties"], json!(false));
-            let required = if takes_on(&tool.def.name) {
-                json!(["tab", "on"])
-            } else {
-                json!(["tab"])
-            };
-            assert_eq!(tool.def.schema["required"], required, "{}", tool.def.name);
+            assert_eq!(
+                tool.def.schema["required"],
+                required_of(&tool.def.name),
+                "{}",
+                tool.def.name
+            );
         }
+    }
+
+    /// The `required` list each tool's schema must have.
+    fn required_of(tool: &str) -> Value {
+        match tool {
+            MUTE | ESSENTIAL => json!(["tab", "on"]),
+            GROUP_CREATE => json!(["tabs", "name"]),
+            GROUP_RENAME => json!(["group", "name"]),
+            GROUP_END | GROUP_CLOSE => json!(["group"]),
+            GROUP_MOVE => json!(["tabs", "group"]),
+            _ => json!(["tab"]),
+        }
+    }
+
+    fn group_id() -> ItemId {
+        ItemId::generate()
+    }
+
+    /// A group `id` of `space` holding `tabs`, as the listing of that Space shows it.
+    fn group_of(id: &ItemId, space: &SpaceId, tabs: &[&ItemId]) -> GroupInfo {
+        GroupInfo {
+            id: id.to_string(),
+            space: space.to_string(),
+            name: "Work".to_owned(),
+            tabs: tabs.iter().map(|tab| tab.to_string()).collect(),
+        }
+    }
+
+    /// The group command a shell command carries, if it is one.
+    fn as_group(command: &zephium_app::Command) -> Option<zephium_app::GroupCommand> {
+        match command {
+            zephium_app::Command::Space(space) => match space.as_ref() {
+                zephium_app::SpaceCommand::Group(group) => Some(group.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn group_calls_take_only_their_own_closed_arguments() {
+        let (tab, group) = (tab_id(), group_id());
+        assert_eq!(
+            parse_group(
+                GROUP_CREATE,
+                &json!({ "tabs": [tab.to_string()], "name": "Work" })
+            ),
+            Ok(GroupCall::Create {
+                tabs: vec![tab],
+                name: "Work".to_owned()
+            })
+        );
+        assert_eq!(
+            parse_group(GROUP_END, &json!({ "group": group.to_string() })),
+            Ok(GroupCall::End { group })
+        );
+        assert_eq!(
+            parse_group(
+                GROUP_MOVE,
+                &json!({ "tabs": [tab.to_string()], "group": null })
+            ),
+            Ok(GroupCall::Move {
+                tabs: vec![tab],
+                group: None
+            })
+        );
+        assert_eq!(
+            parse_group(
+                GROUP_MOVE,
+                &json!({ "tabs": [tab.to_string()], "group": group.to_string() })
+            ),
+            Ok(GroupCall::Move {
+                tabs: vec![tab],
+                group: Some(group)
+            })
+        );
+        let long = "x".repeat(NAME_ARG_CHARS + 1);
+        let many: Vec<String> = (0..=MAX_GROUP_TABS)
+            .map(|_| group_id().to_string())
+            .collect();
+        for (tool, bad, refusal) in [
+            (
+                GROUP_CREATE,
+                json!({ "tabs": [], "name": "A" }),
+                ToolRefusal::Argument("tabs"),
+            ),
+            (
+                GROUP_CREATE,
+                json!({ "tabs": many, "name": "A" }),
+                ToolRefusal::Argument("tabs"),
+            ),
+            (
+                GROUP_CREATE,
+                json!({ "tabs": ["nope"], "name": "A" }),
+                ToolRefusal::Argument("tabs"),
+            ),
+            (
+                GROUP_CREATE,
+                json!({ "tabs": [tab.to_string()], "name": "" }),
+                ToolRefusal::Argument("name"),
+            ),
+            (
+                GROUP_CREATE,
+                json!({ "tabs": [tab.to_string()], "name": long }),
+                ToolRefusal::Argument("name"),
+            ),
+            (
+                GROUP_CREATE,
+                json!({ "tabs": [tab.to_string()], "name": "A", "group": group.to_string() }),
+                ToolRefusal::Invalid,
+            ),
+            (
+                GROUP_RENAME,
+                json!({ "group": "nope", "name": "A" }),
+                ToolRefusal::Argument("group"),
+            ),
+            (
+                GROUP_RENAME,
+                json!({ "group": group.to_string() }),
+                ToolRefusal::Argument("name"),
+            ),
+            (
+                GROUP_END,
+                json!({ "group": 5 }),
+                ToolRefusal::Argument("group"),
+            ),
+            (GROUP_END, json!({}), ToolRefusal::Argument("group")),
+            (
+                GROUP_CLOSE,
+                json!({ "group": group.to_string(), "extra": 1 }),
+                ToolRefusal::Invalid,
+            ),
+            (
+                GROUP_MOVE,
+                json!({ "tabs": [tab.to_string()] }),
+                ToolRefusal::Argument("group"),
+            ),
+            (
+                GROUP_MOVE,
+                json!({ "tabs": [tab.to_string()], "group": 5 }),
+                ToolRefusal::Argument("group"),
+            ),
+            (
+                GROUP_MOVE,
+                json!({ "tabs": [tab.to_string()], "group": "nope" }),
+                ToolRefusal::Argument("group"),
+            ),
+            (
+                "tab_group_end_all",
+                json!({ "group": group.to_string() }),
+                ToolRefusal::Invalid,
+            ),
+        ] {
+            assert_eq!(parse_group(tool, &bad), Err(refusal), "{tool} {bad}");
+        }
+    }
+
+    #[test]
+    fn a_group_call_counts_what_it_changes_and_refuses_what_is_not_listed() {
+        let (home, away) = (SpaceId::generate(), SpaceId::generate());
+        let here = home.to_string();
+        let (a, b, c) = (tab_id(), tab_id(), tab_id());
+        let rows = [row(&a, &home), row(&b, &home), row(&c, &away)];
+        let gid = group_id();
+        let groups = [group_of(&gid, &home, &[&a, &b])];
+        let gid_text = gid.to_string();
+
+        let two = json!({ "tabs": [a.to_string(), b.to_string()], "name": "New" });
+        let checked = check_group(GROUP_CREATE, &two, &here, &rows, &groups).unwrap();
+        assert_eq!((checked.preview.items, checked.away), (2, false));
+        assert_eq!(checked.preview.label, "Group tabs");
+        let mixed = json!({ "tabs": [a.to_string(), c.to_string()], "name": "New" });
+        assert!(
+            check_group(GROUP_CREATE, &mixed, &here, &rows, &groups)
+                .unwrap()
+                .away
+        );
+        let stranger = json!({ "tabs": [tab_id().to_string()], "name": "New" });
+        assert_eq!(
+            check_group(GROUP_CREATE, &stranger, &here, &rows, &groups).err(),
+            Some(ToolRefusal::NotFound)
+        );
+
+        let close = json!({ "group": gid_text });
+        let checked = check_group(GROUP_CLOSE, &close, &here, &rows, &groups).unwrap();
+        assert_eq!((checked.preview.items, checked.away), (2, false));
+        assert_eq!(checked.preview.label, "Close a tab group and its tabs");
+        let checked = check_group(GROUP_END, &close, &here, &rows, &groups).unwrap();
+        assert_eq!((checked.preview.items, checked.away), (2, false));
+        let rename = json!({ "group": gid.to_string(), "name": "Renamed" });
+        let checked = check_group(GROUP_RENAME, &rename, &here, &rows, &groups).unwrap();
+        assert_eq!((checked.preview.items, checked.away), (1, false));
+        let far = [group_of(&gid, &away, &[&c])];
+        assert!(
+            check_group(GROUP_CLOSE, &close, &here, &rows, &far)
+                .unwrap()
+                .away
+        );
+        assert_eq!(
+            check_group(
+                GROUP_END,
+                &json!({ "group": tab_id().to_string() }),
+                &here,
+                &rows,
+                &groups
+            )
+            .err(),
+            Some(ToolRefusal::NotFound)
+        );
+
+        let move_in = json!({ "tabs": [a.to_string()], "group": gid.to_string() });
+        let checked = check_group(GROUP_MOVE, &move_in, &here, &rows, &groups).unwrap();
+        assert_eq!((checked.preview.items, checked.away), (1, false));
+        assert_eq!(checked.preview.label, "Move tabs to a group");
+        let move_out = json!({ "tabs": [a.to_string()], "group": null });
+        let checked = check_group(GROUP_MOVE, &move_out, &here, &rows, &groups).unwrap();
+        assert_eq!(checked.preview.label, "Take tabs out of their group");
+        let from_away = json!({ "tabs": [c.to_string()], "group": null });
+        assert!(
+            check_group(GROUP_MOVE, &from_away, &here, &rows, &groups)
+                .unwrap()
+                .away
+        );
+    }
+
+    #[test]
+    fn each_group_call_sends_the_command_the_group_menu_sends() {
+        use zephium_app::GroupCommand;
+        let (a, b, g) = (tab_id(), tab_id(), group_id());
+        let name = "Work".to_owned();
+        let sent = |call: GroupCall| -> Vec<Option<GroupCommand>> {
+            group_commands(call).iter().map(as_group).collect()
+        };
+        assert_eq!(
+            sent(GroupCall::Create {
+                tabs: vec![a, b],
+                name: name.clone()
+            }),
+            vec![Some(GroupCommand::Create {
+                tabs: vec![a, b],
+                name: name.clone()
+            })]
+        );
+        assert_eq!(
+            sent(GroupCall::Rename {
+                group: g,
+                name: name.clone()
+            }),
+            vec![Some(GroupCommand::Rename {
+                group: g,
+                name: name.clone()
+            })]
+        );
+        assert_eq!(
+            sent(GroupCall::End { group: g }),
+            vec![Some(GroupCommand::Ungroup(g))]
+        );
+        assert_eq!(
+            sent(GroupCall::Close { group: g }),
+            vec![Some(GroupCommand::Close(g))]
+        );
+        assert_eq!(
+            sent(GroupCall::Move {
+                tabs: vec![a, b],
+                group: Some(g)
+            }),
+            vec![
+                Some(GroupCommand::MoveTab {
+                    tab: a,
+                    group: Some(g),
+                    before: None
+                }),
+                Some(GroupCommand::MoveTab {
+                    tab: b,
+                    group: Some(g),
+                    before: None
+                }),
+            ]
+        );
+        assert_eq!(
+            sent(GroupCall::Move {
+                tabs: vec![a],
+                group: None
+            }),
+            vec![Some(GroupCommand::MoveTab {
+                tab: a,
+                group: None,
+                before: None
+            })]
+        );
+    }
+
+    #[test]
+    fn the_group_rows_name_the_five_actions_of_the_design() {
+        let actions: Vec<(&str, &str)> = ROWS
+            .iter()
+            .filter(|row| GROUP_NAMES.contains(&row.inner))
+            .map(|row| (row.action, row.inner))
+            .collect();
+        assert_eq!(
+            actions,
+            vec![
+                ("group", GROUP_CREATE),
+                ("rename_group", GROUP_RENAME),
+                ("end_group", GROUP_END),
+                ("move_to_group", GROUP_MOVE),
+                ("close_group", GROUP_CLOSE),
+            ]
+        );
     }
 }
