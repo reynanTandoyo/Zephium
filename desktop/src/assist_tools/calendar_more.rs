@@ -1,13 +1,65 @@
-//! Tools for calendar search and settings (`docs/fork-ai-tools.md`). No tool yet: every name is
-//! refused.
+//! Calendar search and event details for Ask Zephium and outside AI apps (T-1364):
+//! `calendar_search` (the events of the visible calendars whose title, notes, place or
+//! guests contain some words, one line each as `calendar_list`) and `calendar_event`
+//! (every detail of one event of one visible calendar: times, time zone, place, notes,
+//! repeat rule in words, reminders, organizer, guests with their answers, and whether
+//! it has an online link). Both are `ReadPrivate`. The text of an event is untrusted;
+//! the service frames a result before the model sees it. Both refuse while a private
+//! window is in front and while Calendar is off, in the preview and in the run.
 
+use serde_json::{json, Value};
+use zephium_calendar::api::{CalendarOccurrenceV1, CalendarRecurrenceV1};
+use zephium_calendar::jiff::Timestamp;
+use zephium_calendar::model::{Alarm, Event, EventTime, PartStat, Person, TimeKind};
+use zephium_calendar::recurrence;
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
-    AppTools, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
+    only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
+    ToolRequest, ToolSpec, MAX_RESULT_BYTES,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
-pub(super) const ROWS: &[Row] = &[];
+use super::calendar_read::event_line;
+use super::calendar_write::MAX_UID;
+use super::common::{feature_gate, join_bounded, join_bounded_within, one_line, private_now, spec};
+
+const SEARCH: &str = "calendar_search";
+const DETAILS: &str = "calendar_event";
+/// The longest search text, in characters (the service takes at most this many).
+const MAX_QUERY: usize = 200;
+const CALENDAR_CHARS: usize = 64;
+const DEFAULT_LIMIT: usize = 10;
+const MAX_LIMIT: u64 = 30;
+const TITLE_CHARS: usize = 200;
+const PLACE_CHARS: usize = 200;
+const NAME_CHARS: usize = 100;
+const EMAIL_CHARS: usize = 254;
+/// Most guests listed; the rest are counted in one line.
+const MAX_GUESTS: usize = 30;
+/// Most reminders listed; the rest are counted.
+const MAX_REMINDERS: usize = 10;
+/// The longest description, in characters.
+const NOTES_CHARS: usize = 4_000;
+/// Bytes the detail lines may take; the notes follow them within the result bound.
+const HEADER_BYTES: usize = 8_000;
+
+// The detail lines and the notes together stay within one tool result.
+const _: () = assert!(HEADER_BYTES + NOTES_CHARS * 4 + 16 <= MAX_RESULT_BYTES);
+
+pub(super) const ROWS: &[Row] = &[
+    Row {
+        group: "calendar_find",
+        action: "search",
+        inner: "calendar_search",
+        outside: true,
+    },
+    Row {
+        group: "calendar_find",
+        action: "details",
+        inner: "calendar_event",
+        outside: true,
+    },
+];
 
 pub(crate) struct CalendarMoreTools {
     app: tauri::AppHandle,
@@ -17,10 +69,466 @@ impl CalendarMoreTools {
     pub(crate) fn new(app: tauri::AppHandle) -> Self {
         Self { app }
     }
+
+    fn gate(&self) -> Result<(), ToolRefusal> {
+        private_now()?;
+        feature_gate(crate::calendar::ask_enabled())
+    }
+}
+
+// -- pure parts --------------------------------------------------------------
+
+/// The words and the limit of `calendar_search`.
+fn parse_search(args: &Value) -> Result<(String, usize), ToolRefusal> {
+    if !only_keys(args, &["query", "limit"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let query = str_arg(args, "query", MAX_QUERY)
+        .filter(|query| !query.chars().any(char::is_control))
+        .ok_or(ToolRefusal::Argument("query"))?;
+    let limit = match args.get("limit") {
+        None | Some(Value::Null) => DEFAULT_LIMIT,
+        Some(_) => uint_arg(args, "limit", 1, MAX_LIMIT)
+            .and_then(|limit| usize::try_from(limit).ok())
+            .ok_or(ToolRefusal::Argument("limit"))?,
+    };
+    Ok((query, limit))
+}
+
+/// The calendar id and the uid of `calendar_event`.
+fn parse_details(args: &Value) -> Result<(String, String), ToolRefusal> {
+    if !only_keys(args, &["calendar", "uid"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let calendar = str_arg(args, "calendar", CALENDAR_CHARS)
+        .filter(|id| !id.chars().any(char::is_control))
+        .ok_or(ToolRefusal::Argument("calendar"))?;
+    let uid = str_arg(args, "uid", MAX_UID)
+        .filter(|uid| !uid.chars().any(char::is_control))
+        .ok_or(ToolRefusal::Argument("uid"))?;
+    Ok((calendar, uid))
+}
+
+/// Validates a call and describes it. The gates are applied by the caller. The
+/// card shows no event text.
+fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
+    match tool {
+        SEARCH => {
+            let (_, limit) = parse_search(args)?;
+            Ok(ToolPreview {
+                label: "Search calendar events".to_owned(),
+                rows: vec![("Most results".to_owned(), limit.to_string())],
+                body: None,
+                items: 0,
+            })
+        }
+        DETAILS => {
+            parse_details(args)?;
+            Ok(ToolPreview {
+                label: "Show an event's details".to_owned(),
+                rows: Vec::new(),
+                body: None,
+                items: 0,
+            })
+        }
+        _ => Err(ToolRefusal::Invalid),
+    }
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    Vec::new()
+    let uid = json!({
+        "type": "string",
+        "maxLength": MAX_UID,
+        "description": "An event uid from calendar_list."
+    });
+    vec![
+        spec(
+            SEARCH,
+            "Find events in the visible calendars whose title, notes, place or guests contain the words. Up to 30, one per line as in calendar_list.",
+            json!({
+                "query": {"type": "string", "maxLength": MAX_QUERY},
+                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT}
+            }),
+            &["query"],
+            Source::Calendar,
+            Risk::ReadPrivate,
+        ),
+        spec(
+            DETAILS,
+            "Show all details of one calendar event: times, time zone, place, notes, repeat rule, reminders, organizer, guests with their answers and whether it has an online link.",
+            json!({
+                "calendar": {
+                    "type": "string",
+                    "maxLength": CALENDAR_CHARS,
+                    "description": "A calendar id from calendar_list."
+                },
+                "uid": uid
+            }),
+            &["calendar", "uid"],
+            Source::Calendar,
+            Risk::ReadPrivate,
+        ),
+    ]
+}
+
+/// The detail lines of one stored event, then its notes. Times are as stored: a
+/// series shows its master's first occurrence.
+fn details_text(event: &Event, calendar_name: &str) -> String {
+    let mut lines = vec![
+        format!("Title: {}", or_none(one_line(&event.summary, TITLE_CHARS))),
+        format!("Calendar: {}", or_none(one_line(calendar_name, NAME_CHARS))),
+        format!("Status: {}", event.status.as_str()),
+        format!("Start: {}", at_text(&event.start)),
+        format!("End: {}", end_text(&event.start, &event.end)),
+        format!("Time zone: {}", zone_text(&event.start)),
+        format!("Place: {}", or_none(one_line(&event.location, PLACE_CHARS))),
+        format!(
+            "Online link: {}",
+            yes_no(
+                event
+                    .url
+                    .as_deref()
+                    .is_some_and(|url| !url.trim().is_empty())
+            )
+        ),
+        format!("Repeats: {}", repeat_text(event)),
+        format!("Reminders: {}", reminders_text(&event.alarms)),
+    ];
+    if let Some(organizer) = &event.organizer {
+        lines.push(format!("Organizer: {}", person_text(organizer)));
+    }
+    lines.extend(guest_lines(&event.attendees));
+    let header = join_bounded_within(&lines, HEADER_BYTES);
+    let notes = notes_text(&event.description);
+    let notes = if notes.trim().is_empty() {
+        "none".to_owned()
+    } else {
+        notes
+    };
+    format!("{header}\nNotes:\n{notes}")
+}
+
+fn or_none(text: String) -> String {
+    if text.is_empty() {
+        "none".to_owned()
+    } else {
+        text
+    }
+}
+
+fn yes_no(flag: bool) -> &'static str {
+    if flag {
+        "yes"
+    } else {
+        "no"
+    }
+}
+
+/// A start or end as stored: `YYYY-MM-DD` for a whole day, else `YYYY-MM-DD HH:MM`
+/// in the time's own zone (UTC for an instant).
+fn at_text(time: &EventTime) -> String {
+    if time.is_date() {
+        time.local.date().to_string()
+    } else {
+        time.local.strftime("%Y-%m-%d %H:%M").to_string()
+    }
+}
+
+/// The end of an event. The end of a whole-day event is the day after its last day.
+fn end_text(start: &EventTime, end: &EventTime) -> String {
+    if start.is_date() {
+        format!("{} (the day after the last day)", at_text(end))
+    } else {
+        at_text(end)
+    }
+}
+
+fn zone_text(start: &EventTime) -> String {
+    match &start.kind {
+        TimeKind::Zoned(zone) => zone.iana_name().unwrap_or("UTC").to_owned(),
+        TimeKind::Utc => "UTC".to_owned(),
+        TimeKind::Floating => "none, the viewer's local time".to_owned(),
+        TimeKind::Date => "none, all day".to_owned(),
+    }
+}
+
+/// The repeat rule in words, or `no` for an event that does not repeat.
+fn repeat_text(event: &Event) -> String {
+    let Some(rule) = event.rrule.as_deref() else {
+        return if event.rdates.is_empty() {
+            "no".to_owned()
+        } else {
+            "yes, on set dates".to_owned()
+        };
+    };
+    match recurrence::describe(rule, &event.start) {
+        Some(words) if words.custom => {
+            format!("{}; more rules are not shown", repeat_words(&words))
+        }
+        Some(words) => repeat_words(&words),
+        None => "yes, with a rule this card cannot put in words".to_owned(),
+    }
+}
+
+/// A simple repeat rule in English, such as `every 2 weeks on Monday, Wednesday,
+/// until 2027-03-01`.
+fn repeat_words(rule: &CalendarRecurrenceV1) -> String {
+    let unit = match rule.freq.as_str() {
+        "daily" => "day",
+        "weekly" => "week",
+        "monthly" => "month",
+        _ => "year",
+    };
+    let mut text = if rule.interval <= 1 {
+        format!("every {unit}")
+    } else {
+        format!("every {} {unit}s", rule.interval)
+    };
+    if !rule.by_day.is_empty() {
+        let days: Vec<String> = rule.by_day.iter().map(|day| day_words(day)).collect();
+        text = format!("{text} on {}", days.join(", "));
+    }
+    if !rule.by_month_day.is_empty() {
+        let days: Vec<String> = rule.by_month_day.iter().map(i32::to_string).collect();
+        text = format!("{text} on day {}", days.join(", "));
+    }
+    if !rule.by_month.is_empty() {
+        let months: Vec<&str> = rule
+            .by_month
+            .iter()
+            .filter_map(|month| month_name(*month))
+            .collect();
+        text = format!("{text} in {}", months.join(", "));
+    }
+    match (rule.count, rule.until.as_deref()) {
+        (Some(count), _) => format!("{text}, {count} times in all"),
+        (None, Some(until)) => format!("{text}, until {until}"),
+        (None, None) => format!("{text}, with no end date"),
+    }
+}
+
+const DAYS: [(&str, &str); 7] = [
+    ("MO", "Monday"),
+    ("TU", "Tuesday"),
+    ("WE", "Wednesday"),
+    ("TH", "Thursday"),
+    ("FR", "Friday"),
+    ("SA", "Saturday"),
+    ("SU", "Sunday"),
+];
+
+const ORDINALS: [&str; 5] = ["first", "second", "third", "fourth", "fifth"];
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+fn month_name(month: u32) -> Option<&'static str> {
+    MONTHS
+        .get(usize::try_from(month).ok()?.checked_sub(1)?)
+        .copied()
+}
+
+/// One weekday of a repeat rule in words: `MO` is Monday, `2TU` the second Tuesday,
+/// `-1FR` the last Friday. An entry that does not read is kept as it is.
+fn day_words(entry: &str) -> String {
+    let cut = entry.len().saturating_sub(2);
+    let (Some(number), Some(code)) = (entry.get(..cut), entry.get(cut..)) else {
+        return entry.to_owned();
+    };
+    let Some(name) = DAYS
+        .iter()
+        .find(|(day, _)| *day == code)
+        .map(|(_, name)| *name)
+    else {
+        return entry.to_owned();
+    };
+    if number.is_empty() {
+        return name.to_owned();
+    }
+    let Ok(n) = number.parse::<i32>() else {
+        return entry.to_owned();
+    };
+    let ordinal = usize::try_from(n.unsigned_abs())
+        .ok()
+        .and_then(|k| ORDINALS.get(k.wrapping_sub(1)))
+        .copied();
+    match (n.signum(), ordinal) {
+        (1, Some(word)) => format!("the {word} {name}"),
+        (-1, Some("first")) => format!("the last {name}"),
+        (-1, Some(word)) => format!("the {word} last {name}"),
+        _ => entry.to_owned(),
+    }
+}
+
+/// The reminders as minutes before or after the start or the end.
+fn reminders_text(alarms: &[Alarm]) -> String {
+    if alarms.is_empty() {
+        return "none".to_owned();
+    }
+    let mut parts: Vec<String> = alarms
+        .iter()
+        .take(MAX_REMINDERS)
+        .map(|alarm| {
+            let side = if alarm.minutes_before < 0 {
+                "after"
+            } else {
+                "before"
+            };
+            let anchor = if alarm.from_end {
+                "the end"
+            } else {
+                "the start"
+            };
+            format!(
+                "{} minutes {side} {anchor}",
+                alarm.minutes_before.unsigned_abs()
+            )
+        })
+        .collect();
+    let more = alarms.len().saturating_sub(MAX_REMINDERS);
+    if more > 0 {
+        parts.push(format!("{more} more not shown"));
+    }
+    parts.join("; ")
+}
+
+/// A person as `Name <address>`, or the address alone when there is no name.
+fn person_text(person: &Person) -> String {
+    let email = one_line(&person.email, EMAIL_CHARS);
+    match person
+        .name
+        .as_deref()
+        .map(|name| one_line(name, NAME_CHARS))
+        .filter(|name| !name.is_empty())
+    {
+        Some(name) if !email.is_empty() => format!("{name} <{email}>"),
+        Some(name) => name,
+        None => email,
+    }
+}
+
+/// The guests, one line each with the answer, and a count of those left out.
+fn guest_lines(guests: &[Person]) -> Vec<String> {
+    if guests.is_empty() {
+        return vec!["Guests: none".to_owned()];
+    }
+    let mut lines = vec!["Guests:".to_owned()];
+    lines.extend(
+        guests
+            .iter()
+            .take(MAX_GUESTS)
+            .map(|guest| format!("- {}: {}", person_text(guest), answer_text(guest.partstat))),
+    );
+    let more = guests.len().saturating_sub(MAX_GUESTS);
+    if more > 0 {
+        lines.push(format!("({more} more guests not shown)"));
+    }
+    lines
+}
+
+fn answer_text(answer: PartStat) -> &'static str {
+    match answer {
+        PartStat::NeedsAction => "no answer yet",
+        PartStat::Accepted => "accepted",
+        PartStat::Declined => "declined",
+        PartStat::Tentative => "tentative",
+        PartStat::Delegated => "delegated",
+    }
+}
+
+/// The notes with line breaks kept, tabs as spaces and other control characters
+/// dropped, at most `NOTES_CHARS` characters.
+fn notes_text(text: &str) -> String {
+    text.chars()
+        .filter_map(|ch| match ch {
+            '\n' => Some('\n'),
+            '\t' => Some(' '),
+            ch if ch.is_control() => None,
+            ch => Some(ch),
+        })
+        .take(NOTES_CHARS)
+        .collect()
+}
+
+// -- the calendar module -----------------------------------------------------
+
+impl CalendarMoreTools {
+    /// The visible events that contain the words, as `calendar_list` lines. The
+    /// calendar names are read off the async runtime.
+    async fn search(&self, query: String, limit: usize) -> Result<String, ToolRefusal> {
+        let service =
+            crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
+        let now = Timestamp::now();
+        let (occurrences, names) = tokio::task::spawn_blocking(
+            move || -> Result<(Vec<CalendarOccurrenceV1>, Vec<(String, String)>), ToolRefusal> {
+                let found = service
+                    .search(&query, now)
+                    .map_err(|_| ToolRefusal::Argument("query"))?;
+                let names = service
+                    .calendars()
+                    .into_iter()
+                    .map(|calendar| (calendar.id, calendar.name))
+                    .collect();
+                Ok((found.occurrences, names))
+            },
+        )
+        .await
+        .map_err(|_| ToolRefusal::Unavailable)??;
+        let zone = zephium_calendar::tz::viewer_zone();
+        let lines: Vec<String> = occurrences
+            .iter()
+            .take(limit)
+            .map(|occurrence| {
+                let name = names
+                    .iter()
+                    .find(|(id, _)| *id == occurrence.calendar_id)
+                    .map_or("", |(_, name)| name.as_str());
+                event_line(occurrence, name, &zone)
+            })
+            .collect();
+        Ok(if lines.is_empty() {
+            "No event matches that search.".to_owned()
+        } else {
+            join_bounded(&lines)
+        })
+    }
+
+    /// Every detail of the event `uid` in `calendar`. The calendar must be a visible
+    /// one, as `calendar_list` shows it; a hidden calendar answers as not found.
+    async fn details(&self, calendar: String, uid: String) -> Result<String, ToolRefusal> {
+        let service =
+            crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
+        tokio::task::spawn_blocking(move || -> Result<String, ToolRefusal> {
+            let shown = service
+                .calendars()
+                .into_iter()
+                .find(|listed| listed.id == calendar)
+                .ok_or(ToolRefusal::NotFound)?;
+            if !shown.visible {
+                return Err(ToolRefusal::NotFound);
+            }
+            let stored = service
+                .find_by_uid(&uid)
+                .into_iter()
+                .find(|stored| stored.calendar_id == calendar)
+                .ok_or(ToolRefusal::NotFound)?;
+            Ok(details_text(&stored.event, &shown.name))
+        })
+        .await
+        .map_err(|_| ToolRefusal::Unavailable)?
+    }
 }
 
 impl AppTools for CalendarMoreTools {
@@ -32,15 +540,359 @@ impl AppTools for CalendarMoreTools {
         &'a self,
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
-        let _ = (&self.app, request);
-        Box::pin(async { Err(ToolRefusal::Invalid) })
+        Box::pin(async move {
+            self.gate()?;
+            check(&request.name, &request.args)
+        })
     }
 
     fn run<'a>(
         &'a self,
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
-        let _ = (&self.app, request);
-        Box::pin(async { Err(ToolRefusal::Invalid) })
+        Box::pin(async move {
+            self.gate()?;
+            check(&request.name, &request.args)?;
+            let content = match request.name.as_str() {
+                SEARCH => {
+                    let (query, limit) = parse_search(&request.args)?;
+                    self.search(query, limit).await?
+                }
+                DETAILS => {
+                    let (calendar, uid) = parse_details(&request.args)?;
+                    self.details(calendar, uid).await?
+                }
+                _ => return Err(ToolRefusal::Invalid),
+            };
+            Ok(ToolOutput {
+                content,
+                undo: None,
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zephium_calendar::jiff::civil::{Date, DateTime};
+    use zephium_calendar::jiff::tz::TimeZone;
+    use zephium_calendar::model::{EventKind, EventStatus};
+
+    fn event() -> Event {
+        Event {
+            uid: "uid-9".to_owned(),
+            summary: "Dentist".to_owned(),
+            description: "Bring the card.".to_owned(),
+            location: "Main Street 1".to_owned(),
+            start: EventTime::utc("2026-12-07T08:00:00Z".parse().unwrap()),
+            end: EventTime::utc("2026-12-07T09:00:00Z".parse().unwrap()),
+            status: EventStatus::Confirmed,
+            kind: EventKind::Default,
+            organizer: None,
+            attendees: Vec::new(),
+            alarms: Vec::new(),
+            url: None,
+            sequence: 0,
+            rrule: None,
+            rdates: Vec::new(),
+            exdates: Vec::new(),
+            recurrence_id: None,
+            overrides: Vec::new(),
+        }
+    }
+
+    fn person(email: &str, name: Option<&str>, partstat: PartStat) -> Person {
+        Person {
+            email: email.to_owned(),
+            name: name.map(str::to_owned),
+            partstat,
+        }
+    }
+
+    #[test]
+    fn a_search_takes_words_and_a_limit_of_one_to_thirty() {
+        assert_eq!(
+            parse_search(&json!({"query": "dentist"})),
+            Ok(("dentist".to_owned(), 10))
+        );
+        assert_eq!(
+            parse_search(&json!({"query": "dentist", "limit": 30})),
+            Ok(("dentist".to_owned(), 30))
+        );
+        for limit in [0, 31] {
+            assert_eq!(
+                parse_search(&json!({"query": "x", "limit": limit})),
+                Err(ToolRefusal::Argument("limit")),
+                "limit {limit}"
+            );
+        }
+        assert_eq!(
+            parse_search(&json!({})),
+            Err(ToolRefusal::Argument("query"))
+        );
+        for bad in ["", "   ", "line\nbreak"] {
+            assert_eq!(
+                parse_search(&json!({"query": bad})),
+                Err(ToolRefusal::Argument("query")),
+                "{bad:?}"
+            );
+        }
+        let long = "q".repeat(MAX_QUERY + 1);
+        assert_eq!(
+            parse_search(&json!({"query": long})),
+            Err(ToolRefusal::Argument("query"))
+        );
+        assert_eq!(
+            parse_search(&json!({"query": "x", "extra": 1})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_details_call_names_a_calendar_and_a_uid() {
+        assert_eq!(
+            parse_details(&json!({"calendar": "cal-1", "uid": "uid-9"})),
+            Ok(("cal-1".to_owned(), "uid-9".to_owned()))
+        );
+        assert_eq!(
+            parse_details(&json!({})),
+            Err(ToolRefusal::Argument("calendar"))
+        );
+        assert_eq!(
+            parse_details(&json!({"calendar": "cal-1"})),
+            Err(ToolRefusal::Argument("uid"))
+        );
+        assert_eq!(
+            parse_details(&json!({"calendar": "cal\t1", "uid": "uid-9"})),
+            Err(ToolRefusal::Argument("calendar"))
+        );
+        let longest = "u".repeat(MAX_UID);
+        assert!(parse_details(&json!({"calendar": "cal-1", "uid": longest})).is_ok());
+        let too_long = "u".repeat(MAX_UID + 1);
+        assert_eq!(
+            parse_details(&json!({"calendar": "cal-1", "uid": too_long})),
+            Err(ToolRefusal::Argument("uid"))
+        );
+        assert_eq!(
+            parse_details(&json!({"calendar": "cal-1", "uid": "uid-9", "x": 1})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn the_previews_are_looks_that_change_nothing() {
+        let search = check(SEARCH, &json!({"query": "dentist"})).unwrap();
+        assert_eq!(search.label, "Search calendar events");
+        assert_eq!(search.rows, [("Most results".to_owned(), "10".to_owned())]);
+        assert_eq!(search.items, 0);
+        let details = check(DETAILS, &json!({"calendar": "cal-1", "uid": "uid-9"})).unwrap();
+        assert_eq!(details.label, "Show an event's details");
+        assert!(details.rows.is_empty());
+        assert_eq!(details.items, 0);
+        assert_eq!(
+            check("calendar_delete", &json!({})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn both_tools_are_closed_private_reads_of_calendar() {
+        for tool in tool_specs() {
+            assert_eq!(tool.source, Source::Calendar);
+            assert_eq!(tool.risk, Risk::ReadPrivate);
+            assert_eq!(tool.def.schema["additionalProperties"], json!(false));
+            let length = tool.def.description.chars().count();
+            assert!((20..=400).contains(&length), "{}", tool.def.name);
+        }
+    }
+
+    #[test]
+    fn both_tools_have_one_look_row_each_outside_too() {
+        let rows: Vec<_> = ROWS
+            .iter()
+            .map(|row| (row.group, row.action, row.inner, row.outside))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("calendar_find", "search", "calendar_search", true),
+                ("calendar_find", "details", "calendar_event", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_plain_event_shows_each_detail_on_its_own_line() {
+        let text = details_text(&event(), "Work");
+        for line in [
+            "Title: Dentist",
+            "Calendar: Work",
+            "Status: confirmed",
+            "Start: 2026-12-07 08:00",
+            "End: 2026-12-07 09:00",
+            "Time zone: UTC",
+            "Place: Main Street 1",
+            "Online link: no",
+            "Repeats: no",
+            "Reminders: none",
+            "Guests: none",
+            "Notes:\nBring the card.",
+        ] {
+            assert!(text.contains(line), "{line} is missing from {text}");
+        }
+    }
+
+    #[test]
+    fn a_zoned_event_names_its_zone_and_a_whole_day_one_has_no_zone() {
+        let mut timed = event();
+        timed.start = EventTime {
+            kind: TimeKind::Zoned(TimeZone::get("Europe/Berlin").unwrap()),
+            local: "2026-12-07T09:00:00".parse::<DateTime>().unwrap(),
+        };
+        timed.end = EventTime {
+            kind: TimeKind::Zoned(TimeZone::get("Europe/Berlin").unwrap()),
+            local: "2026-12-07T10:00:00".parse::<DateTime>().unwrap(),
+        };
+        let text = details_text(&timed, "Work");
+        assert!(text.contains("Start: 2026-12-07 09:00\n"), "{text}");
+        assert!(text.contains("Time zone: Europe/Berlin\n"), "{text}");
+
+        let mut whole_day = event();
+        whole_day.start = EventTime::date("2026-12-07".parse::<Date>().unwrap());
+        whole_day.end = EventTime::date("2026-12-08".parse::<Date>().unwrap());
+        let text = details_text(&whole_day, "Home");
+        assert!(text.contains("Start: 2026-12-07\n"), "{text}");
+        assert!(
+            text.contains("End: 2026-12-08 (the day after the last day)\n"),
+            "{text}"
+        );
+        assert!(text.contains("Time zone: none, all day\n"), "{text}");
+    }
+
+    #[test]
+    fn an_online_link_is_only_yes_or_no_and_the_link_itself_is_not_shown() {
+        let mut meeting = event();
+        meeting.url = Some("https://example.com/meet/abc".to_owned());
+        let text = details_text(&meeting, "Work");
+        assert!(text.contains("Online link: yes\n"), "{text}");
+        assert!(!text.contains("example.com"), "{text}");
+    }
+
+    #[test]
+    fn a_repeat_rule_is_read_in_words() {
+        let words = |rule: &str| {
+            repeat_text(&Event {
+                rrule: Some(rule.to_owned()),
+                ..event()
+            })
+        };
+        assert_eq!(
+            words("FREQ=WEEKLY;BYDAY=MO,WE"),
+            "every week on Monday, Wednesday, with no end date"
+        );
+        assert_eq!(
+            words("FREQ=MONTHLY;BYDAY=2TU"),
+            "every month on the second Tuesday, with no end date"
+        );
+        assert_eq!(
+            words("FREQ=WEEKLY;BYDAY=-1FR"),
+            "every week on the last Friday, with no end date"
+        );
+        assert_eq!(
+            words("FREQ=WEEKLY;INTERVAL=2;COUNT=5"),
+            "every 2 weeks, 5 times in all"
+        );
+        assert_eq!(
+            words("FREQ=YEARLY;BYMONTH=3,12;UNTIL=20270301"),
+            "every year in March, December, until 2027-03-01"
+        );
+        assert_eq!(
+            words("FREQ=WEEKLY;BYSETPOS=1"),
+            "every week, with no end date; more rules are not shown"
+        );
+        assert_eq!(
+            words("FREQ=HOURLY"),
+            "yes, with a rule this card cannot put in words"
+        );
+        let on_dates = repeat_text(&Event {
+            rdates: vec![EventTime::date("2026-12-09".parse::<Date>().unwrap())],
+            ..event()
+        });
+        assert_eq!(on_dates, "yes, on set dates");
+    }
+
+    #[test]
+    fn weekday_entries_read_as_days_with_their_position() {
+        assert_eq!(day_words("MO"), "Monday");
+        assert_eq!(day_words("2TU"), "the second Tuesday");
+        assert_eq!(day_words("-1FR"), "the last Friday");
+        assert_eq!(day_words("-2FR"), "the second last Friday");
+        assert_eq!(day_words("5SA"), "the fifth Saturday");
+        assert_eq!(day_words("9SA"), "9SA");
+    }
+
+    #[test]
+    fn reminders_are_minutes_before_or_after_the_start_or_end() {
+        let alarm = |minutes_before: i64, from_end: bool| Alarm {
+            minutes_before,
+            from_end,
+            action: "DISPLAY".to_owned(),
+        };
+        assert_eq!(reminders_text(&[]), "none");
+        assert_eq!(
+            reminders_text(&[alarm(15, false), alarm(-10, true)]),
+            "15 minutes before the start; 10 minutes after the end"
+        );
+        let many: Vec<Alarm> = (0..12).map(|minutes| alarm(minutes, false)).collect();
+        assert!(reminders_text(&many).ends_with("; 2 more not shown"));
+    }
+
+    #[test]
+    fn guests_show_their_answer_and_a_long_list_is_counted() {
+        let guests = vec![
+            person("ana@example.com", Some("Ana"), PartStat::Accepted),
+            person("bo@example.com", None, PartStat::NeedsAction),
+        ];
+        assert_eq!(
+            guest_lines(&guests),
+            [
+                "Guests:",
+                "- Ana <ana@example.com>: accepted",
+                "- bo@example.com: no answer yet",
+            ]
+        );
+        let many: Vec<Person> = (0..31)
+            .map(|index| person(&format!("g{index}@example.com"), None, PartStat::Declined))
+            .collect();
+        let lines = guest_lines(&many);
+        assert_eq!(lines.len(), 1 + MAX_GUESTS + 1);
+        assert_eq!(lines.last().unwrap(), "(1 more guests not shown)");
+    }
+
+    #[test]
+    fn notes_keep_their_lines_and_stop_at_four_thousand_characters() {
+        assert_eq!(notes_text("a\tb\r\nc\u{7}d"), "a b\ncd");
+        assert_eq!(notes_text(&"é".repeat(5_000)).chars().count(), NOTES_CHARS);
+    }
+
+    #[test]
+    fn a_long_event_stays_within_the_result_bound() {
+        let mut long = event();
+        long.description = "é".repeat(10_000);
+        let name = "N".repeat(100);
+        long.attendees = (0..200)
+            .map(|index| {
+                person(
+                    &format!("guest{index}@example.com"),
+                    Some(name.as_str()),
+                    PartStat::Tentative,
+                )
+            })
+            .collect();
+        let text = details_text(&long, &"W".repeat(500));
+        assert!(text.len() <= MAX_RESULT_BYTES, "{} bytes", text.len());
+        let notes = text.split("\nNotes:\n").nth(1).unwrap();
+        assert_eq!(notes.chars().count(), NOTES_CHARS);
     }
 }

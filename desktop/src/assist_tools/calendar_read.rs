@@ -395,7 +395,7 @@ fn uid_text(uid: &str) -> &str {
 }
 
 /// `<date> <start>-<end or all day> | <title> | <calendar name> | <uid or -> <calendar id>`.
-fn event_line(
+pub(super) fn event_line(
     occurrence: &CalendarOccurrenceV1,
     calendar_name: &str,
     zone: &zephium_calendar::jiff::tz::TimeZone,
