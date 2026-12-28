@@ -35,8 +35,9 @@ use crate::oauth::{self, OAuthProviderV1};
 #[cfg(feature = "work-product")]
 #[path = "mail_ask_drafts.rs"]
 pub(crate) mod ask_drafts;
+#[cfg(feature = "work-product")]
 #[path = "mail_ask_files.rs"]
-mod ask_files;
+pub(crate) mod ask_files;
 #[path = "mail_ask_folders.rs"]
 pub(crate) mod ask_folders;
 #[cfg(feature = "work-product")]
@@ -4970,7 +4971,7 @@ pub(crate) mod ask_tools {
                 <= MAX_COMPOSE_BODY_CHARS + compose_reply::MAX_ADDED_CHARS
             && draft.bcc.is_empty()
             && draft.html.is_none()
-            && draft.attachments.is_empty()
+            && upload::files_fit(draft.attachments.iter().map(|file| file.data.len())).is_ok()
             && draft.calendar.is_none()
             && draft.protection.is_none();
         ok.then_some(()).ok_or(MailError::InvalidInput)

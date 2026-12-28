@@ -3,7 +3,8 @@
 //! approves the exact message first. Outside AI apps and Ask Zephium both offer
 //! these tools from this file, so each name is offered once. Every message is
 //! built by `ask_compose`, the same way for the card and for the run. No Bcc and
-//! no attachment argument exists. Mail text is untrusted data, and nothing here
+//! no attachment argument exists; a forward takes the original's files along
+//! unless `with_attachments` is false. Mail text is untrusted data, and nothing here
 //! logs an address, a subject or a text.
 
 #![cfg(feature = "work-product")]
@@ -18,6 +19,7 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
+use crate::mail::ask_files::{ask_fetch_files, ask_file_list, files_row};
 use crate::mail::ask_tools::{
     ask_accounts, ask_compose, ask_save_draft, ask_send_draft, AskCompose,
 };
@@ -79,6 +81,8 @@ struct Call {
     cc: Vec<String>,
     subject: Option<String>,
     body: String,
+    /// A forward takes the files of the original along.
+    with_attachments: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -168,7 +172,7 @@ fn allowed(tool: &str) -> Option<&'static [&'static str]> {
     match tool {
         DRAFT => Some(&["account", "to", "cc", "subject", "body"]),
         REPLY => Some(&["reference", "all", "body"]),
-        FORWARD => Some(&["reference", "to", "cc", "body"]),
+        FORWARD => Some(&["reference", "to", "cc", "body", "with_attachments"]),
         SEND => Some(&[
             "account",
             "to",
@@ -178,6 +182,7 @@ fn allowed(tool: &str) -> Option<&'static [&'static str]> {
             "reply_to",
             "reply_all",
             "forward_of",
+            "with_attachments",
         ]),
         _ => None,
     }
@@ -262,7 +267,13 @@ fn parse(tool: &str, args: &Value) -> Result<Call, ToolRefusal> {
         })
         .ok_or(ToolRefusal::Argument("body"))?
         .to_owned();
+    let with_attachments = match present(args, "with_attachments") {
+        None => matches!(kind, Kind::Forward { .. }),
+        Some(Value::Bool(with)) if matches!(kind, Kind::Forward { .. }) => *with,
+        Some(_) => return Err(ToolRefusal::Argument("with_attachments")),
+    };
     Ok(Call {
+        with_attachments,
         account,
         kind,
         to,
@@ -300,6 +311,7 @@ fn refusal_of(error: MailErrorV1) -> ToolRefusal {
         MailErrorV1::Disabled => ToolRefusal::Disabled,
         MailErrorV1::InvalidInput => ToolRefusal::Invalid,
         MailErrorV1::NotFound => ToolRefusal::NotFound,
+        MailErrorV1::TooLarge => ToolRefusal::TooLarge,
         _ => ToolRefusal::Unavailable,
     }
 }
@@ -320,6 +332,8 @@ struct Built {
     from: String,
     draft: Draft,
     original_subject: Option<String>,
+    /// The forwarded original, when its files go along.
+    files_from: Option<MailRefV1>,
 }
 
 async fn build(call: Call) -> Result<Built, ToolRefusal> {
@@ -360,7 +374,12 @@ async fn build(call: Call) -> Result<Built, ToolRefusal> {
     if let Some(subject) = call.subject {
         draft.subject = subject;
     }
+    let files_from = match call.kind {
+        Kind::Forward { reference } if call.with_attachments => Some(reference),
+        _ => None,
+    };
     Ok(Built {
+        files_from,
         account,
         from,
         draft,
@@ -386,15 +405,20 @@ fn list(addresses: &[Address]) -> String {
         .join(", ")
 }
 
-/// The card: every recipient, the subject, the attachments (never any: none can
-/// be sent) and the whole text. A reply also names the subject of the original.
-fn card(tool: &str, from: &str, draft: &Draft, original: Option<&str>) -> ToolPreview {
+/// The card: every recipient, the subject, every attachment with its size and the whole text. A reply also names the subject of the original.
+fn card(
+    tool: &str,
+    from: &str,
+    draft: &Draft,
+    original: Option<&str>,
+    files: &[(String, usize)],
+) -> ToolPreview {
     let mut rows = vec![
         ("From".to_owned(), from.to_owned()),
         ("To".to_owned(), list(&draft.to)),
         ("Cc".to_owned(), list(&draft.cc)),
         ("Subject".to_owned(), draft.subject.clone()),
-        ("Attachments".to_owned(), "None".to_owned()),
+        ("Attachments".to_owned(), files_row(files)),
     ];
     if let Some(subject) = original {
         rows.push(("In reply to".to_owned(), subject.to_owned()));
@@ -478,8 +502,11 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             FORWARD,
-            "Save a forward of an email as a draft. Attachments are not taken along. Nothing is sent.",
-            json!({"reference": message, "to": to, "cc": cc, "body": body}),
+            "Save a forward of an email as a draft, with its attachments. Nothing is sent.",
+            json!({
+                "reference": message, "to": to, "cc": cc, "body": body,
+                "with_attachments": {"type": "boolean"}
+            }),
             &["reference", "to", "body"],
             Risk::Change,
         ),
@@ -490,7 +517,8 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
              original unless given; with forward_of name to.",
             json!({
                 "account": account, "to": to, "cc": cc, "subject": subject, "body": body,
-                "reply_to": message, "reply_all": {"type": "boolean"}, "forward_of": message
+                "reply_to": message, "reply_all": {"type": "boolean"}, "forward_of": message,
+                "with_attachments": {"type": "boolean"}
             }),
             &["body"],
             Risk::Outward,
@@ -525,11 +553,20 @@ impl AppTools for McpMailWriteTools {
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
             let built = build(live_check(request)?).await?;
+            let files = match &built.files_from {
+                Some(reference) => {
+                    ask_file_list(&reference.account, &reference.folder, reference.uid)
+                        .await
+                        .map_err(refusal_of)?
+                }
+                None => Vec::new(),
+            };
             Ok(card(
                 &request.name,
                 &built.from,
                 &built.draft,
                 built.original_subject.as_deref(),
+                &files,
             ))
         })
     }
@@ -539,7 +576,13 @@ impl AppTools for McpMailWriteTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
-            let built = build(live_check(request)?).await?;
+            let mut built = build(live_check(request)?).await?;
+            if let Some(reference) = &built.files_from {
+                built.draft.attachments =
+                    ask_fetch_files(&reference.account, &reference.folder, reference.uid, None)
+                        .await
+                        .map_err(refusal_of)?;
+            }
             let content = if request.name == SEND {
                 ask_send_draft(&built.account, &built.draft)
                     .await
@@ -615,6 +658,32 @@ mod tests {
     }
 
     #[test]
+    fn a_forward_takes_the_files_along_unless_told_not_to() {
+        let mut args = json!({"reference": original(), "to": ["a@x.org"], "body": ""});
+        assert!(parse(FORWARD, &args).unwrap().with_attachments);
+        args["with_attachments"] = json!(false);
+        assert!(!parse(FORWARD, &args).unwrap().with_attachments);
+        args["with_attachments"] = json!("no");
+        assert_eq!(
+            parse(FORWARD, &args),
+            Err(ToolRefusal::Argument("with_attachments"))
+        );
+        let new = json!({"to": ["a@x.org"], "subject": "s", "body": "b", "with_attachments": true});
+        assert_eq!(
+            parse(SEND, &new),
+            Err(ToolRefusal::Argument("with_attachments"))
+        );
+        let row = card(
+            SEND,
+            "me",
+            &Draft::default(),
+            None,
+            &[("a.pdf".to_owned(), 9)],
+        );
+        assert_eq!(row.rows[4].1, "a.pdf (9 B)");
+    }
+
+    #[test]
     fn hidden_recipients_attachments_and_bad_shapes_are_invalid() {
         let base = json!({"to": ["a@x.org"], "subject": "Hi", "body": "b"});
         let with = |key: &str, value: Value| {
@@ -670,7 +739,7 @@ mod tests {
             text: "line\n".repeat(500),
             ..Draft::default()
         };
-        let preview = card(SEND, "me@x.org", &draft, Some("Plan"));
+        let preview = card(SEND, "me@x.org", &draft, Some("Plan"), &[]);
         assert_eq!(preview.label, "Send this email");
         let names: Vec<&str> = preview.rows.iter().map(|row| row.0.as_str()).collect();
         assert_eq!(
@@ -685,10 +754,13 @@ mod tests {
             "a reply shows the original subject"
         );
         assert_eq!(preview.body.as_deref(), Some(draft.text.as_str()));
-        assert_eq!(card(DRAFT, "me@x.org", &draft, None).label, "Save a draft");
+        assert_eq!(
+            card(DRAFT, "me@x.org", &draft, None, &[]).label,
+            "Save a draft"
+        );
         for spec in tool_specs() {
             assert!(!spec.risk.is_look(), "{}", spec.def.name);
-            let card = card(&spec.def.name, "me@x.org", &draft, None);
+            let card = card(&spec.def.name, "me@x.org", &draft, None, &[]);
             assert_eq!(card.items, 1, "{}", spec.def.name);
         }
         assert_eq!(

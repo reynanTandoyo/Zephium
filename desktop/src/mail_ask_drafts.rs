@@ -52,7 +52,7 @@ fn bcc_header(raw: &[u8]) -> Option<String> {
     found.filter(|value| !value.is_empty())
 }
 
-async fn load(account: &Account, folder: &str, uid: u32) -> Result<AskDraft, MailError> {
+pub(super) async fn load(account: &Account, folder: &str, uid: u32) -> Result<AskDraft, MailError> {
     folder_path_input(folder)?;
     let body = runtime().engine.message(account, folder, uid).await?;
     let raw = runtime().engine.raw_message(account, folder, uid).await?;
@@ -81,7 +81,7 @@ pub(crate) async fn ask_load_draft(
 
 /// The message a change stores. A new text drops the formatted version, which
 /// would still say the old one. Attachments and the reply reference stay.
-fn changed(
+pub(super) fn changed(
     body: &MessageBody,
     change: AskDraftChange,
     attachments: Vec<OutgoingAttachment>,

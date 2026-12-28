@@ -17,6 +17,24 @@
 use super::*;
 use std::time::Instant;
 
+/// Refuses more files, a larger file or more bytes in all than one message may
+/// carry (T-1355), counted as the base64 text the frame would stage.
+#[cfg(feature = "work-product")]
+pub(super) fn files_fit(sizes: impl Iterator<Item = usize>) -> Result<(), MailError> {
+    let (mut count, mut total) = (0_u32, 0_usize);
+    for size in sizes {
+        count = count.saturating_add(1);
+        total = total.saturating_add(size.div_ceil(3).saturating_mul(4));
+        if size > MAX_DRAFT_ATTACHMENT_BYTES
+            || count > MAX_STAGED_ATTACHMENTS
+            || total > MAX_DRAFT_BYTES
+        {
+            return Err(MailError::TooLarge);
+        }
+    }
+    Ok(())
+}
+
 /// Staged messages at once; one more is refused with `busy`.
 const MAX_UPLOADS: usize = 4;
 /// How long a staged message waits for its command before it is dropped.
@@ -313,6 +331,19 @@ mod tests {
         let mut held = Uploads::new();
         held.begin("u1".to_owned(), now).unwrap();
         (held, now)
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn the_limits_of_files_hold() {
+        assert!(files_fit([MAX_DRAFT_ATTACHMENT_BYTES].into_iter()).is_ok());
+        for sizes in [
+            vec![MAX_DRAFT_ATTACHMENT_BYTES + 1],
+            vec![MAX_DRAFT_ATTACHMENT_BYTES; 3],
+            vec![1; MAX_STAGED_ATTACHMENTS as usize + 1],
+        ] {
+            assert_eq!(files_fit(sizes.into_iter()), Err(MailError::TooLarge));
+        }
     }
 
     #[test]

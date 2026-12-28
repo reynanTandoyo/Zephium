@@ -207,7 +207,7 @@ async fn drafts_folder(account: &str) -> Result<String, ToolRefusal> {
 }
 
 /// Refuses a ref that is not in the Drafts folder.
-async fn in_drafts(reference: &MailRefV1) -> Result<(), ToolRefusal> {
+pub(super) async fn in_drafts(reference: &MailRefV1) -> Result<(), ToolRefusal> {
     if drafts_folder(&reference.account).await? == reference.folder {
         Ok(())
     } else {
@@ -223,7 +223,7 @@ async fn load(reference: &MailRefV1) -> Result<AskDraft, ToolRefusal> {
 }
 
 /// Why this change of `draft` would lose something, or `None`.
-fn blocker(draft: &AskDraft, change: &AskDraftChange) -> Option<&'static str> {
+pub(super) fn blocker(draft: &AskDraft, change: &AskDraftChange) -> Option<&'static str> {
     let body = &draft.body;
     if body.security.is_some() {
         Some(ENCRYPTED)
