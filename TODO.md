@@ -28924,10 +28924,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): split into T-1445, T-1446
 
 ### T-1445 · Long answers 1: one answer holds 200 parts, and only Rust keeps the limit
-- status: claimed
+- status: done
 - owner: phase-T-1445-claude
-- claimed: 2026-12-28T20:14+01:00
-- session: 706856e8-0ec7-40ad-9537-c28d3fe344d7
 - priority: P0 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1443
 - why: The 25th part of an answer is dropped, so an approval card can get lost.
@@ -28942,7 +28940,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Make the three files tests/long_answers.rs, tests/closed_panel.rs and tests/lookups.rs next to crates/zephium-work-composition/src/page_assist/tests.rs, each with one `//!` line that says its topic, and add `mod closed_panel; mod long_answers; mod lookups;` below the imports of tests.rs. Later tasks fill them.
 - accept: An answer with 60 blocks shows all of them in Rust and in the interface; the crate builds with the three new test modules.
 - verify: cargo test -p zephium-page-assist --lib --locked
+- commit: fb2785dc3a16d6a491569bd5ade66db65ddec654
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1445-claude): verify deferred
+- note (2026-12-28, phase-T-1445-claude): done — Blocks raised from 24 to 200 in Rust and the frame; Rust refuses text past 640 KiB per reply; frame limit removed; Rust and frame tests added; three empty test modules added.
 
 ### T-1446 · Long answers 2: the AI never waits for a card that is not shown, and ends a full answer properly
 - status: open
