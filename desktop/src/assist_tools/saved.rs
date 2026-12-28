@@ -1,9 +1,11 @@
-//! Bookmark folders for Ask Zephium (`docs/fork-ai-tools.md`): `bookmarks_list`,
-//! `bookmark_folder_create`, `bookmark_rename`, `bookmark_move` and
-//! `bookmark_folder_delete`. The search, add and remove of a link stay in
-//! `data.rs`. A folder delete always asks, because nothing puts the folder back,
-//! and a move is checked up front, so a refusal never leaves a half-moved tree
-//! unexplained.
+//! Bookmark folders and the reading list for Ask Zephium (`docs/fork-ai-tools.md`):
+//! `bookmarks_list`, `bookmark_folder_create`, `bookmark_rename`, `bookmark_move`
+//! and `bookmark_folder_delete`, and `reading_list`, `reading_list_add`,
+//! `reading_list_read` and `reading_list_remove`. The search, add and remove of a
+//! link stay in `data.rs`. A folder delete always asks, because nothing puts the
+//! folder back, and a move is checked up front, so a refusal never leaves a
+//! half-moved tree unexplained. The reading list calls go through the same shell
+//! path as its window (`reading_list_commands.rs`).
 
 use std::sync::Arc;
 
@@ -13,6 +15,8 @@ use zephium_core::bookmarks::{
 };
 use zephium_core::ids::ProfileId;
 use zephium_core::ports::store::Store as _;
+use zephium_core::reading_list::{MAX_READING_LIST_TITLE_BYTES, MAX_READING_LIST_URL_BYTES};
+use zephium_ipc::{ReadingListCall, ReadingListError, ReadingListItemView, ReadingListResponse};
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
@@ -22,18 +26,31 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 
 use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
 use super::data::bookmark_line;
+use crate::reading_list_commands::reading_list_request;
 
 const BOOKMARKS_LIST: &str = "bookmarks_list";
 const FOLDER_CREATE: &str = "bookmark_folder_create";
 const RENAME: &str = "bookmark_rename";
 const MOVE: &str = "bookmark_move";
 const FOLDER_DELETE: &str = "bookmark_folder_delete";
+const READING_LIST: &str = "reading_list";
+const READING_LIST_ADD: &str = "reading_list_add";
+const READING_LIST_READ: &str = "reading_list_read";
+const READING_LIST_REMOVE: &str = "reading_list_remove";
 /// Longest name of a bookmark or folder, in characters.
 const MAX_NAME: usize = 200;
 /// Most bookmarks or folders one move call moves.
 const MAX_MOVE: usize = 50;
 /// Longest title in a line or a card row, in characters.
 const TITLE_CHARS: usize = 100;
+/// Longest address to add to the reading list, in characters: at most four
+/// bytes each, so it always fits the store's byte bound.
+const MAX_ADD_URL: usize = MAX_READING_LIST_URL_BYTES / 4;
+/// Longest title to add to the reading list, in characters, within the store's
+/// byte bound for the same reason.
+const MAX_ADD_TITLE: usize = MAX_READING_LIST_TITLE_BYTES / 4;
+/// Most lines one reading list call lists; the rest is counted in a last line.
+const MAX_LISTED: usize = 50;
 
 pub(super) const ROWS: &[Row] = &[
     Row {
@@ -66,6 +83,30 @@ pub(super) const ROWS: &[Row] = &[
         inner: FOLDER_DELETE,
         outside: true,
     },
+    Row {
+        group: "saved_find",
+        action: "reading_list",
+        inner: READING_LIST,
+        outside: true,
+    },
+    Row {
+        group: "saved_change",
+        action: "read_later",
+        inner: READING_LIST_ADD,
+        outside: true,
+    },
+    Row {
+        group: "saved_change",
+        action: "mark_read_later",
+        inner: READING_LIST_READ,
+        outside: true,
+    },
+    Row {
+        group: "saved_change",
+        action: "remove_read_later",
+        inner: READING_LIST_REMOVE,
+        outside: true,
+    },
 ];
 
 /// One bookmark request on a blocking thread. The bookmark tools of `data.rs`
@@ -81,14 +122,15 @@ pub(super) async fn bookmark_request(
 }
 
 pub(crate) struct SavedTools {
+    app: tauri::AppHandle,
     store: Arc<zephium_store::SqliteStore>,
 }
 
 impl SavedTools {
-    /// Bookmarks need no app handle; the constructor keeps the shape of the other
-    /// adapters, which `assist_tools::build` calls the same way.
-    pub(crate) fn new(_app: tauri::AppHandle, store: Arc<zephium_store::SqliteStore>) -> Self {
-        Self { store }
+    /// The bookmarks use the store; the reading list uses the shell through the
+    /// app handle, as its window does.
+    pub(crate) fn new(app: tauri::AppHandle, store: Arc<zephium_store::SqliteStore>) -> Self {
+        Self { app, store }
     }
 }
 
@@ -110,6 +152,21 @@ struct RenameArgs {
 struct MoveArgs {
     ids: Vec<i64>,
     folder: Option<i64>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ReadingAddArgs {
+    url: String,
+    /// The host of the address, without a leading `www.`.
+    host: String,
+    /// The title as given, or the host when none is given.
+    title: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ReadArgs {
+    id: i64,
+    read: bool,
 }
 
 /// A name of 1 to 200 characters, one line of text.
@@ -206,6 +263,122 @@ fn parse_folder_delete(args: &Value) -> Result<i64, ToolRefusal> {
     id_arg(args, "id")
 }
 
+/// `unread_only` when given (`true` or `false`), else false; no arguments is fine.
+fn parse_reading_list(args: &Value) -> Result<bool, ToolRefusal> {
+    if !only_keys(args, &["unread_only"]) && !no_arguments(args) {
+        return Err(ToolRefusal::Invalid);
+    }
+    match args.get("unread_only") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(unread_only)) => Ok(*unread_only),
+        Some(_) => Err(ToolRefusal::Argument("unread_only")),
+    }
+}
+
+/// The address and host of an http or https page the reading list keeps.
+/// Anything else, such as `javascript:` or `ftp:`, is refused.
+fn reading_address(raw: &str) -> Option<(String, String)> {
+    let url = zephium_core::navigation::web_address(raw)?;
+    if !matches!(url.scheme(), "http" | "https") || !zephium_core::navigation::is_allowed(&url) {
+        return None;
+    }
+    let host = url.host_str()?.trim_start_matches("www.").to_owned();
+    Some((url.to_string(), host))
+}
+
+fn parse_reading_add(args: &Value) -> Result<ReadingAddArgs, ToolRefusal> {
+    if !only_keys(args, &["url", "title"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let raw = str_arg(args, "url", MAX_ADD_URL).ok_or(ToolRefusal::Argument("url"))?;
+    let (url, host) = reading_address(&raw).ok_or(ToolRefusal::Argument("url"))?;
+    let title = match args.get("title") {
+        None | Some(Value::Null) => host.clone(),
+        Some(_) => {
+            let given = one_line(
+                &str_arg(args, "title", MAX_ADD_TITLE).ok_or(ToolRefusal::Argument("title"))?,
+                MAX_ADD_TITLE,
+            );
+            if given.is_empty() {
+                host.clone()
+            } else {
+                given
+            }
+        }
+    };
+    Ok(ReadingAddArgs { url, host, title })
+}
+
+fn parse_reading_read(args: &Value) -> Result<ReadArgs, ToolRefusal> {
+    if !only_keys(args, &["id", "read"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let id = id_arg(args, "id")?;
+    let read = args
+        .get("read")
+        .and_then(Value::as_bool)
+        .ok_or(ToolRefusal::Argument("read"))?;
+    Ok(ReadArgs { id, read })
+}
+
+fn parse_reading_remove(args: &Value) -> Result<i64, ToolRefusal> {
+    if !only_keys(args, &["id"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    id_arg(args, "id")
+}
+
+/// The closed refusal of a reading list error. `Capacity` means too many calls
+/// at once, which the model reads as unavailable for now.
+fn reading_refused(error: ReadingListError) -> ToolRefusal {
+    match error {
+        ReadingListError::Invalid => ToolRefusal::Invalid,
+        ReadingListError::NotFound => ToolRefusal::NotFound,
+        ReadingListError::Capacity | ReadingListError::Unavailable => ToolRefusal::Unavailable,
+    }
+}
+
+/// `<id> | <title> | <address> | read` or `unread`; the address has no query.
+fn reading_line(item: &ReadingListItemView) -> Option<String> {
+    let id = item.id.parse::<i64>().ok()?;
+    let state = if item.read_at.is_some() {
+        "read"
+    } else {
+        "unread"
+    };
+    Some(format!(
+        "{} | {state}",
+        bookmark_line(id, &item.title, &item.url)
+    ))
+}
+
+/// The reading list as lines, newest first as the store gives them: unread only
+/// when asked, at most [`MAX_LISTED`] lines, and a last line that counts the rest.
+fn reading_text(items: &[ReadingListItemView], unread_only: bool) -> String {
+    let matching: Vec<&ReadingListItemView> = items
+        .iter()
+        .filter(|item| !unread_only || item.read_at.is_none())
+        .collect();
+    if matching.is_empty() {
+        let none = if unread_only {
+            "No unread items."
+        } else {
+            "Nothing here yet."
+        };
+        return none.to_owned();
+    }
+    let mut lines: Vec<String> = matching
+        .iter()
+        .copied()
+        .take(MAX_LISTED)
+        .filter_map(reading_line)
+        .collect();
+    if matching.len() > MAX_LISTED {
+        lines.push(format!("{} more not shown.", matching.len() - MAX_LISTED));
+    }
+    join_bounded(&lines)
+}
+
 /// Validates a call without touching any store: its label and how many things
 /// it changes. The preview adds the card rows that need the store.
 fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
@@ -233,6 +406,29 @@ fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
         FOLDER_DELETE => {
             parse_folder_delete(args)?;
             preview.label = "Delete a bookmark folder".to_owned();
+            preview.items = 1;
+        }
+        READING_LIST => {
+            parse_reading_list(args)?;
+            preview.label = "List the reading list".to_owned();
+        }
+        READING_LIST_ADD => {
+            let add = parse_reading_add(args)?;
+            preview.label = "Add to the reading list".to_owned();
+            preview.items = 1;
+            preview.rows = vec![
+                ("Title".to_owned(), one_line(&add.title, TITLE_CHARS)),
+                ("Site".to_owned(), add.host),
+            ];
+        }
+        READING_LIST_READ => {
+            parse_reading_read(args)?;
+            preview.label = "Mark a reading list item as read or unread".to_owned();
+            preview.items = 1;
+        }
+        READING_LIST_REMOVE => {
+            parse_reading_remove(args)?;
+            preview.label = "Remove from the reading list".to_owned();
             preview.items = 1;
         }
         _ => return Err(ToolRefusal::Invalid),
@@ -308,10 +504,42 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         spec(
             FOLDER_DELETE,
             "Delete a bookmark folder by its id, with everything inside it. A single bookmark is removed with bookmark_remove.",
-            json!({"id": id}),
+            json!({"id": id.clone()}),
             &["id"],
             Source::Bookmarks,
             Risk::Destructive,
+        ),
+        spec(
+            READING_LIST,
+            "List the reading list, newest first, at most 50. One per line: id | title | address | read or unread.",
+            json!({"unread_only": {"type": "boolean"}}),
+            &[],
+            Source::Bookmarks,
+            Risk::ReadPrivate,
+        ),
+        spec(
+            READING_LIST_ADD,
+            "Add an http or https page to the reading list.",
+            json!({"url": {"type": "string", "maxLength": MAX_ADD_URL}, "title": {"type": "string", "maxLength": MAX_ADD_TITLE}}),
+            &["url"],
+            Source::Bookmarks,
+            Risk::Change,
+        ),
+        spec(
+            READING_LIST_READ,
+            "Mark a reading list item as read or unread, by the id that reading_list printed.",
+            json!({"id": id.clone(), "read": {"type": "boolean"}}),
+            &["id", "read"],
+            Source::Bookmarks,
+            Risk::Change,
+        ),
+        spec(
+            READING_LIST_REMOVE,
+            "Remove one item from the reading list, by the id that reading_list printed.",
+            json!({"id": id}),
+            &["id"],
+            Source::Bookmarks,
+            Risk::Change,
         ),
     ]
 }
@@ -412,6 +640,44 @@ impl SavedTools {
             _ => Err(ToolRefusal::Unavailable),
         }
     }
+
+    /// One reading list call through the shell; an error reply becomes its
+    /// closed refusal.
+    async fn reading_call(
+        &self,
+        profile: ProfileId,
+        call: ReadingListCall,
+    ) -> Result<ReadingListResponse, ToolRefusal> {
+        match reading_list_request(&self.app, profile.to_string(), call).await {
+            ReadingListResponse::Error { error } => Err(reading_refused(error)),
+            reply => Ok(reply),
+        }
+    }
+
+    /// Every item of the reading list, newest first.
+    async fn reading_items(
+        &self,
+        profile: ProfileId,
+    ) -> Result<Vec<ReadingListItemView>, ToolRefusal> {
+        match self.reading_call(profile, ReadingListCall::List).await? {
+            ReadingListResponse::List { items } => Ok(items),
+            _ => Err(ToolRefusal::Unavailable),
+        }
+    }
+
+    /// The item with `id`; a missing one is `NotFound`.
+    async fn reading_item(
+        &self,
+        profile: ProfileId,
+        id: i64,
+    ) -> Result<ReadingListItemView, ToolRefusal> {
+        let wanted = id.to_string();
+        self.reading_items(profile)
+            .await?
+            .into_iter()
+            .find(|item| item.id == wanted)
+            .ok_or(ToolRefusal::NotFound)
+    }
 }
 
 impl AppTools for SavedTools {
@@ -464,6 +730,20 @@ impl AppTools for SavedTools {
                         ("Folder".to_owned(), one_line(&folder.title, TITLE_CHARS)),
                         ("Entries".to_owned(), inside.to_string()),
                     ];
+                }
+                READING_LIST_READ => {
+                    let args = parse_reading_read(&request.args)?;
+                    let item = self.reading_item(profile, args.id).await?;
+                    let status = if args.read { "Read" } else { "Unread" };
+                    preview.rows = vec![
+                        ("Title".to_owned(), one_line(&item.title, TITLE_CHARS)),
+                        ("Status".to_owned(), status.to_owned()),
+                    ];
+                }
+                READING_LIST_REMOVE => {
+                    let id = parse_reading_remove(&request.args)?;
+                    let item = self.reading_item(profile, id).await?;
+                    preview.rows = vec![("Title".to_owned(), one_line(&item.title, TITLE_CHARS))];
                 }
                 _ => {}
             }
@@ -576,6 +856,53 @@ impl AppTools for SavedTools {
                         return Err(ToolRefusal::Unavailable);
                     }
                     "Bookmark folder deleted, with everything in it.".to_owned()
+                }
+                READING_LIST => {
+                    let unread_only = parse_reading_list(&request.args)?;
+                    let items = self.reading_items(profile).await?;
+                    reading_text(&items, unread_only)
+                }
+                READING_LIST_ADD => {
+                    let add = parse_reading_add(&request.args)?;
+                    let call = ReadingListCall::Add {
+                        url: add.url,
+                        title: add.title,
+                    };
+                    match self.reading_call(profile, call).await? {
+                        ReadingListResponse::Added { item } => {
+                            format!("Added to the reading list as id {}.", item.id)
+                        }
+                        _ => return Err(ToolRefusal::Unavailable),
+                    }
+                }
+                READING_LIST_READ => {
+                    let args = parse_reading_read(&request.args)?;
+                    let call = ReadingListCall::MarkRead {
+                        id: args.id.to_string(),
+                        read: args.read,
+                    };
+                    if !matches!(
+                        self.reading_call(profile, call).await?,
+                        ReadingListResponse::Marked
+                    ) {
+                        return Err(ToolRefusal::Unavailable);
+                    }
+                    if args.read {
+                        "Marked as read.".to_owned()
+                    } else {
+                        "Marked as unread.".to_owned()
+                    }
+                }
+                READING_LIST_REMOVE => {
+                    let id = parse_reading_remove(&request.args)?;
+                    let call = ReadingListCall::Remove { id: id.to_string() };
+                    if !matches!(
+                        self.reading_call(profile, call).await?,
+                        ReadingListResponse::Removed
+                    ) {
+                        return Err(ToolRefusal::Unavailable);
+                    }
+                    "Removed from the reading list.".to_owned()
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
@@ -804,6 +1131,22 @@ mod tests {
                     Source::Bookmarks,
                     Risk::Destructive
                 ),
+                (
+                    READING_LIST.to_owned(),
+                    Source::Bookmarks,
+                    Risk::ReadPrivate
+                ),
+                (READING_LIST_ADD.to_owned(), Source::Bookmarks, Risk::Change),
+                (
+                    READING_LIST_READ.to_owned(),
+                    Source::Bookmarks,
+                    Risk::Change
+                ),
+                (
+                    READING_LIST_REMOVE.to_owned(),
+                    Source::Bookmarks,
+                    Risk::Change
+                ),
             ]
         );
     }
@@ -822,8 +1165,236 @@ mod tests {
                 ("saved_change", "rename_bookmark", RENAME),
                 ("saved_change", "move_bookmarks", MOVE),
                 ("browser_delete", "bookmark_folder", FOLDER_DELETE),
+                ("saved_find", "reading_list", READING_LIST),
+                ("saved_change", "read_later", READING_LIST_ADD),
+                ("saved_change", "mark_read_later", READING_LIST_READ),
+                ("saved_change", "remove_read_later", READING_LIST_REMOVE),
             ]
         );
         assert!(ROWS.iter().all(|row| row.outside));
+    }
+
+    #[test]
+    fn the_reading_list_takes_an_optional_unread_flag_only() {
+        assert_eq!(parse_reading_list(&json!({})), Ok(false));
+        assert_eq!(parse_reading_list(&Value::Null), Ok(false));
+        assert_eq!(parse_reading_list(&json!({"unread_only": null})), Ok(false));
+        assert_eq!(parse_reading_list(&json!({"unread_only": true})), Ok(true));
+        assert_eq!(
+            parse_reading_list(&json!({"unread_only": "yes"})),
+            Err(ToolRefusal::Argument("unread_only"))
+        );
+        assert_eq!(
+            parse_reading_list(&json!({"x": 1})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_reading_add_takes_an_http_or_https_page_only() {
+        assert_eq!(
+            parse_reading_add(&json!({"url": "https://example.com/post", "title": "A post"})),
+            Ok(ReadingAddArgs {
+                url: "https://example.com/post".into(),
+                host: "example.com".into(),
+                title: "A post".into(),
+            })
+        );
+        assert_eq!(
+            parse_reading_add(&json!({"url": "https://www.example.com/a"})),
+            Ok(ReadingAddArgs {
+                url: "https://www.example.com/a".into(),
+                host: "example.com".into(),
+                title: "example.com".into(),
+            })
+        );
+        for bad in [
+            "javascript:alert(1)",
+            "ftp://example.com/file",
+            "file:///C:/Users/secret.txt",
+            "",
+            "   ",
+        ] {
+            assert_eq!(
+                parse_reading_add(&json!({"url": bad})),
+                Err(ToolRefusal::Argument("url")),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            parse_reading_add(&json!({})),
+            Err(ToolRefusal::Argument("url"))
+        );
+        assert_eq!(
+            parse_reading_add(&json!({"url": 5})),
+            Err(ToolRefusal::Argument("url"))
+        );
+        let too_long = format!("https://example.com/{}", "a".repeat(MAX_ADD_URL));
+        assert_eq!(
+            parse_reading_add(&json!({"url": too_long})),
+            Err(ToolRefusal::Argument("url"))
+        );
+    }
+
+    #[test]
+    fn a_reading_add_title_has_one_to_128_characters() {
+        let long = "x".repeat(MAX_ADD_TITLE + 1);
+        assert_eq!(
+            parse_reading_add(&json!({"url": "https://example.com/a", "title": long})),
+            Err(ToolRefusal::Argument("title"))
+        );
+        assert_eq!(
+            parse_reading_add(&json!({"url": "https://example.com/a", "title": ""})),
+            Err(ToolRefusal::Argument("title"))
+        );
+        assert!(parse_reading_add(&json!({
+            "url": "https://example.com/a",
+            "title": "x".repeat(MAX_ADD_TITLE)
+        }))
+        .is_ok());
+        assert_eq!(
+            parse_reading_add(&json!({"url": "https://example.com/a", "title": 7})),
+            Err(ToolRefusal::Argument("title"))
+        );
+        assert_eq!(
+            parse_reading_add(&json!({"url": "https://example.com/a", "folder": 1})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_reading_read_needs_a_positive_id_and_a_flag() {
+        assert_eq!(
+            parse_reading_read(&json!({"id": 3, "read": true})),
+            Ok(ReadArgs { id: 3, read: true })
+        );
+        assert_eq!(
+            parse_reading_read(&json!({"read": true})),
+            Err(ToolRefusal::Argument("id"))
+        );
+        assert_eq!(
+            parse_reading_read(&json!({"id": 0, "read": true})),
+            Err(ToolRefusal::Argument("id"))
+        );
+        assert_eq!(
+            parse_reading_read(&json!({"id": "3", "read": true})),
+            Err(ToolRefusal::Argument("id"))
+        );
+        assert_eq!(
+            parse_reading_read(&json!({"id": 3})),
+            Err(ToolRefusal::Argument("read"))
+        );
+        assert_eq!(
+            parse_reading_read(&json!({"id": 3, "read": "yes"})),
+            Err(ToolRefusal::Argument("read"))
+        );
+        assert_eq!(
+            parse_reading_read(&json!({"id": 3, "read": true, "x": 1})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_reading_remove_takes_one_positive_id_only() {
+        assert_eq!(parse_reading_remove(&json!({"id": 5})), Ok(5));
+        for (bad, refusal) in [
+            (json!({}), ToolRefusal::Argument("id")),
+            (json!({"id": -1}), ToolRefusal::Argument("id")),
+            (json!({"id": 5, "x": 1}), ToolRefusal::Invalid),
+        ] {
+            assert_eq!(parse_reading_remove(&bad), Err(refusal), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_reading_tools_label_themselves_and_count_their_changes() {
+        assert_eq!(
+            check(READING_LIST, &json!({})).unwrap(),
+            ToolPreview {
+                label: "List the reading list".into(),
+                ..ToolPreview::default()
+            }
+        );
+        let add = check(READING_LIST_ADD, &json!({"url": "https://example.com/a"})).unwrap();
+        assert_eq!(add.label, "Add to the reading list");
+        assert_eq!(add.items, 1);
+        assert_eq!(
+            add.rows,
+            [
+                ("Title".to_owned(), "example.com".to_owned()),
+                ("Site".to_owned(), "example.com".to_owned()),
+            ]
+        );
+        assert_eq!(
+            check(READING_LIST_READ, &json!({"id": 2, "read": false}))
+                .unwrap()
+                .items,
+            1
+        );
+        assert_eq!(
+            check(READING_LIST_REMOVE, &json!({"id": 2})).unwrap().items,
+            1
+        );
+        assert_eq!(
+            check(READING_LIST_ADD, &json!({})),
+            Err(ToolRefusal::Argument("url"))
+        );
+    }
+
+    #[test]
+    fn a_reading_store_refusal_becomes_its_closed_refusal() {
+        assert_eq!(
+            reading_refused(ReadingListError::Invalid),
+            ToolRefusal::Invalid
+        );
+        assert_eq!(
+            reading_refused(ReadingListError::NotFound),
+            ToolRefusal::NotFound
+        );
+        assert_eq!(
+            reading_refused(ReadingListError::Capacity),
+            ToolRefusal::Unavailable
+        );
+        assert_eq!(
+            reading_refused(ReadingListError::Unavailable),
+            ToolRefusal::Unavailable
+        );
+    }
+
+    fn item(id: i64, read: bool) -> ReadingListItemView {
+        ReadingListItemView {
+            id: id.to_string(),
+            url: format!("https://example.com/{id}?token=Z"),
+            title: format!("Post {id}"),
+            added_at: id.to_string(),
+            read_at: read.then(|| "1".to_owned()),
+            icon: None,
+        }
+    }
+
+    #[test]
+    fn a_reading_line_keeps_no_query_and_says_read_or_unread() {
+        let line = reading_line(&item(4, true)).unwrap();
+        assert_eq!(line, "4 | Post 4 | https://example.com/4 | read");
+        assert!(!line.contains("token"));
+        assert_eq!(
+            reading_line(&item(5, false)).unwrap(),
+            "5 | Post 5 | https://example.com/5 | unread"
+        );
+    }
+
+    #[test]
+    fn the_reading_list_lists_at_most_fifty_and_counts_the_rest() {
+        let items: Vec<ReadingListItemView> = (1..=52).map(|id| item(id, id % 2 == 0)).collect();
+        assert_eq!(reading_text(&[], false), "Nothing here yet.");
+        let text = reading_text(&items, false);
+        assert_eq!(text.lines().count(), 51);
+        assert!(text.ends_with("2 more not shown."));
+        // Only the odd ids are unread: 26 lines, all of them shown.
+        let unread = reading_text(&items, true);
+        assert_eq!(unread.lines().count(), 26);
+        assert!(unread.lines().all(|line| line.ends_with("| unread")));
+        assert_eq!(reading_text(&[], true), "Nothing here yet.");
+        assert_eq!(reading_text(&[item(2, true)], true), "No unread items.");
     }
 }
