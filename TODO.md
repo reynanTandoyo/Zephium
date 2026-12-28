@@ -26921,10 +26921,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1343-claude): done — Ask Zephium asks the amount limiter (key: chat id) before each tool call; over the limit a Change and an auto mail send ask even in always allow, with the row Total in the last hour; done() after a successful run, allowed() after a yes, forget() on chat delete. zephium-mcp added as a dependency (no cycle, limiter not moved); Cargo.lock one line added to the files. cargo clippy with durable-runtime and all targets is clean; tests not run in CODE.
 
 ### T-1344 · AI safeguard 4: outside AI apps keep the amount limit
-- status: claimed
+- status: done
 - owner: phase-T-1344-claude
-- claimed: 2026-12-28T01:22+01:00
-- session: 7a5e5fc1-36b1-487b-92f2-b704e8f98713
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Outside apps may sort mail without asking (DEC-112); this is their guard.
@@ -26940,13 +26938,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: 200 single trash calls run, the next one asks; a refusal changes nothing; a second app has its own count.
 - accept: An outside app cannot empty a mailbox without a yes.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: d8a689031ca7c5b12900d972783008934bacc721
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator: an outside app can send several calls at the same moment. check() and done() are two steps, so ten calls of 50 could all pass check() before one is counted. Count the items of a call in the same locked step that lets it pass (for example a method in limits.rs that checks and records together, add that file to your list), and take them back only when the run changed nothing. Add a test with several calls that are checked before any of them has finished: together they never pass 200 without a question.
+- note (2026-12-28, phase-T-1344-claude): verify deferred
+- note (2026-12-28, phase-T-1344-claude): done — Outside AI apps keep the amount limit: change calls are previewed and counted in one locked step (AmountLimiter::reserve/release in limits.rs), over 50 per call or 200 per hour shows a card with the total, Disconnect forgets the count. Also edited limits.rs and commands.rs (one line). Tests written, not run in CODE. macOS not run (fork-only Windows).
 
 ### T-1345 · AI safeguard 5: up to 500 mails in one call, in parts, with Stop
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1345-claude
+- claimed: 2026-12-28T01:28+01:00
+- session: fb9c9dac-e549-48bb-b297-92abe21ff24e
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Sorting a mailbox 50 at a time is slow, and Stop must work in the middle.
@@ -26987,8 +26991,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 
 ### T-1347 · AI safeguard 7: no tool without the right risk class
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1347-claude
+- claimed: 2026-12-28T01:28+01:00
+- session: 045e2bb4-bcdc-45e5-82d8-335b15c9a94b
 - priority: P1 · difficulty: 1 · type: security · area: ai-apps
 - milestone: T-1292
 - why: A wrong class would skip the question.
