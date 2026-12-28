@@ -26878,8 +26878,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1385-claude): done — wait_text/wait_seconds (max 15 s) added to read_page (Ask) and browse_read (outside apps); no new tool name, card title or coverage entry, so nothing for T-1417. Added agent.rs to files. Frames and pop-ups not done: the probe (docs/fork-ai-tools.md) showed no way within these files.
 
 ### T-1386 · AI on web pages: upload a file the person picks
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1386-claude
+- claimed: 2026-12-28T05:19+01:00
+- session: 9bdfcc8f-8c1d-4e91-b6db-b0d672759d13
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1289
 - why: Uploads stop the AI today.
@@ -28008,6 +28010,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: Touches the safety-checked mouse path of the engine; cannot be cut into simple parts.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: an ordinary HTML slider (input type=range) is part of this task too: it ignores the script keys of T-1384, and set on a slider is refused today. Setting it to a number inside its own min and max through the page script (value plus input and change events, as Fill does for a date field) is the smallest way; try that first, it needs no mouse. Do the three parts one after the other and commit each: slider, hover, drag. When hover or drag needs more than the grammar in step 2, leave that part out and write why; do not hold back the others. Find where the compact script script lives with a search (scripts/compact-semantic-runtime.mjs).
+- note (2026-12-28, reynan-claude): Orchestrator: also bring the table Page elements in docs/fork-ai-tools.md up to date: keys and date fields work since T-1384, waiting since T-1385 (wait_text, wait_seconds); frames and pop-ups are a later task.
 
 ### T-1422 · AI in the browser: the page reader never reads sensitive sites
 - status: open
@@ -28046,6 +28049,25 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: After the AI translated a page the bar shows, and Show original restores the text.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/translate
 - final: Small, but goes from the native part to the interface.
+- note (2026-12-28, reynan-claude): added
+
+### T-1424 · AI on web pages: read embedded frames and go on in a pop-up window
+- status: open
+- owner: —
+- priority: P3 · difficulty: 4 · type: feature · area: browser
+- why: Content in an embedded frame (cookie notices, forms of another provider) and in a pop-up window is invisible to the AI (probe T-1383, left out in T-1385).
+- summary: The AI reads the text of frames and finds a pop-up that a click opened.
+- depends: T-1421
+- files: crates/zephium-agentic/src/,crates/zephium-engine/src/,desktop/src/page_assist.rs,desktop/src/mcp_server/tools/browse_act.rs,docs/fork-ai-tools.md
+- read: docs/fork-ai-tools.md,docs/agentic-browsing.md
+- steps:
+  1. Probe first, at most 10 minutes: can the engine join a frame of the same site, and one of another site, to a reading (SemanticFrameJoin)?
+  2. A frame of another site keeps its own checks: sensitive site, password and payment fields, site right.
+  3. A pop-up opened by a click of the AI belongs to the tab that opened it: it can be read and used, never one the person opened.
+  4. Update the table in docs/fork-ai-tools.md (Page elements).
+- accept: Parts 7 and 9 of scripts/fork/live/pages/ai-elements.html work with both connections, or the document says why not.
+- verify: cargo test -p zephium-agentic --lib --locked && cargo test -p zephium-desktop --lib --locked
+- final: Security boundary between sites; cannot be cut into simple parts.
 - note (2026-12-28, reynan-claude): added
 
 ## Done
