@@ -29392,10 +29392,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1523-claude): done — Shared AccountRow and AddAccountRow, with AccountMark (provider mark plus account colour dot), exported from the accounts feature; AccountsList left unchanged. Verified in CODE only by prettier and a Svelte compile of the new components; vitest runs in TEST.
 
 ### T-1524 · Accounts tab: use the shared rows with a thin line between
-- status: claimed
+- status: done
 - owner: phase-T-1524-claude
-- claimed: 2026-12-29T00:38+01:00
-- session: e6839929-c083-495e-a850-da5e911edca8
 - priority: P2 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
@@ -29412,7 +29410,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Keep the status line and the note under the list. Update the test's selectors only where the markup changed; add an assertion that the second li has a 1px top border.
 - accept: Rows look and behave as before, now with lines between; sign-in warning and add still work.
 - verify: pnpm --dir frame exec vitest run --project component src/features/accounts/tests/AccountsList.component.test.ts src/features/settings/tests/AccountsPage.component.test.ts src/features/settings/tests/AccountsPagePassword.component.test.ts
+- commit: 125a5963c90815ccecefc7835bdf4d94141c9ddd
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1524-claude): verify deferred
+- note (2026-12-29, phase-T-1524-claude): done — Accounts list uses the shared AccountRow and AddAccountRow with a 1px line between rows; sign-in mark moved into the row's aside; detail head uses AccountMark; old row CSS removed. One new test asserts the 1px top border. Prettier and Svelte compile checked in CODE; vitest runs in TEST.
 
 ### T-1525 · Mailboxes tab: each account's header is the shared account row
 - status: done
@@ -30892,6 +30894,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every point has passed or has its own new task.
 - verify: node --check scripts/fork/live/checklists/consent.mjs
 - final: Drives the installed app through many areas and must not harm the person's data.
+- note (2026-12-29, reynan-claude): added
+
+### T-1553 · Profile colours must not use up the room of the settings table
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: modes
+- milestone: T-1458
+- why: The settings table may hold 128 entries; with more Zephium refuses to start. T-1518 put the profile colours into it.
+- summary: Profile colours are not counted as settings.
+- files: crates/zephium-store/src/hub/settings.rs,crates/zephium-store/src/hub/profile_avatars.rs
+- steps:
+  1. The count and the list of known settings leave out the keys profile.tint.*; a test fills the settings and then saves a colour.
+- accept: With 128 settings and a profile colour the database still opens.
+- verify: cargo test -p zephium-store --lib --locked profile_avatars
 - note (2026-12-29, reynan-claude): added
 
 ## Done
