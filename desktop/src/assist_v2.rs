@@ -188,6 +188,11 @@ pub(crate) async fn assist_undo_change(
     })
 }
 
+/// Puts calendar changes back, for Ask and for outside AI apps. The work is in
+/// `assist_tools::calendar_write`, which implements `CalendarRestorer` for it.
+#[cfg(feature = "work-product")]
+pub(crate) struct CalendarUndoHost(pub(crate) tauri::AppHandle);
+
 /// Puts back what an Ask tool changed, through the same shell and store calls
 /// the tools use. Blocking: run it off the async runtime.
 #[cfg(feature = "work-product")]
@@ -203,7 +208,8 @@ mod undo {
         ResourceCall, ResourceCommand, ResourceIntent, ResourceResponse,
     };
     use zephium_work_composition::page_assist::undo::{
-        MailFlags, MovedMail, TabLayout, UndoExecutor,
+        CalendarBefore, CalendarCreated, CalendarRestorer as _, MailFlags, MovedMail, TabLayout,
+        UndoExecutor,
     };
 
     use crate::mail::AskOrg;
@@ -382,6 +388,11 @@ mod undo {
                 layout,
             ))
             .is_some()
+        }
+
+        fn restore_calendar(&self, delete: &[CalendarCreated], restore: &[CalendarBefore]) -> bool {
+            let host = super::CalendarUndoHost(self.app.clone());
+            tauri::async_runtime::block_on(host.restore_calendar(delete, restore))
         }
 
         fn focus_tab(&self, tab_id: &str) -> bool {

@@ -26,6 +26,9 @@ use zephium_work_composition::page_assist::app_tools::{
     ToolRefusal, ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
+use zephium_work_composition::page_assist::undo::{
+    calendar_change, CalendarBefore, CalendarCreated, CalendarRestorer, UndoAction,
+};
 
 use super::calendar_series::{
     date_count, first_dates, has_guests, merge_parts, occurrence_on, parse_repeat, repeat_schema,
@@ -938,6 +941,210 @@ pub(super) fn write_failed(
     ToolRefusal::Unavailable
 }
 
+// -- undo --------------------------------------------------------------------
+
+/// A stored time with its zone, for a revision.
+fn revision_time(time: &EventTime) -> String {
+    let zone = stored_zone(time).and_then(|zone| zone.iana_name().map(str::to_owned));
+    format!("{} {}", stored_text(time), zone.unwrap_or_default())
+}
+
+fn revision_line(event: &Event) -> String {
+    let mut overrides: Vec<String> = event.overrides.iter().map(revision_line).collect();
+    overrides.sort();
+    let mut exdates: Vec<String> = event.exdates.iter().map(revision_time).collect();
+    exdates.sort();
+    format!(
+        "{:?}",
+        (
+            (&event.summary, &event.description, &event.location),
+            (revision_time(&event.start), revision_time(&event.end)),
+            (&event.rrule, exdates, overrides),
+            event.recurrence_id.as_ref().map(revision_time),
+            (event.status.as_str(), event.attendees.len()),
+        )
+    )
+}
+
+/// What the stored `parts` of a uid say (FNV-1a), to tell whether an event was
+/// changed since. Empty when there is no event.
+pub(super) fn revision(parts: &[Event]) -> String {
+    if parts.is_empty() {
+        return String::new();
+    }
+    let mut lines: Vec<String> = merge_parts(parts.to_vec())
+        .iter()
+        .map(revision_line)
+        .collect();
+    lines.sort();
+    let hash = lines
+        .join("\n")
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{hash:016x}")
+}
+
+/// The event of `parts` as iCalendar text, when a draft can write it back whole.
+pub(super) fn before_text(parts: Vec<Event>) -> Option<String> {
+    let merged = merge_parts(parts);
+    let [event] = merged.as_slice() else {
+        return None;
+    };
+    let whole = event.rdates.is_empty()
+        && event.attendees.is_empty()
+        && draft_of_event(event).is_ok()
+        && event
+            .overrides
+            .iter()
+            .all(|item| draft_of_event(item).is_ok());
+    whole.then(|| zephium_calendar::ical::serialize_event(event, Timestamp::now()))
+}
+
+/// An event before a call: calendar, uid, iCalendar text and, for one date,
+/// its recurrence id.
+pub(super) type Earlier = (String, String, String, Option<String>);
+
+/// The record of a finished call, with the revisions the call left.
+pub(super) fn undo_after(
+    service: &zephium_calendar::service::CalendarService,
+    created: Vec<(String, String)>,
+    earlier: Vec<Earlier>,
+) -> Option<UndoAction> {
+    let now =
+        |calendar: &str, uid: &str| revision(&CalendarWriteTools::parts(service, calendar, uid));
+    let delete = created
+        .into_iter()
+        .map(|(calendar, uid)| {
+            let left = now(&calendar, &uid);
+            (!left.is_empty()).then_some((calendar, uid, left))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let restore = earlier
+        .into_iter()
+        .map(|(calendar, uid, ics, date)| {
+            let left = now(&calendar, &uid);
+            (calendar, ics, left, date)
+        })
+        .collect();
+    calendar_change(delete, restore)
+}
+
+/// The recurrence id of a stored time, as occurrences report it.
+fn wire_id(time: &EventTime) -> String {
+    if time.is_date() {
+        time.local.date().to_string()
+    } else {
+        time.to_utc().strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+    }
+}
+
+/// The one event of a stored iCalendar text.
+pub(super) fn read_before(ics: &str) -> Option<Event> {
+    let mut parts = merge_parts(zephium_calendar::ical::parse_calendar(ics).ok()?);
+    (parts.len() == 1).then(|| parts.pop()).flatten()
+}
+
+/// Writes one earlier state back. An event that is gone is made again.
+async fn write_back(
+    service: &zephium_calendar::service::CalendarService,
+    calendar: &str,
+    event: &Event,
+    date: Option<&str>,
+) -> Option<()> {
+    let mut draft = draft_of_event(event).ok()?;
+    if let Some(id) = date {
+        service
+            .update_occurrence(calendar, &event.uid, id, &draft)
+            .await
+            .ok()?;
+        return Some(());
+    }
+    draft.rrule.clone_from(&event.rrule);
+    let uid = if CalendarWriteTools::parts(service, calendar, &event.uid).is_empty() {
+        service.create_event(calendar, &draft).await.ok()?.uid
+    } else {
+        service
+            .update_event(calendar, &event.uid, &draft)
+            .await
+            .ok()?;
+        event.uid.clone()
+    };
+    for item in &event.overrides {
+        let id = wire_id(item.recurrence_id.as_ref()?);
+        let draft = draft_of_event(item).ok()?;
+        service
+            .update_occurrence(calendar, &uid, &id, &draft)
+            .await
+            .ok()?;
+    }
+    for date in &event.exdates {
+        service
+            .delete_occurrence(calendar, &uid, &wire_id(date))
+            .await
+            .ok()?;
+    }
+    Some(())
+}
+
+/// Checks every revision before the first write, restores, then deletes. The
+/// error is the closed word for the diagnostics line.
+async fn put_back(
+    app: &tauri::AppHandle,
+    delete: &[CalendarCreated],
+    restore: &[CalendarBefore],
+) -> Result<(), &'static str> {
+    if !crate::calendar::ask_enabled() {
+        return Err("off");
+    }
+    let service = crate::calendar::ask_service(app).map_err(|_| "no_service")?;
+    for (calendar, uid, left) in delete {
+        let parts = CalendarWriteTools::parts(&service, calendar, uid);
+        if parts.is_empty() || revision(&parts) != *left || has_guests(&parts) {
+            return Err("changed");
+        }
+    }
+    let mut earlier = Vec::new();
+    for (calendar, ics, left, date) in restore {
+        let event = read_before(ics).ok_or("record")?;
+        let parts = CalendarWriteTools::parts(&service, calendar, &event.uid);
+        if revision(&parts) != *left {
+            return Err("changed");
+        }
+        earlier.push((calendar, event, date));
+    }
+    for (calendar, event, date) in earlier {
+        write_back(&service, calendar, &event, date.as_deref())
+            .await
+            .ok_or("restore")?;
+    }
+    for (calendar, uid, _) in delete {
+        service
+            .delete_event(calendar, uid)
+            .await
+            .map_err(|_| "delete")?;
+    }
+    Ok(())
+}
+
+impl CalendarRestorer for crate::assist_v2::CalendarUndoHost {
+    fn restore_calendar<'a>(
+        &'a self,
+        delete: &'a [CalendarCreated],
+        restore: &'a [CalendarBefore],
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let result = put_back(&self.0, delete, restore).await;
+            let word = result.err().unwrap_or("ok");
+            crate::write_diagnostic(format_args!("calendar: undo result={word}"));
+            // A failed step may still have written something.
+            crate::calendar::ask_changed(&self.0);
+            result.is_ok()
+        })
+    }
+}
+
 // -- the calendar module -----------------------------------------------------
 
 impl CalendarWriteTools {
@@ -1172,6 +1379,7 @@ impl AppTools for CalendarWriteTools {
             let zone = zephium_calendar::tz::viewer_zone();
             check(&request.name, &request.args, &zone)?;
             let service = self.service()?;
+            let mut undo = None;
             let content = match request.name.as_str() {
                 CREATE => {
                     let create = parse_create(&request.args, &zone)?;
@@ -1181,10 +1389,18 @@ impl AppTools for CalendarWriteTools {
                         .create_event(&calendar.id, &draft)
                         .await
                         .map_err(|error| write_failed(&service, "create", &calendar, error))?;
-                    let named = match create.repeat {
-                        Some(_) => json!([created.calendar_id, created.uid, true]),
-                        None => json!([created.calendar_id, created.uid]),
-                    };
+                    let left = revision(&Self::parts(&service, &created.calendar_id, &created.uid));
+                    let named = json!([
+                        created.calendar_id,
+                        created.uid,
+                        create.repeat.is_some(),
+                        left
+                    ]);
+                    undo = undo_after(
+                        &service,
+                        vec![(created.calendar_id.clone(), created.uid.clone())],
+                        Vec::new(),
+                    );
                     format!("Event created.\n{CREATED_REF}{named}")
                 }
                 UPDATE => {
@@ -1192,8 +1408,17 @@ impl AppTools for CalendarWriteTools {
                     let calendar = Self::calendar_for(&service, Some(&update.calendar))?;
                     let moves = update.start.is_some() || update.end.is_some();
                     let parts = Self::parts(&service, &calendar.id, &update.uid);
-                    let target = target_of(parts, update.asked, moves, &zone)?;
+                    let target = target_of(parts.clone(), update.asked, moves, &zone)?;
                     let draft = target_draft(&target, &update, &zone)?;
+                    let earlier = match &target {
+                        Target::One {
+                            recurrence_id,
+                            event,
+                            ..
+                        } => before_text(vec![event.clone()])
+                            .map(|ics| (ics, Some(recurrence_id.clone()))),
+                        _ => before_text(parts).map(|ics| (ics, None)),
+                    };
                     match &target {
                         Target::One { recurrence_id, .. } => {
                             service
@@ -1207,6 +1432,13 @@ impl AppTools for CalendarWriteTools {
                         }
                     }
                     .map_err(|error| write_failed(&service, "update", &calendar, error))?;
+                    if let Some((ics, date)) = earlier {
+                        undo = undo_after(
+                            &service,
+                            Vec::new(),
+                            vec![(calendar.id.clone(), update.uid.clone(), ics, date)],
+                        );
+                    }
                     "Event changed.".to_owned()
                 }
                 DELETE => {
@@ -1214,8 +1446,15 @@ impl AppTools for CalendarWriteTools {
                     let calendar = Self::calendar_for(&service, Some(&id))?;
                     let parts = Self::parts(&service, &calendar.id, &uid);
                     let asked = parse_asked(&request.args)?;
+                    let mut earlier = None;
                     match target_of(parts, asked, false, &zone)? {
-                        Target::One { recurrence_id, .. } => {
+                        Target::One {
+                            recurrence_id,
+                            event,
+                            ..
+                        } => {
+                            earlier = before_text(vec![event])
+                                .map(|ics| (ics, Some(recurrence_id.clone())));
                             service
                                 .delete_occurrence(&calendar.id, &uid, &recurrence_id)
                                 .await
@@ -1223,6 +1462,13 @@ impl AppTools for CalendarWriteTools {
                         _ => service.delete_event(&calendar.id, &uid).await,
                     }
                     .map_err(|error| write_failed(&service, "delete", &calendar, error))?;
+                    if let Some((ics, date)) = earlier {
+                        undo = undo_after(
+                            &service,
+                            Vec::new(),
+                            vec![(calendar.id.clone(), uid.clone(), ics, date)],
+                        );
+                    }
                     "Event deleted.".to_owned()
                 }
                 RESPOND => {
@@ -1266,10 +1512,7 @@ impl AppTools for CalendarWriteTools {
                 _ => return Err(ToolRefusal::Invalid),
             };
             crate::calendar::ask_changed(&self.app);
-            Ok(ToolOutput {
-                content,
-                undo: None,
-            })
+            Ok(ToolOutput { content, undo })
         })
     }
 }
@@ -1332,6 +1575,37 @@ mod tests {
             recurrence_id: None,
             overrides: Vec::new(),
         }
+    }
+
+    #[test]
+    fn an_event_changed_since_has_another_revision() {
+        let first = revision(&[event()]);
+        assert_eq!(first, revision(&[event()]));
+        let mut renamed = event();
+        renamed.summary = "Doctor".to_owned();
+        assert_ne!(first, revision(&[renamed]));
+        assert_eq!(revision(&[]), "");
+    }
+
+    #[test]
+    fn a_series_with_one_changed_date_is_kept_whole() {
+        let mut changed = event();
+        changed.summary = "Moved".to_owned();
+        changed.recurrence_id = Some(changed.start.clone());
+        let mut master = event();
+        master.rrule = Some("FREQ=WEEKLY;BYDAY=TU".to_owned());
+        master.overrides = vec![changed];
+        let read = read_before(&before_text(vec![master]).unwrap()).unwrap();
+        assert_eq!(read.overrides.len(), 1);
+        assert_eq!(read.overrides[0].summary, "Moved");
+        assert!(read.rrule.is_some());
+        let mut guests = event();
+        guests.attendees = vec![Person {
+            email: "a@b.cc".to_owned(),
+            name: None,
+            partstat: PartStat::NeedsAction,
+        }];
+        assert_eq!(before_text(vec![guests]), None);
     }
 
     #[test]

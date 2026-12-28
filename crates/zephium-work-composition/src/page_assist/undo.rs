@@ -11,6 +11,46 @@ use std::time::Duration;
 
 use super::port::BoxFuture;
 
+/// A created event: calendar, uid and the revision it was left at.
+pub type CalendarCreated = (String, String, String);
+
+/// An earlier state: calendar, the event as iCalendar text, the revision the
+/// call left (empty when the event is gone) and, for one date of a series, its
+/// recurrence id.
+pub type CalendarBefore = (String, String, String, Option<String>);
+
+/// The most text one calendar record holds.
+pub const MAX_CALENDAR_UNDO_BYTES: usize = 32 * 1024;
+
+/// The Undo of a calendar change; `None` when there is nothing to put back or
+/// the record is too large. A record is never cut.
+pub fn calendar_change(
+    delete: Vec<CalendarCreated>,
+    restore: Vec<CalendarBefore>,
+) -> Option<UndoAction> {
+    let bytes: usize =
+        delete
+            .iter()
+            .map(|(a, b, c)| a.len() + b.len() + c.len())
+            .chain(restore.iter().map(|(a, b, c, d)| {
+                a.len() + b.len() + c.len() + d.as_ref().map_or(0, String::len)
+            }))
+            .sum();
+    let empty = delete.is_empty() && restore.is_empty();
+    (!empty && bytes <= MAX_CALENDAR_UNDO_BYTES)
+        .then_some(UndoAction::CalendarChange { delete, restore })
+}
+
+/// Puts a calendar change back. Nothing is written when an event was changed
+/// since the call.
+pub trait CalendarRestorer {
+    fn restore_calendar<'a>(
+        &'a self,
+        delete: &'a [CalendarCreated],
+        restore: &'a [CalendarBefore],
+    ) -> BoxFuture<'a, bool>;
+}
+
 /// Ids are unique across chats, so one chat's id never names another's record.
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -323,6 +363,11 @@ pub enum UndoAction {
         flags: Vec<MailFlags>,
     },
     Tabs(TabLayout),
+    /// Undo writes back `restore` first, then deletes `delete`.
+    CalendarChange {
+        delete: Vec<CalendarCreated>,
+        restore: Vec<CalendarBefore>,
+    },
 }
 
 impl UndoAction {
@@ -338,6 +383,7 @@ impl UndoAction {
             Self::MovedMail { .. } => "mail_move",
             Self::MailFlags { .. } => "mail_flag",
             Self::Tabs(_) => "tabs_change",
+            Self::CalendarChange { .. } => "calendar_change",
         }
     }
 }
@@ -373,6 +419,7 @@ pub trait UndoExecutor: Send + Sync {
     fn restore_mail_flags(&self, flags: &[MailFlags]) -> bool;
     /// Puts grouped, moved and closed tabs back; tabs that are gone are left out.
     fn restore_tabs(&self, layout: &TabLayout) -> bool;
+    fn restore_calendar(&self, delete: &[CalendarCreated], restore: &[CalendarBefore]) -> bool;
 }
 
 /// Bounded in-memory undo stack for a single Ask conversation.
@@ -436,6 +483,9 @@ pub fn apply_undo(action: &UndoAction, executor: &dyn UndoExecutor) -> Result<()
         UndoAction::MovedMail { moves } => executor.move_mail_back(moves),
         UndoAction::MailFlags { flags } => executor.restore_mail_flags(flags),
         UndoAction::Tabs(layout) => executor.restore_tabs(layout),
+        UndoAction::CalendarChange { delete, restore } => {
+            executor.restore_calendar(delete, restore)
+        }
     };
     if ok {
         Ok(())
@@ -448,6 +498,19 @@ pub fn apply_undo(action: &UndoAction, executor: &dyn UndoExecutor) -> Result<()
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn a_calendar_record_over_the_limit_is_no_undo() {
+        let one = |text: String| {
+            calendar_change(
+                Vec::new(),
+                vec![("c".to_owned(), text, String::new(), None)],
+            )
+        };
+        assert!(one("x".repeat(100)).is_some());
+        assert_eq!(one("x".repeat(MAX_CALENDAR_UNDO_BYTES)), None);
+        assert_eq!(calendar_change(Vec::new(), Vec::new()), None);
+    }
 
     #[derive(Default)]
     struct FakeExecutor {
@@ -476,6 +539,13 @@ mod tests {
         }
         fn focus_tab(&self, tab_id: &str) -> bool {
             self.calls.lock().unwrap().push(format!("tab:{tab_id}"));
+            true
+        }
+        fn restore_calendar(&self, delete: &[CalendarCreated], restore: &[CalendarBefore]) -> bool {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("calendar:{}:{}", delete.len(), restore.len()));
             true
         }
         fn restore_note(&self, id: &str) -> bool {

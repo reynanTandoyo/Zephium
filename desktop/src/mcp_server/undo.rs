@@ -10,7 +10,8 @@ use zephium_core::ids::ProfileId;
 use zephium_core::mcp_server::{McpActivity, MAX_MCP_UNDO_BYTES};
 use zephium_ipc::page_assist::MailRefV1;
 use zephium_work_composition::page_assist::undo::{
-    mail_undo, MailChanges, MailFlags, PlacedTab, TabLayout, UndoAction,
+    mail_undo, CalendarBefore, CalendarCreated, CalendarRestorer as _, MailChanges, MailFlags,
+    PlacedTab, TabLayout, UndoAction,
 };
 
 use crate::mail::AskOrg;
@@ -34,6 +35,14 @@ pub(super) enum UndoOp {
         /// The call made a repeating event: the whole series is deleted.
         #[serde(default)]
         series: bool,
+        /// The revision the event was made with; older rows have none.
+        #[serde(default)]
+        revision: Option<String>,
+    },
+    /// See `UndoAction::CalendarChange`.
+    CalendarChange {
+        delete: Vec<CalendarCreated>,
+        restore: Vec<CalendarBefore>,
     },
     /// Account, folder before, folder after and the numbers there as ranges.
     MovedMail {
@@ -56,10 +65,18 @@ type StoredTab = (
     Option<String>,
 );
 
-/// The Undo text of a call that grouped, moved or closed tabs.
+/// The Undo text of what a tool recorded: tabs or a calendar change.
 pub(super) fn tabs(action: &UndoAction) -> Option<String> {
-    let UndoAction::Tabs(layout) = action else {
-        return None;
+    let layout = match action {
+        UndoAction::Tabs(layout) => layout,
+        UndoAction::CalendarChange { delete, restore } => {
+            return UndoOp::CalendarChange {
+                delete: delete.clone(),
+                restore: restore.clone(),
+            }
+            .to_text();
+        }
+        _ => return None,
     };
     UndoOp::Tabs {
         tabs: layout
@@ -228,16 +245,22 @@ pub(super) fn created(content: &str) -> (&str, Option<UndoOp>) {
     let Some((text, named)) = content.rsplit_once(CREATED_REF) else {
         return (content, None);
     };
-    let op = serde_json::from_str::<(String, String, bool)>(named)
+    let op = serde_json::from_str::<(String, String, bool, String)>(named)
+        .map(|(calendar, uid, series, revision)| (calendar, uid, series, Some(revision)))
+        .or_else(|_| {
+            serde_json::from_str::<(String, String, bool)>(named)
+                .map(|(calendar, uid, series)| (calendar, uid, series, None))
+        })
         .or_else(|_| {
             serde_json::from_str::<(String, String)>(named)
-                .map(|(calendar, uid)| (calendar, uid, false))
+                .map(|(calendar, uid)| (calendar, uid, false, None))
         })
         .ok()
-        .map(|(calendar, uid, series)| UndoOp::DeleteCreated {
+        .map(|(calendar, uid, series, revision)| UndoOp::DeleteCreated {
             calendar,
             uid,
             series,
+            revision,
         });
     (text, op)
 }
@@ -321,8 +344,15 @@ async fn organize(app: &AppHandle, refs: &[MailRefV1], action: AskOrg) -> bool {
 }
 
 /// Deletes exactly the event `uid` of `calendar`, unless it has since gained
-/// guests or, when it was made as a single event, a repeat.
-async fn delete_created(app: &AppHandle, calendar: &str, uid: &str, series: bool) -> bool {
+/// guests or, when it was made as a single event, a repeat. With a revision,
+/// any later change refuses it.
+async fn delete_created(
+    app: &AppHandle,
+    calendar: &str,
+    uid: &str,
+    series: bool,
+    revision: Option<&str>,
+) -> bool {
     if !crate::calendar::ask_enabled() {
         return false;
     }
@@ -340,7 +370,15 @@ async fn delete_created(app: &AppHandle, calendar: &str, uid: &str, series: bool
                 && event.overrides.is_empty();
             (series || single) && event.attendees.is_empty()
         });
-    if !plain || service.delete_event(calendar, uid).await.is_err() {
+    if !plain {
+        return false;
+    }
+    if let Some(revision) = revision {
+        let delete = [(calendar.to_owned(), uid.to_owned(), revision.to_owned())];
+        let host = crate::assist_v2::CalendarUndoHost(app.clone());
+        return host.restore_calendar(&delete, &[]).await;
+    }
+    if service.delete_event(calendar, uid).await.is_err() {
         return false;
     }
     crate::calendar::ask_changed(app);
@@ -357,7 +395,13 @@ pub(super) async fn apply(app: &AppHandle, profile: ProfileId, op: &UndoOp) -> b
             calendar,
             uid,
             series,
-        } => delete_created(app, calendar, uid, *series).await,
+            revision,
+        } => delete_created(app, calendar, uid, *series, revision.as_deref()).await,
+        UndoOp::CalendarChange { delete, restore } => {
+            crate::assist_v2::CalendarUndoHost(app.clone())
+                .restore_calendar(delete, restore)
+                .await
+        }
         UndoOp::MovedMail { moves } => {
             let (mut back, mut all) = (0, 0);
             for (account, from, to, ranges) in moves {
@@ -419,6 +463,11 @@ mod tests {
                 calendar: "cal".to_owned(),
                 uid: "uid".to_owned(),
                 series: true,
+                revision: Some("r".to_owned()),
+            },
+            UndoOp::CalendarChange {
+                delete: vec![("cal".to_owned(), "uid".to_owned(), "r".to_owned())],
+                restore: vec![("cal".to_owned(), "ics".to_owned(), String::new(), None)],
             },
         ];
         for op in ops {
@@ -532,14 +581,33 @@ mod tests {
                 calendar: "cal-1".to_owned(),
                 uid: "a\"b@zephium".to_owned(),
                 series: false,
+                revision: None,
             })
         );
+        let (_, checked) = created("Event created.\nevent-ref: [\"c\",\"u\",false,\"r\"]");
+        assert!(matches!(
+            checked,
+            Some(UndoOp::DeleteCreated {
+                revision: Some(_),
+                ..
+            })
+        ));
         let (_, series) = created("Event created.\nevent-ref: [\"c\",\"u\",true]");
         assert!(matches!(
             series,
             Some(UndoOp::DeleteCreated { series: true, .. })
         ));
         assert_eq!(created("Event created."), ("Event created.", None));
+    }
+
+    #[test]
+    fn a_calendar_record_is_stored_whole_or_not_at_all() {
+        let action = |text: String| UndoAction::CalendarChange {
+            delete: Vec::new(),
+            restore: vec![("cal".to_owned(), text, String::new(), None)],
+        };
+        assert!(tabs(&action("x".to_owned())).is_some());
+        assert_eq!(tabs(&action("x".repeat(MAX_MCP_UNDO_BYTES))), None);
     }
 
     #[test]

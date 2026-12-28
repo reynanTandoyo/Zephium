@@ -31,7 +31,8 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 use super::calendar_read::event_line;
 use super::calendar_series::{has_guests, merge_parts, repeats, shifted_rule};
 use super::calendar_write::{
-    draft_of_event, moved_text, parse_day, parse_local, write_failed, MAX_UID,
+    before_text, draft_of_event, moved_text, parse_day, parse_local, undo_after, write_failed,
+    CalendarWriteTools, MAX_UID,
 };
 use super::common::{feature_gate, join_bounded, join_bounded_within, one_line, private_now, spec};
 
@@ -876,12 +877,15 @@ impl CalendarMoreTools {
 
     /// Stores the new event, then for a move deletes the original. A failed
     /// write loses nothing.
-    async fn transfer(&self, tool: &str, asked: Transfer) -> Result<String, ToolRefusal> {
+    async fn transfer(&self, tool: &str, asked: Transfer) -> Result<ToolOutput, ToolRefusal> {
         let (source, target, draft, _) = self.plan(tool, &asked)?;
         let service =
             crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
         let op = if tool == MOVE { "move" } else { "copy" };
-        service
+        let earlier = (tool == MOVE)
+            .then(|| before_text(CalendarWriteTools::parts(&service, &source.id, &asked.uid)))
+            .flatten();
+        let created = service
             .create_event(&target.id, &draft)
             .await
             .map_err(|error| write_failed(&service, op, &target, error))?;
@@ -890,16 +894,29 @@ impl CalendarMoreTools {
         } else {
             "Event copied."
         };
+        let mut restore = Vec::new();
         if tool == MOVE {
             if let Err(error) = service.delete_event(&source.id, &asked.uid).await {
                 // Logged there; the answer says what is stored now.
                 let _ = write_failed(&service, "move_delete", &source, error);
                 text =
                     "The event is there twice: it was copied, but the original could not be deleted.";
+            } else if let Some(ics) = earlier {
+                restore.push((source.id.clone(), asked.uid.clone(), ics, None));
             }
         }
         crate::calendar::ask_changed(&self.app);
-        Ok(text.to_owned())
+        // A move that cannot bring the original back must not delete the copy.
+        let lost = tool == MOVE && restore.is_empty() && text == "Event moved.";
+        let undo = if lost {
+            None
+        } else {
+            undo_after(&service, vec![(created.calendar_id, created.uid)], restore)
+        };
+        Ok(ToolOutput {
+            content: text.to_owned(),
+            undo,
+        })
     }
 
     /// The name of `calendar`, for the card. A calendar that does not exist is not found.
@@ -1005,7 +1022,7 @@ impl AppTools for CalendarMoreTools {
             let content = match request.name.as_str() {
                 COPY | MOVE => {
                     let asked = parse_transfer(&request.name, &request.args)?;
-                    self.transfer(&request.name, asked).await?
+                    return self.transfer(&request.name, asked).await;
                 }
                 SEARCH => {
                     let (query, limit) = parse_search(&request.args)?;
