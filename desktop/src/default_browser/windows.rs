@@ -13,6 +13,8 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Shell::{SHChangeNotify, ShellExecuteW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+mod query;
+
 const SCHEMES: [&str; 2] = ["http", "https"];
 
 /// The names one installed identity registers under, so uninstalling Dev or
@@ -76,14 +78,9 @@ fn registration() -> &'static Registration {
     REGISTRATION.get_or_init(|| Registration::for_product("Zephium"))
 }
 
-/// Whether the person's own choice for both web schemes is Zephium.
+/// Whether Windows' effective default for both web schemes is Zephium.
 pub(crate) fn is_default() -> bool {
-    SCHEMES.iter().all(|scheme| {
-        let key = format!(
-            r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{scheme}\UserChoice"
-        );
-        read_string(&key, "ProgId").as_deref() == Some(registration().prog_id.as_str())
-    })
+    query::all_ours(&query::current_defaults(&SCHEMES), &registration().prog_id)
 }
 
 /// Registers Zephium as a browser for the current user. Idempotent; the
@@ -225,10 +222,6 @@ fn write_string(key: &str, name: &str, value: &str) -> bool {
         let _ = RegCloseKey(handle);
         written == ERROR_SUCCESS
     }
-}
-
-fn read_string(key: &str, name: &str) -> Option<String> {
-    read_string_in(HKEY_CURRENT_USER, key, name)
 }
 
 /// A machine-wide string value, such as the Windows build About reports.
