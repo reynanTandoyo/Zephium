@@ -4,8 +4,6 @@
 //! Zephium read a file the launch did not name.
 
 /// What a launch argument asks Zephium to open.
-// Expected dead until the next task calls `classify`; see that function.
-#[cfg_attr(not(test), expect(dead_code))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Outside {
     /// A `mailto:` link, as given (trimmed).
@@ -19,8 +17,9 @@ pub(crate) enum Outside {
 /// Classifies one launch argument. Returns `None` for anything else, including
 /// `http` and `https` links, which stay with `external_target`.
 ///
-/// Not called yet, so it is expected dead in a non-test build. The expectations
-/// on this function and on `Outside` end when the next task calls `classify`.
+/// Not called yet, so it is expected dead in a non-test build. This expectation
+/// ends when the next task calls `classify`; `Outside` needs none, as the
+/// land check showed.
 #[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn classify(argument: &str) -> Option<Outside> {
     /// Longest argument taken, in bytes. Longer input is refused before parsing.
