@@ -26170,8 +26170,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
 
 ### T-1360 · AI in Mail: contacts
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1360-claude
+- claimed: 2026-12-28T06:04+01:00
+- session: 2be0a856-f55b-483e-8b3f-cd0d6486f092
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1284
 - why: "Write to Anna" needs the address.
@@ -28080,10 +28082,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1422-claude): done — page_reader answers the sensitive sentence and reads nothing on bank and other sensitive sites; the tab is checked again after the read (NotFound if it moved or is sensitive); screenshots stay allowed. Checks in CODE: cargo fmt --check, cargo check --lib --tests, cargo clippy -D warnings for zephium-desktop, all passed; tests run in TEST.
 
 ### T-1423 · Translate: the bar with Show original also appears after the AI translated the page
-- status: claimed
+- status: done
 - owner: phase-T-1423-claude
-- claimed: 2026-12-28T05:55+01:00
-- session: 3e72e89f-cbdb-4b07-821c-ca98f8c7b617
 - priority: P1 · difficulty: 2 · type: bug · area: browser
 - milestone: T-1288
 - why: After page_translate the page is changed, but the person has no Show original button.
@@ -28098,8 +28098,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in translate-state.test.ts: the bar appears, a working pass is not replaced.
 - accept: After the AI translated a page the bar shows, and Show original restores the text.
 - verify: pnpm --dir frame exec vitest run --project unit src/features/translate
+- commit: 0ced8b7f51038bf90f361e200761c9fd64439077
+- by: Reynan Henry Tandoyo
 - final: Small, but goes from the native part to the interface.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1423-claude): verify deferred
+- note (2026-12-28, phase-T-1423-claude): done — AI page_translate now emits zephium:page-translated when a pass ends Translated (also after the 20 s wait); Shell shows the translate bar via adoptTranslation. Tests added in translate-state.test.ts, not run yet (CODE).
 
 ### T-1424 · AI on web pages: read embedded frames and go on in a pop-up window
 - status: open
