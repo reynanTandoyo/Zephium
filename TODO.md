@@ -26002,10 +26002,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1354, T-1355, T-1356, T-1357
 
 ### T-1354 · AI in Mail: list, open, change and delete drafts
-- status: claimed
+- status: done
 - owner: phase-T-1354-claude
-- claimed: 2026-12-28T05:27+01:00
-- session: a62a87ad-5234-40ed-b0d2-b045ab69ef8a
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1283
 - why: Answering mail is the most common request.
@@ -26021,10 +26019,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A draft with an attachment is changed and keeps the attachment.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 0f968bea1c8cc0fcaf36e4992734d7097ea75e41
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1354-claude): verify deferred
+- note (2026-12-28, phase-T-1354-claude): done — Draft tools: list, read, change (keeps attachments and reply reference; refuses encrypted, cut, Bcc drafts) and delete = move to Trash with Undo (not a permanent delete; no draft undo type needed). Closing task entries: mail_drafts | List your drafts | ReadPrivate | mail_look drafts | undo no; mail_draft_read | Read a draft | ReadPrivate | mail_look read_draft | undo no; mail_draft_change | Change a draft | Change | mail_write change_draft | undo no; mail_draft_delete | Delete a draft | Change | mail_write delete_draft | undo yes
 
 ### T-1355 · AI in Mail: attach files the person chose
 - status: open
@@ -28006,8 +28008,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1421 · AI on web pages: hover, drag and ordinary sliders as real mouse steps
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1421-claude
+- claimed: 2026-12-28T05:36+01:00
+- session: ddd6f2ea-dc88-4142-8cfa-275abccdaafb
 - priority: P2 · difficulty: 4 · type: feature · area: browser
 - milestone: T-1289
 - why: Menus that open on hover and things that are moved by dragging cannot be used by the AI yet (probe T-1383).
