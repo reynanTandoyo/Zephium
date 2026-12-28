@@ -28605,6 +28605,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): blocked — Larger than written: about 18 functions of the undo executor, two IPC answers, the panel, the activity list and 13 languages. A refused Undo already says that it did not work. Not a fault of the live test; kept for later.
 
+### T-1438 · Outlook: after deleting a whole series, a date that was moved before stays visible
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: calendar
+- why: The person thinks the event still takes place.
+- summary: Move one date of an Outlook series, then delete all dates: the moved one is still shown.
+- final: One bug fix in one place; writing out every step costs more than the fix.
+- files: crates/zephium-calendar/src/provider/graph.rs,crates/zephium-calendar/src/service/oauth.rs,crates/zephium-calendar/src/tests/oauth.rs
+- problem: A date of an Outlook series that was moved is stored as an event of its own (the change comes without the original start, see convert() in provider/graph.rs), so deleting the series leaves it in Zephium. Syncs in the next 32 seconds did not remove it; deleting it by hand worked.
+- fix: Keep the id of the series with such a stored date, and remove those dates when the series is deleted (oauth_delete) or reported as removed.
+- accept: A test moves one date, deletes the series and finds no date left; a single event that only shares the title stays.
+- verify: cargo test -p zephium-calendar --locked oauth
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
