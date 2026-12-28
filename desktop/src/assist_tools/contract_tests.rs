@@ -55,6 +55,12 @@ fn adapters() -> Vec<Adapter> {
             admitted: Box::new(|tool: &str, args: &Value| browser::check(tool, args, &[]).is_ok()),
         },
         Adapter {
+            specs: calendar_guests::tool_specs(),
+            admitted: Box::new(|tool: &str, args: &Value| {
+                calendar_guests::check(tool, args, &TimeZone::UTC).is_ok()
+            }),
+        },
+        Adapter {
             specs: calendar_read::tool_specs(),
             admitted: Box::new(|tool: &str, args: &Value| calendar_read::check(tool, args).is_ok()),
         },
@@ -113,6 +119,32 @@ fn adapters() -> Vec<Adapter> {
             admitted: Box::new(|_tool: &str, args: &Value| sandbox::parse(args).is_ok()),
         },
     ]
+}
+
+/// The specs of the adapters whose pure check is private to their own file;
+/// that file's tests cover their refusals.
+fn own_checked_specs() -> Vec<ToolSpec> {
+    [
+        app_views::tool_specs(),
+        calendar_files::tool_specs(),
+        calendar_more::tool_specs(),
+        calendar_series::tool_specs(),
+        downloads::tool_specs(),
+        mail_drafts::tool_specs(),
+        mail_files::tool_specs(),
+        mail_folders::tool_specs(),
+        mail_later::tool_specs(),
+        mail_more::tool_specs(),
+        mail_people::tool_specs(),
+        mail_rules::tool_specs(),
+        page_tools::tool_specs(),
+        saved::tool_specs(),
+        spaces::tool_specs(),
+        tabs::tool_specs(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Whether `name` matches `^[a-z_]{3,40}$`.
@@ -248,6 +280,7 @@ fn grouped_specs() -> Vec<ToolSpec> {
         .into_iter()
         .flat_map(|adapter| adapter.specs)
         .collect();
+    specs.extend(own_checked_specs());
     let outside = [
         mcp_mail::tool_specs(),
         mcp_mail::label_specs(),
@@ -475,28 +508,43 @@ fn each_outside_connection_fits_its_budget() {
 }
 
 /// Tools that always ask, whatever the chat allows (T-1347): every Destructive
-/// and Outward tool. `bookmark_remove` stays Destructive, because nothing puts a
-/// bookmark back (`page_assist/undo.rs` has no entry for it). `mail_send` is
-/// listed too: it runs only when the send setting is on (`permission::decide`).
+/// and Outward tool. `mail_send` is listed too: it runs only when the send
+/// setting is on (`permission::decide`).
 const ALWAYS_ASKS: &[&str] = &[
-    "bookmark_remove",
+    "bookmark_folder_delete",
+    "calendar_cancel_meeting",
+    "calendar_change_meeting",
     "calendar_delete",
+    "calendar_invite",
     "calendar_respond",
+    "mail_cancel_scheduled",
     "mail_delete",
+    "mail_folder_delete",
+    "mail_rule_add",
+    "mail_rule_change",
+    "mail_rule_delete",
     "mail_send",
+    "mail_send_later",
+    "space_delete",
 ];
 
-/// Names the delete rule leaves Change, because the app can put them back
-/// (`page_assist/undo.rs`). `reading_list_remove` names no tool yet.
-const UNDOABLE: &[&str] = &["note_delete", "reading_list_remove", "task_delete"];
+/// Names with `delete` in them, and `bookmark_remove`, that stay Change because
+/// the app can put them back (`page_assist/undo.rs`).
+const UNDOABLE: &[&str] = &[
+    "bookmark_remove",
+    "mail_draft_delete",
+    "note_delete",
+    "task_delete",
+];
 
 /// The class a tool's name gives it (T-1347): a name with `delete`,
-/// `remove_series` or `rule` is Destructive, and one with `send`, `respond`,
+/// `remove_series` or `rule` (but the list `mail_rules`) is Destructive, and one with `send`, `respond`,
 /// `invite` or `cancel_meeting` is Outward, except `cancel_scheduled`. `None`
 /// when the name says nothing.
 fn class_from_name(name: &str) -> Option<Risk> {
-    let deletes =
-        name.contains("delete") || name.contains("remove_series") || name.contains("rule");
+    let deletes = name.contains("delete")
+        || name.contains("remove_series")
+        || (name.contains("rule") && name != "mail_rules");
     if deletes && !UNDOABLE.contains(&name) {
         return Some(Risk::Destructive);
     }
@@ -512,6 +560,16 @@ fn class_from_name(name: &str) -> Option<Risk> {
 /// A reading tool has `list`, `search` or `read` as a word of its name.
 /// `mail_mark_read` marks mail as read, so it is a change and not a reading tool.
 fn is_reading(name: &str) -> bool {
+    // Changes of the reading list: `list` and `read` name the list here.
+    if [
+        "reading_list_add",
+        "reading_list_read",
+        "reading_list_remove",
+    ]
+    .contains(&name)
+    {
+        return false;
+    }
     let words: Vec<&str> = name.split('_').collect();
     words.contains(&"list")
         || words.contains(&"search")
