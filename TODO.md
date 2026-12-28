@@ -25936,10 +25936,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1351-claude): done — Tool (name | card title | class | row | undo): mail_folder_delete | Delete folder | Destructive | mail_delete folder | undo no. Code: mail_ask_folders.rs has ask_folder_impact and ask_delete_folder (bodies moved from mail_folder_delete_impact and mail_delete_folder; both commands keep gate() and call them). mail_folders.rs adds the tool: the card shows Folder, Messages, Subfolders and items = messages, at least 1; a special folder (role in the saved list) is refused without a count, a folder with subfolders without with_subfolders is refused with the count shown, and the run answers the same text. In mail.rs the five folder commands use drop(gate(...)?) as on main. Files: the three listed files only. Checks: rustfmt and cargo fmt --check clean; phase land --check (cargo check --all-targets) passed. Not run: no tests in CODE; the verify runs in TEST. Known: every_row_and_every_tool_fit_together flags mail_folder_delete until T-1417 adds it to ALWAYS_ASKS. Folder delete is one server call per folder, so Stop cannot interrupt it mid-folder; no undo.
 
 ### T-1352 · AI in Mail: snooze, end a snooze, list snoozed mails
-- status: claimed
+- status: done
 - owner: phase-T-1352-claude
-- claimed: 2026-12-28T04:47+01:00
-- session: b85be1b0-09c3-4e69-a96a-ced4b3b7684d
 - priority: P1 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1282
 - why: Snooze is in the approved list.
@@ -25955,10 +25953,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: A test mail is snoozed for tomorrow morning, listed and brought back.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 09cdfe741d39cbee1c1505fe49498c1c94a7de13
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1352-claude): verify deferred
+- note (2026-12-28, phase-T-1352-claude): done — mail_snooze, mail_unsnooze, mail_snoozed added; not compiled or tested yet (CODE). New tools to register: mail_snooze | Snooze mail | Change | mail_sort snooze | undo no. mail_unsnooze | End snooze | Change | mail_sort unsnooze | undo no. mail_snoozed | List snoozed mail | ReadPrivate | mail_look snoozed | undo no.
 
 ### T-1353 · AI in Mail: take a Gmail label off
 - status: open
@@ -26856,7 +26858,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI waits for something, reads frames and goes on in a pop-up.
 - final: Depends on the result of the probe.
 - depends: T-1383
-- files: crates/zephium-page-assist/src/actions.rs,desktop/src/mcp_server/tools/browse_act.rs,crates/zephium-work-composition/src/page_assist/tools.rs
+- files: crates/zephium-page-assist/src/actions.rs,desktop/src/mcp_server/tools/browse_act.rs,crates/zephium-work-composition/src/page_assist/tools.rs,crates/zephium-work-composition/src/page_assist/agent.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. wait {text or seconds, at most 15}: polls the page and ends when the text is there. Frames and pop-ups as far as the probe showed a way; a frame of another site keeps its own check.
@@ -27469,7 +27471,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The permission rule reads the account and an hourly limit.
 - final: The only way for a mail to leave without a question.
 - depends: T-1392
-- files: crates/zephium-work-composition/src/page_assist/permission.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/tests.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/mcp_server/tools/mail_write.rs
+- files: crates/zephium-work-composition/src/page_assist/permission.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/tests.rs,desktop/src/assist_tools/mail_send.rs,desktop/src/mcp_server/tools/mail_write.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,desktop/src/assist_tools/mod.rs,desktop/src/page_assist.rs
 - read: docs/fork-ai-tools.md
 - steps:
   1. permission::Inputs: auto_send_email becomes true only when the main switch is on and the sending account is in the list. The account is the one the tool will really use, also when the call names none.
