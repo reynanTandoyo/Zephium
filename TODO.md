@@ -27931,6 +27931,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: Three kinds of undo in five files.
 - note (2026-12-28, reynan-claude): added
 
+### T-1421 · AI on web pages: hover and drag as real mouse steps
+- status: open
+- owner: —
+- priority: P2 · difficulty: 4 · type: feature · area: browser
+- milestone: T-1289
+- why: Menus that open on hover and things that are moved by dragging cannot be used by the AI yet (probe T-1383).
+- summary: The browser part gets two new mouse steps, hover and drag, for both connections.
+- depends: T-1384
+- files: crates/zephium-agentic/src/,crates/zephium-engine/src/,crates/zephium-page-assist/src/actions.rs,crates/zephium-work-composition/src/page_assist/tools.rs,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/mcp_server/tools/browse_classify.rs
+- read: docs/fork-ai-tools.md,docs/agentic-browsing.md
+- steps:
+  1. Read the done note of T-1384: it names the exact places.
+  2. First prove in the smallest form that a hover and a drag reach the page scripts/fork/live/pages/ai-elements.html through the existing mouse path. When it needs a wider mouse grammar, add only move, and press-move-release between two elements that were read from the page; never free coordinates from the AI.
+  3. Keep every present check: page version, element identity, covered elements, caller scope. The page script keeps its pinned digest rule: change script and digest together and update frame_sources or lists where a source anchor moves.
+  4. hover is a look-like step (class as click without effect), drag is classified like click on the target; password, code and payment fields stay refused.
+  5. Tests: closed grammar, refusal of unknown elements and of stale pages, classification.
+  6. When the engine cannot do one of the two safely, leave it out and write into docs/fork-ai-tools.md (Page elements) why.
+- accept: On the test page the hover menu opens and the dragged thing lands with both connections, or the document says plainly why not.
+- verify: cargo test -p zephium-agentic --lib --locked && cargo test -p zephium-page-assist --lib --locked && cargo test -p zephium-desktop --lib --locked
+- final: Touches the safety-checked mouse path of the engine; cannot be cut into simple parts.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
