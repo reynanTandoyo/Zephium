@@ -26438,8 +26438,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1368-claude): done — calendar_copy | Copy a calendar event | Change | calendar_change / copy | undo no. calendar_move | Move an event to another calendar | Change | calendar_change / move | undo no. Both in calendar_more.rs, rows outside true; calendar_write.rs: five functions made pub(super). Move stores the new event first; if the delete fails the answer says the event is there twice. Guests, organizer, read-only target and series moves are refused. A series copy drops changes to single dates. Tests written, not run.
 
 ### T-1286 · AI in Calendar 2: guests, invitations, import, export and shown calendars
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: calendar
 - milestone: T-1279
 - goal: Invitations only between reynan's own addresses: invite, change the time, cancel, answer. Nothing is sent without a yes.
@@ -26447,8 +26447,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI refuses every event that has guests. It also cannot show or hide a calendar or import and export a calendar file.
 - depends: T-1281,T-1292
 - accept: Invitations only between reynan's own addresses: invite, change the time, cancel, answer. Nothing is sent without a yes.
+- commit: ad9555f0c
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1369, T-1370, T-1371, T-1372
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1369 · AI in Calendar: events with guests
 - status: done
@@ -28010,10 +28013,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): mail_cancel_scheduled is Destructive (mail_delete cancel_scheduled) after T-1357 and belongs in ALWAYS_ASKS.
 
 ### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
-- status: claimed
+- status: done
 - owner: phase-T-1418-claude
-- claimed: 2026-12-28T06:24+01:00
-- session: 2eab8c43-d039-47b6-8112-dc4ce9aeac0c
 - priority: P1 · difficulty: 2 · type: bug · area: calendar
 - milestone: T-1286
 - why: Found in the review of T-1372: a list of holidays would ask the person, only this year can be asked, and an outside app without the Mail right could import a mail attachment and read it through the calendar.
@@ -28026,8 +28027,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: holidays needs no card and takes next year; an app with Calendar Read and change and Mail Off is refused for a mail attachment, by group and by the single name, and allowed for a download.
 - accept: No tool lets an app see mail without the Mail right.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: ad9555f0ced33c82b4d86b312718244686ee7d64
+- by: Reynan Henry Tandoyo
 - final: It is an access check for programs outside Zephium.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1418-claude): verify deferred
+- note (2026-12-28, phase-T-1418-claude): done — calendar_holidays is Read in calendar_find with an optional year (last year to five ahead); calendar_import from a mail needs Mail Read for outside apps (second_area in handler.rs); tests added, clippy and land check pass, tests not run (CODE)
 
 ### T-1419 · AI in Calendar: Undo for created, copied, moved and changed events
 - status: open
@@ -28184,8 +28189,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1426 · Mail: lists the AI changed (saved searches, rules, contacts) show at once and are not overwritten
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1426-claude
+- claimed: 2026-12-28T06:41+01:00
+- session: b065b1a7-875e-4503-bbd0-09855cbe9451
 - priority: P1 · difficulty: 2 · type: bug · area: mail
 - milestone: T-1283
 - why: The window reads saved searches only when Mail starts and writes the whole list, so a search added by the AI does not show and is lost at the next change by the person; an open page of rules or contacts has the same problem.
