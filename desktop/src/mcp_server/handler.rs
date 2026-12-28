@@ -360,6 +360,12 @@ pub(crate) mod calls {
         }
     }
 
+    /// The second area a call of the single tool `inner` reads from, beside
+    /// the area of its row: a calendar file taken from a mail is mail.
+    fn second_area(inner: &str, args: &Value) -> Option<Area> {
+        (inner == "calendar_import" && args.get("mail").is_some()).then_some(Area::Mail)
+    }
+
     /// The app's history and downloads permission, when `entry` needs it.
     fn past_of(app: &McpApp, entry: &Entry) -> Option<Past> {
         catalog::is_past(entry).then_some(match app.past {
@@ -639,14 +645,27 @@ pub(crate) mod calls {
             risk
         };
         let live = (gate.live)();
-        let verdict = policy::decide(&Inputs {
+        let inputs = Inputs {
             enabled: live.enabled,
             stopped: live.stopped,
             private_in_front: live.private,
             right: right_of(&app, entry.area),
             risk,
             past: past_of(&app, entry),
-        });
+        };
+        let mut verdict = policy::decide(&inputs);
+        // A second area needs the right to read it; the row's refusal is first.
+        if let Some(area) = second_area(entry.inner, &request.args) {
+            let second = policy::decide(&Inputs {
+                right: right_of(&app, area),
+                risk: Risk::ReadPrivate,
+                past: None,
+                ..inputs
+            });
+            if matches!(second, Verdict::Refuse(_)) && !matches!(verdict, Verdict::Refuse(_)) {
+                verdict = second;
+            }
+        }
         match (verdict, judged) {
             (Verdict::Refuse(refusal), _) => Outcome::refused(refusal.code(), refusal.message()),
             (_, Judged::Payment) => Outcome::refused("payment_page", PAYMENT),
@@ -1667,6 +1686,39 @@ pub(crate) mod calls {
             assert_eq!(names(Area::Mail), ["mail_find"]);
             assert_eq!(names(Area::Calendar), ["calendar_find"]);
             assert_eq!(names(Area::Browse), ["tabs_find", "page_read"]);
+        }
+
+        #[tokio::test]
+        async fn a_calendar_file_from_a_mail_needs_the_mail_right() {
+            let rig = |mail| {
+                Rig::new(
+                    Some(app(mail, McpRight::Change, McpRight::Off)),
+                    FakeTools::new(&[("calendar_import", app_tools::Risk::Change)], "done"),
+                )
+            };
+            let mail = json!({"account": "a", "folder": "INBOX", "uid": 1});
+            let from_mail = json!({"to_calendar": "c", "mail": mail, "part": 2});
+            let mut grouped = from_mail.clone();
+            grouped["action"] = json!("import");
+            for (name, args) in [
+                ("calendar_import", &from_mail),
+                ("calendar_manage", &grouped),
+            ] {
+                let off = rig(McpRight::Off);
+                let result = off.call(name, args.clone()).await;
+                assert_eq!(text(&result), policy::Refusal::NotAllowed.message());
+                assert_eq!(off.last_result(), "refused:not_allowed");
+                assert!(off.tools.previewed.lock().unwrap().is_empty(), "{name}");
+                assert!(off.tools.ran().is_empty(), "{name}");
+
+                let read = rig(McpRight::Read);
+                assert!(!failed(&read.call(name, args.clone()).await), "{name}");
+                assert_eq!(read.tools.ran(), ["calendar_import"]);
+            }
+            let off = rig(McpRight::Off);
+            let download = json!({"to_calendar": "c", "download": "d"});
+            assert!(!failed(&off.call("calendar_import", download).await));
+            assert_eq!(off.tools.ran(), ["calendar_import"]);
         }
 
         /// The tools that show what the person did before.

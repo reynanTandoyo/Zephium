@@ -49,7 +49,7 @@ pub(super) const ROWS: &[Row] = &[
         outside: true,
     },
     Row {
-        group: "calendar_manage",
+        group: "calendar_find",
         action: "holidays",
         inner: HOLIDAYS,
         outside: true,
@@ -78,7 +78,28 @@ enum Origin {
 enum Plan {
     Import { calendar: String, from: Origin },
     Export { calendar: String },
-    Holidays { country: String },
+    Holidays { country: String, year: i16 },
+}
+
+/// The years `calendar_holidays` answers for, around `now`.
+const YEARS_BACK: i16 = 1;
+const YEARS_AHEAD: i16 = 5;
+
+fn this_year() -> i16 {
+    Timestamp::now().to_zoned(TimeZone::system()).year()
+}
+
+/// The asked year; this year when left out.
+fn year_arg(args: &Value) -> Result<i16, ToolRefusal> {
+    let now = this_year();
+    let Some(value) = args.get("year") else {
+        return Ok(now);
+    };
+    value
+        .as_i64()
+        .and_then(|year| i16::try_from(year).ok())
+        .filter(|year| (now - YEARS_BACK..=now + YEARS_AHEAD).contains(year))
+        .ok_or(ToolRefusal::Argument("year"))
 }
 
 fn text_arg(args: &Value, key: &'static str) -> Result<String, ToolRefusal> {
@@ -90,7 +111,7 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
     let allowed: &[&str] = match tool {
         IMPORT => &["to_calendar", "mail", "part", "download"],
         EXPORT => &["calendar"],
-        HOLIDAYS => &["country"],
+        HOLIDAYS => &["country", "year"],
         _ => return Err(ToolRefusal::Invalid),
     };
     if !only_keys(args, allowed) {
@@ -128,7 +149,10 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
             if country.len() != 2 || !country.bytes().all(|b| b.is_ascii_uppercase()) {
                 return Err(ToolRefusal::Argument("country"));
             }
-            Plan::Holidays { country }
+            Plan::Holidays {
+                country,
+                year: year_arg(args)?,
+            }
         }
     })
 }
@@ -280,9 +304,12 @@ impl CalendarFilesTools {
                     items: 1,
                 })
             }
-            Plan::Holidays { country } => Ok(ToolPreview {
+            Plan::Holidays { country, year } => Ok(ToolPreview {
                 label: "Look up public holidays".to_owned(),
-                rows: vec![("Country".to_owned(), country)],
+                rows: vec![
+                    ("Country".to_owned(), country),
+                    ("Year".to_owned(), year.to_string()),
+                ],
                 body: None,
                 items: 0,
             }),
@@ -323,9 +350,8 @@ impl CalendarFilesTools {
                 .map_err(calendar_refusal)?;
                 format!("Saved in Downloads as {}", one_line(&written, 120))
             }
-            Plan::Holidays { country } => {
-                let year = i32::from(Timestamp::now().to_zoned(TimeZone::system()).year());
-                let holidays = crate::calendar::public_holidays(&country, year)
+            Plan::Holidays { country, year } => {
+                let holidays = crate::calendar::public_holidays(&country, i32::from(year))
                     .await
                     .map_err(calendar_refusal)?;
                 if holidays.is_empty() {
@@ -384,11 +410,14 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             HOLIDAYS,
-            "List this year's public holidays of a country (two-letter code).",
-            json!({"country": {"type": "string", "maxLength": 2}}),
+            "List the public holidays of a country (two-letter code); this year, or a year from last year to five years ahead.",
+            json!({
+                "country": {"type": "string", "maxLength": 2},
+                "year": {"type": "integer"}
+            }),
             &["country"],
             Source::Calendar,
-            Risk::Change,
+            Risk::Read,
         ),
     ]
 }
@@ -474,9 +503,38 @@ mod tests {
         assert_eq!(
             plan(HOLIDAYS, &json!({"country": "de"})),
             Ok(Plan::Holidays {
-                country: "DE".to_owned()
+                country: "DE".to_owned(),
+                year: this_year()
             })
         );
+    }
+
+    #[test]
+    fn holidays_are_a_look_and_take_a_bounded_year() {
+        let spec = tool_specs()
+            .into_iter()
+            .find(|spec| spec.def.name == HOLIDAYS)
+            .expect("spec");
+        assert_eq!(spec.risk, Risk::Read);
+        assert!(ROWS
+            .iter()
+            .any(|row| row.inner == HOLIDAYS && row.group == "calendar_find"));
+        let now = this_year();
+        for year in [now - 1, now + 1, now + 5] {
+            assert_eq!(
+                plan(HOLIDAYS, &json!({"country": "de", "year": year})),
+                Ok(Plan::Holidays {
+                    country: "DE".to_owned(),
+                    year
+                })
+            );
+        }
+        for year in [json!(now - 2), json!(now + 6), json!("2027"), json!(null)] {
+            assert_eq!(
+                plan(HOLIDAYS, &json!({"country": "de", "year": year})),
+                Err(ToolRefusal::Argument("year"))
+            );
+        }
     }
 
     #[test]
