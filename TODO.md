@@ -28760,6 +28760,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. tests/closed_panel.rs: close while running, then read the snapshot of the Space: same chat, answer complete; close while a card asks, then decide() with yes: the tool runs once; close and then Stop from the reopened panel ends it; global_stop still ends a chat whose panel is closed; evict() keeps a running chat of a closed panel.
 - accept: After close() a running answer ends with Done and its text is in the snapshot.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- verified: 2026-12-28
 - commit: 221b8547ff5630532b02603a2e894768846714c8
 - by: Reynan Henry Tandoyo
 - final: Small, but the places and the tests have to be found; it touches what stops an answer.
@@ -28784,6 +28785,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests with a paused clock (tokio time, no real waiting): yes after 3 minutes shows the card again and runs nothing; a second yes in time runs it once; a no after 3 minutes declines; changed arguments are refused.
 - accept: A late yes never sends or deletes anything by itself and never ends in a refusal.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- verified: 2026-12-28
 - commit: 69ecaec67b330dce37c83fdb14a894ce1b5bb4f0
 - by: Reynan Henry Tandoyo
 - final: A safety check: the worker has to understand the approval store first.
@@ -28810,15 +28812,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests (node environment, mocked events): each state, waiting before running, done until seen(), invalidated.
 - accept: All states are covered by the unit test; nothing is shown yet.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/ai/tests/ask-status.svelte.test.ts
+- verified: 2026-12-28
 - commit: d9178df49d43c95acee35d52a2244c3e6c12c991
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1449-claude): verify deferred
 - note (2026-12-28, phase-T-1449-claude): done — askStatus module (domain/ai/ask-status.svelte.ts) with node tests, exported from domain/ai; shared-session comments corrected for T-1440. Tests not run in CODE; they run in TEST via phase run test.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 16e22e10c59ef9dc8aa0228b0baddbd972a96e3a
 
 ### T-1450 · Closed panel 4: a small mark on the tools button shows it
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1440
 - why: With the panel closed the person must see that the AI works, waits for a yes or is done.
@@ -28834,6 +28838,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The dot shows the three states on both places and changes no layout.
 - verify: pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfAsk.component.test.ts
 - attempts: 1
+- verified: 2026-12-28
 - commit: eeeb33e9629864dbc86b8a90e4ea451beccf1ee8
 - final: The worker has to find where listeners start and match the look; 13 languages.
 - note (2026-12-28, reynan-claude): added
@@ -28841,6 +28846,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1450-claude): verify deferred
 - note (2026-12-28, phase-T-1450-claude): done — Dot on the tools button and Ask Zephium row (data-ask), askStatus started in BrowserApp, ask2_tab_done in 13 languages, new ToolShelfAsk component test. Tests not run in CODE.
 - note (2026-12-28, phase): stuck — verify failed after done: Tests  1 failed | 1 passed (2) | Start at  21:42:54 | Duration  3.61s (transform 0ms, setup 6ms, import 2.67s, tests 35ms, environment 0ms)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1441 · Ask Zephium: remember what tools found earlier in the same chat
 - status: done
@@ -28877,12 +28883,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests in the module: replace, outdated, limits, cut, other app gets no mail, undone, a result that holds TOOL>>> cannot close its block.
 - accept: The module is complete and tested, and nothing uses it yet.
 - verify: cargo test -p zephium-page-assist --lib --locked
+- verified: 2026-12-28
 - commit: 40d561f2e2989e56f7cf5e42960159a9b4b83730
 - by: Reynan Henry Tandoyo
 - final: Rules are written down, but the worker shapes a new module.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1451-claude): verify deferred
 - note (2026-12-28, phase-T-1451-claude): done — Added the Lookups module (lookups.rs) with its unit tests; not compiled or run yet (CODE phase), check deferred to TEST.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 16e22e10c59ef9dc8aa0228b0baddbd972a96e3a
 
 ### T-1452 · Memory 2: Ask Zephium uses what it found earlier in the chat
 - status: done
@@ -28903,6 +28911,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: the second message holds the folder list once and in a fence; after Stop too; after a move the mail list is marked and the move is listed; another AI app gets no mail entries; nothing of it is in the saved chat.
 - accept: In a test chat the request of the second message holds the results of the first; the stored chat does not.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- verified: 2026-12-28
 - commit: 4859c29a602526a368d2ee15b8e89ba95175488c
 - by: Reynan Henry Tandoyo
 - final: Connects the loop, stop, undo, compaction and the privacy rules of a chat.
@@ -28915,7 +28924,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
 - status: done
-- owner: phase-T-1442-claude
+- owner: phase
 - priority: P1 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1444
 - why: reynan, 2026-12-28: Ask Zephium said the mail folders are all empty (0), although they hold mail. The AI may act on that, for example suggest deleting a folder.
@@ -28933,11 +28942,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. In mail.rs add a test for ask_folders_with() with a pending path if the existing tests there have a cache to use; otherwise test the mapping of one record in a small function.
 - accept: Asked 'which of my mail folders are empty?', Ask Zephium names only folders with no messages; Receipts (all read) is not among them.
 - verify: cargo test -p zephium-desktop --lib --locked mail
+- attempts: 1
+- verified: 2026-12-28
 - commit: 01cc7126bf92b2eb7f10d8806db67d8381ee05d2
-- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1442-claude): verify deferred
 - note (2026-12-28, phase-T-1442-claude): done — Folder lines now show total and unread, or 'not counted yet' while a folder is being counted; a failed cache read in Ask Zephium's mail list is now an error. Code and unit tests written in CODE; tests not run here, they run in TEST.
+- note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
+- note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1443 · Ask Zephium hangs in long answers: the approval card is not shown after 24 blocks
 - status: done
@@ -28973,11 +28985,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Make the three files tests/long_answers.rs, tests/closed_panel.rs and tests/lookups.rs next to crates/zephium-work-composition/src/page_assist/tests.rs, each with one `//!` line that says its topic, and add `mod closed_panel; mod long_answers; mod lookups;` below the imports of tests.rs. Later tasks fill them.
 - accept: An answer with 60 blocks shows all of them in Rust and in the interface; the crate builds with the three new test modules.
 - verify: cargo test -p zephium-page-assist --lib --locked
+- verified: 2026-12-28
 - commit: fb2785dc3a16d6a491569bd5ade66db65ddec654
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1445-claude): verify deferred
 - note (2026-12-28, phase-T-1445-claude): done — Blocks raised from 24 to 200 in Rust and the frame; Rust refuses text past 640 KiB per reply; frame limit removed; Rust and frame tests added; three empty test modules added.
+- note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 16e22e10c59ef9dc8aa0228b0baddbd972a96e3a
 
 ### T-1446 · Long answers 2: the AI never waits for a card that is not shown, and ends a full answer properly
 - status: done
@@ -28997,6 +29011,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: 30 asking rounds; an answer that gets full ends with a text and no waiting; a refused block never runs a tool; Stop while waiting still ends at once.
 - accept: The test with 30 asking rounds passes; no code path calls decision() for a block that was refused.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- verified: 2026-12-28
 - commit: 2aa2a2768dbc13597413ff597a52206d2d55276c
 - by: Reynan Henry Tandoyo
 - final: Changes the main loop of an answer; the limits, the waiting and the end of an answer belong together.
