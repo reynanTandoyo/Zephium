@@ -28880,10 +28880,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1451-claude): done — Added the Lookups module (lookups.rs) with its unit tests; not compiled or run yet (CODE phase), check deferred to TEST.
 
 ### T-1452 · Memory 2: Ask Zephium uses what it found earlier in the chat
-- status: claimed
+- status: done
 - owner: phase-T-1452-claude
-- claimed: 2026-12-28T20:45+01:00
-- session: 452d19a9-9825-41ce-a3a3-0780f4954aff
 - priority: P1 · difficulty: 3 · type: bug · area: ai-apps
 - milestone: T-1441
 - why: The AI looked up mail accounts and folders again and miscounted moved mails after a stop.
@@ -28900,11 +28898,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: the second message holds the folder list once and in a fence; after Stop too; after a move the mail list is marked and the move is listed; another AI app gets no mail entries; nothing of it is in the saved chat.
 - accept: In a test chat the request of the second message holds the results of the first; the stored chat does not.
 - verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- commit: 4859c29a602526a368d2ee15b8e89ba95175488c
+- by: Reynan Henry Tandoyo
 - final: Connects the loop, stop, undo, compaction and the privacy rules of a chat.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): In lookups.rs the mark 'older than a later change; look again before you rely on it' is too strong: after one moved mail the AI would list accounts and folders again, which is the fault to repair. Write instead: 'from before a later change: accounts, folder names and ids still hold, lists and counts may have changed', adjust its tests, and let the sentence in prompt::SYSTEM say the same: never look up accounts or folders again only because of this mark.
 - note (2026-12-28, reynan-claude): files added: crates/zephium-page-assist/src/lookups.rs — The mark for older looks needs a better text, see the note above.
 - note (2026-12-28, reynan-claude): From T-1451: an undo is marked with Lookups::mark_undone(reply, tool, args); app is the label of the AI app.
+- note (2026-12-28, phase-T-1452-claude): verify deferred
+- note (2026-12-28, phase-T-1452-claude): done — A chat remembers its app tool calls in memory only and gives them, fenced, at the start of the next message; stop, undo, compaction and token count handled. fmt and clippy (with --features durable-runtime) pass; 7 new chat tests and 1 unit test not run in CODE. The verify command lacks --features durable-runtime, so it runs none of the page_assist tests.
 
 ### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
 - status: done
