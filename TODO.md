@@ -28000,7 +28000,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - why: DEC-133: everything that can be clicked has a command.
 - summary: Read aloud, Pause and Stop run only in the interface; they should be commands.
-- accept: Reading aloud can be started, paused and stopped by a command.
+- final: One small feature in one place.
+- files: crates/zephium-core/src/commands.rs,desktop/src/lib.rs,frame/src/app/browser/Shell.svelte,frame/src/session/reader.svelte.ts,frame/src/features/reader/components/ReaderView.svelte,frame/src/features/reader/tests/ReaderView.component.test.ts
+- read: docs/frontend.md,docs/fork-ai-coverage.md
+- fix: Two commands next to page.reader, without keys: page.readAloud (starts, pauses, goes on) and page.readAloud.stop. They take the way of page.reader through Shell.svelte to the session; ReaderView does the work of its own buttons and the buttons use the same functions. With reader view closed or no speech the commands do nothing. Add the ids wherever page.reader is listed, tests included; the tool bar must not move. Remove the Read aloud row from Clicks without a command in docs/fork-ai-coverage.md.
+- accept: Component test: the commands start, pause, continue and stop the speech, and do nothing outside reader view. Closing reader view still stops it.
+- verify: pnpm --dir frame exec vitest run --project component src/features/reader/tests/ReaderView.component.test.ts
 - note (2026-12-28, phase-T-1329-claude): added
 
 ### T-1405 · The colour of a Work note has a command and is saved with the note
@@ -28009,7 +28014,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - why: DEC-133: everything that can be clicked has a command.
 - summary: The note colour is kept only in the interface storage; choosing it should be a command and be stored with the note.
-- accept: Choosing a note colour runs a command and the colour survives a cleared interface storage.
+- final: One small change in one place.
+- files: frame/src/features/work/lib/note-hue.svelte.ts,frame/src/features/work/components/cards/NoteCard.svelte,frame/src/features/work/tests/note-hue.test.ts,crates/zephium-core/src/preferences.rs,desktop/src/lib.rs
+- read: docs/frontend.md,frame/src/features/settings
+- fix: Keep the chosen colours in a stored setting (work.note_hues, JSON: note id to colour name, at most 500 entries, the oldest go first) through the existing typed commands setting_get and setting_set (SETTING_KEYS and setting_value_allowed), instead of localStorage. Read it once when the notes are first shown and take over what localStorage holds, then remove that key. Only the six known names are accepted, also in the Rust check, with a bound on the length. While a save fails the colour stays for this session. The card must not move. Remove the Note colour row from Clicks without a command in docs/fork-ai-coverage.md (one line, allowed besides the files list).
+- accept: Tests: choosing a colour runs the settings command; a cleared localStorage keeps the colour; old choices are taken over once; an unknown colour is ignored.
+- verify: pnpm --dir frame exec vitest run src/features/work/tests/note-hue.test.ts
 - note (2026-12-28, phase-T-1329-claude): added
 
 ### T-1406 · AI deletes: delete for good with an always-ask, and delete a note or task with undo
@@ -28026,52 +28036,84 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1406-claude): done — Finished by its worker, landed by the orchestrator: mail_delete (only in Trash, always asks), note_delete and task_delete with undo
 
 ### T-1407 · No command: mail text formatting buttons (give one or record why not)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- files: docs/fork-ai-coverage.md
+- commit: 540eb9b4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1328-claude): added
+- note (2026-12-28, reynan-claude): done — No command on purpose; the reason is in docs/fork-ai-coverage.md, No command, on purpose.
 
 ### T-1408 · No command: fold and expand mail folders (give one or record why not)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- files: docs/fork-ai-coverage.md
+- commit: 540eb9b4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1328-claude): added
+- note (2026-12-28, reynan-claude): done — No command on purpose; the reason is in docs/fork-ai-coverage.md, No command, on purpose.
 
 ### T-1409 · No command: calendar day, week, month, year view (give one or record why not)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- files: docs/fork-ai-coverage.md
+- commit: 540eb9b4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1328-claude): added
+- note (2026-12-28, reynan-claude): done — No command on purpose; the reason is in docs/fork-ai-coverage.md, No command, on purpose.
 
 ### T-1410 · No command: calendar previous, next, today (give one or record why not)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- files: docs/fork-ai-coverage.md
+- commit: 540eb9b4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1328-claude): added
+- note (2026-12-28, reynan-claude): done — No command on purpose; the reason is in docs/fork-ai-coverage.md, No command, on purpose.
 
 ### T-1411 · No command: fold the calendar account list (give one or record why not)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- files: docs/fork-ai-coverage.md
+- commit: 540eb9b4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1328-claude): added
+- note (2026-12-28, reynan-claude): done — No command on purpose; the reason is in docs/fork-ai-coverage.md, No command, on purpose.
 
 ### T-1412 · No command: click, type, choose, scroll on a page (give one or record why not)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- files: docs/fork-ai-coverage.md
+- commit: 540eb9b4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1328-claude): added
+- note (2026-12-28, reynan-claude): done — No command on purpose; the reason is in docs/fork-ai-coverage.md, No command, on purpose.
 
 ### T-1413 · No command: screenshot drawing tools (give one or record why not)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- files: docs/fork-ai-coverage.md
+- commit: 540eb9b4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1328-claude): added
+- note (2026-12-28, reynan-claude): done — No command on purpose; the reason is in docs/fork-ai-coverage.md, No command, on purpose.
 
 ### T-1414 · No command: block of anything in a private window (give one or record why not)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- files: docs/fork-ai-coverage.md
+- commit: 540eb9b4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1328-claude): added
+- note (2026-12-28, reynan-claude): done — No command on purpose; the reason is in docs/fork-ai-coverage.md, No command, on purpose.
 
 ### T-1415 · AI groups 7: a tool marked for outside apps reaches them without a second list
 - status: done
