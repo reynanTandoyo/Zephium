@@ -21,9 +21,7 @@ const send = (kind: PageAssistEventV1) =>
 const strip = (running: boolean, waiting = false) =>
   send({
     type: "tabs",
-    tabs: [
-      { id: "c1", title: "Mail", running, waiting, pinned: false, permission: "always_ask" },
-    ],
+    tabs: [{ id: "c1", title: "Mail", running, waiting, pinned: false, permission: "always_ask" }],
   });
 
 let stop: () => void;

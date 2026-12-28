@@ -2857,13 +2857,13 @@ async fn go_to_searches_opens_in_front_and_reads_the_page() {
 
 #[tokio::test]
 async fn a_long_job_ends_with_words_instead_of_silence() {
-    let mut turns: Vec<Turn> = (0..15).map(|_| tool("list_tabs", json!({}))).collect();
+    let mut turns: Vec<Turn> = (0..63).map(|_| tool("list_tabs", json!({}))).collect();
     turns.push(say("I listed your tabs but ran out of steps."));
     let h = harness(turns);
     h.ask("Do many things", false).await.unwrap();
     h.settle().await;
-    assert_eq!(h.requests().len(), 16);
-    assert!(h.request_text(15).contains("Stop using tools now."));
+    assert_eq!(h.requests().len(), 64);
+    assert!(h.request_text(63).contains("Stop using tools now."));
     assert_eq!(
         text_of(&h.blocks().await),
         "I listed your tabs but ran out of steps."
