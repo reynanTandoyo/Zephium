@@ -26947,17 +26947,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1344-claude): done — Outside AI apps keep the amount limit: change calls are previewed and counted in one locked step (AmountLimiter::reserve/release in limits.rs), over 50 per call or 200 per hour shows a card with the total, Disconnect forgets the count. Also edited limits.rs and commands.rs (one line). Tests written, not run in CODE. macOS not run (fork-only Windows).
 
 ### T-1345 · AI safeguard 5: up to 500 mails in one call, in parts, with Stop
-- status: claimed
+- status: done
 - owner: phase-T-1345-claude
-- claimed: 2026-12-28T01:28+01:00
-- session: fb9c9dac-e549-48bb-b297-92abe21ff24e
 - priority: P1 · difficulty: 2 · type: security · area: ai-apps
 - milestone: T-1292
 - why: Sorting a mailbox 50 at a time is slow, and Stop must work in the middle.
 - summary: Large calls run in parts of 50; Stop ends them at once and the answer says how many were done.
 - final: Cancelling in the middle of a run needs care.
 - depends: T-1343
-- files: desktop/src/assist_tools/mail_org.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,desktop/src/mcp_server/tools/mail.rs
+- files: desktop/src/assist_tools/mail_org.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,desktop/src/mcp_server/tools/mail.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,crates/zephium-work-composition/src/page_assist/tests.rs,desktop/src/assist_tools/mod.rs,desktop/src/assist_tools/sandbox.rs,desktop/src/mcp_server/handler.rs
 - read: desktop/src/mail.rs
 - steps:
   1. MAX_REFS becomes 500 for mark read, flag, move, archive, trash and label. groups() splits each group into parts of 50.
@@ -26966,8 +26964,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests for the parts, the counter and a cancel after the first part.
 - accept: 60 test mails to Trash: one question, Stop ends it midway and the number is right.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: a77f2b93249ff2b8c19c0e0a984ca021f70cd654
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1345-claude): verify deferred
+- note (2026-12-28, phase-T-1345-claude): done — Mark read, flag, move, archive, trash and label take up to 500 mails in parts of 50 (delete for good stays 50); ToolRequest.done counts them, a stopped reply shows a Failed card with a Done row, and a yes over the amount limit is not counted again. Extra files for the new field and tests: app_tools.rs, page_assist/tests.rs, assist_tools/mod.rs, sandbox.rs, mcp_server/handler.rs. fmt and clippy clean; tests not run in CODE.
 
 ### T-1346 · AI safeguard 6: moving mail can be undone as a whole
 - status: open
