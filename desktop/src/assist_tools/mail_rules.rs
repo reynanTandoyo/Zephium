@@ -113,12 +113,12 @@ fn fields(args: &Value) -> Result<Fields, ToolRefusal> {
         Some("subject") => Some(RuleField::Subject),
         Some(_) => return Err(ToolRefusal::Argument("field")),
     };
-    let action = match text(args, "action", 16)?.as_deref() {
+    let action = match text(args, "then", 16)?.as_deref() {
         None => None,
         Some("move") => Some(RuleAction::Move),
         Some("mark_read") => Some(RuleAction::MarkRead),
         Some("flag") => Some(RuleAction::Flag),
-        Some(_) => return Err(ToolRefusal::Argument("action")),
+        Some(_) => return Err(ToolRefusal::Argument("then")),
     };
     // The limit of a rule is in bytes, not characters.
     let contains = text(args, "contains", MAX_NEEDLE_BYTES)?;
@@ -151,10 +151,10 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
     let allowed: &[&str] = match tool {
         LIST if no_arguments(args) => return Ok(Plan::List),
         ADD => &[
-            "account", "version", "field", "contains", "action", "folder", "enabled",
+            "account", "version", "field", "contains", "then", "folder", "enabled",
         ],
         CHANGE => &[
-            "account", "version", "number", "field", "contains", "action", "folder", "enabled",
+            "account", "version", "number", "field", "contains", "then", "folder", "enabled",
         ],
         DELETE => &["account", "version", "number"],
         _ => return Err(ToolRefusal::Invalid),
@@ -173,7 +173,7 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
         DELETE => Edit::Delete(number()?),
         ADD => {
             let given = fields(args)?;
-            let action = given.action.ok_or(ToolRefusal::Argument("action"))?;
+            let action = given.action.ok_or(ToolRefusal::Argument("then"))?;
             folder_fits(action, given.folder.as_deref())?;
             Edit::Add(Rule {
                 field: given.field.ok_or(ToolRefusal::Argument("field"))?,
@@ -362,8 +362,8 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             ADD,
             "Add a filter rule for new Inbox mail. version is from mail_rules; folder only for move.",
             json!({"account": account, "version": version, "field": field,
-                "contains": contains, "action": action, "folder": folder, "enabled": enabled}),
-            &["account", "version", "field", "contains", "action"],
+                "contains": contains, "then": action, "folder": folder, "enabled": enabled}),
+            &["account", "version", "field", "contains", "then"],
             Source::Mail,
             Risk::Destructive,
         ),
@@ -371,7 +371,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             CHANGE,
             "Change one filter rule. Give only what changes.",
             json!({"account": account, "version": version, "number": number, "field": field,
-                "contains": contains, "action": action, "folder": folder, "enabled": enabled}),
+                "contains": contains, "then": action, "folder": folder, "enabled": enabled}),
             &["account", "version", "number"],
             Source::Mail,
             Risk::Destructive,
@@ -481,7 +481,7 @@ mod tests {
 
     fn add() -> Value {
         json!({"account": "m1", "version": "v", "field": "from",
-            "contains": "shop", "action": "flag"})
+            "contains": "shop", "then": "flag"})
     }
 
     #[test]
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn missing_wrong_and_long_arguments_are_named() {
-        for key in ["account", "version", "field", "contains", "action"] {
+        for key in ["account", "version", "field", "contains", "then"] {
             let mut args = add();
             args.as_object_mut().expect("object").remove(key);
             assert_eq!(plan(ADD, &args), Err(ToolRefusal::Argument(key)), "{key}");
@@ -509,8 +509,8 @@ mod tests {
             ("version", json!(long)),
             ("field", json!("body")),
             ("contains", json!(long)),
-            ("action", json!("forward")),
-            ("action", json!("delete")),
+            ("then", json!("forward")),
+            ("then", json!("delete")),
             ("folder", json!("Bills")),
             ("enabled", json!("yes")),
         ] {

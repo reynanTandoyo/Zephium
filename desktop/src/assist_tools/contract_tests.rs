@@ -684,3 +684,48 @@ fn always_allow_still_asks_for_every_always_asks_tool() {
         }
     }
 }
+
+/// A group takes `action` to name the inner tool, so an inner argument of the
+/// same name never reaches it.
+#[test]
+fn no_grouped_tool_has_an_argument_named_action() {
+    let specs = grouped_specs();
+    for row in super::rows() {
+        let spec = specs
+            .iter()
+            .find(|spec| spec.def.name == row.inner)
+            .expect("a row's tool");
+        assert!(
+            spec.def.schema["properties"].get("action").is_none(),
+            "{}: an argument named action",
+            row.inner
+        );
+    }
+}
+
+#[test]
+fn a_mail_rule_can_be_added_and_changed_through_its_group() {
+    let calls = [
+        (
+            "mail_rule_add",
+            json!({"action": "rule_add", "account": "m1", "version": "v",
+                "field": "from", "contains": "shop", "then": "flag"}),
+        ),
+        (
+            "mail_rule_change",
+            json!({"action": "rule_change", "account": "m1", "version": "v",
+                "number": 1, "then": "mark_read"}),
+        ),
+    ];
+    for (inner, mut args) in calls {
+        let resolved = app_groups::resolve(super::rows(), "mail_delete", args.clone());
+        args.as_object_mut().expect("object").remove("action");
+        assert_eq!(
+            resolved,
+            app_groups::Resolved::Call {
+                name: inner.to_owned(),
+                args,
+            }
+        );
+    }
+}
