@@ -26179,10 +26179,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1359-claude): done — Tools: mail_attachments | List attachments | ReadPrivate | mail_look attachments | undo no. mail_attachment_read | Read an attachment | ReadPrivate | mail_look read_attachment | undo no. mail_attachment_save | Save attachments | Change | mail_manage save_attachments | undo no. ask_save_files has the body of mail_save_attachments minus the folder window (also leaves unsafe files out, which the command does not). Extra files: zephium-app work_context.rs and work_context_media.rs expose the lopdf text reader as pdf_text (fork change; dossier finding to be recorded by the orchestrator). Not compiled or tested before land.
 
 ### T-1360 · AI in Mail: contacts
-- status: claimed
+- status: done
 - owner: phase-T-1360-claude
-- claimed: 2026-12-28T06:04+01:00
-- session: 2be0a856-f55b-483e-8b3f-cd0d6486f092
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1284
 - why: "Write to Anna" needs the address.
@@ -26196,11 +26194,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. The rules for every inner tool in the document apply.
 - accept: A test contact is saved, found and removed.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 961aee2e8678a975da8ba3bd36f283228137110e
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
 - note (2026-12-28, reynan-claude): Orchestrator: do NOT change desktop/src/mail.rs, many tasks run beside you and would clash there; this replaces every step that names it. Write the ask functions into your own child module of mail.rs (it is in your file list and declared already; a child module sees the private items of mail.rs with use super::*). Leave the commands in mail.rs as they are: a later small task lets them call your functions. Name in your done note which command has the same body as which of your functions. When something in mail.rs really must change, ask first.
+- note (2026-12-28, phase-T-1360-claude): verify deferred
+- note (2026-12-28, phase-T-1360-claude): done — Three tools for contacts in Ask Zephium and outside AI apps. mail_contacts (look, read private, limit 1 to 20, default 10) in mail_look: contacts. mail_contact_save (change, email plus optional name) and mail_contact_remove (change, saved contacts only) in mail_manage: save_contact and remove_contact. Tool names and card titles: mail_contacts | Find contacts | look | mail_look contacts | undo no; mail_contact_save | Save contact | change | mail_manage save_contact | undo no; mail_contact_remove | Remove contact | change | mail_manage remove_contact | undo no. Functions in mail_ask_people.rs: ask_contacts is the body of mail_contacts and ask_saved_contacts the body of mail_saved_contacts (the commands keep their own bodies). There is no ask_set_saved_contacts: save and remove read and write the list under CONTACTS_LOCK in one step (write_saved holds the body of mail_set_saved_contacts minus the lock), and an unused pub(crate) function would fail clippy. Save without a name keeps the saved name; remove refuses an address that is not saved. Not run in CODE: cargo build, test and clippy; only rustfmt --check passed. Open for TEST: the outside connection size budget (2500 tokens) and the mail_look and mail_manage union schema grew a little. ai_coverage.rs still lists Contacts as open (T-1284) for the closing task.
 
 ### T-1361 · AI in Mail: saved searches and check for new mail
 - status: claimed
@@ -27737,14 +27739,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1398-claude): done — History, downloads and closed tabs are open to outside AI apps behind the Browse right and the per-app history permission (off, ask, allowed); policy::Past, catalog is_past, approval card rows, tests and docs. No new tool names; tabs_closed is now ReadPrivate. fmt and clippy -D warnings for zephium-mcp and zephium-desktop passed; tests not run in CODE.
 
 ### T-1399 · History for outside AI apps 3: the choice in Settings > AI access
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1399-claude
+- claimed: 2026-12-28T06:21+01:00
+- session: 1a23e8c7-9485-4107-a399-6f12587f868e
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1288
 - why: The person must be able to see and change it.
 - summary: One more line for each connected app: History and downloads, with Off, Ask me and Allowed.
 - depends: T-1398, T-1339
-- files: crates/zephium-ipc/src/mcp_server.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,frame/src/shared/ipc/bindings.ts,frame/src/features/settings/components/sections/McpServerPage.svelte,frame/src/features/settings/tests/McpServerPage.component.test.ts,frame/messages/en.json
+- files: crates/zephium-ipc/src/mcp_server.rs,desktop/src/mcp_server/commands.rs,desktop/src/mcp_server/mod.rs,frame/src/shared/ipc/bindings.ts,frame/src/features/settings/components/sections/McpServerPage.svelte,frame/src/features/settings/tests/McpServerPage.component.test.ts,frame/messages/en.json,frame/src/domain/mcp-server/tests/session.test.ts,frame/src/features/ai-access/tests/AiAccessSign.component.test.ts
 - read: docs/fork-ui-rules.md,crates/zephium-core/src/mcp_server.rs
 - steps:
   1. ipc: enum McpServerPastV1 { Off, Ask, Allowed } (snake_case); field past in McpServerAppV1 and in McpServerRightsV1.
