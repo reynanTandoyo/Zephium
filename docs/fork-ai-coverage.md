@@ -375,7 +375,6 @@ not followed one by one. Paths are under `frame/src`. Pure looking is not listed
 | `features/assist/components/Reply.svelte`, `features/source/components/SourcePage.svelte` | Copy | Copies an answer or page source with no command |
 | `features/work/components/compare/Compare.svelte`, `WorkResultInspector.svelte`, `local/CommandRecord.svelte`; `shared/ui/data/Artifact`, `shared/ui/data/Chart` | Copy | Copies results, tables and code with no command |
 | `features/settings` (`ThemeColors`, `AboutPage`, `McpServerPage`) | Copy theme, Copy Diagnostics, Copy setup | Same; settings stay without an AI tool |
-| `features/reader/components/ReaderView.svelte` | Read aloud, Pause, Stop | Speech is started by the interface, so nothing else can start or stop it |
 
 Counted as view only: reader font, size, width and theme (`session/reader.svelte.ts`),
 PDF zoom, rotate and light paper, and drawing, undo and redo on a screenshot that

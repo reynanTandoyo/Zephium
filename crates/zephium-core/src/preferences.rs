@@ -885,7 +885,10 @@ mod tests {
             format!("{{{}}}", body.join(","))
         };
         assert!(value_allowed("work.note_hues", &entries(MAX_NOTE_HUES)));
-        assert!(!value_allowed("work.note_hues", &entries(MAX_NOTE_HUES + 1)));
+        assert!(!value_allowed(
+            "work.note_hues",
+            &entries(MAX_NOTE_HUES + 1)
+        ));
         let padded = format!("{{{}}}", " ".repeat(MAX_NOTE_HUES_BYTES));
         assert!(!value_allowed("work.note_hues", &padded));
     }

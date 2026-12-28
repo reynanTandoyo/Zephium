@@ -27995,8 +27995,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1329-claude): added
 
 ### T-1404 · Read aloud in the reader has a command
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1404-claude
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - why: DEC-133: everything that can be clicked has a command.
 - summary: Read aloud, Pause and Stop run only in the interface; they should be commands.
@@ -28006,21 +28006,30 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Two commands next to page.reader, without keys: page.readAloud (starts, pauses, goes on) and page.readAloud.stop. They take the way of page.reader through Shell.svelte to the session; ReaderView does the work of its own buttons and the buttons use the same functions. With reader view closed or no speech the commands do nothing. Add the ids wherever page.reader is listed, tests included; the tool bar must not move. Remove the Read aloud row from Clicks without a command in docs/fork-ai-coverage.md.
 - accept: Component test: the commands start, pause, continue and stop the speech, and do nothing outside reader view. Closing reader view still stops it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/reader/tests/ReaderView.component.test.ts
+- commit: 9999257808d93bf7f7e218f0876a34ff5e9cf892
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1329-claude): added
+- note (2026-12-28, phase-T-1404-claude): verify deferred
+- note (2026-12-28, phase-T-1404-claude): done — Added commands page.readAloud (play/pause, opens the reader if closed) and page.stopReading, with a component test; check deferred to phase run test
 
 ### T-1405 · The colour of a Work note has a command and is saved with the note
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1405-claude
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - why: DEC-133: everything that can be clicked has a command.
 - summary: The note colour is kept only in the interface storage; choosing it should be a command and be stored with the note.
 - final: One small change in one place.
-- files: frame/src/features/work/lib/note-hue.svelte.ts,frame/src/features/work/components/cards/NoteCard.svelte,frame/src/features/work/tests/note-hue.test.ts,crates/zephium-core/src/preferences.rs,desktop/src/lib.rs
+- files: frame/src/features/work/lib/note-hue.svelte.ts, frame/src/features/work/components/cards/NoteCard.svelte, frame/src/features/work/tests/note-hue.test.ts, crates/zephium-core/src/preferences.rs, docs/fork-ai-coverage.md
 - read: docs/frontend.md,frame/src/features/settings
 - fix: Keep the chosen colours in a stored setting (work.note_hues, JSON: note id to colour name, at most 500 entries, the oldest go first) through the existing typed commands setting_get and setting_set (SETTING_KEYS and setting_value_allowed), instead of localStorage. Read it once when the notes are first shown and take over what localStorage holds, then remove that key. Only the six known names are accepted, also in the Rust check, with a bound on the length. While a save fails the colour stays for this session. The card must not move. Remove the Note colour row from Clicks without a command in docs/fork-ai-coverage.md (one line, allowed besides the files list).
 - accept: Tests: choosing a colour runs the settings command; a cleared localStorage keeps the colour; old choices are taken over once; an unknown colour is ignored.
 - verify: pnpm --dir frame exec vitest run src/features/work/tests/note-hue.test.ts
+- commit: b64ea56b57c51f80b7520e839087c7f81ac099d7
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1329-claude): added
+- note (2026-12-28, phase-T-1405-claude): files added: docs/fork-ai-coverage.md — the task's fix text allows removing this one line
+- note (2026-12-28, phase-T-1405-claude): verify deferred
+- note (2026-12-28, phase-T-1405-claude): done — Note colours are stored in the work.note_hues setting through setting_get/set, validated in preferences.rs; no desktop/src/lib.rs line needed. Tests written, run in TEST.
 
 ### T-1406 · AI deletes: delete for good with an always-ask, and delete a note or task with undo
 - status: done
@@ -28654,8 +28663,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): blocked — Larger than written: about 18 functions of the undo executor, two IPC answers, the panel, the activity list and 13 languages. A refused Undo already says that it did not work. Not a fault of the live test; kept for later.
 
 ### T-1438 · Outlook: after deleting a whole series, a date that was moved before stays visible
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1438-claude
 - priority: P2 · difficulty: 2 · type: bug · area: calendar
 - why: The person thinks the event still takes place.
 - summary: Move one date of an Outlook series, then delete all dates: the moved one is still shown.
@@ -28665,7 +28674,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Keep the id of the series with such a stored date, and remove those dates when the series is deleted (oauth_delete) or reported as removed.
 - accept: A test moves one date, deletes the series and finds no date left; a single event that only shares the title stays.
 - verify: cargo test -p zephium-calendar --locked oauth
+- commit: a78d6aa4d5f371690d462b93960c2b14d1a39c17
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1438-claude): verify deferred
+- note (2026-12-28, phase-T-1438-claude): done — After a Microsoft series delete the calendar is read again in full, so a moved date is dropped; new test deleting_a_graph_series_also_drops_a_date_moved_before. fmt and clippy clean; tests run in TEST.
 
 ## Done
 

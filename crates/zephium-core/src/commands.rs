@@ -376,7 +376,12 @@ pub const REGISTRY: &[CommandSpec] = &[
     command("page.qr", "Show QR Code", Keys::NONE, Group::Edit),
     command("page.reader", "Reader View", Keys::NONE, Group::Edit),
     // Fork (T-1404): the reader's Read aloud, Pause and Stop buttons.
-    command("page.readAloud", "Read Aloud or Pause", Keys::NONE, Group::Edit),
+    command(
+        "page.readAloud",
+        "Read Aloud or Pause",
+        Keys::NONE,
+        Group::Edit,
+    ),
     command("page.stopReading", "Stop Reading", Keys::NONE, Group::Edit),
     command("page.translate", "Translate Page", Keys::NONE, Group::Edit),
     command(
