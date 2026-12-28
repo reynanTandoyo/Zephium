@@ -9,19 +9,24 @@
 //! close a group with its tabs. A group is named by the id `list_all_tabs` prints.
 //! Every group call reads the tabs and groups again in its run, and one that names a
 //! tab or group of another Space is answered with the step to take first.
+//!
+//! Closed tabs (T-1376): `tabs_closed` lists what can be reopened and `tab_reopen`
+//! brings one back. Both ask the shell what the history page asks it. A line has the
+//! title and host of a tab, never its address.
 
 use serde_json::{json, Value};
 use tauri::Manager as _;
-use zephium_core::ids::{ItemId, SpaceId};
+use zephium_core::ids::{ItemId, ProfileId, SpaceId};
 use zephium_core::split::Axis;
+use zephium_ipc::{ClosedTabView, HistoryCall, HistoryResponse};
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
-    bool_arg, only_keys, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
-    ToolRequest, ToolSpec,
+    bool_arg, only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
+    ToolRefusal, ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
-use super::common::{one_line, private_now, spec};
+use super::common::{join_bounded, no_arguments, one_line, private_now, spec};
 use crate::page_assist::{all_groups, all_tabs, GroupInfo, TabInfo};
 
 const RELOAD: &str = "tab_reload";
@@ -38,6 +43,14 @@ const GROUP_RENAME: &str = "tab_group_rename";
 const GROUP_END: &str = "tab_group_end";
 const GROUP_MOVE: &str = "tab_group_move";
 const GROUP_CLOSE: &str = "tab_group_close";
+const CLOSED: &str = "tabs_closed";
+const REOPEN: &str = "tab_reopen";
+/// The closed-tab tools of this file.
+const CLOSED_NAMES: &[&str] = &[CLOSED, REOPEN];
+/// Most closed tabs `tabs_closed` lists, and how many it lists unasked.
+const MAX_CLOSED: u64 = 30;
+/// Longest closed-tab id `tab_reopen` accepts, in bytes.
+const MAX_CLOSED_ID: usize = 64;
 /// The single-tab tools of this file.
 const TAB_NAMES: &[&str] = &[
     RELOAD, BACK, FORWARD, DUPLICATE, MUTE, SLEEP, ESSENTIAL, SPLIT, UNSPLIT,
@@ -68,6 +81,8 @@ const NAMES: &[&str] = &[
     GROUP_END,
     GROUP_MOVE,
     GROUP_CLOSE,
+    CLOSED,
+    REOPEN,
 ];
 /// Longest tab id the tools accept, in bytes (as `browser.rs`).
 const MAX_TAB_ID: usize = 64;
@@ -168,6 +183,18 @@ pub(super) const ROWS: &[Row] = &[
         group: "tabs_change",
         action: "close_group",
         inner: GROUP_CLOSE,
+        outside: true,
+    },
+    Row {
+        group: "tabs_find",
+        action: "closed",
+        inner: CLOSED,
+        outside: true,
+    },
+    Row {
+        group: "tabs_change",
+        action: "reopen",
+        inner: REOPEN,
         outside: true,
     },
 ];
@@ -675,6 +702,171 @@ fn group_run(app: &tauri::AppHandle, request: &ToolRequest) -> Result<ToolOutput
     })
 }
 
+/// The `limit` argument of `tabs_closed`: 1 to 30, 30 when left out.
+fn closed_limit(args: &Value) -> Result<usize, ToolRefusal> {
+    if !no_arguments(args) && !only_keys(args, &["limit"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let limit = match args.get("limit") {
+        None | Some(Value::Null) => MAX_CLOSED,
+        Some(_) => uint_arg(args, "limit", 1, MAX_CLOSED).ok_or(ToolRefusal::Argument("limit"))?,
+    };
+    usize::try_from(limit).map_err(|_| ToolRefusal::Argument("limit"))
+}
+
+/// The `id` argument of `tab_reopen`; `None` means the tab closed last.
+fn reopen_id(args: &Value) -> Result<Option<String>, ToolRefusal> {
+    if !no_arguments(args) && !only_keys(args, &["id"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    if args.get("id").is_none_or(Value::is_null) {
+        return Ok(None);
+    }
+    let id = str_arg(args, "id", MAX_CLOSED_ID).ok_or(ToolRefusal::Argument("id"))?;
+    // The shell takes only the spelling it printed.
+    if !(HistoryCall::ReopenClosed { id: id.clone() }).validate() {
+        return Err(ToolRefusal::Argument("id"));
+    }
+    Ok(Some(id))
+}
+
+/// The closed tab `id` names, or the newest one: `tabs` is newest first.
+fn pick<'a>(tabs: &'a [ClosedTabView], id: Option<&str>) -> Result<&'a ClosedTabView, ToolRefusal> {
+    tabs.iter()
+        .find(|tab| id.is_none_or(|id| tab.id == id))
+        .ok_or(ToolRefusal::NotFound)
+}
+
+/// The host of a web address, or nothing: the path and query never leave.
+fn host_of(url: &str) -> String {
+    zephium_app::work_sites::host_of(url)
+        .map(|host| one_line(host.trim_start_matches("www."), 100))
+        .unwrap_or_default()
+}
+
+/// When the tab was closed. The shell makes the id (a ULID) at that moment, so
+/// its first 48 bits are the time in milliseconds.
+fn closed_at(id: &str) -> String {
+    zephium_core::ids::ClosedSessionId::parse(id)
+        .and_then(|id| i64::try_from(u128::from_be_bytes(id.bytes()) >> 80).ok())
+        .and_then(|ms| zephium_calendar::jiff::Timestamp::from_millisecond(ms).ok())
+        .map(|at| at.strftime("%Y-%m-%d %H:%M UTC").to_string())
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+/// `<id> | <title> | <host> | <time>`, one line per closed tab, newest first.
+fn closed_text(tabs: &[ClosedTabView], limit: usize) -> String {
+    let lines: Vec<String> = tabs
+        .iter()
+        .take(limit)
+        .map(|tab| {
+            format!(
+                "{} | {} | {} | {}",
+                one_line(&tab.id, MAX_CLOSED_ID),
+                one_line(&tab.title, TITLE_CHARS),
+                host_of(&tab.url),
+                closed_at(&tab.id),
+            )
+        })
+        .collect();
+    if lines.is_empty() {
+        return "No closed tabs to reopen.".to_owned();
+    }
+    join_bounded(&lines)
+}
+
+/// The card of `tab_reopen`: the title and host of the tab that comes back.
+fn reopen_preview(tab: &ClosedTabView) -> ToolPreview {
+    let title = one_line(&tab.title, TITLE_CHARS);
+    let host = host_of(&tab.url);
+    let shown = match (host.is_empty(), title.is_empty()) {
+        (false, false) => format!("{host} - {title}"),
+        (false, true) => host,
+        (true, false) => title,
+        (true, true) => "Untitled".to_owned(),
+    };
+    ToolPreview {
+        label: "Reopen a closed tab".to_owned(),
+        rows: vec![("Tab".to_owned(), shown)],
+        body: None,
+        items: 1,
+    }
+}
+
+/// Sends one history call to the shell and waits, as the `history_call` command does.
+async fn history_send(
+    app: &tauri::AppHandle,
+    profile: ProfileId,
+    call: HistoryCall,
+) -> Result<HistoryResponse, ToolRefusal> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let shell = app.state::<zephium_app::Handle>().inner().clone();
+    if !shell.dispatch(zephium_app::Command::HistoryCall {
+        expected_profile: profile,
+        call: Box::new(call),
+        done: zephium_app::HistoryCompletion::new(move |response| {
+            let _ = send.send(response);
+        }),
+    }) {
+        return Err(ToolRefusal::Unavailable);
+    }
+    match tokio::time::timeout(std::time::Duration::from_secs(8), receive).await {
+        Ok(Ok(response)) => Ok(response),
+        _ => Err(ToolRefusal::Unavailable),
+    }
+}
+
+/// The profile's closed tabs, newest first.
+async fn closed_tabs(
+    app: &tauri::AppHandle,
+    profile: ProfileId,
+) -> Result<Vec<ClosedTabView>, ToolRefusal> {
+    match history_send(app, profile, HistoryCall::ClosedTabs).await? {
+        HistoryResponse::ClosedTabs { tabs } => Ok(tabs),
+        _ => Err(ToolRefusal::Unavailable),
+    }
+}
+
+async fn closed_preview(
+    app: &tauri::AppHandle,
+    request: &ToolRequest,
+) -> Result<ToolPreview, ToolRefusal> {
+    if request.name == CLOSED {
+        closed_limit(&request.args)?;
+        return Ok(ToolPreview {
+            label: "List closed tabs".to_owned(),
+            ..Default::default()
+        });
+    }
+    let id = reopen_id(&request.args)?;
+    let tabs = closed_tabs(app, request.profile).await?;
+    Ok(reopen_preview(pick(&tabs, id.as_deref())?))
+}
+
+async fn closed_run(
+    app: &tauri::AppHandle,
+    request: &ToolRequest,
+) -> Result<ToolOutput, ToolRefusal> {
+    let content = if request.name == CLOSED {
+        let limit = closed_limit(&request.args)?;
+        closed_text(&closed_tabs(app, request.profile).await?, limit)
+    } else {
+        let id = reopen_id(&request.args)?;
+        // Looked up again now: a tab reopened since the preview is NotFound.
+        let tabs = closed_tabs(app, request.profile).await?;
+        let id = pick(&tabs, id.as_deref())?.id.clone();
+        match history_send(app, request.profile, HistoryCall::ReopenClosed { id }).await? {
+            HistoryResponse::Reopened => "Asked to reopen the tab.".to_owned(),
+            _ => return Err(ToolRefusal::Unavailable),
+        }
+    };
+    Ok(ToolOutput {
+        content,
+        // The undo of a reopened tab is not in the undo log.
+        undo: None,
+    })
+}
+
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let tab = json!({
         "tab": {
@@ -826,6 +1018,22 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             Source::Browser,
             Risk::Change,
         ),
+        spec(
+            CLOSED,
+            "List recently closed tabs: id | title | site | time.",
+            json!({"limit": {"type": "integer", "minimum": 1, "maximum": MAX_CLOSED}}),
+            &[],
+            Source::Browser,
+            Risk::Read,
+        ),
+        spec(
+            REOPEN,
+            "Reopen a closed tab by its tabs_closed id, or the last one without id.",
+            json!({"id": {"type": "string", "maxLength": MAX_CLOSED_ID}}),
+            &[],
+            Source::Browser,
+            Risk::Change,
+        ),
     ]
 }
 
@@ -842,6 +1050,9 @@ impl AppTools for TabsTools {
             private_now()?;
             if GROUP_NAMES.contains(&request.name.as_str()) {
                 return group_preview(request);
+            }
+            if CLOSED_NAMES.contains(&request.name.as_str()) {
+                return closed_preview(&self.app, request).await;
             }
             let rows = all_tabs(&request.profile);
             let checked = check(&request.name, &request.args, &rows)?;
@@ -862,6 +1073,9 @@ impl AppTools for TabsTools {
             private_now()?;
             if GROUP_NAMES.contains(&request.name.as_str()) {
                 return group_run(&self.app, request);
+            }
+            if CLOSED_NAMES.contains(&request.name.as_str()) {
+                return closed_run(&self.app, request).await;
             }
             // Looked up again now: a tab closed since the preview is NotFound.
             let rows = all_tabs(&request.profile);
@@ -1015,7 +1229,12 @@ mod tests {
             );
         }
         for spec in tool_specs() {
-            assert_eq!(spec.risk, Risk::Change, "{}", spec.def.name);
+            let risk = if spec.def.name == CLOSED {
+                Risk::Read
+            } else {
+                Risk::Change
+            };
+            assert_eq!(spec.risk, risk, "{}", spec.def.name);
         }
     }
 
@@ -1133,7 +1352,12 @@ mod tests {
     fn the_rows_name_these_tools_in_the_change_group() {
         assert_eq!(ROWS.len(), NAMES.len());
         for row in ROWS {
-            assert_eq!(row.group, "tabs_change");
+            let group = if row.inner == CLOSED {
+                "tabs_find"
+            } else {
+                "tabs_change"
+            };
+            assert_eq!(row.group, group);
             assert!(row.outside, "{}", row.inner);
             assert!(NAMES.contains(&row.inner), "{}", row.inner);
         }
@@ -1148,7 +1372,14 @@ mod tests {
             .collect();
         let expected: Vec<_> = NAMES
             .iter()
-            .map(|name| (*name, Source::Browser, Risk::Change))
+            .map(|name| {
+                let risk = if *name == CLOSED {
+                    Risk::Read
+                } else {
+                    Risk::Change
+                };
+                (*name, Source::Browser, risk)
+            })
             .collect();
         assert_eq!(seen, expected);
         for tool in &specs {
@@ -1170,6 +1401,7 @@ mod tests {
             GROUP_RENAME => json!(["group", "name"]),
             GROUP_END | GROUP_CLOSE => json!(["group"]),
             GROUP_MOVE => json!(["tabs", "group"]),
+            CLOSED | REOPEN => json!([]),
             _ => json!(["tab"]),
         }
     }
@@ -1468,6 +1700,87 @@ mod tests {
                 ("move_to_group", GROUP_MOVE),
                 ("close_group", GROUP_CLOSE),
             ]
+        );
+    }
+
+    fn closed(id: &str, title: &str) -> ClosedTabView {
+        ClosedTabView {
+            id: id.to_owned(),
+            url: "https://a.example/secret?q=1".to_owned(),
+            title: title.to_owned(),
+            icon: None,
+        }
+    }
+
+    fn closed_id(ms: u128) -> String {
+        zephium_core::ids::ClosedSessionId::from(ms << 80).to_string()
+    }
+
+    #[test]
+    fn the_closed_tab_arguments_are_closed_and_limited() {
+        assert_eq!(closed_limit(&Value::Null), Ok(30));
+        assert_eq!(closed_limit(&json!({})), Ok(30));
+        assert_eq!(closed_limit(&json!({"limit": 5})), Ok(5));
+        for bad in [
+            json!({"limit": 0}),
+            json!({"limit": 31}),
+            json!({"limit": "5"}),
+        ] {
+            assert_eq!(
+                closed_limit(&bad),
+                Err(ToolRefusal::Argument("limit")),
+                "{bad}"
+            );
+        }
+        assert_eq!(closed_limit(&json!({"x": 1})), Err(ToolRefusal::Invalid));
+
+        let id = closed_id(1);
+        assert_eq!(reopen_id(&Value::Null), Ok(None));
+        assert_eq!(reopen_id(&json!({})), Ok(None));
+        assert_eq!(reopen_id(&json!({"id": id})), Ok(Some(id.clone())));
+        for bad in [
+            json!({"id": ""}),
+            json!({"id": "nope"}),
+            json!({"id": 3}),
+            json!({"id": "a".repeat(MAX_CLOSED_ID + 1)}),
+        ] {
+            assert_eq!(reopen_id(&bad), Err(ToolRefusal::Argument("id")), "{bad}");
+        }
+        assert_eq!(reopen_id(&json!({"x": 1})), Err(ToolRefusal::Invalid));
+    }
+
+    #[test]
+    fn closed_tabs_list_title_host_and_time_but_no_address() {
+        // 2026-01-02 03:04:00 UTC in milliseconds.
+        let (first, second) = (closed_id(1_767_323_040_000), closed_id(1));
+        let tabs = [closed(&first, "A\nB"), closed(&second, "Old")];
+        assert_eq!(
+            closed_text(&tabs, 1),
+            format!("{first} | A B | a.example | 2026-01-02 03:04 UTC")
+        );
+        assert_eq!(closed_text(&tabs, 30).lines().count(), 2);
+        assert!(!closed_text(&tabs, 30).contains("secret"));
+        assert_eq!(closed_text(&[], 30), "No closed tabs to reopen.");
+    }
+
+    #[test]
+    fn reopen_takes_the_named_tab_or_the_last_one_closed() {
+        let tabs = [closed(&closed_id(2), "New"), closed(&closed_id(1), "Old")];
+        assert_eq!(pick(&tabs, None).map(|tab| tab.title.as_str()), Ok("New"));
+        assert_eq!(
+            pick(&tabs, Some(&closed_id(1))).map(|tab| tab.title.as_str()),
+            Ok("Old")
+        );
+        assert_eq!(
+            pick(&tabs, Some(&closed_id(3))).err(),
+            Some(ToolRefusal::NotFound)
+        );
+        assert_eq!(pick(&[], None).err(), Some(ToolRefusal::NotFound));
+        let preview = reopen_preview(&tabs[0]);
+        assert_eq!(preview.items, 1);
+        assert_eq!(
+            preview.rows,
+            [("Tab".to_owned(), "a.example - New".to_owned())]
         );
     }
 }
