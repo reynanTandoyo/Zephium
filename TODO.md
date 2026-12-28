@@ -28775,10 +28775,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1449 · Closed panel 3: the interface knows whether the AI works, waits or is done
-- status: claimed
+- status: done
 - owner: phase-T-1449-claude
-- claimed: 2026-12-28T20:14+01:00
-- session: 64496fc9-d596-45e5-9bc5-dbab6542e09a
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1440
 - why: With the panel closed the person cannot see what the AI does.
@@ -28794,7 +28792,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests (node environment, mocked events): each state, waiting before running, done until seen(), invalidated.
 - accept: All states are covered by the unit test; nothing is shown yet.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/ai/tests/ask-status.svelte.test.ts
+- commit: d9178df49d43c95acee35d52a2244c3e6c12c991
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1449-claude): verify deferred
+- note (2026-12-28, phase-T-1449-claude): done — askStatus module (domain/ai/ask-status.svelte.ts) with node tests, exported from domain/ai; shared-session comments corrected for T-1440. Tests not run in CODE; they run in TEST via phase run test.
 
 ### T-1450 · Closed panel 4: a small mark on the tools button shows it
 - status: open
