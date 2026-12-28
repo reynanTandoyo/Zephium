@@ -28868,7 +28868,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: The AI looked up mail accounts and folders again and miscounted moved mails after a stop.
 - summary: With each new message the AI also gets what its tools found and changed earlier in the same chat, also after a stopped answer.
 - depends: T-1451, T-1446, T-1447, T-1448
-- files: crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/mod.rs,crates/zephium-work-composition/src/page_assist/tests/lookups.rs,crates/zephium-page-assist/src/prompt.rs,docs/fork-ai-tools.md
+- files: crates/zephium-work-composition/src/page_assist/agent.rs, crates/zephium-work-composition/src/page_assist/app_run.rs, crates/zephium-work-composition/src/page_assist/mod.rs, crates/zephium-work-composition/src/page_assist/tests/lookups.rs, crates/zephium-page-assist/src/prompt.rs, docs/fork-ai-tools.md, crates/zephium-page-assist/src/lookups.rs
 - read: crates/zephium-page-assist/src/lookups.rs,crates/zephium-work-composition/src/page_assist/session_port.rs,crates/zephium-work-composition/src/page_assist/undo.rs
 - steps:
   1. Live gets `lookups: Lookups`, in memory only: never saved, gone with the chat and after a restart of Zephium. Say so in docs/fork-ai-tools.md (new short part "What the AI remembers in a chat").
@@ -28882,6 +28882,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: Connects the loop, stop, undo, compaction and the privacy rules of a chat.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): In lookups.rs the mark 'older than a later change; look again before you rely on it' is too strong: after one moved mail the AI would list accounts and folders again, which is the fault to repair. Write instead: 'from before a later change: accounts, folder names and ids still hold, lists and counts may have changed', adjust its tests, and let the sentence in prompt::SYSTEM say the same: never look up accounts or folders again only because of this mark.
+- note (2026-12-28, reynan-claude): files added: crates/zephium-page-assist/src/lookups.rs — The mark for older looks needs a better text, see the note above.
+- note (2026-12-28, reynan-claude): From T-1451: an undo is marked with Lookups::mark_undone(reply, tool, args); app is the label of the AI app.
 
 ### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
 - status: claimed
