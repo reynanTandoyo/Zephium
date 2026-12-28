@@ -8,14 +8,17 @@
 //! window is in front and while Calendar is off, in the preview and in the run.
 
 use serde_json::{json, Value};
-use zephium_calendar::api::{CalendarOccurrenceV1, CalendarRecurrenceV1};
+use zephium_calendar::api::{
+    CalendarOccurrenceV1, CalendarRecurrenceV1, CalendarSyncReportV1, CalendarV1,
+};
 use zephium_calendar::jiff::Timestamp;
 use zephium_calendar::model::{Alarm, Event, EventTime, PartStat, Person, TimeKind};
 use zephium_calendar::recurrence;
+use zephium_calendar::CalendarError;
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
-    only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
-    ToolRequest, ToolSpec, MAX_RESULT_BYTES,
+    bool_arg, only_keys, str_arg, uint_arg, AppTools, Risk, Source, ToolOutput, ToolPreview,
+    ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
@@ -25,6 +28,8 @@ use super::common::{feature_gate, join_bounded, join_bounded_within, one_line, p
 
 const SEARCH: &str = "calendar_search";
 const DETAILS: &str = "calendar_event";
+const SHOW: &str = "calendar_show";
+const SYNC: &str = "calendar_sync";
 /// The longest search text, in characters (the service takes at most this many).
 const MAX_QUERY: usize = 200;
 const CALENDAR_CHARS: usize = 64;
@@ -57,6 +62,18 @@ pub(super) const ROWS: &[Row] = &[
         group: "calendar_find",
         action: "details",
         inner: "calendar_event",
+        outside: true,
+    },
+    Row {
+        group: "calendar_manage",
+        action: "show",
+        inner: "calendar_show",
+        outside: true,
+    },
+    Row {
+        group: "calendar_manage",
+        action: "sync",
+        inner: "calendar_sync",
         outside: true,
     },
 ];
@@ -109,10 +126,80 @@ fn parse_details(args: &Value) -> Result<(String, String), ToolRefusal> {
     Ok((calendar, uid))
 }
 
+/// The calendar id and the visibility of `calendar_show`.
+fn parse_show(args: &Value) -> Result<(String, bool), ToolRefusal> {
+    if !only_keys(args, &["calendar", "visible"]) {
+        return Err(ToolRefusal::Invalid);
+    }
+    let calendar = str_arg(args, "calendar", CALENDAR_CHARS)
+        .filter(|id| !id.chars().any(char::is_control))
+        .ok_or(ToolRefusal::Argument("calendar"))?;
+    let visible = bool_arg(args, "visible").ok_or(ToolRefusal::Argument("visible"))?;
+    Ok((calendar, visible))
+}
+
+/// `calendar_sync` takes no argument.
+fn parse_sync(args: &Value) -> Result<(), ToolRefusal> {
+    if args.is_null() || only_keys(args, &[]) {
+        Ok(())
+    } else {
+        Err(ToolRefusal::Invalid)
+    }
+}
+
+/// Accounts that worked and accounts that failed in one sync, counted once each.
+/// An account worked when every one of its calendars refreshed; one calendar that
+/// did not makes the account failed. A calendar the report names but the list
+/// does not know is left out.
+fn sync_counts(calendars: &[CalendarV1], report: &CalendarSyncReportV1) -> (usize, usize) {
+    let mut accounts: Vec<(&str, bool)> = Vec::new();
+    for outcome in &report.outcomes {
+        let Some(calendar) = calendars
+            .iter()
+            .find(|calendar| calendar.id == outcome.calendar_id)
+        else {
+            continue;
+        };
+        let ok = outcome.error.is_none();
+        match accounts
+            .iter()
+            .position(|(account, _)| *account == calendar.account_id)
+        {
+            Some(index) => accounts[index].1 &= ok,
+            None => accounts.push((calendar.account_id.as_str(), ok)),
+        }
+    }
+    let worked = accounts.iter().filter(|(_, ok)| *ok).count();
+    (worked, accounts.len() - worked)
+}
+
 /// Validates a call and describes it. The gates are applied by the caller. The
 /// card shows no event text.
 fn check(tool: &str, args: &Value) -> Result<ToolPreview, ToolRefusal> {
     match tool {
+        SHOW => {
+            let (_, visible) = parse_show(args)?;
+            let label = if visible {
+                "Show a calendar"
+            } else {
+                "Hide a calendar"
+            };
+            Ok(ToolPreview {
+                label: label.to_owned(),
+                rows: Vec::new(),
+                body: None,
+                items: 1,
+            })
+        }
+        SYNC => {
+            parse_sync(args)?;
+            Ok(ToolPreview {
+                label: "Sync all calendars".to_owned(),
+                rows: Vec::new(),
+                body: None,
+                items: 1,
+            })
+        }
         SEARCH => {
             let (_, limit) = parse_search(args)?;
             Ok(ToolPreview {
@@ -167,6 +254,32 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             &["calendar", "uid"],
             Source::Calendar,
             Risk::ReadPrivate,
+        ),
+        spec(
+            SHOW,
+            "Show or hide one calendar. Hidden calendars are left out of event lists, searches and reminders.",
+            json!({
+                "calendar": {
+                    "type": "string",
+                    "maxLength": CALENDAR_CHARS,
+                    "description": "A calendar id from calendar_list."
+                },
+                "visible": {
+                    "type": "boolean",
+                    "description": "true to show the calendar, false to hide it."
+                }
+            }),
+            &["calendar", "visible"],
+            Source::Calendar,
+            Risk::Change,
+        ),
+        spec(
+            SYNC,
+            "Refresh all calendars from their servers now. Answers how many accounts worked and how many failed.",
+            json!({}),
+            &[],
+            Source::Calendar,
+            Risk::Change,
         ),
     ]
 }
@@ -529,6 +642,70 @@ impl CalendarMoreTools {
         .await
         .map_err(|_| ToolRefusal::Unavailable)?
     }
+
+    /// The name of `calendar`, for the card. A calendar that does not exist is not found.
+    async fn calendar_name(&self, calendar: String) -> Result<String, ToolRefusal> {
+        let service =
+            crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
+        tokio::task::spawn_blocking(move || -> Result<String, ToolRefusal> {
+            service
+                .calendars()
+                .into_iter()
+                .find(|listed| listed.id == calendar)
+                .map(|listed| listed.name)
+                .ok_or(ToolRefusal::NotFound)
+        })
+        .await
+        .map_err(|_| ToolRefusal::Unavailable)?
+    }
+
+    /// Shows or hides `calendar` and tells the frame. The calendar must exist.
+    async fn set_visible(&self, calendar: String, visible: bool) -> Result<String, ToolRefusal> {
+        let service =
+            crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
+        tokio::task::spawn_blocking(move || -> Result<(), ToolRefusal> {
+            let known = service
+                .calendars()
+                .iter()
+                .any(|listed| listed.id == calendar);
+            if !known {
+                return Err(ToolRefusal::NotFound);
+            }
+            service
+                .set_visible(&calendar, visible)
+                .map_err(|error| match error {
+                    CalendarError::NotFound => ToolRefusal::NotFound,
+                    _ => ToolRefusal::Unavailable,
+                })
+        })
+        .await
+        .map_err(|_| ToolRefusal::Unavailable)??;
+        crate::calendar::ask_changed(&self.app);
+        let text = if visible {
+            "The calendar is now shown."
+        } else {
+            "The calendar is now hidden."
+        };
+        Ok(text.to_owned())
+    }
+
+    /// Refreshes every calendar now and says how many accounts worked and failed.
+    async fn sync(&self) -> Result<String, ToolRefusal> {
+        let service =
+            crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
+        let report = service.sync_all().await;
+        let (worked, failed) =
+            tokio::task::spawn_blocking(move || sync_counts(&service.calendars(), &report))
+                .await
+                .map_err(|_| ToolRefusal::Unavailable)?;
+        crate::calendar::ask_changed(&self.app);
+        if worked + failed == 0 {
+            return Ok("No account has a calendar to sync.".to_owned());
+        }
+        Ok(format!(
+            "Sync finished. Accounts that worked: {worked}. Accounts that failed: {failed}."
+        ))
+    }
 }
 
 impl AppTools for CalendarMoreTools {
@@ -542,7 +719,16 @@ impl AppTools for CalendarMoreTools {
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
             self.gate()?;
-            check(&request.name, &request.args)
+            let mut preview = check(&request.name, &request.args)?;
+            if request.name == SHOW {
+                let (calendar, visible) = parse_show(&request.args)?;
+                let name = self.calendar_name(calendar).await?;
+                preview.rows = vec![
+                    ("Calendar".to_owned(), one_line(&name, NAME_CHARS)),
+                    ("Visible".to_owned(), yes_no(visible).to_owned()),
+                ];
+            }
+            Ok(preview)
         })
     }
 
@@ -562,6 +748,14 @@ impl AppTools for CalendarMoreTools {
                     let (calendar, uid) = parse_details(&request.args)?;
                     self.details(calendar, uid).await?
                 }
+                SHOW => {
+                    let (calendar, visible) = parse_show(&request.args)?;
+                    self.set_visible(calendar, visible).await?
+                }
+                SYNC => {
+                    parse_sync(&request.args)?;
+                    self.sync().await?
+                }
                 _ => return Err(ToolRefusal::Invalid),
             };
             Ok(ToolOutput {
@@ -575,6 +769,7 @@ impl AppTools for CalendarMoreTools {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zephium_calendar::api::CalendarSyncOutcomeV1;
     use zephium_calendar::jiff::civil::{Date, DateTime};
     use zephium_calendar::jiff::tz::TimeZone;
     use zephium_calendar::model::{EventKind, EventStatus};
@@ -697,18 +892,24 @@ mod tests {
     }
 
     #[test]
-    fn both_tools_are_closed_private_reads_of_calendar() {
+    fn every_tool_is_closed_calendar_with_its_class() {
         for tool in tool_specs() {
-            assert_eq!(tool.source, Source::Calendar);
-            assert_eq!(tool.risk, Risk::ReadPrivate);
+            let name = tool.def.name.as_str();
+            assert_eq!(tool.source, Source::Calendar, "{name}");
+            let class = if name == SHOW || name == SYNC {
+                Risk::Change
+            } else {
+                Risk::ReadPrivate
+            };
+            assert_eq!(tool.risk, class, "{name}");
             assert_eq!(tool.def.schema["additionalProperties"], json!(false));
             let length = tool.def.description.chars().count();
-            assert!((20..=400).contains(&length), "{}", tool.def.name);
+            assert!((20..=400).contains(&length), "{name}");
         }
     }
 
     #[test]
-    fn both_tools_have_one_look_row_each_outside_too() {
+    fn every_row_of_this_file_is_outside_too() {
         let rows: Vec<_> = ROWS
             .iter()
             .map(|row| (row.group, row.action, row.inner, row.outside))
@@ -718,8 +919,125 @@ mod tests {
             [
                 ("calendar_find", "search", "calendar_search", true),
                 ("calendar_find", "details", "calendar_event", true),
+                ("calendar_manage", "show", "calendar_show", true),
+                ("calendar_manage", "sync", "calendar_sync", true),
             ]
         );
+    }
+
+    #[test]
+    fn a_show_call_names_a_calendar_and_a_visibility() {
+        assert_eq!(
+            parse_show(&json!({"calendar": "cal-1", "visible": false})),
+            Ok(("cal-1".to_owned(), false))
+        );
+        assert_eq!(
+            parse_show(&json!({"calendar": "cal-1", "visible": true})),
+            Ok(("cal-1".to_owned(), true))
+        );
+        assert_eq!(
+            parse_show(&json!({"visible": true})),
+            Err(ToolRefusal::Argument("calendar"))
+        );
+        assert_eq!(
+            parse_show(&json!({"calendar": "cal-1"})),
+            Err(ToolRefusal::Argument("visible"))
+        );
+        for bad in [json!("yes"), json!(1), json!(null)] {
+            assert_eq!(
+                parse_show(&json!({"calendar": "cal-1", "visible": bad})),
+                Err(ToolRefusal::Argument("visible")),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            parse_show(&json!({"calendar": "cal\n1", "visible": true})),
+            Err(ToolRefusal::Argument("calendar"))
+        );
+        assert_eq!(
+            parse_show(&json!({"calendar": "cal-1", "visible": true, "x": 1})),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_sync_call_takes_no_argument() {
+        assert_eq!(parse_sync(&json!({})), Ok(()));
+        assert_eq!(parse_sync(&json!(null)), Ok(()));
+        assert_eq!(parse_sync(&json!({"now": true})), Err(ToolRefusal::Invalid));
+    }
+
+    #[test]
+    fn show_and_sync_are_changes_of_one_item() {
+        let hide = check(SHOW, &json!({"calendar": "cal-1", "visible": false})).unwrap();
+        assert_eq!(hide.label, "Hide a calendar");
+        assert_eq!(hide.items, 1);
+        let show = check(SHOW, &json!({"calendar": "cal-1", "visible": true})).unwrap();
+        assert_eq!(show.label, "Show a calendar");
+        assert_eq!(show.items, 1);
+        let sync = check(SYNC, &json!({})).unwrap();
+        assert_eq!(sync.label, "Sync all calendars");
+        assert_eq!(sync.items, 1);
+        assert_eq!(
+            check(SYNC, &json!({"now": true})),
+            Err(ToolRefusal::Invalid)
+        );
+        assert_eq!(
+            check(SHOW, &json!({"calendar": "cal-1"})),
+            Err(ToolRefusal::Argument("visible"))
+        );
+    }
+
+    fn calendar(id: &str, account: &str) -> CalendarV1 {
+        CalendarV1 {
+            id: id.to_owned(),
+            account_id: account.to_owned(),
+            url: String::new(),
+            name: id.to_owned(),
+            color: None,
+            read_only: false,
+            visible: true,
+        }
+    }
+
+    fn outcome(calendar_id: &str, error: Option<CalendarError>) -> CalendarSyncOutcomeV1 {
+        CalendarSyncOutcomeV1 {
+            calendar_id: calendar_id.to_owned(),
+            error,
+        }
+    }
+
+    #[test]
+    fn a_sync_counts_each_account_once_and_one_failed_calendar_fails_it() {
+        let calendars = vec![
+            calendar("c1", "a1"),
+            calendar("c2", "a1"),
+            calendar("c3", "a2"),
+            calendar("c4", "a3"),
+        ];
+        let report = CalendarSyncReportV1 {
+            outcomes: vec![
+                outcome("c1", None),
+                outcome("c2", None),
+                outcome("c3", Some(CalendarError::NotFound)),
+                outcome("c4", None),
+                outcome("c1", None),
+            ],
+        };
+        // a1 worked (both calendars), a2 failed, a3 worked.
+        assert_eq!(sync_counts(&calendars, &report), (2, 1));
+        let partly = CalendarSyncReportV1 {
+            outcomes: vec![
+                outcome("c1", None),
+                outcome("c2", Some(CalendarError::NotFound)),
+            ],
+        };
+        assert_eq!(sync_counts(&calendars, &partly), (0, 1));
+        let unknown = CalendarSyncReportV1 {
+            outcomes: vec![outcome("gone", None)],
+        };
+        assert_eq!(sync_counts(&calendars, &unknown), (0, 0));
+        assert_eq!(sync_counts(&[], &CalendarSyncReportV1::default()), (0, 0));
     }
 
     #[test]
