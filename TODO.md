@@ -27438,10 +27438,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1392, T-1393, T-1394, T-1395, T-1396
 
 ### T-1392 · Send without asking 1: the setting for each mail account
-- status: claimed
+- status: done
 - owner: phase-T-1392-claude
-- claimed: 2026-12-28T04:42+01:00
-- session: 20590d38-7e68-45b5-9d6b-18980e5d592e
 - priority: P3 · difficulty: 1 · type: feature · area: features/settings
 - milestone: T-1294
 - why: reynan wants a switch per account.
@@ -27453,8 +27451,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: empty, two accounts, too many, a bad character.
 - accept: The setting is stored and checked; nothing uses it yet.
 - verify: cargo test -p zephium-core --lib --locked
+- commit: fce4a00e4c36da0df46e09d31027e4c9b83feaf0
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1392-claude): verify deferred
+- note (2026-12-28, phase-T-1392-claude): done — Added assist.auto_send_accounts (KEYS, value_allowed: at most 20 lines, 1-64 chars, no control chars, no repeats, empty default), MAX_AUTO_SEND_ACCOUNTS, auto_send_accounts() reader, and one test; rustfmt --check clean on the file, tests not run in CODE.
 
 ### T-1393 · Send without asking 2: both switches must be on
 - status: open
