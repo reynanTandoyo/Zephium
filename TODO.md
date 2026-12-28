@@ -25879,10 +25879,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1349-claude): done — Added mail_junk (Mark as junk, Change, mail_sort junk, undo yes), mail_not_junk (Not junk, Change, mail_sort not_junk, undo yes), mail_restore (Restore from Trash, Change, mail_sort restore, undo yes), mail_copy (Copy mail, Change, mail_sort copy, undo no, originals stay). Files: desktop/src/mail.rs, desktop/src/assist_tools/mail_org.rs. cargo check -p zephium-desktop --locked --tests passed with no warnings; cargo test not run (CODE). Expected in TEST: ai_coverage.rs every_tool_is_named_by_a_row_or_listed_in_extra lists the four new names until T-1417 (Copy to folder and Mark as junk rows are still By::Open T-1282). Token budget tests may grow by the four mail_sort actions; not measured.
 
 ### T-1350 · AI in Mail: create, rename and move folders, mark a folder as read
-- status: claimed
+- status: done
 - owner: phase-T-1350-claude
-- claimed: 2026-12-28T03:52+01:00
-- session: b548c9e3-7ea8-42a3-a210-4c69d25efa5f
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1282
 - why: Sorting needs new folders.
@@ -25897,11 +25895,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: The AI makes a folder in a test account, renames it and marks it as read.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: b2cfdd8f996df315d411f8fc3f41d3c64bc69725
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-27, reynan-claude): From T-1319: mail_move looks the folder up in the saved folder list (ask_folders). After create, rename and move, refresh the saved list before the tool answers, so that the next mail_move finds the new folder. Test: create, then resolve_folder finds it.
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1350-claude): verify deferred
+- note (2026-12-28, phase-T-1350-claude): done — Tools (name | card title | class | row | undo): mail_folder_create | Create folder | Change | mail_manage create_folder | undo no; mail_folder_rename | Rename folder | Change | mail_manage rename_folder | undo no; mail_folder_mark_read | Mark folder as read | Change | mail_manage mark_folder_read | undo no. Named mail_folder_mark_read, not mail_folder_read, per coordinator decision (the reading-tool test would take mail_folder_read as a reading tool). mail_folders is missing in adapters() in desktop/src/assist_tools/contract_tests.rs, left alone per coordinator; T-1417 adds it, until then every_row_and_every_tool_fit_together fails. Code: mail_ask_folders.rs holds ask_create_folder, ask_rename_folder and ask_mark_folder_read, with ask_permit (a local copy of ask_tools::permit, since ask_tools needs work-product); the three commands keep gate() and call them; mod ask_folders is pub(crate) in mail.rs. Files: the three listed files only. Not run: no compile or test in CODE; the verify runs in TEST. Mark folder read is one engine call, so Stop cannot interrupt it and it has no undo.
 
 ### T-1351 · AI in Mail: delete a folder, always with a question
 - status: open
@@ -26527,7 +26529,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Sorting tabs by topic is what people ask for.
 - summary: Create, name, end and close groups; put tabs in and take them out.
 - depends: T-1373
-- files: desktop/src/assist_tools/tabs.rs
+- files: desktop/src/assist_tools/tabs.rs,desktop/src/page_assist.rs,desktop/src/assist_tools/browser.rs
 - read: docs/fork-ai-tools.md,crates/zephium-app/src/api.rs,desktop/src/tab_groups.rs
 - steps:
   1. tab_group_create {tabs (1 to 50), name (1 to 60 characters)}, tab_group_rename {group, name}, tab_group_end {group}, tab_group_move {tabs, group or null}: Command::Space(SpaceCommand::Group(..)) as in tab_groups.rs, one MoveTab per tab.
@@ -26654,8 +26656,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1378-claude): done — New tools (name | card title | class | row group and action | undo): bookmarks_list | List bookmarks | ReadPrivate | saved_find bookmarks_list | undo no bookmark_folder_create | Create a bookmark folder | Change | saved_change bookmark_folder | undo no bookmark_rename | Rename a bookmark or folder | Change | saved_change rename_bookmark | undo no bookmark_move | Move bookmarks | Change | saved_change move_bookmarks | undo no bookmark_folder_delete | Delete a bookmark folder | Destructive | browser_delete bookmark_folder | undo no Files: saved.rs (tools, rows, tests) and data.rs (bookmark_line made pub(super); DataTools::bookmark_request delegates to saved::bookmark_request; added with todo set). Not run in CODE; rustfmt --check passes on both files. Expected lib-test failures until the closing task: contract_tests always_asks (bookmark_folder_delete not in ALWAYS_ASKS) and ai_coverage every_tool_is_named_by_a_row (five new names). Token budget tests not measured.
 
 ### T-1379 · AI in the browser: reading list
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1379-claude
+- claimed: 2026-12-28T04:09+01:00
+- session: 5612c267-1dac-4186-8ad0-02b39003c402
 - priority: P1 · difficulty: 1 · type: feature · area: browser
 - milestone: T-1288
 - why: It is in the approved list as rare.
