@@ -27414,8 +27414,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit a1b7572e16f95f25d6664bfa5a9952c69c9ca2a6
 
 ### T-1293 · AI in the rest of the app: settings, views, focus timer and web search
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: ai-apps
 - milestone: T-1279
 - goal: Asked to make the text larger, to open the calendar on Friday and to start a focus timer, the AI does it. Asked to change its own permissions, it says it cannot.
@@ -27423,8 +27423,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI can change only a small part of the settings and cannot open Mail, Calendar, a settings page or a panel.
 - depends: T-1281,T-1292
 - accept: Asked to make the text larger, to open the calendar on Friday and to start a focus timer, the AI does it. Asked to change its own permissions, it says it cannot.
+- commit: 92f08880f
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1389, T-1390, T-1391
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1389 · AI in the app: open a view, a settings page or a panel
 - status: done
@@ -27995,10 +27998,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1417 · New AI tools: names, texts in 13 languages, coverage list and always-ask list in one go
-- status: claimed
+- status: done
 - owner: phase-T-1417-claude
-- claimed: 2026-12-28T06:58+01:00
-- session: 21a365ba-e7fb-492b-bfa5-a27e73125002
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1293
 - why: Every task of the cycle adds tools, and all would edit the same four files.
@@ -28014,6 +28015,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Do not raise a size limit of the tool list. When it is too long, shorten descriptions of properties and say which.
 - accept: Every tool has a name in all 13 languages, and the coverage list has no open row whose tool exists.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 92f08880f110ff72e5ac731bf72dc7dd93bfa2b8
+- by: Reynan Henry Tandoyo
 - final: It has to compare the notes, the code and four lists.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: adapters() in contract_tests.rs needs a block for every adapter file that got tools in this cycle (calendar_files, calendar_more, mail_folders, spaces and the others), with its pure check; every_row_and_every_tool_fit_together shows what is missing. Also check ask_starts_within_its_token_budget: count the sizes by hand (bytes of name, description and schema divided by 4) and, when over 3,900, first shorten texts, then make whole groups on demand that a normal chat seldom needs. Never raise the limits.
@@ -28022,6 +28025,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): The browser connection seems to have 13 tools by a count of the source, the limit is 12 (CONNECTION_TOOLS). Count with contract_tests and put single tools into a group with actions; do not raise the limit. Also shorten the texts of act and browse_type (T-1384 made them longer) and app_open (its description repeats the list of views in the enum).
 - note (2026-12-28, reynan-claude): mail_cancel_scheduled is Destructive (mail_delete cancel_scheduled) after T-1357 and belongs in ALWAYS_ASKS.
 - note (2026-12-28, reynan-claude): Orchestrator: you start before T-1419 and T-1420 on purpose; they add no new tool names. T-1420 makes bookmark_remove a Change with undo: leave it out of ALWAYS_ASKS already now and put it into UNDOABLE; the code follows. The sizes of the tool lists are NOT your job any more (point 5 of the steps and the notes on 3,900 tokens, 2,500 tokens and 12 tools): the orchestrator does that after you. New names since the last notes: mail_saved_searches_add, mail_saved_searches_remove, mail_check_new, mail_send_later, mail_cancel_scheduled, mail_attach, mail_attachments, mail_attachment_read, mail_attachment_save, mail_rules and mail_rule_add, _change, _delete, mail_contacts, mail_contact_save, mail_contact_remove, mail_search_server, app_open, focus_timer, page_reader, page_translate, page_screenshot. Find the full list by comparing the names in the specs with tool-names.ts, not from this note.
+- note (2026-12-28, phase-T-1417-claude): verify deferred
+- note (2026-12-28, phase-T-1417-claude): done — Card names for 100 tools in 13 languages; ai_coverage rows now name the real tools (commands list already current); contract_tests: all adapter specs in grouped_specs, ALWAYS_ASKS and UNDOABLE updated, mail_rules and reading_list_* name exceptions. Not run in CODE: tests. Expected in TEST until T-1420: bookmark_remove fails the UNDOABLE/always-ask tests (still Destructive). Tool list size limits not touched (orchestrator). Pure-check refusal test covers only adapters with a visible check; 16 families keep it private in files outside this task, and their schemas are not in the schema test.
 
 ### T-1418 · AI in Calendar: holidays are a look, and a calendar file from a mail needs the Mail right
 - status: done
