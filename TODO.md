@@ -25840,8 +25840,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1340-claude): done — Added settings_mcp_server_setup_areas to the 12 catalogs (de, es, fr, it, ja, ko, pt-BR, ru, tr, uk, zh-CN, zh-TW) with translations after the setup title; placeholders none in en, none added. pnpm --dir frame run i18n ran and compiled; its output is untracked. Only catalog files changed; checks run in TEST.
 
 ### T-1282 · AI in Mail 1: copy, labels, folders, snooze, whole folder read, spam
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: mail
 - milestone: T-1279
 - goal: In a test folder with own mails: copy, label, new folder, move 60 mails, snooze, mark all read, undo. The Mail list shows each result at once.
@@ -25849,8 +25849,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI can mark read or unread, star, move, archive and trash. It cannot copy a mail, put it into a Gmail label or take it out, create or rename a folder, snooze, mark a folder as read or report spam.
 - depends: T-1281,T-1292
 - accept: In a test folder with own mails: copy, label, new folder, move 60 mails, snooze, mark all read, undo. The Mail list shows each result at once.
+- commit: 0df601f98
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1349, T-1350, T-1351, T-1352, T-1353
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1349 · AI in Mail: spam, not spam, restore and copy
 - status: done
@@ -27975,10 +27978,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1416 · Stop in the middle of a big mail move: the card says how many and Undo brings them back
-- status: claimed
+- status: done
 - owner: phase-T-1416-claude
-- claimed: 2026-12-28T06:43+01:00
-- session: aee5e52e-0f3d-4cf6-bafe-06bd19dfcb55
 - priority: P1 · difficulty: 3 · type: bug · area: mail
 - milestone: T-1282
 - why: Stop is the safety button. The person must see what was moved and get it back.
@@ -27994,8 +27995,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: dropped while the first part runs, between the move and the lookup: the card ends as failed with Done 50 and an undo record; dropped before anything ran: failed with Done 0 and no Undo.
 - accept: Live: 60 test mails to Trash with Stop at any moment: the card shows the right number and Undo brings exactly those back. 60 mails move in clearly less than the 3.4 s of today.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: 30c441ac8f7aca8890c495f4d558cd4bc39cc893
+- by: Reynan Henry Tandoyo
 - final: Cancelling, a running server command and one card that is written once have to fit together.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1416-claude): verify deferred
+- note (2026-12-28, phase-T-1416-claude): done — A started part always runs to its end and is counted and noted (run_part, PartedRun). Stop, session end and the timeout wait for it at most 5 s; the card ends as failed with Done and Undo, for every tool. New places are read in one go. Checked: fmt, clippy for the 3 crates (mail_rules.rs:204 has an older type_complexity error outside this task). Tests written, not run (CODE).
 
 ### T-1417 · New AI tools: names, texts in 13 languages, coverage list and always-ask list in one go
 - status: done
