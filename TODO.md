@@ -28701,8 +28701,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Live check passed on the build of 958adcf8: moved date goes with its series, a single event stays; the changes named only by id were read (by_id single=2).
 
 ### T-1439 · Test page: an ordinary link that opens a new tab
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1439-claude
+- claimed: 2026-12-28T20:16+01:00
+- session: 691c12bd-5509-4f6d-8b73-7ef5de4ed20b
 - priority: P2 · difficulty: 1 · type: test · area: ai-apps
 - milestone: T-1444
 - why: DEC-144: clicking and opening links is normal use. The probe T-1383 tried only a script pop-up (window.open), not an ordinary link with target=_blank.
@@ -28773,8 +28775,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1449 · Closed panel 3: the interface knows whether the AI works, waits or is done
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1449-claude
+- claimed: 2026-12-28T20:14+01:00
+- session: 64496fc9-d596-45e5-9bc5-dbab6542e09a
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1440
 - why: With the panel closed the person cannot see what the AI does.
@@ -28811,6 +28815,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfAsk.component.test.ts
 - final: The worker has to find where listeners start and match the look; 13 languages.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): For the live check: the dot is an element with the attribute data-ask="running" | "waiting" | "done" inside the trigger button (.shelf .case) and inside the Ask Zephium row; no dot means no such element.
 
 ### T-1441 · Ask Zephium: remember what tools found earlier in the same chat
 - status: open
@@ -28827,8 +28832,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): split into T-1451, T-1452
 
 ### T-1451 · Memory 1: a bounded list of what the AI looked up in a chat
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1451-claude
+- claimed: 2026-12-28T20:14+01:00
+- session: d788809b-f9eb-43c6-b36e-c0fe842972da
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1441
 - why: The AI looks up accounts and folders again at every message.
@@ -28870,8 +28877,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1442 · AI mail folders: show total and unread, so a read folder does not look empty
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1442-claude
+- claimed: 2026-12-28T20:15+01:00
+- session: 25e2dd62-c233-4d23-a887-d468cb81f5a7
 - priority: P1 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1444
 - why: reynan, 2026-12-28: Ask Zephium said the mail folders are all empty (0), although they hold mail. The AI may act on that, for example suggest deleting a folder.
@@ -28906,8 +28915,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): split into T-1445, T-1446
 
 ### T-1445 · Long answers 1: one answer holds 200 parts, and only Rust keeps the limit
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1445-claude
+- claimed: 2026-12-28T20:14+01:00
+- session: 706856e8-0ec7-40ad-9537-c28d3fe344d7
 - priority: P0 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1443
 - why: The 25th part of an answer is dropped, so an approval card can get lost.
