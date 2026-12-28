@@ -28716,6 +28716,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The page shows part 10 and the link opens ai-next.html in a new tab.
 - verify: node -e "const s=require('fs').readFileSync('scripts/fork/live/pages/ai-elements.html','utf8');process.exit(s.includes('ai-next.html')&&require('fs').existsSync('scripts/fork/live/pages/ai-next.html')?0:1)"
 - attempts: 1
+- verified: 2026-12-28
 - commit: d9b5b73f5f7ac45e79ed917c96cca6f5112bc30b
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -28816,8 +28817,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1449-claude): done — askStatus module (domain/ai/ask-status.svelte.ts) with node tests, exported from domain/ai; shared-session comments corrected for T-1440. Tests not run in CODE; they run in TEST via phase run test.
 
 ### T-1450 · Closed panel 4: a small mark on the tools button shows it
-- status: done
-- owner: phase-T-1450-claude
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1440
 - why: With the panel closed the person must see that the AI works, waits for a yes or is done.
@@ -28832,13 +28833,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. New component test file ToolShelfAsk.component.test.ts: the three states, gone when open, the size of the button is the same with and without the dot.
 - accept: The dot shows the three states on both places and changes no layout.
 - verify: pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfAsk.component.test.ts
+- attempts: 1
 - commit: eeeb33e9629864dbc86b8a90e4ea451beccf1ee8
-- by: Reynan Henry Tandoyo
 - final: The worker has to find where listeners start and match the look; 13 languages.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): For the live check: the dot is an element with the attribute data-ask="running" | "waiting" | "done" inside the trigger button (.shelf .case) and inside the Ask Zephium row; no dot means no such element.
 - note (2026-12-28, phase-T-1450-claude): verify deferred
 - note (2026-12-28, phase-T-1450-claude): done — Dot on the tools button and Ask Zephium row (data-ask), askStatus started in BrowserApp, ask2_tab_done in 13 languages, new ToolShelfAsk component test. Tests not run in CODE.
+- note (2026-12-28, phase): stuck — verify failed after done: Tests  1 failed | 1 passed (2) | Start at  21:42:54 | Duration  3.61s (transform 0ms, setup 6ms, import 2.67s, tests 35ms, environment 0ms)
 
 ### T-1441 · Ask Zephium: remember what tools found earlier in the same chat
 - status: done
