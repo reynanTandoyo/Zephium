@@ -27699,6 +27699,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): stuck — verify failed after done: Compiling zephium-app v0.1.0 (C:\Project\Zephium\crates\zephium-app) | Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition)
 - note (2026-12-28, phase): done — verify passed again after give-back
 
+### T-1416 · Stop in the middle of a big mail move: the card says how many and Undo brings them back
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: mail
+- milestone: T-1282
+- why: Stop is the safety button. The person must see what was moved and get it back.
+- summary: A part counts as done as soon as the server has moved it, and the new places are found later.
+- files: crates/zephium-mail/src/engine.rs,crates/zephium-work-composition/src/page_assist/app_run.rs,crates/zephium-work-composition/src/page_assist/undo.rs,crates/zephium-work-composition/src/page_assist/tests.rs,desktop/src/mail.rs,desktop/src/assist_tools/mail_org.rs,desktop/src/assist_v2.rs,desktop/src/mcp_server/handler.rs,desktop/src/mcp_server/undo.rs,desktop/src/mcp_server/tools/mail.rs
+- problem: Live check 2026-12-28: Ask Zephium moves 60 mails to Trash, Stop right after the first part. 50 mails are in Trash, but the card stays on running, has no Done row and no Undo. The same after a wait of 1.1 s. The timeout of an outside app has the same gap.
+- fix: move_noting in mail.rs moves 50 mails and then looks up every mail by its Message-ID, about 57 ms each. in_parts counts the part and notes the change only after that. Stop falls into this window nearly always, so done is 0 and the Drop guard Stopped in app_run.rs leaves the card alone.
+- steps:
+  1. A part that has started always runs to its end and notes what it changed, also when the call is dropped (own task that holds the shared done and changed values). Stop and the timeout only prevent the next part.
+  2. Find the new places of a part in one go instead of one search per mail: read UID and Message-ID of the messages in the target folder that are newer than its highest UID before the move, then match them. One search per mail stays only as the way out when that finds too few.
+  3. Stopped: when a mail call is dropped, wait for the running part (at most a few seconds, outside of drop), then write the card once: state failed, Done with the real number (also 0), Undo when something moved. No card stays on running after Stop, for any tool.
+  4. The outside timeout answer waits for the running part in the same way and names the real number.
+  5. Tests: dropped while the first part runs, between the move and the lookup: the card ends as failed with Done 50 and an undo record; dropped before anything ran: failed with Done 0 and no Undo.
+- accept: Live: 60 test mails to Trash with Stop at any moment: the card shows the right number and Undo brings exactly those back. 60 mails move in clearly less than the 3.4 s of today.
+- verify: cargo test -p zephium-work-composition --lib --locked
+- final: Cancelling, a running server command and one card that is written once have to fit together.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
