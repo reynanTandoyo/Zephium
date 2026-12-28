@@ -423,17 +423,22 @@ async fn delete_created(
     true
 }
 
-/// Runs bookmark requests off the async runtime.
+/// Runs bookmark requests off the async runtime, then has an open panel read again.
 async fn bookmarks(
+    app: &AppHandle,
     profile: ProfileId,
     work: impl FnOnce(&mut dyn FnMut(BookmarkRequest) -> BookmarkReply) -> bool + Send + 'static,
 ) -> bool {
     let Some(store) = crate::page_assist::store() else {
         return false;
     };
-    tokio::task::spawn_blocking(move || work(&mut |request| store.bookmarks(profile, request)))
-        .await
-        .unwrap_or(false)
+    let done =
+        tokio::task::spawn_blocking(move || work(&mut |request| store.bookmarks(profile, request)))
+            .await
+            .unwrap_or(false);
+    // A failed step may still have written something.
+    crate::announce_saved(app, "bookmarks");
+    done
 }
 
 /// Runs `op`. `true` when everything was put back; tabs that are gone since are
@@ -475,14 +480,14 @@ pub(super) async fn apply(app: &AppHandle, profile: ProfileId, op: &UndoOp) -> b
                 parent: *parent,
                 index: *index,
             };
-            bookmarks(profile, move |ask| {
+            bookmarks(app, profile, move |ask| {
                 crate::assist_v2::restore_bookmark(ask, &removed)
             })
             .await
         }
         UndoOp::BookmarkRename { id, title } => {
             let (id, title) = (*id, title.clone());
-            bookmarks(profile, move |ask| {
+            bookmarks(app, profile, move |ask| {
                 matches!(
                     ask(BookmarkRequest::Rename { id, title }),
                     BookmarkReply::Done
@@ -492,7 +497,7 @@ pub(super) async fn apply(app: &AppHandle, profile: ProfileId, op: &UndoOp) -> b
         }
         UndoOp::BookmarkMove { moved } => {
             let moved = moved.clone();
-            bookmarks(profile, move |ask| {
+            bookmarks(app, profile, move |ask| {
                 crate::assist_v2::move_bookmarks_back(ask, &moved)
             })
             .await

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { commands } from "$shared/ipc/bindings";
+import { emitNativeEvent } from "$shared/testing/native-events";
 import ReadingListPanel from "../components/ReadingListPanel.svelte";
 
 describe("ReadingListPanel", () => {
@@ -56,5 +57,28 @@ describe("ReadingListPanel", () => {
     const removeBtn = screen.getByRole("button", { name: /remove/i }).first();
     await removeBtn.click();
     expect(listSpy).toHaveBeenCalledWith("1", { kind: "remove", id: "1" });
+  });
+
+  it("reads the open list again when the AI changed it", async () => {
+    const item = (id: string, title: string) => ({
+      id,
+      url: `https://example.com/${id}`,
+      title,
+      added_at: String(Date.now()),
+      read_at: null,
+      icon: null,
+    });
+    const list = vi
+      .spyOn(commands, "readingListCall")
+      .mockResolvedValue({ kind: "list", items: [item("1", "First")] });
+    const screen = await render(ReadingListPanel, { profile: "1" });
+    await expect.element(screen.getByText("First", { exact: true })).toBeVisible();
+
+    list.mockResolvedValue({ kind: "list", items: [item("2", "Second"), item("1", "First")] });
+    const before = list.mock.calls.length;
+    emitNativeEvent("savedChanged", { list: "bookmarks" });
+    expect(list).toHaveBeenCalledTimes(before);
+    emitNativeEvent("savedChanged", { list: "reading_list" });
+    await expect.element(screen.getByText("Second", { exact: true })).toBeVisible();
   });
 });

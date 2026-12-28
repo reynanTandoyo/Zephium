@@ -62,6 +62,11 @@ export type MailListsChanged = {
   list: "searches" | "rules" | "contacts";
 };
 
+/** A saved list the AI or an Undo wrote: its name only. */
+export type SavedChanged = {
+  list: "bookmarks" | "reading_list";
+};
+
 type PayloadEvent<T> = { payload: T };
 type Listener<T> = (event: PayloadEvent<T>) => void;
 type PresentationTab = { tab: TabChanged; active: string | null };
@@ -118,6 +123,7 @@ export const nativeEventNames = {
   mailCompose: "zephium:mail-compose",
   mailShowInbox: "zephium:mail-show-inbox",
   mailListsChanged: "zephium:mail-lists-changed",
+  savedChanged: "zephium:saved-changed",
   mcpServerChanged: "zephium:mcp-server-changed",
   mcpServerApprovals: "zephium:mcp-server-approvals",
   mcpServerAgentTabs: "zephium:mcp-server-agent-tabs",
@@ -195,6 +201,7 @@ export const events = {
   mailCompose: scopedEvent<MailComposeRequested>(nativeEventNames.mailCompose),
   mailShowInbox: scopedEvent<MailShowInbox>(nativeEventNames.mailShowInbox),
   mailListsChanged: scopedEvent<MailListsChanged>(nativeEventNames.mailListsChanged),
+  savedChanged: scopedEvent<SavedChanged>(nativeEventNames.savedChanged),
   mcpServerChanged: scopedEvent<McpServerChanged>(nativeEventNames.mcpServerChanged),
   mcpServerApprovals: scopedEvent<McpServerApprovals>(nativeEventNames.mcpServerApprovals),
   mcpServerAgentTabs: scopedEvent<McpServerAgentTabs>(nativeEventNames.mcpServerAgentTabs),

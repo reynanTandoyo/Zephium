@@ -581,6 +581,9 @@ impl AppTools for DataTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
+            if matches!(request.name.as_str(), BOOKMARK_ADD | BOOKMARK_REMOVE) {
+                crate::announce_saved(&self.app, "bookmarks");
+            }
             Ok(ToolOutput { content, undo })
         })
     }

@@ -1886,6 +1886,21 @@ pub(crate) fn announce_mail_list(app: &tauri::AppHandle, list: &'static str) {
     );
 }
 
+// Fork (T-1288): the AI or an Undo changed bookmarks or the reading list, so an
+// open panel reads its list again.
+#[cfg(feature = "work-product")]
+const EVENT_SAVED_CHANGED: &str = "zephium:saved-changed";
+
+/// Tells the frame which saved list was written: the list's name and nothing else.
+#[cfg(feature = "work-product")]
+pub(crate) fn announce_saved(app: &tauri::AppHandle, list: &'static str) {
+    #[derive(Clone, Serialize)]
+    struct SavedChanged {
+        list: &'static str,
+    }
+    emit_to_privileged(app, MAIN_LABEL, EVENT_SAVED_CHANGED, &SavedChanged { list });
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, Event)]
 struct LayoutChanged(zephium_ipc::LayoutState);
 

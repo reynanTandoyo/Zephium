@@ -7,6 +7,8 @@
   } from "@hugeicons/core-free-icons";
   import { favicons } from "$domain/favicons";
   import { commands, type ReadingListItemView } from "$shared/ipc/bindings";
+  import { followEvent } from "$shared/ipc/follow-event";
+  import { events } from "$shared/ipc/native-events";
   import Button from "$shared/ui/Button";
   import EmptyState from "$shared/ui/EmptyState";
   import FavIcon from "$shared/ui/FavIcon";
@@ -20,6 +22,17 @@
 
   $effect(() => {
     void readingList.refresh(profile);
+  });
+
+  // The AI changed the list while the panel is open.
+  $effect(() => {
+    const owner = profile;
+    return followEvent(
+      () => events.savedChanged,
+      ({ list }) => {
+        if (list === "reading_list") void readingList.refresh(owner);
+      },
+    );
   });
 
   const filtered = $derived.by(() => {

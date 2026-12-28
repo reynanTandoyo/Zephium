@@ -5,6 +5,7 @@ import "$styles/global.css";
 import type { BookmarkCall, BookmarkResponse, BookmarkView } from "$shared/ipc/bindings";
 import * as compose from "../lib/compose.svelte";
 import * as reveal from "../lib/reveal.svelte";
+import { emitNativeEvent } from "$shared/testing/native-events";
 import BookmarksPanel from "../components/BookmarksPanel.svelte";
 
 const view = (id: string, title: string, url: string | null, children = 0): BookmarkView => ({
@@ -70,6 +71,24 @@ test("browses folders, opens links, and renames in place", async () => {
   await vi.waitFor(() =>
     expect(native.call).toHaveBeenCalledWith("p", { kind: "rename", id: "4", title: "Essay" }),
   );
+});
+
+test("an open panel shows what the AI changed", async () => {
+  let added = false;
+  native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => {
+    const reply = answer(call);
+    if (!added || reply.kind !== "listing") return reply;
+    return {
+      ...reply,
+      items: [...reply.items, { ...reading[0]!, id: "99", title: "From the AI" }],
+    };
+  });
+  const screen = await render(BookmarksPanel, { profile: "p", query: "" });
+  await vi.waitFor(() => expect(native.call).toHaveBeenCalled());
+  await expect.element(screen.getByText("From the AI")).not.toBeInTheDocument();
+  added = true;
+  emitNativeEvent("savedChanged", { list: "bookmarks" });
+  await expect.element(screen.getByText("From the AI")).toBeVisible();
 });
 
 test("a folder with contents asks in its row before it goes", async () => {

@@ -113,6 +113,12 @@ export class BookmarksSession {
       : this.read({ kind: "list", folder: this.folder });
   }
 
+  /** The list was written elsewhere, by the AI or an Undo: read the view again. */
+  async reload() {
+    if (this.loading) this.refreshPending = true;
+    else await this.refresh();
+  }
+
   /** A write either applies and the view is read again, or reports why not. */
   private async write(call: BookmarkCall): Promise<string | null | false> {
     const response = await this.call(call);
@@ -121,8 +127,7 @@ export class BookmarksSession {
       return false;
     }
     // A pending navigation still owns the next view; refresh its destination.
-    if (this.loading) this.refreshPending = true;
-    else await this.refresh();
+    await this.reload();
     return response.kind === "saved" ? response.id : null;
   }
 

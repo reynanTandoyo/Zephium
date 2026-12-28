@@ -1,6 +1,7 @@
 import { commands } from "$shared/ipc/bindings";
 import type { MailRuleActionV1, MailRuleFieldV1, MailRuleV1 } from "$shared/ipc/bindings";
 import { events, type MailListsChanged } from "$shared/ipc/native-events";
+import { followEvent } from "$shared/ipc/follow-event";
 import { callMail, READ_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
 import { mergeList, originsOf } from "./merge-list";
 
@@ -35,24 +36,12 @@ export function ruleProblem(
 
 /** Runs `run` each time the AI wrote that Mail list; returns how to stop. */
 export function onMailList(list: MailListsChanged["list"], run: () => void): () => void {
-  let stop: (() => void) | null = null;
-  let done = false;
-  void Promise.resolve()
-    .then(() =>
-      events.mailListsChanged.listen((event) => {
-        if (event.payload.list === list) run();
-      }),
-    )
-    .then((unlisten) => {
-      if (done) unlisten();
-      else stop = unlisten;
-    })
-    // No window to listen on: the list is still read when it is loaded.
-    .catch(() => {});
-  return () => {
-    done = true;
-    stop?.();
-  };
+  return followEvent(
+    () => events.mailListsChanged,
+    (changed) => {
+      if (changed.list === list) run();
+    },
+  );
 }
 
 type RuleValue = Omit<RuleDraft, "key">;

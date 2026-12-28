@@ -927,6 +927,15 @@ impl AppTools for SavedTools {
                 }
                 _ => return Err(ToolRefusal::Invalid),
             };
+            match request.name.as_str() {
+                FOLDER_CREATE | RENAME | MOVE | FOLDER_DELETE => {
+                    crate::announce_saved(&self.app, "bookmarks");
+                }
+                READING_LIST_ADD | READING_LIST_READ | READING_LIST_REMOVE => {
+                    crate::announce_saved(&self.app, "reading_list");
+                }
+                _ => {}
+            }
             Ok(ToolOutput { content, undo })
         })
     }

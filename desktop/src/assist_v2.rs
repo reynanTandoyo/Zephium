@@ -210,7 +210,7 @@ fn folder_still_there(
         BookmarkReply::Entries(entries) if entries.iter().any(|e| e.id == id && e.url.is_none())
     );
     if !there {
-        eprintln!("undo: a bookmark folder is gone, using the top folder");
+        crate::write_diagnostic(format_args!("bookmarks: undo folder=gone place=top"));
     }
     there.then_some(id)
 }
@@ -307,44 +307,50 @@ mod undo {
         }
     }
 
+    impl Executor {
+        /// Runs bookmark requests, then has an open panel read its list again.
+        fn bookmarks(
+            &self,
+            work: impl FnOnce(&mut dyn FnMut(BookmarkRequest) -> BookmarkReply) -> bool,
+        ) -> bool {
+            let Some(store) = crate::page_assist::store() else {
+                return false;
+            };
+            let done = work(&mut |request| store.bookmarks(self.profile, request));
+            // A failed step may still have written something.
+            crate::announce_saved(&self.app, "bookmarks");
+            done
+        }
+    }
+
     impl UndoExecutor for Executor {
         fn restore_setting(&self, key: &str, previous: Option<&str>) -> bool {
             previous.is_some_and(|value| crate::apply_preference(&self.app, key, value))
         }
 
         fn delete_bookmark(&self, id: &str) -> bool {
-            let (Some(store), Ok(id)) = (crate::page_assist::store(), id.parse()) else {
+            let Ok(id) = id.parse() else {
                 return false;
             };
-            matches!(
-                store.bookmarks(self.profile, BookmarkRequest::Remove { id }),
-                BookmarkReply::Done
-            )
+            self.bookmarks(|ask| matches!(ask(BookmarkRequest::Remove { id }), BookmarkReply::Done))
         }
 
         fn restore_bookmark(&self, removed: &RemovedBookmark) -> bool {
-            let Some(store) = crate::page_assist::store() else {
-                return false;
-            };
-            super::restore_bookmark(|request| store.bookmarks(self.profile, request), removed)
+            self.bookmarks(|ask| super::restore_bookmark(ask, removed))
         }
 
         fn rename_bookmark(&self, id: i64, title: &str) -> bool {
-            let Some(store) = crate::page_assist::store() else {
-                return false;
-            };
             let title = title.to_owned();
-            matches!(
-                store.bookmarks(self.profile, BookmarkRequest::Rename { id, title }),
-                BookmarkReply::Done
-            )
+            self.bookmarks(|ask| {
+                matches!(
+                    ask(BookmarkRequest::Rename { id, title }),
+                    BookmarkReply::Done
+                )
+            })
         }
 
         fn move_bookmarks_back(&self, moved: &[BookmarkPlace]) -> bool {
-            let Some(store) = crate::page_assist::store() else {
-                return false;
-            };
-            super::move_bookmarks_back(|request| store.bookmarks(self.profile, request), moved)
+            self.bookmarks(|ask| super::move_bookmarks_back(ask, moved))
         }
 
         /// To the trash, from where the person can still take it back.

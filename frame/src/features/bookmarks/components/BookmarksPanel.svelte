@@ -15,6 +15,8 @@
   } from "@hugeicons/core-free-icons";
   import type { BookmarkView } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
+  import { followEvent } from "$shared/ipc/follow-event";
+  import { events } from "$shared/ipc/native-events";
   import { favicons } from "$domain/favicons";
   import { keymap } from "$domain/keymap";
   import { uiCommands } from "$domain/ui-commands";
@@ -184,6 +186,16 @@
       if (wanted) void session.reveal(wanted);
     });
   });
+
+  // The AI or an Undo changed the bookmarks while the panel is open.
+  $effect(() =>
+    followEvent(
+      () => events.savedChanged,
+      ({ list }) => {
+        if (list === "bookmarks") void session.reload();
+      },
+    ),
+  );
 
   // What the header's Add menu asked for.
   $effect(() => {
