@@ -25906,8 +25906,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1350-claude): done — Tools (name | card title | class | row | undo): mail_folder_create | Create folder | Change | mail_manage create_folder | undo no; mail_folder_rename | Rename folder | Change | mail_manage rename_folder | undo no; mail_folder_mark_read | Mark folder as read | Change | mail_manage mark_folder_read | undo no. Named mail_folder_mark_read, not mail_folder_read, per coordinator decision (the reading-tool test would take mail_folder_read as a reading tool). mail_folders is missing in adapters() in desktop/src/assist_tools/contract_tests.rs, left alone per coordinator; T-1417 adds it, until then every_row_and_every_tool_fit_together fails. Code: mail_ask_folders.rs holds ask_create_folder, ask_rename_folder and ask_mark_folder_read, with ask_permit (a local copy of ask_tools::permit, since ask_tools needs work-product); the three commands keep gate() and call them; mod ask_folders is pub(crate) in mail.rs. Files: the three listed files only. Not run: no compile or test in CODE; the verify runs in TEST. Mark folder read is one engine call, so Stop cannot interrupt it and it has no undo.
 
 ### T-1351 · AI in Mail: delete a folder, always with a question
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1351-claude
+- claimed: 2026-12-28T04:12+01:00
+- session: 0cb6105e-4e58-4b0e-824b-d41d7831cab3
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1282
 - why: Deleting a folder takes its mails with it.
@@ -26386,10 +26388,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, reynan-claude): split into T-1369, T-1370, T-1371, T-1372
 
 ### T-1369 · AI in Calendar: events with guests
-- status: claimed
+- status: done
 - owner: phase-T-1369-claude
-- claimed: 2026-12-28T03:56+01:00
-- session: 9ff8423e-9a5c-409b-bfc2-a8c136989b76
 - priority: P1 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1286
 - why: Meetings have guests; the AI refuses them all.
@@ -26405,10 +26405,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The rules for every inner tool in the document apply.
 - accept: An invitation between own addresses goes out after one yes and arrives.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 4b69f709d4ce021cfa7502bb52c475c8a58bbad4
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
 - note (2026-12-28, reynan-claude): Orchestrator, for every new AI tool (state after cycle 2): (1) its name goes into frame/src/features/assist/lib/tool-names.ts and as ask_tool_<name> into all 13 catalogs of frame/messages; (2) its row in desktop/src/ai_coverage.rs changes from By::Open to By::Tool; (3) a Destructive or Outward tool is added to ALWAYS_ASKS in desktop/src/assist_tools/contract_tests.rs; (4) outside true in its ROW is enough for outside AI apps, catalog.rs needs no change; (5) preview.items is the number of things it changes, work on many mails goes through in_parts or noted_parts so that Stop and Undo work; (6) keep descriptions short, the size test allows 3,900 tokens at the start of a chat and 2,500 per connection.
 - note (2026-12-28, reynan-claude): Orchestrator, this replaces point 1 to 3 of the note on new AI tools: do NOT edit frame/src/features/assist/lib/tool-names.ts, frame/messages for ask_tool_ names, desktop/src/ai_coverage.rs or ALWAYS_ASKS and UNDOABLE in contract_tests.rs. All tasks would clash there. Write in your done note one line per new tool instead: name | short English card title | class | row group and action | undo yes or no. One closing task enters them all.
+- note (2026-12-28, phase-T-1369-claude): verify deferred
+- note (2026-12-28, phase-T-1369-claude): done — calendar_invite | Invite guests to a meeting | Outward | calendar_invite create | undo no. calendar_change_meeting | Change a meeting with guests | Outward | calendar_invite change | undo no. Closing task: add both to ALWAYS_ASKS, tool-names, catalogs, ai_coverage. mail_send.rs: address_list made pub(super). online is refused for CalDAV. Compiles (land check); tests not run yet.
 
 ### T-1370 · AI in Calendar: cancel a meeting with a note
 - status: open
