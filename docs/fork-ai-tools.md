@@ -102,25 +102,65 @@ No request opens one mail (a mail notification only shows the inboxes), so the A
 
 Tried on 2026-12-28 in the installed app with `scripts/fork/live/pages/ai-elements.html`,
 through `zephium-browser` (`browse_*`) and through Ask Zephium. Both use the same engine
-steps, so the results are the same.
+steps, so the results are the same. Keys, date fields, waiting, files and sliders were added
+after that (T-1384, T-1385, T-1386, T-1421) and still need a try in the installed app.
 
 | Part | Ask Zephium | Outside app | What is missing |
 | --- | --- | --- | --- |
 | 1 Date field | yes | yes | - |
 | 2 Own calendar | yes | yes | - |
 | 3 File upload | the person picks | the person picks | the field and the chosen file names are read; the AI cannot open the window, a click is refused (T-1386) |
-| 4 Slider | no | no | not in the page text: `Role` (`page_assist/port.rs`) has no slider; keys for it |
-| 5 Drag and drop | no | no | the card is readable as a button; `SemanticActionKind` has no drag |
-| 6 Menu on hover | no | no | the entries are hidden until the pointer is there; no hover |
-| 7 Embedded frame | no | no | the text of a frame is not read (`SemanticFrameJoin` names one frame) |
-| 8 Content after 3 s | yes | yes | works when the caller reads again; no way to wait |
-| 9 Pop-up | no | no | the link is clicked, the new window cannot be read or used |
+| 4 Slider | yes | yes | - |
+| 5 Drag and drop | no | no | left out, see below |
+| 6 Menu on hover | no | no | left out, see below; a menu that page script opens already opens on a click |
+| 7 Embedded frame | no | no | the text of a frame is not read (`SemanticFrameJoin` names one frame); a later task |
+| 8 Content after 3 s | yes | yes | - |
+| 9 Pop-up | no | no | the link is clicked, the new window cannot be read or used; a later task |
 
-- The engine can press keys (`SemanticActionKind::Press` with `SemanticPressKey`: Enter,
-  Escape, Space, Tab, arrows), but `Verb` in `crates/zephium-page-assist/src/actions.rs` has
-  no key step. A slider needs only that and a readable role.
-- Mouse events go through `Input.dispatchMouseEvent`
-  (`crates/zephium-engine/src/platform/agent_semantic_cdp_protocol.rs`), which hover and
-  drag need too.
+How the parts that work are used:
+
+- **Keys**: `press` in Ask, `key` in `browse_type`: Enter, Escape, arrows, Home, End, Page up
+  and Page down. Enter is always the submit step.
+- **Date, time and number fields**: `set` in Ask, `text` in `browse_type`: `2027-01-15`,
+  `09:30` or a number.
+- **Slider**: the same, with a number. The browser's own slider (`input type=range`) takes only
+  a number it stores unchanged: inside its min and max and on one of its steps. Any other
+  number is refused before the page sees an event. It is a fill step, so it has the checks of
+  one. A slider that a page scripts itself has no such value; it takes keys.
+- **Waiting**: `wait_text` and `wait_seconds` in a read, at most 15 seconds.
+
+### Why there is no hover and no drag (T-1421)
+
+Tried on 2026-12-28 with the same test page in a headless Chromium 156, outside Zephium:
+
+| Way | Menu on hover | Drag and drop |
+| --- | --- | --- |
+| Events sent by the page script | stays closed: CSS `:hover` follows only the real pointer | not tried |
+| Real mouse events (`Input.dispatchMouseEvent`) | opens, and the entries can be read | works with press, move and release |
+
+Real mouse events would do both, but the reader of a person's tab must not send any.
+`xtask/src/page_reader_boundary.rs` holds that rule: the reader has no native input, and a
+person's step is one of five kinds (click, fill, select, press, scroll). Real input counts as
+the person's own: a real press lets a page do what it may do only after a click by a person,
+such as opening windows. The page the person is looking at would also see the pointer jump.
+Only Work sends real mouse events, in its own pages. Events of the page script are no way
+around it: `docs/agentic-browsing.md` forbids them as a stand-in for native input.
+
+What a later task needs, if reynan decides to change that rule:
+
+1. Hover first. It needs one move onto an element that was read, and no press. The rule, the
+   list of kinds (`semantic_person.rs`), the mouse grammar (`agent_semantic_cdp_protocol.rs`)
+   and `browse_reader.rs` change together.
+2. Drag needs a press too. In a visible window Windows may start its own drag, which follows
+   the person's real pointer; that was not tried. Chromium can hold it back
+   (`Input.setInterceptDrags` with `Input.dispatchDragEvent`, which also worked on the test
+   page), but these are two more commands in the closed list.
+
+### Limits
+
+- The page script has a fixed size limit (`MAX_SEMANTIC_RUNTIME_SOURCE_BYTES`, 216 KiB) and
+  is nearly full. Shorten repeated code before adding to it; do not raise the limit.
+- After a change of the script run `node scripts/compact-semantic-runtime.mjs` and update the
+  digest in `semantic_runtime.rs`.
 - Under full processor load `browse_read` can miss its 10 second limit and answers
   "unavailable"; a second try works.
