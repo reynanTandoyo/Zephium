@@ -2,8 +2,8 @@
 //! `calendar_update` and `calendar_delete`, through the calendar module's own
 //! service functions. A new event has no attendees (there is no such argument,
 //! and an unknown key is refused), so no invitation leaves this computer; it may
-//! repeat (`calendar_series`). An event that repeats or has guests is never edited or
-//! deleted here. Answering an invitation (`calendar_respond`) is not offered:
+//! repeat (`calendar_series`). A repeating event is edited or deleted only with a
+//! `scope` of one date or all; one with guests never (the invitation tools). Answering an invitation (`calendar_respond`) is not offered:
 //! the module's answer path only builds the REPLY for the Mail side to send and
 //! needs the invitation message, which a stored event does not keep; see the
 //! note on T-586.
@@ -26,7 +26,10 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
-use super::calendar_series::{first_dates, parse_repeat, repeat_schema, repeat_words};
+use super::calendar_series::{
+    date_count, first_dates, has_guests, merge_parts, occurrence_on, parse_repeat, repeat_schema,
+    repeat_words, repeats, shifted_rule, shifted_start,
+};
 use super::common::{feature_gate, one_line, private_now, spec};
 
 const CREATE: &str = "calendar_create";
@@ -290,8 +293,198 @@ fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> CalendarEventDraf
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Scope {
+    One,
+    All,
+}
+
+/// Which dates of a repeating event a call is about.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Asked {
+    scope: Option<Scope>,
+    date: Option<Date>,
+}
+
+fn parse_asked(args: &Value) -> Result<Asked, ToolRefusal> {
+    let scope = match args.get("scope") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(match value.as_str() {
+            Some("one") => Scope::One,
+            Some("all") => Scope::All,
+            _ => return Err(ToolRefusal::Argument("scope")),
+        }),
+    };
+    let date = match args.get("date") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_str()
+                .and_then(parse_day)
+                .ok_or(ToolRefusal::Argument("date"))?,
+        ),
+    };
+    Ok(Asked { scope, date })
+}
+
+/// What an update or a deletion works on.
+#[derive(Debug)]
+enum Target {
+    /// An event that does not repeat.
+    Single(Event),
+    /// One date of a series.
+    One {
+        recurrence_id: String,
+        date: Date,
+        event: Event,
+    },
+    /// The series; `shown` is the occurrence new times are meant for.
+    All { master: Event, shown: Option<Event> },
+}
+
+impl Target {
+    fn summary(&self) -> &str {
+        match self {
+            Self::Single(event) | Self::One { event, .. } => &event.summary,
+            Self::All { master, .. } => &master.summary,
+        }
+    }
+}
+
+/// The target among the stored `parts` of a uid. `moves` is true when the call
+/// gives new times, which for a series need the date they are meant for.
+fn target_of(
+    parts: Vec<Event>,
+    asked: Asked,
+    moves: bool,
+    viewer: &TimeZone,
+) -> Result<Target, ToolRefusal> {
+    let mut parts = merge_parts(parts);
+    if parts.is_empty() {
+        return Err(ToolRefusal::NotFound);
+    }
+    if has_guests(&parts) {
+        return Err(ToolRefusal::Invalid);
+    }
+    if !repeats(&parts) {
+        if asked.scope == Some(Scope::One) {
+            return Err(ToolRefusal::Argument("scope"));
+        }
+        if asked.date.is_some() {
+            return Err(ToolRefusal::Argument("date"));
+        }
+        return parts.pop().map(Target::Single).ok_or(ToolRefusal::NotFound);
+    }
+    match asked.scope {
+        None => Err(ToolRefusal::Argument("scope")),
+        Some(Scope::One) => {
+            let date = asked.date.ok_or(ToolRefusal::Argument("date"))?;
+            let (recurrence_id, event) = occurrence_on(&parts, date, viewer)?;
+            Ok(Target::One {
+                recurrence_id,
+                date,
+                event,
+            })
+        }
+        Some(Scope::All) => {
+            if asked.date.is_some() != moves {
+                return Err(ToolRefusal::Argument("date"));
+            }
+            let shown = match asked.date {
+                Some(date) => Some(occurrence_on(&parts, date, viewer)?.1),
+                None => None,
+            };
+            match parts.pop() {
+                Some(master) if master.is_recurring() && master.recurrence_id.is_none() => {
+                    Ok(Target::All { master, shown })
+                }
+                _ => Err(ToolRefusal::Invalid),
+            }
+        }
+    }
+}
+
+/// The draft an update writes: of the event, of the one date, or of the series.
+fn target_draft(
+    target: &Target,
+    update: &UpdateArgs,
+    viewer: &TimeZone,
+) -> Result<CalendarEventDraftV1, ToolRefusal> {
+    match target {
+        Target::Single(event) | Target::One { event, .. } => updated_draft(event, update, viewer),
+        Target::All { master, shown } => series_draft(master, shown.as_ref(), update, viewer),
+    }
+}
+
+/// The wall clock time of a draft text, without the `Z` of an instant.
+fn draft_wall(text: &str) -> Option<DateTime> {
+    text.trim_end_matches('Z').parse().ok()
+}
+
+fn series_draft(
+    master: &Event,
+    shown: Option<&Event>,
+    update: &UpdateArgs,
+    viewer: &TimeZone,
+) -> Result<CalendarEventDraftV1, ToolRefusal> {
+    let mut draft = draft_of_event(master)?;
+    // Without the rule the series would become a single event.
+    draft.rrule.clone_from(&master.rrule);
+    if let Some(title) = &update.title {
+        draft.summary.clone_from(title);
+    }
+    if let Some(location) = &update.location {
+        draft.location.clone_from(location);
+    }
+    if let Some(notes) = &update.notes {
+        draft.description.clone_from(notes);
+    }
+    let Some(shown) = shown else {
+        return Ok(draft);
+    };
+    // Moving the start would drop the extra dates of the series.
+    if !master.rdates.is_empty() {
+        return Err(ToolRefusal::Invalid);
+    }
+    let moved = updated_draft(shown, update, viewer)?;
+    let (new_start, new_end) = draft_wall(&moved.start)
+        .zip(draft_wall(&moved.end))
+        .ok_or(ToolRefusal::Invalid)?;
+    let start = shifted_start(master.start.local, shown.start.local, new_start)
+        .ok_or(ToolRefusal::Invalid)?;
+    let end = start
+        .checked_add(new_end - new_start)
+        .map_err(|_| ToolRefusal::Invalid)?;
+    let write = |dt: DateTime, like: &EventTime| {
+        // The draft's own times are already anchored: UTC stays UTC.
+        match like.kind {
+            TimeKind::Utc => Some(dt.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()),
+            _ => moved_text(dt, like, viewer),
+        }
+    };
+    draft.start = write(start, &master.start).ok_or(ToolRefusal::Invalid)?;
+    draft.end = write(end, &master.end).ok_or(ToolRefusal::Invalid)?;
+    if let Some(rule) = &master.rrule {
+        draft.rrule = Some(
+            shifted_rule(rule, master.start.local.date(), start.date())
+                .ok_or(ToolRefusal::Invalid)?,
+        );
+    }
+    Ok(draft)
+}
+
+/// The "Dates" row of a card.
+fn dates_text(target: &Target) -> Option<String> {
+    match target {
+        Target::Single(_) => None,
+        Target::One { date, .. } => Some(format!("1 date: {date}")),
+        Target::All { master, .. } => Some(format!("The series, {}", date_count(master))),
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct UpdateArgs {
+    asked: Asked,
     uid: String,
     calendar: String,
     title: Option<String>,
@@ -317,7 +510,7 @@ fn parse_update(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
     if !only_keys(
         args,
         &[
-            "uid", "calendar", "title", "start", "end", "location", "notes",
+            "uid", "calendar", "title", "start", "end", "location", "notes", "scope", "date",
         ],
     ) {
         return Err(ToolRefusal::Invalid);
@@ -346,6 +539,7 @@ fn parse_update(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
         }
     };
     let update = UpdateArgs {
+        asked: parse_asked(args)?,
         uid,
         calendar,
         title,
@@ -366,7 +560,7 @@ fn parse_update(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
 }
 
 pub(super) fn parse_delete(args: &Value) -> Result<(String, String), ToolRefusal> {
-    if !only_keys(args, &["uid", "calendar"]) {
+    if !only_keys(args, &["uid", "calendar", "scope", "date"]) {
         return Err(ToolRefusal::Invalid);
     }
     parse_target(args)
@@ -393,7 +587,7 @@ fn change_names(update: &UpdateArgs) -> String {
     names.join(", ")
 }
 
-/// This module edits and deletes only a single event without guests.
+/// A draft is made only of a single event without guests.
 fn plain_event(event: &Event) -> Result<(), ToolRefusal> {
     if event.is_recurring() || event.recurrence_id.is_some() || !event.overrides.is_empty() {
         return Err(ToolRefusal::Invalid);
@@ -527,7 +721,16 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         "uid": {"type": "string", "maxLength": MAX_UID, "description": "An event uid from calendar_list."},
         "calendar": {"type": "string", "maxLength": MAX_ID, "description": "The calendar id from calendar_list."}
     });
-    let mut update = target.as_object().cloned().unwrap_or_default();
+    let mut target = target.as_object().cloned().unwrap_or_default();
+    target.insert(
+        "scope".into(),
+        json!({"type": "string", "enum": ["one", "all"], "description": "Required for a repeating event: one date, or the whole series."}),
+    );
+    target.insert(
+        "date".into(),
+        json!({"type": "string", "maxLength": 10, "description": "YYYY-MM-DD of the occurrence, as calendar_list shows it. Needed for one, and for new times of all."}),
+    );
+    let mut update = target.clone();
     update.insert(
         "title".into(),
         json!({"type": "string", "maxLength": MAX_TITLE}),
@@ -563,7 +766,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             UPDATE,
-            "Change one event without guests that does not repeat. Use the uid and calendar from calendar_list.",
+            "Change one event without guests. Use the uid and calendar from calendar_list. A repeating event needs scope; with all, start and end are the new times of the occurrence on date and the series moves with it.",
             Value::Object(update),
             &["uid", "calendar"],
             Source::Calendar,
@@ -571,8 +774,8 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             DELETE,
-            "Delete one event without guests that does not repeat. This cannot be undone.",
-            target,
+            "Delete one event without guests. A repeating event needs scope. This cannot be undone.",
+            Value::Object(target),
             &["uid", "calendar"],
             Source::Calendar,
             Risk::Destructive,
@@ -645,7 +848,9 @@ pub(super) fn check(tool: &str, args: &Value, zone: &TimeZone) -> Result<(), Too
     match tool {
         CREATE => parse_create(args, zone).map(|_| ()),
         UPDATE => parse_update(args).map(|_| ()),
-        DELETE => parse_delete(args).map(|_| ()),
+        DELETE => parse_delete(args)
+            .and_then(|_| parse_asked(args))
+            .map(|_| ()),
         RESPOND => parse_respond(args).map(|_| ()),
         _ => Err(ToolRefusal::Invalid),
     }
@@ -753,18 +958,18 @@ impl CalendarWriteTools {
         }
     }
 
-    /// The stored event `uid` of `calendar`, or `NotFound`.
-    fn stored(
+    /// The stored parts of `uid` in `calendar`.
+    fn parts(
         service: &zephium_calendar::service::CalendarService,
         calendar: &str,
         uid: &str,
-    ) -> Result<Event, ToolRefusal> {
+    ) -> Vec<Event> {
         service
             .find_by_uid(uid)
             .into_iter()
-            .find(|item| item.calendar_id == calendar)
+            .filter(|item| item.calendar_id == calendar)
             .map(|item| item.event)
-            .ok_or(ToolRefusal::NotFound)
+            .collect()
     }
 
     fn preview_of(
@@ -803,25 +1008,41 @@ impl CalendarWriteTools {
             UPDATE => {
                 let update = parse_update(args)?;
                 let calendar = Self::calendar_for(&service, Some(&update.calendar))?;
-                let event = Self::stored(&service, &calendar.id, &update.uid)?;
-                updated_draft(&event, &update, zone)?;
+                let moves = update.start.is_some() || update.end.is_some();
+                let parts = Self::parts(&service, &calendar.id, &update.uid);
+                let target = target_of(parts, update.asked, moves, zone)?;
+                target_draft(&target, &update, zone)?;
                 preview.label = "Change a calendar event".to_owned();
                 preview.rows = vec![
-                    ("Title".to_owned(), one_line(&event.summary, 100)),
+                    ("Title".to_owned(), one_line(target.summary(), 100)),
                     ("Calendar".to_owned(), one_line(&calendar.name, 100)),
                     ("Changes".to_owned(), change_names(&update)),
                 ];
+                if let Some(dates) = dates_text(&target) {
+                    preview.rows.push(("Dates".to_owned(), dates));
+                }
+                if let Target::All { master, .. } = &target {
+                    if moves && !(master.exdates.is_empty() && master.overrides.is_empty()) {
+                        preview.rows.push((
+                            "Also".to_owned(),
+                            "Earlier changes to single dates are dropped".to_owned(),
+                        ));
+                    }
+                }
             }
             DELETE => {
                 let (uid, id) = parse_delete(args)?;
                 let calendar = Self::calendar_for(&service, Some(&id))?;
-                let event = Self::stored(&service, &calendar.id, &uid)?;
-                plain_event(&event)?;
+                let parts = Self::parts(&service, &calendar.id, &uid);
+                let target = target_of(parts, parse_asked(args)?, false, zone)?;
                 preview.label = "Delete a calendar event".to_owned();
                 preview.rows = vec![
-                    ("Event".to_owned(), one_line(&event.summary, 100)),
+                    ("Event".to_owned(), one_line(target.summary(), 100)),
                     ("Calendar".to_owned(), one_line(&calendar.name, 100)),
                 ];
+                if let Some(dates) = dates_text(&target) {
+                    preview.rows.push(("Dates".to_owned(), dates));
+                }
             }
             RESPOND => {
                 let respond = parse_respond(args)?;
@@ -958,23 +1179,39 @@ impl AppTools for CalendarWriteTools {
                 UPDATE => {
                     let update = parse_update(&request.args)?;
                     let calendar = Self::calendar_for(&service, Some(&update.calendar))?;
-                    let event = Self::stored(&service, &calendar.id, &update.uid)?;
-                    let draft = updated_draft(&event, &update, &zone)?;
-                    service
-                        .update_event(&calendar.id, &update.uid, &draft)
-                        .await
-                        .map_err(|error| write_failed(&service, "update", &calendar, error))?;
+                    let moves = update.start.is_some() || update.end.is_some();
+                    let parts = Self::parts(&service, &calendar.id, &update.uid);
+                    let target = target_of(parts, update.asked, moves, &zone)?;
+                    let draft = target_draft(&target, &update, &zone)?;
+                    match &target {
+                        Target::One { recurrence_id, .. } => {
+                            service
+                                .update_occurrence(&calendar.id, &update.uid, recurrence_id, &draft)
+                                .await
+                        }
+                        _ => {
+                            service
+                                .update_event(&calendar.id, &update.uid, &draft)
+                                .await
+                        }
+                    }
+                    .map_err(|error| write_failed(&service, "update", &calendar, error))?;
                     "Event changed.".to_owned()
                 }
                 DELETE => {
                     let (uid, id) = parse_delete(&request.args)?;
                     let calendar = Self::calendar_for(&service, Some(&id))?;
-                    let event = Self::stored(&service, &calendar.id, &uid)?;
-                    plain_event(&event)?;
-                    service
-                        .delete_event(&calendar.id, &uid)
-                        .await
-                        .map_err(|error| write_failed(&service, "delete", &calendar, error))?;
+                    let parts = Self::parts(&service, &calendar.id, &uid);
+                    let asked = parse_asked(&request.args)?;
+                    match target_of(parts, asked, false, &zone)? {
+                        Target::One { recurrence_id, .. } => {
+                            service
+                                .delete_occurrence(&calendar.id, &uid, &recurrence_id)
+                                .await
+                        }
+                        _ => service.delete_event(&calendar.id, &uid).await,
+                    }
+                    .map_err(|error| write_failed(&service, "delete", &calendar, error))?;
                     "Event deleted.".to_owned()
                 }
                 RESPOND => {
@@ -1367,6 +1604,55 @@ mod tests {
             updated_draft(&guests, &update, &utc()).err(),
             Some(ToolRefusal::Invalid)
         );
+    }
+
+    #[test]
+    fn a_repeating_event_needs_a_scope_and_one_needs_its_date() {
+        let mut series = event();
+        series.rrule = Some("FREQ=WEEKLY;BYDAY=TU".to_owned());
+        let asked = |args: Value| parse_asked(&args).unwrap();
+        let of = |args: Value| target_of(vec![series.clone()], asked(args), false, &berlin());
+        assert_eq!(of(json!({})).err(), Some(ToolRefusal::Argument("scope")));
+        assert_eq!(
+            of(json!({"scope": "one"})).err(),
+            Some(ToolRefusal::Argument("date"))
+        );
+        assert!(matches!(
+            of(json!({"scope": "one", "date": "2026-12-15"})),
+            Ok(Target::One { .. })
+        ));
+        assert!(matches!(
+            of(json!({"scope": "all"})),
+            Ok(Target::All { .. })
+        ));
+        assert_eq!(
+            parse_asked(&json!({"scope": "later"})),
+            Err(ToolRefusal::Argument("scope"))
+        );
+        assert_eq!(
+            target_of(
+                vec![event()],
+                asked(json!({"scope": "one"})),
+                false,
+                &berlin()
+            )
+            .err(),
+            Some(ToolRefusal::Argument("scope"))
+        );
+    }
+
+    #[test]
+    fn moving_the_series_keeps_the_rule_and_the_first_date() {
+        let mut series = event();
+        series.rrule = Some("FREQ=WEEKLY;BYDAY=TU".to_owned());
+        let update = parse_update(&json!({"uid": "u", "calendar": "c", "scope": "all", "date": "2026-12-15", "start": "2026-12-16T14:00"})).unwrap();
+        let target = target_of(vec![series], update.asked, true, &berlin()).unwrap();
+        let draft = target_draft(&target, &update, &berlin()).unwrap();
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-09T14:00:00", "2026-12-09T15:30:00")
+        );
+        assert_eq!(draft.rrule.as_deref(), Some("FREQ=WEEKLY;BYDAY=WE"));
     }
 
     #[test]

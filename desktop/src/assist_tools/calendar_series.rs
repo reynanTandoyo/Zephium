@@ -1,11 +1,17 @@
 //! Repeating events (`docs/fork-ai-tools.md`). No tool of its own yet: every
 //! name is refused. The repeat rule of `calendar_create` is read here: it offers
-//! no more than the window for events does.
+//! no more than the window for events does. So are the date and the series that
+//! `calendar_update` and `calendar_delete` work on; the app has no "this and
+//! later", so neither does the AI.
 
 use serde_json::{json, Value};
-use zephium_calendar::api::{apply_draft, CalendarEventDraftV1, CalendarRecurrenceV1};
-use zephium_calendar::jiff::civil::Date;
-use zephium_calendar::jiff::{SignedDuration, Timestamp};
+use zephium_calendar::api::{
+    apply_draft, occurrence_wire, CalendarEventDraftV1, CalendarRecurrenceV1,
+};
+use zephium_calendar::jiff::civil::{Date, DateTime};
+use zephium_calendar::jiff::tz::TimeZone;
+use zephium_calendar::jiff::{SignedDuration, Span, Timestamp};
+use zephium_calendar::model::{Event, EventTime, TimeKind};
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
     only_keys, AppTools, ToolOutput, ToolPreview, ToolRefusal, ToolRequest, ToolSpec,
@@ -201,6 +207,151 @@ pub(super) fn first_dates(draft: &CalendarEventDraftV1) -> Result<String, ToolRe
     Ok(days.join(", "))
 }
 
+/// The stored parts of one uid in one calendar. A provider may keep each
+/// changed date of a series as its own event; those join the series.
+pub(super) fn merge_parts(mut parts: Vec<Event>) -> Vec<Event> {
+    let Some(home) = parts
+        .iter()
+        .position(|part| part.recurrence_id.is_none() && part.is_recurring())
+    else {
+        return parts;
+    };
+    let mut master = parts.swap_remove(home);
+    for part in parts {
+        let Some(id) = part.recurrence_id.as_ref() else {
+            continue;
+        };
+        let known = master.overrides.iter().any(|item| {
+            item.recurrence_id
+                .as_ref()
+                .is_some_and(|other| zephium_calendar::recur::same_time(other, id))
+        });
+        if !known {
+            master.overrides.push(part);
+        }
+    }
+    vec![master]
+}
+
+pub(super) fn repeats(parts: &[Event]) -> bool {
+    parts.len() > 1
+        || parts.iter().any(|part| {
+            part.is_recurring() || part.recurrence_id.is_some() || !part.overrides.is_empty()
+        })
+}
+
+pub(super) fn has_guests(parts: &[Event]) -> bool {
+    parts.iter().any(|part| {
+        !part.attendees.is_empty() || part.overrides.iter().any(|item| !item.attendees.is_empty())
+    })
+}
+
+/// The day `calendar_list` shows for a start time.
+fn shown_date(start: &EventTime, viewer: &TimeZone) -> Date {
+    match start.kind {
+        TimeKind::Date | TimeKind::Floating => start.local.date(),
+        _ => start.to_utc().to_zoned(viewer.clone()).date(),
+    }
+}
+
+/// The one occurrence on `date`: its `recurrence_id` and it as a lone event.
+/// No occurrence is `NotFound`; two on one day cannot be told apart.
+pub(super) fn occurrence_on(
+    parts: &[Event],
+    date: Date,
+    viewer: &TimeZone,
+) -> Result<(String, Event), ToolRefusal> {
+    let midnight = date
+        .to_zoned(TimeZone::UTC)
+        .map_err(|_| ToolRefusal::Argument("date"))?
+        .timestamp();
+    let from = midnight
+        .checked_sub(SignedDuration::from_hours(48))
+        .map_err(|_| ToolRefusal::Argument("date"))?;
+    let to = midnight
+        .checked_add(SignedDuration::from_hours(72))
+        .map_err(|_| ToolRefusal::Argument("date"))?;
+    let mut found = Vec::new();
+    for part in parts {
+        for occurrence in &zephium_calendar::recur::expand(part, from, to, 16).occurrences {
+            if shown_date(&occurrence.start, viewer) != date {
+                continue;
+            }
+            let id = occurrence_wire(occurrence, "", None, false, part)
+                .recurrence_id
+                .ok_or(ToolRefusal::Invalid)?;
+            let mut lone = occurrence.event.clone();
+            lone.start = occurrence.start.clone();
+            lone.end = occurrence.end.clone();
+            lone.rrule = None;
+            lone.rdates.clear();
+            lone.exdates.clear();
+            lone.overrides.clear();
+            lone.recurrence_id = None;
+            found.push((id, lone));
+        }
+    }
+    match found.len() {
+        0 => Err(ToolRefusal::NotFound),
+        1 => found.pop().ok_or(ToolRefusal::NotFound),
+        _ => Err(ToolRefusal::Invalid),
+    }
+}
+
+/// How many dates a series has, for the card.
+pub(super) fn date_count(master: &Event) -> String {
+    let endless = master
+        .rrule
+        .as_deref()
+        .is_some_and(|rule| !rule.contains("COUNT=") && !rule.contains("UNTIL="));
+    let Ok(from) = master
+        .start
+        .to_utc()
+        .checked_sub(SignedDuration::from_hours(48))
+    else {
+        return "every date".to_owned();
+    };
+    if endless {
+        return "every date, with no end".to_owned();
+    }
+    let found = zephium_calendar::recur::expand(master, from, Timestamp::MAX, usize::MAX);
+    match (found.truncated, found.occurrences.len()) {
+        (true, count) => format!("every date, more than {count}"),
+        (false, 1) => "1 date".to_owned(),
+        (false, count) => format!("all {count} dates"),
+    }
+}
+
+/// Where the series starts when one of its dates moves from `was` to `new`:
+/// as many days later, at the new time of day.
+pub(super) fn shifted_start(first: DateTime, was: DateTime, new: DateTime) -> Option<DateTime> {
+    let days = i64::from(was.date().until(new.date()).ok()?.get_days());
+    let date = first.date().checked_add(Span::new().days(days)).ok()?;
+    Some(date.to_datetime(new.time()))
+}
+
+/// The rule after the series start moved from `old` to `new`. A weekly rule on
+/// the old weekday follows; any other rule tied to a day refuses another day.
+pub(super) fn shifted_rule(rule: &str, old: Date, new: Date) -> Option<String> {
+    if old == new {
+        return Some(rule.to_owned());
+    }
+    let mut parts = Vec::new();
+    for part in rule.split(';') {
+        let (key, value) = part.split_once('=')?;
+        match key {
+            "BYDAY" if value == weekday_code(old) => {
+                parts.push(format!("BYDAY={}", weekday_code(new)));
+            }
+            "BYDAY" | "BYMONTHDAY" | "BYMONTH" | "BYSETPOS" | "BYYEARDAY" | "BYWEEKNO" => {
+                return None;
+            }
+            _ => parts.push(part.to_owned()),
+        }
+    }
+    Some(parts.join(";"))
+}
+
 pub(crate) struct CalendarSeriesTools {
     app: tauri::AppHandle,
 }
@@ -317,6 +468,53 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    fn weekly() -> Event {
+        let mut event = apply_draft(
+            "u",
+            &draft(parse_repeat(&json!({"every": "week", "count": 3}), start()).unwrap()),
+            None,
+        )
+        .unwrap();
+        event.recurrence_id = None;
+        event
+    }
+
+    #[test]
+    fn one_date_of_a_series_is_found_by_its_day() {
+        let parts = merge_parts(vec![weekly()]);
+        assert!(repeats(&parts) && !has_guests(&parts));
+        let zone = TimeZone::get("Europe/Berlin").unwrap();
+        let (id, lone) = occurrence_on(&parts, "2026-12-15".parse().unwrap(), &zone).unwrap();
+        assert_eq!(id, "2026-12-15T08:00:00Z");
+        assert!(!lone.is_recurring());
+        assert_eq!(lone.start.local.to_string(), "2026-12-15T09:00:00");
+        assert_eq!(
+            occurrence_on(&parts, "2026-12-16".parse().unwrap(), &zone).err(),
+            Some(ToolRefusal::NotFound)
+        );
+        assert_eq!(date_count(&parts[0]), "all 3 dates");
+    }
+
+    #[test]
+    fn a_moved_date_shifts_the_series_and_its_weekday() {
+        let at = |text: &str| text.parse::<DateTime>().unwrap();
+        assert_eq!(
+            shifted_start(
+                at("2026-12-08T09:00"),
+                at("2026-12-15T09:00"),
+                at("2026-12-16T11:00")
+            ),
+            Some(at("2026-12-09T11:00"))
+        );
+        let (tue, wed) = (start(), "2026-12-09".parse().unwrap());
+        assert_eq!(
+            shifted_rule("FREQ=WEEKLY;BYDAY=TU", tue, wed).as_deref(),
+            Some("FREQ=WEEKLY;BYDAY=WE")
+        );
+        assert_eq!(shifted_rule("FREQ=WEEKLY;BYDAY=TU,TH", tue, wed), None);
+        assert_eq!(shifted_rule("FREQ=MONTHLY;BYMONTHDAY=8", tue, wed), None);
     }
 
     #[test]
