@@ -362,6 +362,7 @@ Side panel
 Search of 2026-12-28 over the `onclick`, `onselect` and `onSelect` handlers in
 `frame/src`, traced to clipboard, speech and browser storage use; a handler was
 not followed one by one. Paths are under `frame/src`. Pure looking is not listed.
+The Copy buttons stay without a command (DEC-145).
 
 | File | Label | Why it matters |
 | --- | --- | --- |

@@ -1001,3 +1001,6 @@
 {"time":"2026-12-28T16:29:46+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"approve","id":"LES-031","event":"approved","detail":""}
 {"time":"2026-12-28T16:29:46+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"approve","id":"LES-032","event":"approved","detail":""}
 {"time":"2026-12-28T16:29:46+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"approve","id":"LES-033","event":"approved","detail":""}
+{"time":"2026-12-28T19:22:47+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-144","event":"created","detail":"approved"}
+{"time":"2026-12-28T19:22:47+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"decide","id":"DEC-145","event":"created","detail":"approved"}
+{"time":"2026-12-28T19:23:04+01:00","name":"reynan-claude","person":"reynan","llm":true,"command":"set","id":"DEC-145","event":"changed","detail":"section Reason"}

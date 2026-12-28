@@ -116,9 +116,9 @@ after that (T-1384, T-1385, T-1386, T-1421) and still need a try in the installe
 | 4 Slider | yes | yes | - |
 | 5 Drag and drop | no | no | left out, see below |
 | 6 Menu on hover | no | no | left out, see below; a menu that page script opens already opens on a click |
-| 7 Embedded frame | no | no | the text of a frame is not read (`SemanticFrameJoin` names one frame); a later task |
+| 7 Embedded frame | no | no | the text of a frame is not read (`SemanticFrameJoin` names one frame); left out on purpose (DEC-144) |
 | 8 Content after 3 s | yes | yes | - |
-| 9 Pop-up | no | no | the link is clicked, the new window cannot be read or used; a later task |
+| 9 Pop-up | no | no | the link is clicked, the new window cannot be read or used; left out on purpose (DEC-144) |
 
 How the parts that work are used:
 

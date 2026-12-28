@@ -27986,13 +27986,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase): done — verify passed again after give-back
 
 ### T-1403 · Copy to the clipboard has a command
-- status: open
+- status: dropped
 - owner: —
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - why: DEC-133: everything that can be clicked has a command.
 - summary: Copy Link and the other Copy buttons write the clipboard from the interface only; they should run a command (see docs/fork-ai-coverage.md, Clicks without a command).
 - accept: Every Copy button listed in docs/fork-ai-coverage.md runs a typed command.
 - note (2026-12-28, phase-T-1329-claude): added
+- note (2026-12-28, reynan-claude): dropped — reynan, 2026-12-28: dropped, it adds little (exception to DEC-133).
 
 ### T-1404 · Read aloud in the reader has a command
 - status: done
@@ -28376,7 +28377,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1423-claude): done — AI page_translate now emits zephium:page-translated when a pass ends Translated (also after the 20 s wait); Shell shows the translate bar via adoptTranslation. Tests added in translate-state.test.ts, not run yet (CODE).
 
 ### T-1424 · AI on web pages: read embedded frames and go on in a pop-up window
-- status: open
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 4 · type: feature · area: browser
 - why: Content in an embedded frame (cookie notices, forms of another provider) and in a pop-up window is invisible to the AI (probe T-1383, left out in T-1385).
@@ -28393,6 +28394,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-agentic --lib --locked && cargo test -p zephium-desktop --lib --locked
 - final: Security boundary between sites; cannot be cut into simple parts.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, reynan-claude): dropped — reynan, 2026-12-28: the AI needs only normal page use (read the page, click buttons, open links). No embedded frames, no pop-up windows.
 
 ### T-1425 · Mail: the commands of the window use the same functions as the AI tools
 - status: dropped
@@ -28697,6 +28699,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): done — every entry the changes send incomplete is read by its id; live check to repeat
 - note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 58c1df84439b03e00f46b0c79f3defe9d8970172
 - note (2026-12-28, reynan-claude): Live check passed on the build of 958adcf8: moved date goes with its series, a single event stays; the changes named only by id were read (by_id single=2).
+
+### T-1439 · Check: the AI goes on after a link that opens in a new tab
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: test · area: ai-apps
+- why: DEC-144: clicking and opening links is normal use. The probe T-1383 tried only a script pop-up (window.open), not an ordinary link with target=_blank.
+- summary: Tries an ordinary link that opens in a new tab, with Ask Zephium and with an outside AI app: does the tab open, and can the AI read it and go on there?
+- files: scripts/fork/live/pages/ai-elements.html,docs/fork-ai-tools.md
+- read: docs/fork-ai-tools.md,desktop/src/mcp_server/tools/browse_act.rs,desktop/src/page_assist.rs
+- steps:
+  1. Add a part 10 to the test page: an ordinary link with target=_blank to a second page with one button.
+  2. In the installed app click it through Ask Zephium and through browse_click; note if the tab opens and can be read.
+  3. Write the result into the table in docs/fork-ai-tools.md. If it does not work, add a fix task; do not fix it here.
+- accept: The table in docs/fork-ai-tools.md says for both connections whether a link that opens a new tab works.
+- note (2026-12-28, reynan-claude): added
 
 ## Done
 
