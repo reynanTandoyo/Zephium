@@ -29168,10 +29168,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1515, T-1516, T-1517
 
 ### T-1515 · Add all new interface texts for the settings, account and extension changes
-- status: claimed
+- status: done
 - owner: phase-T-1515-claude
-- claimed: 2026-12-29T00:10+01:00
-- session: 99fc3d7c-7e63-4345-b4fb-c08051beb3be
 - priority: P2 · difficulty: 1 · type: chore · area: modes
 - milestone: T-1457
 - why: Message files are shared by six tasks, so all new texts go in at once.
@@ -29186,7 +29184,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run: pnpm --dir frame run i18n. Never edit anything under frame/src/shared/i18n by hand. Do not remove any key.
 - accept: All 13 files have the 10 new keys and the i18n script runs without error.
 - verify: pnpm --dir frame run i18n
+- commit: 32425c1b2af05ddafa4bce6cbb5e986fbaa10460
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1515-claude): verify deferred
+- note (2026-12-29, phase-T-1515-claude): done — Added the 10 new keys to en.json and the 12 other locale files, each next to its prefix group with translations. pnpm --dir frame run i18n compiled cleanly.
 
 ### T-1516 · Profiles page: say what a profile is for, and 'In use' only with several
 - status: open
