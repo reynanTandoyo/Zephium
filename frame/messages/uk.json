@@ -5307,6 +5307,8 @@
   "native_show_qr_code": "Показати QR-код",
   "native_show_link_hints": "Show Link Hints",
   "native_reader_view": "Reader view",
+  "native_read_aloud_or_pause": "Читати вголос або призупинити",
+  "native_stop_reading": "Зупинити читання",
   "page_menu": "Сторінка",
   "native_translate_page": "Перекласти сторінку",
   "native_screenshot_more": "Screenshot…",

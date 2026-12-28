@@ -5307,6 +5307,8 @@
   "native_show_qr_code": "QR 코드 표시",
   "native_show_link_hints": "Show Link Hints",
   "native_reader_view": "Reader view",
+  "native_read_aloud_or_pause": "소리 내어 읽기 또는 일시 중지",
+  "native_stop_reading": "읽기 중지",
   "page_menu": "페이지",
   "native_translate_page": "페이지 번역",
   "native_screenshot_more": "Screenshot…",

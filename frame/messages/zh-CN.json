@@ -5307,6 +5307,8 @@
   "native_show_qr_code": "显示二维码",
   "native_show_link_hints": "Show Link Hints",
   "native_reader_view": "Reader view",
+  "native_read_aloud_or_pause": "朗读或暂停",
+  "native_stop_reading": "停止朗读",
   "page_menu": "页面",
   "native_translate_page": "翻译页面",
   "native_screenshot_more": "Screenshot…",

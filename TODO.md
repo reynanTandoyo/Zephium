@@ -28024,6 +28024,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Keep the chosen colours in a stored setting (work.note_hues, JSON: note id to colour name, at most 500 entries, the oldest go first) through the existing typed commands setting_get and setting_set (SETTING_KEYS and setting_value_allowed), instead of localStorage. Read it once when the notes are first shown and take over what localStorage holds, then remove that key. Only the six known names are accepted, also in the Rust check, with a bound on the length. While a save fails the colour stays for this session. The card must not move. Remove the Note colour row from Clicks without a command in docs/fork-ai-coverage.md (one line, allowed besides the files list).
 - accept: Tests: choosing a colour runs the settings command; a cleared localStorage keeps the colour; old choices are taken over once; an unknown colour is ignored.
 - verify: pnpm --dir frame exec vitest run src/features/work/tests/note-hue.test.ts
+- verified: 2026-12-28
 - commit: b64ea56b57c51f80b7520e839087c7f81ac099d7
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, phase-T-1329-claude): added

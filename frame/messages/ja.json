@@ -5307,6 +5307,8 @@
   "native_show_qr_code": "QRコードを表示",
   "native_show_link_hints": "Show Link Hints",
   "native_reader_view": "Reader view",
+  "native_read_aloud_or_pause": "読み上げまたは一時停止",
+  "native_stop_reading": "読み上げを停止",
   "page_menu": "ページ",
   "native_translate_page": "ページを翻訳",
   "native_screenshot_more": "Screenshot…",

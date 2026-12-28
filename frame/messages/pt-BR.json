@@ -5307,6 +5307,8 @@
   "native_show_qr_code": "Mostrar código QR",
   "native_show_link_hints": "Show Link Hints",
   "native_reader_view": "Reader view",
+  "native_read_aloud_or_pause": "Ler em voz alta ou pausar",
+  "native_stop_reading": "Parar a leitura",
   "page_menu": "Página",
   "native_translate_page": "Traduzir página",
   "native_screenshot_more": "Screenshot…",
