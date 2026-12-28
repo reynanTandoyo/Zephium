@@ -28696,6 +28696,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): verify deferred
 - note (2026-12-28, reynan-claude): done — every entry the changes send incomplete is read by its id; live check to repeat
 - note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 58c1df84439b03e00f46b0c79f3defe9d8970172
+- note (2026-12-28, reynan-claude): Live check passed on the build of 958adcf8: moved date goes with its series, a single event stays; the changes named only by id were read (by_id single=2).
 
 ## Done
 
