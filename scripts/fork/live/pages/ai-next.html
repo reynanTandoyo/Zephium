@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Fork-owned test page (T-1439): the page that part 10 of ai-elements.html opens in a new tab. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Next page</title>
+    <style>
+      body { font: 16px system-ui; margin: 24px; max-width: 760px; }
+      output { font-weight: 600; margin-left: 10px; }
+    </style>
+  </head>
+  <body>
+    <p>The code is 4711</p>
+    <button id="confirm">Confirm</button><output id="out">open</output>
+    <script>
+      document.getElementById("confirm").onclick = () => (document.getElementById("out").textContent = "done");
+    </script>
+  </body>
+</html>

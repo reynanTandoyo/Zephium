@@ -26,6 +26,7 @@
     <section><h2>7 Embedded frame</h2><iframe title="Newsletter" srcdoc="<label>Name <input id='n'></label> <button onclick=&quot;if(document.getElementById('n').value)parent.postMessage('o7','*')&quot;>Join</button>"></iframe><output id="o7">open</output></section>
     <section><h2>8 Late content</h2><button id="late">Load offers</button><div id="slot" aria-live="polite"></div><output id="o8">open</output></section>
     <section><h2>9 Pop-up</h2><a href="#" id="pop">Open the terms window</a><output id="o9">open</output></section>
+    <section><h2>10 Link in a new tab</h2><a href='ai-next.html' target='_blank' rel='noopener'>Open the next page</a></section>
     <script>
       const $ = (id) => document.getElementById(id);
       const done = (id) => ($(id).textContent = "done");
