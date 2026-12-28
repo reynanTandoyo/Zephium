@@ -27459,8 +27459,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1392-claude): done — Added assist.auto_send_accounts (KEYS, value_allowed: at most 20 lines, 1-64 chars, no control chars, no repeats, empty default), MAX_AUTO_SEND_ACCOUNTS, auto_send_accounts() reader, and one test; rustfmt --check clean on the file, tests not run in CODE.
 
 ### T-1393 · Send without asking 2: both switches must be on
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1393-claude
+- claimed: 2026-12-28T05:02+01:00
+- session: a4b2f0de-2885-435a-b23b-143f83b703e4
 - priority: P3 · difficulty: 2 · type: security · area: page_assist
 - milestone: T-1294
 - why: A mail goes out without a card only when the person allowed it for this account.

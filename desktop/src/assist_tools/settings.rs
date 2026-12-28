@@ -338,6 +338,7 @@ mod tests {
     fn security_ai_mail_permission_and_network_keys_are_refused_for_read_and_change() {
         for key in [
             "assist.auto_send_email",
+            "assist.auto_send_accounts",
             "assist.permission_mode",
             "assist.sandbox_python",
             "ai.enabled",
