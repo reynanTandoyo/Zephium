@@ -14,6 +14,8 @@ const PRESENCE_TIMEOUT: Duration = Duration::from_millis(5500);
 const SITE_LOADS_TIMEOUT: Duration = Duration::from_secs(2);
 #[path = "work_context_media.rs"]
 mod media;
+// Fork (T-1359): the AI reads PDF mail attachments with the same reader.
+pub use media::pdf_text;
 
 /// Answers, per host, whether the profile's own website data holds cookies
 /// for that host's site. Closed facts only; the composition root installs the

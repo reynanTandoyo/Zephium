@@ -6,6 +6,8 @@ use zephium_core::{
 
 const MAX_PDF_STREAM_BYTES: usize = 1024 * 1024;
 const MAX_PDF_TEXT_PAGES: usize = 64;
+/// Fork (T-1359): a mail attachment is read in parts, so more text is kept.
+const MAX_PDF_ATTACHMENT_TEXT_BYTES: usize = 256 * 1024;
 static EXTRACTION_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 pub(super) async fn disclose(asset: MediaAssetV1, bytes: Vec<u8>) -> String {
@@ -25,13 +27,28 @@ pub(super) async fn disclose(asset: MediaAssetV1, bytes: Vec<u8>) -> String {
     .unwrap_or(fallback)
 }
 
+/// Fork (T-1359): the text layer of PDF bytes, bounded like a Work file.
+/// `None` when it cannot be read or there is no text.
+pub async fn pdf_text(bytes: Vec<u8>) -> Option<String> {
+    let permit = EXTRACTION_SLOT.acquire().await.ok()?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        pdf(&bytes, MAX_PDF_ATTACHMENT_TEXT_BYTES)
+            .1
+            .filter(|text| !text.trim().is_empty())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 pub(super) fn metadata(asset: &MediaAssetV1) -> String {
     format!("{} ({}, {} bytes)", asset.name, asset.mime, asset.bytes)
 }
 
 pub(super) fn text(asset: &MediaAssetV1, bytes: &[u8]) -> String {
     let (pages, body) = match asset.kind {
-        MediaKind::Pdf => pdf(bytes),
+        MediaKind::Pdf => pdf(bytes, MAX_WORK_FILE_TEXT_BYTES),
         MediaKind::File => (
             Some(1),
             std::str::from_utf8(bytes)
@@ -60,7 +77,7 @@ pub(super) fn text(asset: &MediaAssetV1, bytes: &[u8]) -> String {
     .0
 }
 
-fn pdf(bytes: &[u8]) -> (Option<usize>, Option<String>) {
+fn pdf(bytes: &[u8], max_text: usize) -> (Option<usize>, Option<String>) {
     let started = std::time::Instant::now();
     let Ok(document) = lopdf::Document::load_mem_with_options(
         bytes,
@@ -85,14 +102,14 @@ fn pdf(bytes: &[u8]) -> (Option<usize>, Option<String>) {
         let Ok(body) = document.extract_text_with_limit(&[*page], MAX_PDF_STREAM_BYTES) else {
             return (Some(count), None);
         };
-        let remaining = MAX_WORK_FILE_TEXT_BYTES.saturating_sub(text.len());
+        let remaining = max_text.saturating_sub(text.len());
         text.push_str(&truncate(&body, remaining).0);
-        if text.len() >= MAX_WORK_FILE_TEXT_BYTES.saturating_sub(4) {
+        if text.len() >= max_text.saturating_sub(4) {
             break;
         }
         text.push('\n');
     }
-    if count > MAX_PDF_TEXT_PAGES && text.len() < MAX_WORK_FILE_TEXT_BYTES {
+    if count > MAX_PDF_TEXT_PAGES && text.len() < max_text {
         text.push_str("\n[Text extraction limited to the first 64 pages]");
     }
     (Some(count), Some(text))
