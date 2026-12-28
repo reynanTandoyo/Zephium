@@ -9,6 +9,7 @@
     Download01Icon,
     HourglassIcon,
     Link04Icon,
+    ViewOffSlashIcon,
   } from "@hugeicons/core-free-icons";
   import * as notices from "$session/notice.svelte";
   import Icon from "$shared/ui/Icon";
@@ -18,6 +19,7 @@
     download: Download01Icon,
     focus: HourglassIcon,
     data: Delete02Icon,
+    extension: ViewOffSlashIcon,
   };
   /** A glyph reads faster than a sentence, so it leaves sooner. */
   const LINGER = 1600;
