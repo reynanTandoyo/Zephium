@@ -2681,6 +2681,7 @@
   "settings_mcp_server_kind_other": "Інший застосунок",
   "settings_mcp_server_name": "Назва",
   "settings_mcp_server_setup_title": "Додати Zephium до {app}",
+  "settings_mcp_server_setup_areas": "Можна використовувати кілька областей одночасно: кожна має власне підключення. Область зі значенням «Вимк.» вибрати не можна.",
   "settings_mcp_server_setup_command": "Виконайте цю команду один раз:",
   "settings_mcp_server_setup_file": "Або додайте це до {place}:",
   "settings_mcp_server_setup_restart": "Потім перезапустіть {app}.",

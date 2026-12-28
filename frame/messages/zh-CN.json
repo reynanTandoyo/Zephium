@@ -2681,6 +2681,7 @@
   "settings_mcp_server_kind_other": "其他应用",
   "settings_mcp_server_name": "名称",
   "settings_mcp_server_setup_title": "将 Zephium 添加到 {app}",
+  "settings_mcp_server_setup_areas": "可以同时使用多个区域：每个区域各有自己的连接。处于“关闭”状态的区域无法选择。",
   "settings_mcp_server_setup_command": "运行一次此命令：",
   "settings_mcp_server_setup_file": "或将以下内容添加到 {place}：",
   "settings_mcp_server_setup_restart": "然后重新启动 {app}。",
