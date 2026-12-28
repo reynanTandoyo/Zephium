@@ -577,6 +577,9 @@ fn notes_text(text: &str) -> String {
 
 // -- the calendar module -----------------------------------------------------
 
+/// The events found, and the id and name of each calendar.
+type Found = (Vec<CalendarOccurrenceV1>, Vec<(String, String)>);
+
 impl CalendarMoreTools {
     /// The visible events that contain the words, as `calendar_list` lines. The
     /// calendar names are read off the async runtime.
@@ -584,8 +587,8 @@ impl CalendarMoreTools {
         let service =
             crate::calendar::ask_service(&self.app).map_err(|_| ToolRefusal::Unavailable)?;
         let now = Timestamp::now();
-        let (occurrences, names) = tokio::task::spawn_blocking(
-            move || -> Result<(Vec<CalendarOccurrenceV1>, Vec<(String, String)>), ToolRefusal> {
+        let (occurrences, names) =
+            tokio::task::spawn_blocking(move || -> Result<Found, ToolRefusal> {
                 let found = service
                     .search(&query, now)
                     .map_err(|_| ToolRefusal::Argument("query"))?;
@@ -595,10 +598,9 @@ impl CalendarMoreTools {
                     .map(|calendar| (calendar.id, calendar.name))
                     .collect();
                 Ok((found.occurrences, names))
-            },
-        )
-        .await
-        .map_err(|_| ToolRefusal::Unavailable)??;
+            })
+            .await
+            .map_err(|_| ToolRefusal::Unavailable)??;
         let zone = zephium_calendar::tz::viewer_zone();
         let lines: Vec<String> = occurrences
             .iter()

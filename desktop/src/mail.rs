@@ -5970,7 +5970,7 @@ pub(crate) async fn mail_create_folder(
     name: String,
 ) -> Reply<String> {
     // The gate's permit is released at once: the function takes its own.
-    gate(&caller, "mail_create_folder")?;
+    drop(gate(&caller, "mail_create_folder")?);
     let app = caller.app_handle().clone();
     ask_folders::ask_create_folder(&app, &account, parent.as_deref(), &name).await
 }
@@ -5987,7 +5987,7 @@ pub(crate) async fn mail_rename_folder(
     new_name: String,
 ) -> Reply<String> {
     // The gate's permit is released at once: the function takes its own.
-    gate(&caller, "mail_rename_folder")?;
+    drop(gate(&caller, "mail_rename_folder")?);
     let app = caller.app_handle().clone();
     ask_folders::ask_rename_folder(&app, &account, &path, new_parent.as_deref(), &new_name).await
 }
@@ -6059,7 +6059,7 @@ pub(crate) async fn mail_mark_folder_read(
     folder: String,
 ) -> Reply<u32> {
     // The gate's permit is released at once: the function takes its own.
-    gate(&caller, "mail_mark_folder_read")?;
+    drop(gate(&caller, "mail_mark_folder_read")?);
     let app = caller.app_handle().clone();
     ask_folders::ask_mark_folder_read(&app, &account, &folder).await
 }
