@@ -381,3 +381,19 @@ not followed one by one. Paths are under `frame/src`. Pure looking is not listed
 Counted as view only: reader font, size, width and theme (`session/reader.svelte.ts`),
 PDF zoom, rotate and light paper, and drawing, undo and redo on a screenshot that
 is not yet saved.
+
+## No command, on purpose
+
+These clicks get no command (T-1407 to T-1414). None of them changes stored data in a
+way the AI cannot reach already, and a private window must stay closed to it.
+
+| Click | Why there is no command |
+| --- | --- |
+| Mail: text formatting buttons | They change the text in an editor that is open; a draft by the AI brings its own text |
+| Mail: fold and expand folders | View only; the AI reads the folder list whole |
+| Calendar: day, week, month, year view | View only; `app_open` opens the calendar on any day |
+| Calendar: previous, next, today | The same: `app_open` with a day |
+| Calendar: fold the account list | View only |
+| Pages: click, type, choose, scroll | The page tools of Ask Zephium and of outside apps do this, with their own questions and limits; a plain command would go around them |
+| Screenshot: drawing tools | They work on a picture that is not saved yet, by hand |
+| Private window: anything | Nothing in a private window may be read or done by a model |
