@@ -343,7 +343,7 @@ fn card(edit: &Edit, account: &str, old: Option<&Rule>, new: Option<&Rule>) -> T
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let account = json!({"type": "string", "maxLength": MAX_ACCOUNT});
     let version = json!({"type": "string", "maxLength": MAX_VERSION});
-    let number = json!({"type": "integer", "minimum": 1});
+    let number = json!({"type": "integer", "minimum": 1, "maximum": 1_000});
     let field = json!({"type": "string", "enum": ["from", "to", "subject"]});
     let contains = json!({"type": "string", "maxLength": MAX_NEEDLE_BYTES});
     let action = json!({"type": "string", "enum": ["move", "mark_read", "flag"]});

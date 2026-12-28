@@ -593,7 +593,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             "draft": message,
             "from": {"type": "string", "enum": ["mail", "download", "pick"]},
             "ref": message,
-            "part": {"type": "integer", "minimum": 0},
+            "part": part,
             "download": {"type": "string", "maxLength": MAX_ID}
         }),
         &["draft", "from"],

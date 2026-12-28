@@ -529,7 +529,7 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
         "properties": {
             "account": account,
             "folder": {"type": "string", "maxLength": MAX_REF_FOLDER},
-            "uid": {"type": "integer", "minimum": 1}
+            "uid": {"type": "integer", "minimum": 1, "maximum": u32::MAX}
         },
         "required": ["account", "folder", "uid"],
         "additionalProperties": false

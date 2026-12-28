@@ -413,7 +413,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             "List the public holidays of a country (two-letter code); this year, or a year from last year to five years ahead.",
             json!({
                 "country": {"type": "string", "maxLength": 2},
-                "year": {"type": "integer"}
+                "year": {"type": "integer", "maximum": 9999}
             }),
             &["country"],
             Source::Calendar,

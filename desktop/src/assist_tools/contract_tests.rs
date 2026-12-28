@@ -224,20 +224,23 @@ fn every_tool_schema_is_closed_bounded_and_well_named() {
         adapters.iter().all(|adapter| !adapter.specs.is_empty()),
         "an adapter offers no tool"
     );
-    for adapter in &adapters {
-        for spec in &adapter.specs {
-            let name = spec.def.name.as_str();
-            assert!(
-                well_formed_name(name),
-                "{name}: a name must be 3 to 40 of a to z and underscore"
-            );
-            let length = spec.def.description.chars().count();
-            assert!(
-                (20..=400).contains(&length),
-                "{name}: the description is {length} characters, not 20 to 400"
-            );
-            check_schema(name, "schema", &spec.def.schema);
-        }
+    let own_checked = own_checked_specs();
+    let specs = adapters
+        .iter()
+        .flat_map(|adapter| &adapter.specs)
+        .chain(&own_checked);
+    for spec in specs {
+        let name = spec.def.name.as_str();
+        assert!(
+            well_formed_name(name),
+            "{name}: a name must be 3 to 40 of a to z and underscore"
+        );
+        let length = spec.def.description.chars().count();
+        assert!(
+            (20..=400).contains(&length),
+            "{name}: the description is {length} characters, not 20 to 400"
+        );
+        check_schema(name, "schema", &spec.def.schema);
     }
 }
 
