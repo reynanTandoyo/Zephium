@@ -29467,10 +29467,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1460 · Mail accounts: put the up and down arrows below each other
-- status: claimed
+- status: done
 - owner: phase-T-1460-claude
-- claimed: 2026-12-29T00:12+01:00
-- session: 01cabf2c-a2fe-49f9-9f2d-5dbf6907fad6
 - priority: P3 · difficulty: 1 · type: ux · area: mail
 - milestone: T-1482
 - why: reynan, 2026-12-28: instead of ^ v side by side, isn't both of them in one column better?
@@ -29484,7 +29482,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. In MailSettingsSections.component.test.ts add a test with two or more accounts: the down button's top is >= the up button's bottom, both have the same left, both are at least 24px high, and the .header is 56px high.
 - accept: Up is above down, the row is as high as before, and both work with mouse and keyboard.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettingsSections.component.test.ts src/features/mail/tests/MailSettings.component.test.ts
+- commit: 63c1fb2e966b5dced33366b0e72fee9cff29c0af
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, phase-T-1460-claude): verify deferred
+- note (2026-12-29, phase-T-1460-claude): done — Arrows stacked in one column (24px buttons, 56px header kept); new component test checks stacking, shared left edge, 24px height and the 56px header.
 
 ### T-1461 · Milestone: Zephium as the Windows default for browsing, mail and calendar
 - status: open
