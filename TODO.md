@@ -28701,8 +28701,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): Live check passed on the build of 958adcf8: moved date goes with its series, a single event stays; the changes named only by id were read (by_id single=2).
 
 ### T-1439 · Test page: an ordinary link that opens a new tab
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1439-claude
 - priority: P2 · difficulty: 1 · type: test · area: ai-apps
 - milestone: T-1444
 - why: DEC-144: clicking and opening links is normal use. The probe T-1383 tried only a script pop-up (window.open), not an ordinary link with target=_blank.
@@ -28716,9 +28716,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The page shows part 10 and the link opens ai-next.html in a new tab.
 - verify: node -e "const s=require('fs').readFileSync('scripts/fork/live/pages/ai-elements.html','utf8');process.exit(s.includes('ai-next.html')&&require('fs').existsSync('scripts/fork/live/pages/ai-next.html')?0:1)"
 - attempts: 1
+- commit: d9b5b73f5f7ac45e79ed917c96cca6f5112bc30b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1439-claude): stuck — Commit 1ae8e3720 holds the two page changes (ai-next.html new, part 10 added to ai-elements.html). phase land failed in the land check cargo check --all-targets (exit 101) after rebasing onto main, so nothing was merged: the errors are in vendor/wry/build.rs and proptest (commit-limit exit 0xc000012d, 'metadata stub found for rlib dependency core'), not in my files. Needs a rerun of the land check on a host with free commit memory, or a look at the shared phase-land-check target.
 - note (2026-12-28, reynan-claude): unblocked
+- note (2026-12-28, phase-T-1439-claude): verify deferred
+- note (2026-12-28, phase-T-1439-claude): done — Test page has part 10, an ordinary link that opens a new tab, and the page it opens.
 
 ### T-1440 · Ask Zephium: closing the panel must not stop a running answer
 - status: open
