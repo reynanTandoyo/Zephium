@@ -18,6 +18,7 @@ fn symbol(color: u8, symbol: u8) -> ProfileAvatar {
         color,
         symbol,
         revision: 0,
+        tint: None,
     }
 }
 
@@ -78,7 +79,7 @@ fn a_created_profile_is_named_registered_and_drawn() {
     for (name, avatar, photo) in [
         (" ", symbol(0, 0), None),
         ("Bad colour", symbol(10, 0), None),
-        ("Bad symbol", symbol(0, 16), None),
+        ("Bad symbol", symbol(0, 28), None),
         (
             "Photo without bytes",
             ProfileAvatar {

@@ -50,11 +50,26 @@ impl Hub {
                     color: u8::try_from(color).ok()?,
                     symbol: u8::try_from(symbol).ok()?,
                     revision: u32::try_from(revision).ok()?,
+                    tint: None,
                 })
             })();
             let profile = ProfileId::parse(&profile).filter(|id| id.to_string() == profile);
-            if let (Some(profile), Some(avatar)) = (profile, avatar.filter(ProfileAvatar::valid)) {
-                avatars.push((profile, avatar));
+            if let (Some(profile), Some(avatar)) = (profile, avatar) {
+                let tint = self
+                    .meta
+                    .query_row(
+                        "SELECT value FROM settings WHERE key = ?1",
+                        [format!("profile.tint.{profile}")],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .optional()?;
+                let avatar = ProfileAvatar {
+                    tint: tint.and_then(|tint| tint.parse::<u32>().ok()),
+                    ..avatar
+                };
+                if avatar.valid() {
+                    avatars.push((profile, avatar));
+                }
             }
         }
         Ok(avatars)
@@ -78,7 +93,8 @@ impl Hub {
         {
             return Err(invalid_data("invalid profile avatar"));
         }
-        self.meta.execute(
+        let tx = self.meta.transaction()?;
+        tx.execute(
             "INSERT INTO profile_avatars(profile_id, style, color, symbol, revision, photo)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(profile_id) DO UPDATE SET
@@ -93,6 +109,20 @@ impl Hub {
                 photo.as_deref().map(Vec::as_slice),
             ],
         )?;
+        let tint_key = format!("profile.tint.{profile}");
+        match avatar.tint {
+            Some(tint) => {
+                tx.execute(
+                    "INSERT INTO settings(key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![tint_key, tint.to_string()],
+                )?;
+            }
+            None => {
+                tx.execute("DELETE FROM settings WHERE key = ?1", [tint_key])?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -263,6 +293,7 @@ mod tests {
             color: 3,
             symbol: 0,
             revision: 1,
+            tint: None,
         };
         hub.save_profile_avatar(named, avatar, Some(photo.clone()))
             .unwrap();
@@ -274,10 +305,41 @@ mod tests {
             color: 9,
             symbol: 15,
             revision: 2,
+            tint: None,
         };
         hub.save_profile_avatar(named, symbol, None).unwrap();
         assert_eq!(hub.profile_avatars().unwrap(), vec![(named, symbol)]);
         assert_eq!(hub.profile_avatar_photo(named), None);
+
+        let tinted = ProfileAvatar {
+            tint: Some(0x3366cc),
+            revision: 3,
+            ..symbol
+        };
+        hub.save_profile_avatar(named, tinted, None).unwrap();
+        assert_eq!(hub.profile_avatars().unwrap(), vec![(named, tinted)]);
+        assert_eq!(
+            tint_setting(&hub, named).as_deref(),
+            Some("3368652"),
+            "the colour is stored as its decimal number"
+        );
+
+        let untinted = ProfileAvatar {
+            tint: None,
+            revision: 4,
+            ..symbol
+        };
+        hub.save_profile_avatar(named, untinted, None).unwrap();
+        assert_eq!(hub.profile_avatars().unwrap(), vec![(named, untinted)]);
+        assert_eq!(tint_setting(&hub, named), None);
+
+        let tinted_again = ProfileAvatar {
+            tint: Some(0x3366cc),
+            revision: 5,
+            ..symbol
+        };
+        hub.save_profile_avatar(named, tinted_again, None).unwrap();
+        assert_eq!(hub.profile_avatars().unwrap(), vec![(named, tinted_again)]);
 
         for (bad, photo) in [
             (
@@ -289,7 +351,14 @@ mod tests {
             ),
             (
                 ProfileAvatar {
-                    symbol: 16,
+                    symbol: 28,
+                    ..symbol
+                },
+                None,
+            ),
+            (
+                ProfileAvatar {
+                    tint: Some(0x0100_0000),
                     ..symbol
                 },
                 None,
@@ -335,5 +404,17 @@ mod tests {
         );
         assert!(hub.profile_avatars().unwrap().is_empty());
         assert_eq!(hub.profile_avatar_photo(named), None);
+        assert_eq!(tint_setting(&hub, named), None);
+    }
+
+    fn tint_setting(hub: &Hub, profile: ProfileId) -> Option<String> {
+        hub.meta
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                [format!("profile.tint.{profile}")],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .unwrap()
     }
 }

@@ -65,6 +65,7 @@ fn avatar_of(input: &ProfileAvatarInputV1) -> Option<(ProfileAvatar, Option<Arc<
         color: input.color,
         symbol: input.symbol,
         revision: 0,
+        tint: None,
     };
     avatar.valid().then_some((avatar, photo))
 }

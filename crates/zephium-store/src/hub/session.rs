@@ -2026,6 +2026,10 @@ impl Hub {
                     "profile registry changed during authoritative session commit",
                 ));
             }
+            tx.execute(
+                "DELETE FROM settings WHERE key = ?1",
+                [format!("profile.tint.{removed}")],
+            )?;
         }
         Self::reconcile_blocker_cohort_for_session_commit(&tx, &registry)?;
         let composer_erased = super::work_composer::retain_scopes(&tx, &state)?;

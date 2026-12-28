@@ -22,7 +22,8 @@ pub struct Profile {
 /// Colours and symbols are indices into the frame's curated sets, so a
 /// stored avatar never names a colour or glyph the interface cannot draw.
 pub const PROFILE_AVATAR_COLORS: u8 = 10;
-pub const PROFILE_AVATAR_SYMBOLS: u8 = 16;
+/// Symbols 0-15 are the old icons, 16-27 the abstract ones.
+pub const PROFILE_AVATAR_SYMBOLS: u8 = 28;
 /// A photo is stored downscaled; nothing larger is ever written or served.
 pub const MAX_PROFILE_AVATAR_PHOTO_BYTES: usize = 64 * 1024;
 
@@ -35,13 +36,15 @@ pub enum ProfileAvatarStyle {
 }
 
 /// How a profile is drawn. `revision` advances on every change so a photo's
-/// URL changes with it; revision 0 is the unsaved default.
+/// URL changes with it; revision 0 is the unsaved default. `tint` is an
+/// optional own colour as 0xRRGGBB, kept beside the curated `color` index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProfileAvatar {
     pub style: ProfileAvatarStyle,
     pub color: u8,
     pub symbol: u8,
     pub revision: u32,
+    pub tint: Option<u32>,
 }
 
 impl ProfileAvatar {
@@ -55,11 +58,14 @@ impl ProfileAvatar {
             color: (seed % u32::from(PROFILE_AVATAR_COLORS)) as u8,
             symbol: 0,
             revision: 0,
+            tint: None,
         }
     }
 
     pub fn valid(&self) -> bool {
-        self.color < PROFILE_AVATAR_COLORS && self.symbol < PROFILE_AVATAR_SYMBOLS
+        self.color < PROFILE_AVATAR_COLORS
+            && self.symbol < PROFILE_AVATAR_SYMBOLS
+            && self.tint.is_none_or(|tint| tint <= 0x00FF_FFFF)
     }
 }
 
@@ -186,6 +192,16 @@ mod tests {
         .valid());
         assert!(!ProfileAvatar {
             symbol: PROFILE_AVATAR_SYMBOLS,
+            ..first
+        }
+        .valid());
+        assert!(!ProfileAvatar {
+            tint: Some(0x0100_0000),
+            ..first
+        }
+        .valid());
+        assert!(ProfileAvatar {
+            tint: Some(0x00FF_FFFF),
             ..first
         }
         .valid());
