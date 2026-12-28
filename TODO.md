@@ -27995,8 +27995,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1417 · New AI tools: names, texts in 13 languages, coverage list and always-ask list in one go
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1417-claude
+- claimed: 2026-12-28T06:58+01:00
+- session: 21a365ba-e7fb-492b-bfa5-a27e73125002
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1293
 - why: Every task of the cycle adds tools, and all would edit the same four files.

@@ -2,6 +2,7 @@ import { commands } from "$shared/ipc/bindings";
 import type { MailRuleActionV1, MailRuleFieldV1, MailRuleV1 } from "$shared/ipc/bindings";
 import { events, type MailListsChanged } from "$shared/ipc/native-events";
 import { callMail, READ_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
+import { mergeList, originsOf } from "./merge-list";
 
 /** Mirrors the bounds `zephium-mail` enforces; Rust refuses anything beyond them. */
 export const MAX_RULES = 30;
@@ -54,69 +55,6 @@ export function onMailList(list: MailListsChanged["list"], run: () => void): () 
   };
 }
 
-/**
- * Brings a list read again into a draft the person may have changed.
- * `origins` holds, by draft key, the entry each draft was read as (also for
- * drafts the person removed). Without changes of their own the draft becomes
- * the new list. Otherwise their edits, additions and removals stay, untouched
- * entries follow the new list, and entries new to it are put in.
- */
-export function mergeList<V extends object>(
-  drafts: readonly (V & { key: number })[],
-  origins: Map<number, V>,
-  theirs: readonly V[],
-  id: (value: V) => string,
-  same: (a: V, b: V) => boolean,
-  nextKey: () => number,
-): (V & { key: number })[] {
-  const left: (V | null)[] = [...theirs];
-  const take = (wanted: string) => {
-    const at = left.findIndex((value) => value !== null && id(value) === wanted);
-    if (at < 0) return null;
-    const found = left[at]!;
-    left[at] = null;
-    return found;
-  };
-  const clean =
-    drafts.length === origins.size &&
-    drafts.every((draft) => {
-      const origin = origins.get(draft.key);
-      return origin !== undefined && same(draft, origin);
-    });
-  const next = new Map<number, V>();
-  const result: (V & { key: number })[] = [];
-  for (const draft of drafts) {
-    const origin = origins.get(draft.key);
-    const found = take(id(origin ?? draft));
-    if (found) next.set(draft.key, found);
-    if (origin && same(draft, origin)) {
-      // Spacing the person is typing is not a difference, so it is kept.
-      if (found) result.push(same(found, draft) ? draft : { ...found, key: draft.key });
-    } else result.push(draft);
-  }
-  // Removed by the person and still stored: stays removed.
-  for (const [key, origin] of origins) {
-    if (drafts.some((draft) => draft.key === key)) continue;
-    const found = take(id(origin));
-    if (found) next.set(key, found);
-  }
-  left.forEach((value, at) => {
-    if (value === null) return;
-    const key = nextKey();
-    next.set(key, value);
-    result.splice(Math.min(at, result.length), 0, { ...value, key });
-  });
-  if (clean) {
-    // Also follow a new order.
-    const order = [...next.entries()];
-    const keys = theirs.map((value) => order.find(([, known]) => known === value)![0]);
-    result.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
-  }
-  origins.clear();
-  for (const [key, value] of next) origins.set(key, value);
-  return result;
-}
-
 type RuleValue = Omit<RuleDraft, "key">;
 
 function ruleValue(rule: MailRuleV1): RuleValue {
@@ -149,7 +87,7 @@ export class MailRules {
   private next = 0;
   private sequence = 0;
   private lifetime = new AbortController();
-  private origins = new Map<number, RuleValue>();
+  private origins = originsOf<RuleValue>([]);
   private unlisten: (() => void) | null = null;
   private refreshSequence = 0;
   /** A change arrived while the list was being read or saved. */
@@ -299,7 +237,7 @@ export class MailRules {
       this.settle();
       return false;
     }
-    this.origins = new Map(sent.map(({ key, ...value }) => [key, value]));
+    this.origins = originsOf<RuleValue>(sent);
     this.saved = true;
     this.settle();
     return true;

@@ -2,7 +2,8 @@ import { commands } from "$shared/ipc/bindings";
 import type { MailContactV1 } from "$shared/ipc/bindings";
 import { isEmailAddress } from "$shared/lib/email";
 import { callMail, READ_TIMEOUT, WRITE_TIMEOUT, type MailFailure } from "./call";
-import { mergeList, onMailList } from "./rules.svelte";
+import { mergeList, originsOf } from "./merge-list";
+import { onMailList } from "./rules.svelte";
 
 /** Mirrors the bounds `zephium-mail` enforces; Rust refuses anything beyond them. */
 export const MAX_CONTACTS = 500;
@@ -58,7 +59,7 @@ export class MailAddressBook {
   private next = 0;
   private sequence = 0;
   private lifetime = new AbortController();
-  private origins = new Map<number, ContactValue>();
+  private origins = originsOf<ContactValue>([]);
   private unlisten: (() => void) | null = null;
   private refreshSequence = 0;
   /** A change arrived while the list was being read or saved. */
@@ -186,7 +187,7 @@ export class MailAddressBook {
       this.settle();
       return false;
     }
-    this.origins = new Map(sent.map(({ key, ...value }) => [key, value]));
+    this.origins = originsOf<ContactValue>(sent);
     this.saved = true;
     this.settle();
     return true;
