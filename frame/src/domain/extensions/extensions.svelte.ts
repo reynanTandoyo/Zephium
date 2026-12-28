@@ -14,7 +14,7 @@ import {
   ExtensionProjectionModel,
   failureForContext,
 } from "./action-model";
-export { chromeStoreListingId, isChromeStoreListing } from "./store-listing";
+export { chromeStoreListingId, edgeStoreSearchUrl, isChromeStoreListing } from "./store-listing";
 
 const NOTICE_LIFETIME_MS = 5_000;
 const ACTION_SHORTCUT_LIFETIME_MS = 1_000;
