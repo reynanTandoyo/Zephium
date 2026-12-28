@@ -26719,8 +26719,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1377-claude): done — Undo for group, move-to-Space and close calls, one restore_tabs for Ask Zephium and outside apps (Space, group, tab behind; closed tabs reopened). Tabs gone since are left out; their count is only logged, not yet shown to the person. Extra files (small changes): browser.rs, mod.rs, spaces.rs, commands.rs, handler.rs, page_assist.rs. Not built or tested (TEST phase). Tools changed, undo now yes: tabs_change group/rename_group/end_group/move_to_group/close_group, close_tab, tab_to_space.
 
 ### T-1288 · AI in the browser 2: bookmarks, reading list, downloads, history and page tools
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: browser
 - milestone: T-1279
 - goal: Each action works once in the installed app and shows in the interface at once.
@@ -26728,8 +26728,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Bookmarks can be searched, added and removed, but not sorted into folders. Downloads and history can only be read. Reader view, translation, screenshot and find on page are missing.
 - depends: T-1281,T-1292
 - accept: Each action works once in the installed app and shows in the interface at once.
+- commit: 150db7ad7
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): split into T-1378, T-1379, T-1380, T-1381, T-1382
+- note (2026-12-28, reynan-claude): done — all its tasks are merged
 
 ### T-1378 · AI in the browser: bookmark folders
 - status: done
@@ -28087,10 +28090,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1419-claude): done — Undo for created, copied, moved and changed events and one-date changes/deletions, Ask and outside apps. Refused if the event changed since (no separate message: reply types are outside the file list). Not compiled or tested (CODE).
 
 ### T-1420 · AI in the browser: Undo for removed, renamed and moved bookmarks
-- status: claimed
+- status: done
 - owner: phase-T-1420-claude
-- claimed: 2026-12-28T07:17+01:00
-- session: 44785de3-2d71-47e9-900c-6d503e8f8fe8
 - priority: P1 · difficulty: 2 · type: feature · area: browser
 - milestone: T-1288
 - why: Removing one bookmark asks every time, because nothing brings it back. With an undo it is a small change like deleting a note.
@@ -28106,8 +28107,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: each undo once, a folder that is gone, the class and the row.
 - accept: Remove, rename and move a test bookmark, Undo each: everything is as before.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 150db7ad79dff405149c50b55c964373e1174e65
+- by: Reynan Henry Tandoyo
 - final: Three kinds of undo in five files.
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-28, phase-T-1420-claude): verify deferred
+- note (2026-12-28, phase-T-1420-claude): done — Undo for removed, renamed and moved bookmarks in Ask and outside apps; bookmark_remove is Change in saved_change remove_bookmark. Gap: a restore into the top folder (old folder gone) is only logged, the person is not told (reply is true/false, no file in the list carries a message). Not compiled or tested (CODE).
 
 ### T-1421 · AI on web pages: hover, drag and ordinary sliders as real mouse steps
 - status: done
