@@ -26888,7 +26888,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The AI opens the file window; the person picks.
 - final: Depends on the result of the probe.
 - depends: T-1383
-- files: desktop/src/mcp_server/tools/browse_act.rs,crates/zephium-page-assist/src/actions.rs
+- files: desktop/src/mcp_server/tools/browse_act.rs,crates/zephium-page-assist/src/actions.rs,crates/zephium-agentic/assets/semantic-runtime-v1.js,crates/zephium-agentic/assets/semantic-runtime-cdp-v1.js,crates/zephium-agentic/assets/semantic-runtime-cdp-v1.json,crates/zephium-agentic/src/semantic_runtime.rs,crates/zephium-agentic/src/semantic_wire.rs,crates/zephium-agentic/src/semantic.rs,crates/zephium-engine/src/page_reader.rs,crates/zephium-work-composition/src/page_assist/port.rs,crates/zephium-work-composition/src/page_assist/readout.rs,crates/zephium-work-composition/src/page_assist/agent.rs,crates/zephium-work-composition/src/page_assist/app_tools.rs,desktop/src/page_assist.rs,desktop/src/mcp_server/tools/browse.rs,docs/fork-ai-tools.md
 - read: docs/fork-ai-tools.md
 - steps:
   1. upload {ref}: clicks the upload field so that the window of the system opens; the AI waits up to 2 minutes and learns only the file name.
@@ -27475,10 +27475,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, phase-T-1392-claude): done — Added assist.auto_send_accounts (KEYS, value_allowed: at most 20 lines, 1-64 chars, no control chars, no repeats, empty default), MAX_AUTO_SEND_ACCOUNTS, auto_send_accounts() reader, and one test; rustfmt --check clean on the file, tests not run in CODE.
 
 ### T-1393 · Send without asking 2: both switches must be on
-- status: claimed
+- status: done
 - owner: phase-T-1393-claude
-- claimed: 2026-12-28T05:02+01:00
-- session: a4b2f0de-2885-435a-b23b-143f83b703e4
 - priority: P3 · difficulty: 2 · type: security · area: page_assist
 - milestone: T-1294
 - why: A mail goes out without a card only when the person allowed it for this account.
@@ -27494,8 +27492,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests for every combination, for a chat that has read mail and for the sixth mail.
 - accept: Main switch on, account A on, B off: A sends at once, B asks. After reading a mail A asks too.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- commit: 38c2df8b22f9979af0b9331a00ede81843bf0335
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, reynan-claude): added
 - note (2026-12-28, reynan-claude): Orchestrator: when a new field, a moved function or a changed signature needs small mechanical changes in files that are not in your list (one line per place, tests included), make them without asking, add these files with: todo set <this id> --files "<old list>,<new files>", and name them in the done note. Ask only when behaviour outside your task would change.
+- note (2026-12-28, phase-T-1393-claude): verify deferred
+- note (2026-12-28, phase-T-1393-claude): done — A mail goes out unasked only with the main switch on and the sending account listed (a new mail naming none is pinned to the default account); at most 5 per hour across chats. New AppTools::sending_account and Settings::auto_send_accounts; also changed app_tools.rs, assist_tools/mod.rs, desktop/src/page_assist.rs. Tests written, not run in CODE. A send taints its chat (existing rule), so a second unasked send in the same chat asks.
 
 ### T-1394 · Send without asking 3: a removed account loses its switch
 - status: open
