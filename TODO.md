@@ -28666,8 +28666,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): blocked — Larger than written: about 18 functions of the undo executor, two IPC answers, the panel, the activity list and 13 languages. A refused Undo already says that it did not work. Not a fault of the live test; kept for later.
 
 ### T-1438 · Outlook: after deleting a whole series, a date that was moved before stays visible
-- status: done
-- owner: reynan-claude
+- status: open
+- owner: —
 - priority: P2 · difficulty: 2 · type: bug · area: calendar
 - why: The person thinks the event still takes place.
 - summary: Move one date of an Outlook series, then delete all dates: the moved one is still shown.
@@ -28677,9 +28677,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - fix: Keep the id of the series with such a stored date, and remove those dates when the series is deleted (oauth_delete) or reported as removed.
 - accept: A test moves one date, deletes the series and finds no date left; a single event that only shares the title stays.
 - verify: cargo test -p zephium-calendar --locked oauth
-- verified: 2026-12-28
 - commit: f6e6acd5c
-- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, phase-T-1438-claude): verify deferred
 - note (2026-12-28, phase-T-1438-claude): done — After a Microsoft series delete the calendar is read again in full, so a moved date is dropped; new test deleting_a_graph_series_also_drops_a_date_moved_before. fmt and clippy clean; tests run in TEST.
@@ -28692,6 +28690,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): verify deferred
 - note (2026-12-28, reynan-claude): done — changes named only by id are read, a moved date stays with its series and goes with it; live check to repeat
 - note (2026-12-28, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit d3f328e511e54d3c033c9e98d0c0f48d00474bbc
+- note (2026-12-28, reynan-claude): reopened — third live check passed; the log shows single events among the changes that are still not read by id
 
 ## Done
 

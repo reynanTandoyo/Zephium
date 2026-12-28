@@ -1632,7 +1632,9 @@ async fn a_moved_graph_date_keeps_its_place_in_the_series() {
 #[tokio::test]
 async fn graph_changes_named_only_by_id_are_read() {
     let rig = graph_rig_with_a_moved_date().await;
-    let stripped = json!({"value": [{"id": "new"}, {"id": "s1"}, {"id": "one"}],
+    let stripped = json!({"value": [{"id": "new", "type": "singleInstance", "start": null,
+                                      "end": null, "attendees": null},
+                                     {"id": "s1"}, {"id": "one"}],
                           "@odata.deltaLink": delta_link("d2")});
     // While the server is busy nothing changes and the same link is asked again.
     rig.http.push(200, &stripped);

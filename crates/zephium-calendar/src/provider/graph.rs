@@ -736,13 +736,13 @@ impl Counts {
 
 /// The id of an entry that has to be read by its id: a personal account names
 /// single events, moved dates and series among the changes without their times
-/// (FND-359), and a moved date can lack its original start.
+/// or with empty fields (FND-359), and a moved date can lack its original start.
 fn incomplete(value: &Value) -> Option<String> {
     let text = |key: &str| value.get(key).and_then(Value::as_str);
-    let nameless = value.get("start").is_none() && value.get("@removed").is_none();
+    let unreadable = parse_event(value).is_none();
     let unplaced = text("type") == Some("exception") && text("originalStart").is_none();
     text("id")
-        .filter(|id| (nameless || unplaced) && id_ok(id))
+        .filter(|id| (unreadable || unplaced) && id_ok(id))
         .map(str::to_owned)
 }
 
