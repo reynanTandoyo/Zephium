@@ -29318,6 +29318,24 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A new profile starts with Refuse; the number on the new tab page goes up after a refused banner and can be hidden.
 - note (2026-12-28, reynan-claude): added
 
+### T-1470 · About page: remove the buttons Website, Help, GitHub, Discord and YouTube
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: ux · area: modes
+- why: reynan, 2026-12-28: remove those YouTube, Discord, GitHub ... They lead to the original Zephium, not to this version.
+- summary: The five round buttons under the version on the About page go away. Logo, version and Windows line stay.
+- files: frame/src/features/settings/components/sections/AboutPage.svelte,frame/src/features/settings/components/about/AboutLinks.svelte,frame/src/features/settings/lib/links.ts
+- read: frame/src/features/search/lib/settings-index.ts,frame/src/features/settings/tests
+- steps:
+  1. AboutPage.svelte: remove <AboutLinks /> and its import.
+  2. Delete AboutLinks.svelte when nothing else uses it. In links.ts only WEBSITE stays, the update row still uses it.
+  3. Remove texts nobody uses any more from all 13 language files; adjust tests that expect the five buttons.
+  4. Close the gap so the space under the Windows line looks intended.
+  5. Upstream files: record in a Fork change finding that these stay deleted.
+  6. Keep the licence and the third-party notices the installer ships; only the buttons go.
+- accept: The About page shows logo, name, version and the Windows line, then directly 'Software'; no button leads to the original project's pages.
+- note (2026-12-28, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
