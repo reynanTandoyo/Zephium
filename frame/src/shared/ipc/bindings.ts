@@ -1713,6 +1713,9 @@ export type BlockerStatsView = {
 	today: number | null,
 	last7Days: number | null,
 	days: (number | null)[],
+	/**  Fork (T-1487): refused cookie banners. */
+	bannersToday: number | null,
+	bannersWeek: number | null,
 };
 
 export type BlockerStatusChanged = BlockerStatusView;
