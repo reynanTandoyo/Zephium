@@ -29993,8 +29993,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1483, T-1484, T-1485, T-1486, T-1487
 
 ### T-1483 · Refuse banners 1: probe in the real browser engine, also inside frames
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: research · area: blocker
 - milestone: T-1468
 - why: The try-out ran in Edge with a test tool; Zephium reaches pages in another way.
@@ -30007,8 +30007,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Write down per site: banner gone, page scrolls, time used. Also: does a strict page (content policy) stop it?
 - accept: A table of seven sites and a clear yes or no for page and frame.
 - verify: manual: the table of seven websites is in the note of the task
+- commit: d53dac3c4
+- by: Reynan Henry Tandoyo
 - final: A research step that decides how the rest is built.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): manual check, confirmed by reynan-claude
+- note (2026-12-29, reynan-claude): done — Yes for page and frame. Real WebView2, script run with ExecuteScript after DOMContentLoaded in the page (0.6 to 1.4 s after the start) and in every frame of FrameCreated (ICoreWebView2Frame2). Site | banner | how | time. bbc.com | gone | page rule | 1 ms. otto.de | gone | OneTrust, refused | 512 ms. dhl.de | gone, page scrolls | OneTrust, refused | 506 ms. heise.de | gone | hidden in the page, refused in its frame | 515 ms. spiegel.de | gone | hidden in the page | 3 ms. theguardian.com | gone | hidden in the page | 2 ms. web.de | stays | see below. A strict page (github.com, content policy) does not stop the script. Also gone: t-online, chip, zeit, welt, sueddeutsche, faz, focus, idealo, mediamarkt. Not solved by the rules: wetter.com and kicker.de (two small own rules work, see T-1484), ikea.com (the refuse button is not found, probably a shadow root), web.de and gmx.net (the wall is a page of its own over a blurred picture, there is nothing behind it to show), golem.de (own page), bild.de (its own wall against blockers). On this PC AdGuard for Windows changes pages inside WebView2 programs and hides banners itself; the probe went through a local relay to see the real pages, no setting was changed.
 
 ### T-1484 · Refuse banners 2: the rules as an own crate, only the ones a page needs
 - status: open
@@ -30021,10 +30025,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - files: crates/zephium-consent/Cargo.toml,crates/zephium-consent/src/lib.rs,crates/zephium-consent/src/rules.rs,crates/zephium-consent/assets/,Cargo.toml,Cargo.lock
 - read: docs/adblock.md,vendor/adblock/UPSTREAM.md
 - steps:
-  1. New crate zephium-consent (fork-only). assets/: the library, the compact rules, LICENSE (MPL-2.0) and UPSTREAM.md with version 19.6.0, source address, commit 43064e57b3d4b37c7c22db16808b7157bc72ac2e and the sha256 of each file; stored compressed like the block lists.
-  2. script_for(address, frame, mode) -> Option<String>: only http and https; filters the rules by address the same way as filterCompactRules of the library (port it to Rust, keep the index form); action optOut for Refuse; cosmetic rules on; search by words (heuristic) only up to the level that refuses, never one that accepts.
-  3. The script reports one word at the end: refused, essential, hidden, none, failed. It stops itself after 15 seconds and never reads or sends page text.
-  4. Tests: hash of the files; a site rule is only in the script of its site; a frame rule only in frames; a broken address gives None; the script holds no accept action and no network call; size limit 700 KB.
+  1. New crate zephium-consent (fork-only). The package is in C:/Users/reyna/AppData/Local/Temp/zeph-consent/dl (npm @duckduckgo/autoconsent 19.6.0, tgz sha256 e1deef17c27c3b113b15a6f0085c3d5da496574329592aad5d4819514d0aecfb); check the hash, run nothing of it. assets/: the library, the compact rules, LICENSE (MPL-2.0) and UPSTREAM.md with version 19.6.0, source address, commit 43064e57b3d4b37c7c22db16808b7157bc72ac2e and the sha256 of each file; stored compressed like the block lists.
+  2. script_for(address, frame, mode) -> Option<String>: only http and https; filters the rules by address the same way as filterCompactRules of the library (port it to Rust, keep the index form); action optOut for Refuse; cosmetic rules on; search by words (heuristic) only up to the level that refuses, never one that accepts. The probe T-1483 used dist/autoconsent.standalone.js with isMainWorld true and heuristicMode tier2: start from its settings, logs off.
+  3. Own rules in assets/own.json, hide only, for two walls the library does not know: wetter.com and its subdomains: hide #cmp-style-reset and #cmp-wetter, body.cmp-prevent-scroll gets overflow auto and position static; kicker.de: hide #kick__pur__layer, html and body get overflow auto, position static, height auto. Both were tried and work. No rule for web.de, gmx.net, golem.de and bild.de: their wall is a page of its own.
+  4. ikea.com: 'Optionale Cookies ablehnen' is not found by the library, probably because it is in a shadow root. Try at most 20 minutes to add a refuse rule in the rule format of the library; else leave it out and write so in the note.
+  5. The script reports one word at the end: refused, essential, hidden, none, failed. It stops itself after 15 seconds and never reads or sends page text.
+  6. Tests: hash of the files; a site rule is only in the script of its site; a frame rule only in frames; a broken address gives None; the script holds no accept action and no network call; size limit 700 KB.
 - accept: The script for any address is built in under 5 ms after the first time, and the tests pass.
 - verify: cargo test -p zephium-consent --locked && cargo clippy -p zephium-consent --all-targets --locked -- -D warnings
 - final: Foreign code that runs in pages: selection and limits need care.
@@ -31237,6 +31243,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: node --check scripts/fork/live/checklists/consent.mjs
 - final: Drives the installed app through many areas and must not harm the person's data.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): AdGuard for Windows runs on this PC and hides cookie banners in WebView2 programs (seen as local.adguard.org in the page). First check whether it also changes pages in the installed Zephium; if so, the banners must be judged by the outcome words in the log and with own test pages on 127.0.0.1, never by changing AdGuard.
 
 ### T-1553 · Profile colours must not use up the room of the settings table
 - status: done
