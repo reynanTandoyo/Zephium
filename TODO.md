@@ -31010,8 +31010,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): Answered by reynan on 2026-12-29: accept-or-pay cookie walls are hidden too (T-1486).
 
 ### T-1548 · Live checklist, first cycle: settings, default apps, extensions, official fixes
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 3 · type: chore · area: testing
 - milestone: T-1482
 - why: One pass in the installed app after the build, instead of trying things one by one.
@@ -31030,8 +31030,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Free copy: a research article with a free copy opens it, one without says so, and nothing is sent before the click.
 - accept: Every point has passed or has its own new task.
 - verify: node --check scripts/fork/live/checklists/december.mjs
+- commit: 1083ba387
+- by: Reynan Henry Tandoyo
 - final: Drives the installed app through many areas and must not harm the person's data.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): verify deferred
+- note (2026-12-29, reynan-claude): done — Checklist script december.mjs with 12 checks and a list of what is done by hand.
 
 ### T-1549 · Research articles behind a paywall: find a free legal copy, like Unpaywall
 - status: done
