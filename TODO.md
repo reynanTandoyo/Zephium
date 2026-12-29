@@ -30051,8 +30051,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1470-claude): done — About page: removed the Website, Help, GitHub, Discord and YouTube buttons (AboutLinks.svelte and its Windows test deleted); links.ts keeps only WEBSITE; hero padding 18px 28px; links test replaced by a no-navigation test. Prettier passed; land check cargo check --all-targets passed; vitest runs in TEST.
 
 ### T-1471 · Extensions: on Microsoft's Edge add-on store say that Zephium uses the Chrome Web Store
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: modes
 - milestone: T-1482
 - goal: An add-on page of the Edge store leads to the Chrome Web Store.
@@ -30060,8 +30060,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The Edge store shows 'Incompatible' for every extension, because Zephium installs only from the Chrome Web Store. Nothing tells the person that the same extension works from there.
 - fix: On an add-on page of the Edge store show the known 'Add to Zephium' place with 'Zephium installs from the Chrome Web Store' and a button that searches the name there. Never install from the Edge store.
 - accept: On the Keepa page of the Edge store one click leads to Keepa in the Chrome Web Store.
+- commit: 72e5309f8
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1546, T-1547
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1546 · Work out the Chrome Web Store search for an Edge add-on page
 - status: done
@@ -30858,10 +30861,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1532 · Manage extensions: a switch 'Show in sidebar' for each
-- status: claimed
+- status: done
 - owner: phase-T-1532-claude
-- claimed: 2026-12-29T02:20+01:00
-- session: bcf34703-29c6-4291-9e21-839ec383687a
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
@@ -30876,7 +30877,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test: the switch is on for hidden false, off for hidden true, clicking calls setHidden with the right value, disabled when the extension is off.
 - accept: Every extension row can show or hide its icon; the help line explains the badge.
 - verify: pnpm --dir frame exec vitest run --project component src/features/webext/tests/ExtensionRow.component.test.ts src/features/webext/tests/WebExtensionManager.component.test.ts
+- commit: ee0c45118221b22f6837f11d02d1582d17e75ff0
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1532-claude): verify deferred
+- note (2026-12-29, phase-T-1532-claude): done — Each extension row has a 'Show in sidebar' switch before the on/off switch: on when shown, off when hidden, disabled while the extension is off; it calls setHidden and never switches the extension off. The list has a muted hint under it. Tests added to ExtensionRow.component.test.ts for on, off, both directions, and disabled; verify check deferred to TEST.
 
 ### T-1482 · Milestone: everything of 28 December: settings, default apps, cookie banners, extensions, official fixes
 - status: open
