@@ -10,7 +10,8 @@ export const searchWords: Readonly<Record<string, string>> = {
   "appearance.motion": "animation animations animationen bewegung",
   "appearance.font-size":
     "text size bigger larger smaller scale schriftgröße textgröße größer kleiner",
-  "general.default": "make default open links standardbrowser",
+  "general.default":
+    "make default open links standardbrowser browser email mail calendar kalender e-mail standard-app",
   "general.login": "autostart boot launch startup autostart beim start",
   "general.startup": "restore session reopen tabs launch sitzung wiederherstellen tabs öffnen",
   "general.time-format": "24-hour 24h 12-hour am pm clock 24-stunden uhrzeit uhr",
