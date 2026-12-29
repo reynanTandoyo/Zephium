@@ -20,6 +20,7 @@ pub const KEYS: &[&str] = &[
     "ui.newtab-dim",
     "ui.newtab-wordmark",
     "ui.newtab-trackers",
+    "ui.newtab-banners",
     "ui.newtab-focus",
     "ui.tab-layout",
     "onboarding",
@@ -114,6 +115,7 @@ pub const KEYS: &[&str] = &[
     "permissions.default.app_links",
     "blocker.list.annoyances",
     "blocker.list.cookies",
+    "blocker.cookie_banners",
     "blocker.list.social",
     "blocker.list.malware",
     "blocker.list.adguard_extra",
@@ -171,6 +173,18 @@ pub fn smartscreen_required(value: Option<&str>) -> bool {
 /// persisted false disables it.
 pub fn strip_tracking_enabled(value: Option<&str>) -> bool {
     value != Some("false")
+}
+
+/// Fork: the value `blocker.list.cookies` holds for a stored
+/// `blocker.cookie_banners` value, so the engine's list switch follows the
+/// person's choice. Refuse and hide switch the cookie list on, off switches it
+/// off; a missing or unknown value means refuse, which is on.
+pub fn cookie_list_switch(banners: Option<&str>) -> &'static str {
+    if banners == Some("off") {
+        "false"
+    } else {
+        "true"
+    }
 }
 
 /// Fork: Essentials that may be kept running in the background at once.
@@ -582,6 +596,8 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'+' | b'-'))
         }
+        // Fork: refuse cookie banners, only hide them, or leave them alone.
+        "blocker.cookie_banners" => matches!(value, "refuse" | "hide" | "off"),
         "search.suggestions"
         | "ui.reduce-motion"
         | "ui.newtab-greeting"
@@ -591,6 +607,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "ui.newtab-dim"
         | "ui.newtab-wordmark"
         | "ui.newtab-trackers"
+        | "ui.newtab-banners"
         | "ui.newtab-focus"
         | "ai.enabled"
         | "work.enabled"
@@ -789,6 +806,7 @@ mod tests {
             "ui.newtab-dim",
             "ui.newtab-wordmark",
             "ui.newtab-trackers",
+            "ui.newtab-banners",
             "ui.newtab-focus",
         ] {
             assert!(KEYS.contains(&key));
@@ -815,6 +833,25 @@ mod tests {
             &"a".repeat(65),
         ] {
             assert!(!value_allowed("ui.newtab-image", value));
+        }
+    }
+
+    #[test]
+    fn cookie_banner_choice_sets_the_cookie_list_switch() {
+        assert!(KEYS.contains(&"blocker.cookie_banners"));
+        assert!(KEYS.contains(&"blocker.list.cookies"));
+        for value in ["refuse", "hide", "off"] {
+            assert!(value_allowed("blocker.cookie_banners", value), "{value:?}");
+        }
+        for value in ["", "Refuse", "on", "true", " off", "off "] {
+            assert!(!value_allowed("blocker.cookie_banners", value), "{value:?}");
+        }
+        assert_eq!(cookie_list_switch(Some("refuse")), "true");
+        assert_eq!(cookie_list_switch(Some("hide")), "true");
+        assert_eq!(cookie_list_switch(Some("off")), "false");
+        // A wrong value and a missing one both mean refuse, so the list is on.
+        for value in [Some("Off"), Some("on"), Some(""), None] {
+            assert_eq!(cookie_list_switch(value), "true", "{value:?}");
         }
     }
 
