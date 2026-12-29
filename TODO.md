@@ -31636,8 +31636,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1567 · Refuse banners: leave the cookie rules out of the annoyances list unless the choice is Only hide
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1567-claude
+- claimed: 2026-12-29T16:54+01:00
+- session: c00f969a-3959-4282-9f9b-e56b4ac08898
 - priority: P1 · difficulty: 3 · type: bug · area: modes
 - milestone: T-1566
 - why: reynan wants banners refused (DEC-149), and has 'Block annoyances' on; there every banner is only hidden.
@@ -31674,8 +31676,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1569 · Refuse banners: say 'refused' only when a button was really pressed
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1569-claude
+- claimed: 2026-12-29T16:54+01:00
+- session: 9f6104af-bde3-4ab4-a565-43065955e421
 - priority: P2 · difficulty: 2 · type: bug · area: modes
 - milestone: T-1566
 - why: The number must be true.
@@ -31692,8 +31696,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1570 · Site panel is missing on localhost pages
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1570-claude
+- claimed: 2026-12-29T16:54+01:00
+- session: c6c80a28-ab9c-4730-b1c2-667a48ce75a3
 - priority: P2 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1566
 - why: A side effect of T-1557.
@@ -31711,8 +31717,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1571 · Mailboxes: 'Add account' starts 4 px too far right
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1571-claude
+- claimed: 2026-12-29T16:54+01:00
+- session: aa4c7a08-a181-455d-b16f-9a371e4b64f7
 - priority: P3 · difficulty: 1 · type: bug · area: mail
 - milestone: T-1566
 - why: Leftover of T-1555; the other two tabs are exact.
@@ -31728,8 +31736,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1572 · Reopen closed tab does nothing while the Extensions page is in front
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1572-claude
+- claimed: 2026-12-29T16:54+01:00
+- session: d8d06b2f-1581-453d-8633-2975f04e2cac
 - priority: P3 · difficulty: 3 · type: bug · area: modes
 - milestone: T-1566
 - why: The tab seems lost.
@@ -31742,8 +31752,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1573 · Live checklist for banners: qa.localhost, groups of websites, close only own tabs
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1573-claude
+- claimed: 2026-12-29T16:55+01:00
+- session: fbdd1725-d0ad-4c89-9cdc-7691ddea677d
 - priority: P3 · difficulty: 2 · type: chore · area: testing
 - milestone: T-1566
 - why: The next live check must find such faults by itself.
