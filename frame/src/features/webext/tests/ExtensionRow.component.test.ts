@@ -7,6 +7,7 @@ import ExtensionRow from "../components/ExtensionRow.svelte";
 
 const actions = vi.hoisted(() => ({
   setEnabled: vi.fn(async () => {}),
+  setHidden: vi.fn(async () => {}),
   setAccess: vi.fn(async () => {}),
   retry: vi.fn(async () => {}),
   reviewUpdate: vi.fn(async () => {}),
@@ -87,6 +88,47 @@ test("the switch turns the extension off", async () => {
   render(ExtensionRow, { extension: extension() });
   await userEvent.click(page.getByRole("switch", { name: "Turn Dark Reader on or off" }));
   expect(actions.setEnabled).toHaveBeenCalledWith("eimadpbcbfnmbkopoojfekhnkhdbieeh", false);
+});
+
+test("the sidebar switch is on while the extension is shown in the sidebar", async () => {
+  render(ExtensionRow, { extension: extension() });
+  await expect.element(page.getByText("Show in sidebar")).toBeVisible();
+  await expect
+    .element(page.getByRole("switch", { name: "Show Dark Reader in sidebar" }))
+    .toHaveAttribute("aria-checked", "true");
+});
+
+test("the sidebar switch is off for a hidden extension", async () => {
+  render(ExtensionRow, { extension: extension({ hidden: true }) });
+  await expect
+    .element(page.getByRole("switch", { name: "Show Dark Reader in sidebar" }))
+    .toHaveAttribute("aria-checked", "false");
+});
+
+test("the sidebar switch hides the extension and leaves it switched on", async () => {
+  render(ExtensionRow, { extension: extension() });
+  await userEvent.click(page.getByRole("switch", { name: "Show Dark Reader in sidebar" }));
+  expect(actions.setHidden).toHaveBeenCalledExactlyOnceWith(
+    "eimadpbcbfnmbkopoojfekhnkhdbieeh",
+    true,
+  );
+  expect(actions.setEnabled).not.toHaveBeenCalled();
+});
+
+test("the sidebar switch shows a hidden extension again", async () => {
+  render(ExtensionRow, { extension: extension({ hidden: true }) });
+  await userEvent.click(page.getByRole("switch", { name: "Show Dark Reader in sidebar" }));
+  expect(actions.setHidden).toHaveBeenCalledExactlyOnceWith(
+    "eimadpbcbfnmbkopoojfekhnkhdbieeh",
+    false,
+  );
+});
+
+test("the sidebar switch is disabled while the extension is off", async () => {
+  render(ExtensionRow, { extension: extension({ enabled: false }) });
+  await expect
+    .element(page.getByRole("switch", { name: "Show Dark Reader in sidebar" }))
+    .toBeDisabled();
 });
 
 test("removing asks first", async () => {

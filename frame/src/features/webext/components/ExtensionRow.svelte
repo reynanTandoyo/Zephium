@@ -122,6 +122,16 @@
     {#if extension.site_scoped && extension.enabled}
       <span class="access">{access}</span>
     {/if}
+    <span class="sidebar">
+      <span class="caption">{m.webext_show_in_sidebar()}</span>
+      <Switch
+        label={m.webext_show_named({ name: extension.name })}
+        labelHidden
+        checked={!extension.hidden}
+        disabled={!extension.enabled}
+        onchange={(on) => void webext.setHidden(extension.id, !on)}
+      />
+    </span>
     <Switch
       label={m.webext_turned_on({ name: extension.name })}
       labelHidden
@@ -264,6 +274,20 @@
     flex: none;
     font-size: var(--text-label);
     color: var(--color-faint);
+  }
+
+  /* Always drawn, also while the extension is off, so the row never shifts. */
+  .sidebar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .caption {
+    font-size: var(--text-label);
+    color: var(--color-muted);
+    white-space: nowrap;
   }
 
   .line :global(.more) {

@@ -71,6 +71,7 @@
           <ExtensionRow {extension} />
         {/each}
       </ul>
+      <p class="list-note">{m.webext_hidden_help()}</p>
     {/if}
 
     <h2 class="heading">{IS_WINDOWS ? m.webext_page_title() : m.webext_recommended()}</h2>
@@ -187,6 +188,15 @@
 
   .heading + .group-title {
     margin-block-start: 0;
+  }
+
+  /* Under the installed list: close to it, muted, and no gap of its own. */
+  .list-note {
+    margin: 8px 0 0;
+    padding-inline: 10px;
+    font-size: var(--text-label);
+    line-height: 1.45;
+    color: var(--color-muted);
   }
 
   .note {
