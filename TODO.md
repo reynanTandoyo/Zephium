@@ -30663,10 +30663,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1502-claude): done — Brought in upstream/next 4fbcae569, whose fault was in this version too: hiding rules with a site ending in .* were refused (about 1,350 rules in the bundled lists). They now match the name before every known public suffix (google.de, google.co.uk), not google.evil.com. psl =2.1.220 added; Cargo.lock and the fuzz lockfile change only the zephium-blocker entry. Stored lists are made anew: CACHE_FORMAT_VERSION 5 to 6, cosmetic DATA_VERSION 3 to 4. By hand: the Cow import is back in cosmetics.rs (the fork had dropped it, the clean merge would not compile), and the new test also checks www.google.de. All fork limits kept. POLICY_FORMAT_VERSION in lib.rs is not raised, as in the commit and outside the file list, so a list package refused before is not retried because of this. compile-report.json stays stale until T-1503. Checked: fmt, clippy -p zephium-blocker --all-targets, fuzz lockfile --locked. Tests not run (CODE). KNOWN: cargo deny check in the verify command fails, on main without this change as well: RUSTSEC-2026-0665 to 0669 (lettre 0.11.24, fixed from 0.11.26) and RUSTSEC-2026-0724 (zbus 5.17.0); bans, licenses and sources pass. The coordinator agreed to land and handles the advisories as an own task before TEST.
 
 ### T-1503 · Many more rules 3: renew the report of the built-in lists
-- status: claimed
+- status: done
 - owner: phase-T-1503-claude
-- claimed: 2026-12-29T12:04+01:00
-- session: a3bc3ba9-d039-4804-992f-fc60d3366464
 - priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1476
 - why: The report must fit the rules that work now.
@@ -30680,8 +30678,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Write the number of working rules before and after into the note.
 - accept: The seed check passes and more rules count as working than before.
 - verify: cargo xtask check-blocker-seed
+- commit: 24b3cea2e989330de269cc54a7ca3cd8971c7e62
+- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1503-claude): verify deferred
+- note (2026-12-29, phase-T-1503-claude): done — Report renewed from the same list files (check-blocker-seed passes); docs/adblock.md has the 288b35cfb text and the new rules. Working static hiding rules 30080 -> 31309, scriptlet calls 1138 -> 4588, unknown scriptlet rules 8588 -> 1439; network rules unchanged (runtime 117028, webkit 117060). release-seed.json did not change.
 
 ### T-1477 · Official fixes 5: sleeping tabs, extension windows, media, safety checks
 - status: done
