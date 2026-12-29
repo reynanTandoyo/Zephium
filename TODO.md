@@ -30600,10 +30600,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1510, T-1511, T-1512, T-1513, T-1514
 
 ### T-1510 · The AI cannot hide a whole page or make text unreadable when it restyles it
-- status: claimed
+- status: done
 - owner: phase-T-1510-claude
-- claimed: 2026-12-29T01:30+01:00
-- session: dd516f46-b787-439e-88b1-75b45445436b
 - priority: P3 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: A wrong style could make a page empty.
@@ -30616,7 +30614,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: The tests of the three commits pass.
 - verify: cargo test -p zephium-page-assist --lib --locked
+- commit: 527e56e84ca0ea9196bb969e38cf7d0a7f20cf11
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1510-claude): verify deferred
+- note (2026-12-29, phase-T-1510-claude): done — Ported three upstream/next fixes to text.rs and guard.rs in order: 169c79fc2 (Arabic letter mark stripped from page text), c88e4aefd (contrast judged on the winning background, !important aware), 13f0f07aa (body and html stay protected when a rule names a class; quoted values and selector lists handled). All three faults were present (file blobs matched each parent), the patches applied cleanly, and the commits' tests came with them; cargo test runs in TEST via the verify check. Commit 392a193a3, rustfmt check passed with the repo's 2021 edition, no builds or tests run in CODE.
 
 ### T-1511 · Notes: links with .MD, embedded notes and odd file names
 - status: open
@@ -30736,7 +30738,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
 - summary: The program remembers which extensions are hidden, also after restarts and updates.
 - depends: T-1519
-- files: desktop/src/webext/mod.rs,desktop/src/webext/imp/mod.rs,desktop/src/webext/imp/install.rs,desktop/src/webext/imp/updates.rs,desktop/src/lib.rs,frame/src/shared/ipc/bindings.ts,frame/src/domain/webext/tests/refresh.svelte.test.ts,frame/src/features/extensions/tests/PinnedUseHere.component.test.ts,frame/src/features/settings/tests/PasswordManagerCard.component.test.ts,frame/src/features/webext/tests/ExtensionRow.component.test.ts,frame/src/features/webext/tests/WebExtensionManager.component.test.ts
+- files: desktop/src/webext/mod.rs, desktop/src/webext/imp/mod.rs, desktop/src/webext/imp/install.rs, desktop/src/webext/imp/updates.rs, desktop/src/lib.rs, frame/src/shared/ipc/bindings.ts, frame/src/domain/webext/tests/refresh.svelte.test.ts, frame/src/features/extensions/tests/PinnedUseHere.component.test.ts, frame/src/features/settings/tests/PasswordManagerCard.component.test.ts, frame/src/features/webext/tests/ExtensionRow.component.test.ts, frame/src/features/webext/tests/WebExtensionManager.component.test.ts, desktop/src/ai_coverage_commands.txt
 - read: desktop/src/webext/mod.rs
 - steps:
   1. Copy the way `pinned` works, without removing anything of `pinned`. desktop/src/webext/mod.rs: add `#[serde(default)] hidden: bool,` to struct Entry (doc: 'Its icon is not shown in the sidebar') and `hidden: bool,` to WebExtensionView.
@@ -30748,6 +30750,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: web_extension_set_hidden exists, the list carries `hidden`; removal drops it because the whole entry goes.
 - verify: cargo test -p zephium-desktop --lib --locked webext && pnpm --dir frame exec vitest run --project component src/features/webext/tests/ExtensionRow.component.test.ts src/features/extensions/tests/PinnedUseHere.component.test.ts
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1528-claude): files added: desktop/src/ai_coverage_commands.txt — the new command must be sorted
 
 ### T-1529 · A short notice can offer Undo
 - status: done
