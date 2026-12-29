@@ -30293,14 +30293,16 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1472 · Milestone: take the useful fixes of the official 2.0 branch
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1482
 - goal: About 50 single fixes of upstream/next are in this version, without its new interface.
 - why: reynan, 2026-12-28: check the official Zephium GitHub again for new commits and which can also be done here.
 - summary: The official main branch has nothing new. The 2.0 branch cannot be merged, its interface is rewritten, but it holds many small fixes in the parts both versions share. Looked at up to 77741dbd7 (2026-12-28): 1,277 commits, 221 read by three helpers, about 50 worth taking, 36 of them apply cleanly one after the other.
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): done — All entries finished; checked in the installed app on 2026-12-29. Faults found there are under T-1566.
 
 ### T-1473 · Official fixes 1: downloads
 - status: done
@@ -30525,16 +30527,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1475 · Official fixes 3: ad blocker, small ones and less memory
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
 - goal: Seed check passes, YouTube and five usual websites work, memory is not higher than before.
 - why: Less memory and block rules that work as their authors meant.
 - summary: The ad blocker needs less memory and five kinds of rules work correctly, one of them for YouTube.
 - accept: Seed check passes, YouTube and five usual websites work, memory is not higher than before.
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1498, T-1499, T-1500
+- note (2026-12-29, reynan-claude): done — All entries finished; checked in the installed app on 2026-12-29. Faults found there are under T-1566.
 
 ### T-1498 · Five kinds of block rules work as meant, one for YouTube
 - status: done
@@ -30587,7 +30591,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1500 · New block lists are prepared in a helper process that gives its memory back
-- status: blocked
+- status: dropped
 - owner: —
 - priority: P3 · difficulty: 4 · type: chore · area: upstream-sync
 - milestone: T-1475
@@ -30608,6 +30612,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: A new start path of the program, with a measurement that decides.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1500-claude): stuck — The measurement of step 1 decides whether the task is needed; it is taken in LIVE_TEST: memory of the installed app before and after a list update. No product code was written. Known so far: the installed app uses 50 MB private memory (peak 109 MB) when it has loaded its lists from the cache and compiled none. The phase probe limit of this cycle was used up, so the measuring program was type-checked but never run; the orchestrator saved it and run.ps1 outside the worktree.
+- note (2026-12-29, reynan-claude): dropped — Not needed: measured in the installed app on 2026-12-29. Private memory of the main process 68 MB 4.5 minutes after a start that prepared all lists itself (peak 135 MB), 64 to 65 MB for 5 minutes after a list update (peak 150 MB). The limit was 80 MB left behind.
 
 ### T-1476 · Official fixes 4: ad blocker understands many more rules
 - status: done
@@ -31180,15 +31185,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1482 · Milestone: everything of 28 December: settings, default apps, cookie banners, extensions, official fixes
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: modes
 - goal: All points reynan named on 2026-12-28 are in the installed app and checked there.
 - why: reynan, 2026-12-28: can you make them into one single milestone and then plan it?
 - summary: One milestone for the 24 points of this evening: settings pages that look alike, Zephium as default for browsing, mail and calendar, cookie banners refused by themselves, extensions that can be hidden, and about 50 fixes taken over from the official version.
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): Planned on 2026-12-29. The orchestrator writes one dossier finding 'Fork change' per topic after the code is in (workers write none). Open question to reynan: hide 'accept or pay' cookie walls too, or leave them visible. T-1486 leaves them visible until there is an answer.
 - note (2026-12-29, reynan-claude): Answered by reynan on 2026-12-29: accept-or-pay cookie walls are hidden too (T-1486).
+- note (2026-12-29, reynan-claude): done — Both versions installed and checked on 2026-12-29. Working: banners refused, never accepted, 19 websites, private window, site switch, new tab number, Settings pages, mail sending. Faults found in the check are filed under T-1566.
 
 ### T-1548 · Live checklist, first cycle: settings, default apps, extensions, official fixes
 - status: done
@@ -31618,6 +31625,160 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): forced claim (files held by T-1502)
 - note (2026-12-29, reynan-claude): verify deferred
 - note (2026-12-29, reynan-claude): done — lettre 0.11.26, zbus 5.19.1 (with zvariant 5.15.1, zvariant_utils 4.2.0, zbus_names 4.3.5, zcheapstr 1.4.0), field-offset 0.3.8 (0.3.6 was withdrawn). cargo deny check: advisories, bans, licenses and sources ok. zephium-mail compiles.
+
+### T-1566 · Milestone: cookie banners are really refused, and list switches work at once
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: modes
+- goal: With reynan's own settings a cookie banner is refused, not only hidden, and every choice for the block lists works without a restart.
+- why: Found in the live check of 2026-12-29: with 'Block annoyances' on, banners are only hidden, and list switches need a restart.
+- summary: The faults found while checking the version of 29 December in the installed app.
+- note (2026-12-29, reynan-claude): added
+
+### T-1567 · Refuse banners: leave the cookie rules out of the annoyances list unless the choice is Only hide
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: modes
+- milestone: T-1566
+- why: reynan wants banners refused (DEC-149), and has 'Block annoyances' on; there every banner is only hidden.
+- summary: The list 'Block annoyances' brings along nearly the whole cookie list and hides the banners, so Zephium cannot refuse them.
+- files: crates/zephium-blocker-update/src/optional_lists.rs,desktop/src/lib.rs
+- read: crates/zephium-core/src/preferences.rs,docs/adblock.md
+- problem: Live check 2026-12-29, installed app, own test page on http://qa.localhost (the lists skip plain localhost and 127.0.0.1 with generichide): annoyances off + Refuse = Reject button pressed; annoyances on + Refuse = banner hidden, no button pressed. 25,450 of 28,311 rules of optional-cookies.txt are also in optional-annoyances.txt.
+- steps:
+  1. The text of Fanboy's Annoyance List has headings '! *** easylist:easylist_cookie/<name>.txt ***'; a part ends at the next '! *** ' heading.
+  2. In load_cached_sources drop these parts from the annoyances list when the cookie list is not in the selection. The stored file stays as downloaded.
+  3. When no such heading is found, use the list unchanged and write one log line without addresses.
+  4. Tests: parts dropped for Refuse and Off, kept for Only hide, list without headings unchanged.
+- accept: With 'Block annoyances' on and Refuse, the test page on qa.localhost gets its Reject button pressed.
+- verify: cargo test -p zephium-blocker-update --lib --locked
+- note (2026-12-29, reynan-claude): added
+
+### T-1568 · Block list switches and Only hide work at once, not only after a restart
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: modes
+- milestone: T-1566
+- why: A switch in Settings that does nothing until a restart looks broken.
+- summary: Zephium stores a new choice of block lists but never rebuilds its rules, so nothing changes until the next start.
+- files: crates/zephium-blocker-service/src/lib.rs,desktop/src/lib.rs
+- read: crates/zephium-blocker/src/worker.rs,docs/adblock.md
+- problem: Live check 2026-12-29: 'Block annoyances' switched off, 115 seconds later its rules still hid everything; after a restart they were gone. The log line 'optional lists enabled=4' comes at once. ManagedBlocker::apply_optional_lists calls compiler.replace_catalog(catalog, Box::new(|| {})), which only drops the finished rules; nobody asks for new ones, and desktop/src/lib.rs ignores the answer.
+- steps:
+  1. Find how a refreshed official list gets its new rules built and into the open pages, and use the same way after replace_catalog.
+  2. Quick changes one after another end with the last choice; a rejected replacement is tried again.
+  3. The old rules stay in force until the new ones are ready.
+  4. Tests: a changed choice builds new rules once; two quick changes end with the last one.
+- accept: In the installed app a page loaded a few seconds after switching a list follows the new choice without a restart.
+- verify: cargo test -p zephium-blocker-service --lib --locked
+- note (2026-12-29, reynan-claude): added
+
+### T-1569 · Refuse banners: say 'refused' only when a button was really pressed
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: modes
+- milestone: T-1566
+- why: The number must be true.
+- summary: For a banner that is already hidden Zephium reports 'refused' though it pressed nothing, so the number on the new tab page is too high.
+- files: crates/zephium-consent/assets/run.js
+- read: crates/zephium-consent/src/lib.rs,crates/zephium-consent/assets/UPSTREAM.md
+- problem: Live check 2026-12-29: OneTrust test page with the banner hidden by a list: no click on any button, log 'cookie banner: refused'. The library answers optOutResult true without a click; wordFor in run.js trusts it. The library counts its clicks in consent.state.clicks.
+- steps:
+  1. In run.js count the clicks that were really made in the wrapped click and clickElement.
+  2. wordFor: without a click the word is never refused or essential; use hidden when the banner is in the page but not visible, else none. Rules that refuse without a click (by a call of the page's own function) must keep refused: check which ones there are first.
+  3. Tests for the three cases.
+- accept: A hidden banner without a click logs hidden and does not raise the number.
+- verify: cargo test -p zephium-consent --lib --locked
+- note (2026-12-29, reynan-claude): added
+
+### T-1570 · Site panel is missing on localhost pages
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: modes
+- milestone: T-1566
+- why: A side effect of T-1557.
+- summary: Since pages of this computer lost their red warning, they also lost the site panel with permissions, clear data and zoom.
+- files: frame/src/features/address/components/AddressField.svelte,frame/src/features/address/lib/address-model.ts,frame/src/features/address/tests/address-model.test.ts
+- read: frame/src/features/address/components/SiteHead.svelte
+- problem: AddressField.svelte builds sitePage only when security !== 'none'; addressSecurity now returns 'none' for http://localhost, so the button says Utilities instead of Site information.
+- steps:
+  1. In address-model.ts export hasSite(url): true for every address with http:, https:, ws: or wss:, false for anything else and for a malformed address.
+  2. In AddressField.svelte replace security !== "none" in the sitePage condition with hasSite(activeUrl). Change nothing else there; the warning stays null for security none.
+  3. Look at SiteHead.svelte: with security none it must show no lock and no warning. When it does, stop and report.
+  4. Test in address-model.test.ts: hasSite is true for http://localhost:3000/ and https://example.com/, false for about:blank, chrome-extension://abc/ and an empty address.
+- accept: On http://localhost the button is called Site information and opens the panel, without a red warning.
+- verify: cd frame && pnpm exec vitest run --project unit src/features/address/tests/address-model.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1571 · Mailboxes: 'Add account' starts 4 px too far right
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: mail
+- milestone: T-1566
+- why: Leftover of T-1555; the other two tabs are exact.
+- summary: In Settings, Accounts, Mailboxes the text 'Add account' does not start exactly below the account names.
+- files: frame/src/features/mail/components/MailSettings.svelte
+- read: frame/src/features/accounts/components/AddAccountRow.svelte
+- problem: Measured in the installed app: account text starts at 817, Add account at 821; in Accounts and Calendars both at 785.
+- steps:
+  1. In MailSettings.svelte change .add.ordered padding-inline-start from 36px to 32px.
+  2. Correct the comment above it: the arrow column is 24px and the gap 8px.
+- accept: Both texts start at the same left edge.
+- verify: node scripts/fork/frame-check.mjs
+- note (2026-12-29, reynan-claude): added
+
+### T-1572 · Reopen closed tab does nothing while the Extensions page is in front
+- status: open
+- owner: —
+- priority: P3 · difficulty: 3 · type: bug · area: modes
+- milestone: T-1566
+- why: The tab seems lost.
+- summary: With the Extensions page open in its own tab, reopening a closed tab reports success but no tab comes back.
+- files: crates/zephium-app/src/shell/operations.rs
+- read: crates/zephium-app/src/shell/history.rs
+- problem: Live check 2026-12-29: history_call reopen_closed answered 'reopened' while the Extensions page was in front; no tab came, also not after browser.return or after going to another tab. With a normal tab in front the same call worked. operation_reopen_closed_tab puts the command into browser_after_return, which seems never to run when the page has its own tab (not confirmed).
+- accept: The tab comes back at once, also with the Extensions page in front.
+- verify: cargo test -p zephium-app --lib --locked reopen
+- note (2026-12-29, reynan-claude): added
+
+### T-1573 · Live checklist for banners: qa.localhost, groups of websites, close only own tabs
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: testing
+- milestone: T-1566
+- why: The next live check must find such faults by itself.
+- summary: The checklist missed the biggest fault because the block lists skip plain localhost, it was too slow for its time limit, and one script closed a tab of reynan's.
+- files: scripts/fork/live/checklists/consent.mjs
+- read: scripts/fork/live/lib/checklist.mjs
+- steps:
+  1. Test pages under http://qa.localhost:<port>, and a second run of check 1 with 'Block annoyances' on.
+  2. The page counts its own clicks; the check compares them with the word in the log.
+  3. Websites in groups of five with 20 seconds for a group; timeoutMs for the check.
+  4. Close only tabs whose address starts with an address the script opened, never by comparing lists of tabs.
+  5. No more than one visit to Google and YouTube, or Google asks whether it is a robot.
+- accept: The checklist runs through in less than 4 minutes and fails with the version of 2026-12-29.
+- verify: node --check scripts/fork/live/checklists/consent.mjs
+- note (2026-12-29, reynan-claude): added
+
+### T-1574 · A list update keeps the optional block lists
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: modes
+- milestone: T-1566
+- why: Protection silently gets weaker while Zephium runs.
+- summary: After the block lists were updated, the lists chosen in Settings (annoyances, social and so on) no longer work until the next start.
+- depends: T-1568
+- files: crates/zephium-blocker-service/src/lib.rs
+- read: crates/zephium-blocker/src/worker.rs,desktop/src/lib.rs,docs/adblock.md
+- problem: Live check 2026-12-29: before 'Check for updates' 40 of 40 sampled annoyance rules worked, afterwards 0 of 40; the prepared file shrank from 14.5 to 9.7 MB. The rules of the official lists still worked. The update puts its new official lists in force alone; the choice from Settings is added only at the start (apply_optional_lists), and base_catalog seems to stay the old one. Whether the automatic update does the same was not tried, but it takes the same way.
+- steps:
+  1. Remember the choice given to apply_optional_lists.
+  2. When an updated official catalog is put in force, set base_catalog to it and add the chosen lists before the rules are built, so that they are built once.
+  3. When the chosen lists do not fit, keep today's rule of leaving out whole lists.
+  4. Tests: update with two chosen lists keeps both; update without a choice is as before; the choice changed during an update wins.
+- accept: After 'Check for updates' in the installed app the sampled rules of the chosen lists still work.
+- verify: cargo test -p zephium-blocker-service --lib --locked
+- note (2026-12-29, reynan-claude): added
 
 ## Done
 
