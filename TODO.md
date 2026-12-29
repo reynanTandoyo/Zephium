@@ -30094,8 +30094,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1486-claude): done — Runs in the page and in frames a rule names, once per document. The shell decides from the setting, the switch of the site and the kind of tab, and asks the engine through the new port method refuse_cookie_banner; the event CookieBanner brings back one outcome, logged as 'cookie banner: <word>' in shell/consent.rs (on_cookie_banner is the place for T-1487 to count). Files beyond the brief, allowed by the orchestrator: engine/src/lib.rs, host/construction.rs, Cargo.lock. Only fmt and clippy ran; no test ran and nothing was tried on a live page. Open: (1) WebView2 cannot wait for a script in a frame, so its answer is read every 250 ms. A frame that closes while its script was seen running, without a click of the person in it, counts as refused (log: engine: cookie banner frame closed by its answer). A small probe for this was built, but the probe limit of the cycle was used up, so look at heise.de in the live check. (2) The check for a password or payment field looks once, before the script starts, for a dialog or fixed box in front. A check at the moment of the click belongs in zephium-consent run.js. (3) A tab in which the assistant filled something in is left alone; a person's tab where Ask only clicks or reads still counts as a normal page. (4) docs/security-model.md does not name this page script yet; the file was read-only for this task.
 
 ### T-1487 · Refuse banners 5: count the refused banners per day
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1487-claude
+- claimed: 2026-12-29T11:19+01:00
+- session: 6eb7f391-ad25-4727-90c0-0ce37c9eaeac
 - priority: P3 · difficulty: 2 · type: feature · area: blocker
 - milestone: T-1468
 - why: The new tab page is to show the number.
