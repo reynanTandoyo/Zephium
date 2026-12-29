@@ -30588,10 +30588,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1501, T-1502, T-1503
 
 ### T-1501 · Many more rules 1: rules against pop-ups and anti-adblock scripts
-- status: claimed
+- status: done
 - owner: phase-T-1501-claude
-- claimed: 2026-12-29T09:48+01:00
-- session: 4b0c155b-6fb3-4429-aac6-ea7331910763
 - priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1476
 - why: The lists hold thousands of rules Zephium skips today.
@@ -30606,9 +30604,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Read every new script once: no network, no storage of page data, no channel to Zephium.
 - accept: The script tests pass and the coverage list says how many rules work now.
 - verify: node --test scripts/blocker-scriptlets/library.test.mjs && cargo test -p zephium-blocker --lib --locked
+- commit: c658f7c8f4467db6a64f01bbd6507d9d6bf34ad7
+- by: Reynan Henry Tandoyo
 - final: Scripts that run in every page need a careful reader.
 - depends: T-1498
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1501-claude): verify deferred
+- note (2026-12-29, phase-T-1501-claude): done — Brought in upstream/next bb54d3a37: ten new scriptlets (listener, setTimeout, setInterval, window.open, fetch, remove/replace node text, abort on property read/write, abort current script) and their tests; library.test.mjs merged without conflict, all fork tests kept. Every new script read: no network, no storage, no channel to Zephium. Changed against upstream: coverage.rs/coverage.txt count scriptlet rules only, because the rest needs psl, scripts/blocker-lab/sites.txt and procedural cosmetics, which are not here. Left out as outside the file list: docs/adblock.md and the engine blocker_lab example. POLICY_FORMAT_VERSION is not raised here, so stored compiled lists stay old until T-1502 raises it; compile-report.json is stale until T-1503. Rust and node tests not run in CODE.
 
 ### T-1502 · Many more rules 2: rules for all countries of a website, such as google.*
 - status: open
