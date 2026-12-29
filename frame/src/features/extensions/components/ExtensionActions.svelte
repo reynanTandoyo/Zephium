@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import ViewIcon from "@hugeicons/core-free-icons/ViewIcon";
   import { extensions } from "$domain/extensions";
   import { surface as browserPage } from "$domain/surface";
@@ -43,6 +44,28 @@
     if (profileId === null || tabId === null || !(target instanceof HTMLButtonElement)) return;
     if (action.presents_popup) holdWhilePopupOpen();
     void extensions.invoke(profileId, tabId, action, anchor(target));
+  }
+
+  // Fork (T-1556): showing a hidden extension removes its row, and the button
+  // that had the focus goes with it, so the focus drops to the body and Escape
+  // has nothing to close the panel with. Once the row is gone, the focus moves to
+  // the same button of the next row, else of the row before, else to the nearest
+  // focusable parent (the tray body, where the panel's Escape listens). Nothing
+  // moves when the focus was elsewhere.
+  async function showInSidebar(event: MouseEvent, id: string) {
+    const pin = event.currentTarget;
+    const row = pin instanceof HTMLElement ? pin.closest<HTMLElement>(".row") : null;
+    const focusWasHere = row !== null && row.contains(document.activeElement);
+    const rowsNow = [...(actionRoot?.querySelectorAll<HTMLElement>(":scope > .row") ?? [])];
+    const at = row === null ? -1 : rowsNow.indexOf(row);
+    const pinOf = (candidate: HTMLElement | undefined) =>
+      candidate?.querySelector<HTMLElement>(".pin") ?? null;
+    const sameButton = at < 0 ? null : (pinOf(rowsNow[at + 1]) ?? pinOf(rowsNow[at - 1]));
+    void webext.setHidden(id, false);
+    if (row === null || !focusWasHere) return;
+    await tick();
+    if (row.isConnected) return;
+    (sameButton ?? actionRoot?.closest<HTMLElement>("[tabindex]"))?.focus();
   }
 
   let menu = $state<ReturnType<typeof ContextMenu> | undefined>();
@@ -152,7 +175,7 @@
           class="pin"
           aria-label={m.webext_show()}
           title={m.webext_show()}
-          onclick={() => void webext.setHidden(installed.id, false)}
+          onclick={(event) => void showInSidebar(event, installed.id)}
         >
           <Icon icon={ViewIcon} size={14} />
         </button>
