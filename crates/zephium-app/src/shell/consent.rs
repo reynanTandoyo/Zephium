@@ -3,7 +3,8 @@
 //! The shell decides once for each loaded document, from the setting, the
 //! switch of the site and the kind of tab, so a change of either works from
 //! the next load on. The engine runs the script and answers with one outcome,
-//! which is taken only for the document it was asked for. Nothing is stored.
+//! which is taken only for the document it was asked for. Only the count of
+//! refused banners per day is stored (T-1487), none for a private window.
 
 use std::collections::HashMap;
 
@@ -128,6 +129,14 @@ impl Shell {
     ) {
         if self.consent.answer(id, navigation) {
             crate::diagnostic!("cookie banner: {}", outcome.name());
+            if matches!(
+                outcome,
+                CookieBannerOutcome::Refused | CookieBannerOutcome::Essential
+            ) {
+                if let Some(profile) = self.profile_of_item(id) {
+                    self.count_refused_banner(profile);
+                }
+            }
         }
     }
 }

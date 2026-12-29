@@ -14,24 +14,30 @@ pub struct BlockerStatistics {
     pub day: i32,
     /// Oldest day first; index 6 is `day`.
     pub days: [u64; 7],
+    /// Fork (T-1487): refused cookie banners, in the same days as `days`.
+    /// Records written before it have no such row.
+    #[serde(default)]
+    pub banners: [u64; 7],
 }
 
 impl BlockerStatistics {
     pub fn advance(&mut self, day: i32) {
         let shift = i64::from(day) - i64::from(self.day);
-        match shift {
-            1..=6 => {
-                let shift = shift as usize;
-                self.days.copy_within(shift.., 0);
-                self.days[7 - shift..].fill(0);
+        for row in [&mut self.days, &mut self.banners] {
+            match shift {
+                1..=6 => {
+                    let shift = shift as usize;
+                    row.copy_within(shift.., 0);
+                    row[7 - shift..].fill(0);
+                }
+                -6..=-1 => {
+                    let shift = -shift as usize;
+                    row.copy_within(..7 - shift, shift);
+                    row[..shift].fill(0);
+                }
+                0 => {}
+                _ => row.fill(0),
             }
-            -6..=-1 => {
-                let shift = -shift as usize;
-                self.days.copy_within(..7 - shift, shift);
-                self.days[..shift].fill(0);
-            }
-            0 => {}
-            _ => self.days.fill(0),
         }
         self.day = day;
     }
@@ -41,12 +47,26 @@ impl BlockerStatistics {
         self.days[6] = self.days[6].saturating_add(count);
     }
 
+    pub fn record_banners(&mut self, day: i32, count: u64) {
+        self.advance(day);
+        self.banners[6] = self.banners[6].saturating_add(count);
+    }
+
     pub fn today(&self) -> u64 {
         self.days[6]
     }
     pub fn last_seven_days(&self) -> u64 {
-        self.days
-            .iter()
+        Self::total(&self.days)
+    }
+    pub fn banners_today(&self) -> u64 {
+        self.banners[6]
+    }
+    pub fn banners_last_seven_days(&self) -> u64 {
+        Self::total(&self.banners)
+    }
+
+    fn total(row: &[u64; 7]) -> u64 {
+        row.iter()
             .fold(0u64, |total, count| total.saturating_add(*count))
     }
 }
@@ -67,6 +87,26 @@ mod tests {
         assert_eq!(stats.last_seven_days(), 5);
         stats.advance(108);
         assert_eq!(stats.last_seven_days(), 0);
+    }
+    #[test]
+    fn a_record_without_banners_is_still_read() {
+        let stats: BlockerStatistics =
+            serde_json::from_str(r#"{"day":100,"days":[0,0,0,0,0,1,2]}"#).unwrap();
+        assert_eq!(stats.last_seven_days(), 3);
+        assert_eq!(stats.banners, [0; 7]);
+    }
+    #[test]
+    fn a_day_change_moves_both_rows() {
+        let mut stats = BlockerStatistics::default();
+        stats.record(100, 3);
+        stats.record_banners(100, 2);
+        stats.record_banners(101, 1);
+        assert_eq!(stats.days, [0, 0, 0, 0, 0, 3, 0]);
+        assert_eq!(stats.banners, [0, 0, 0, 0, 0, 2, 1]);
+        assert_eq!(stats.banners_today(), 1);
+        assert_eq!(stats.banners_last_seven_days(), 3);
+        stats.advance(108);
+        assert_eq!(stats.banners_last_seven_days(), 0);
     }
     #[test]
     fn clock_corrections_never_count_future_days_or_resurrect_expired_counts() {

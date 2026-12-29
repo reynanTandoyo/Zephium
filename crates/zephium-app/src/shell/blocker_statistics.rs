@@ -32,6 +32,8 @@ fn local_day() -> i32 {
 #[derive(Clone)]
 pub(super) struct Statistics {
     counter: BlockedLoadCounter,
+    /// Refused cookie banners awaiting collection.
+    banners: Arc<AtomicU64>,
     state: Arc<Mutex<State>>,
 }
 
@@ -43,6 +45,7 @@ impl Statistics {
                 AtomicBool::new(false),
                 AtomicBool::new(true),
             )),
+            banners: Arc::default(),
             state: Arc::new(Mutex::new(State {
                 value: private.then(BlockerStatistics::default),
                 loading: false,
@@ -115,16 +118,20 @@ impl Statistics {
         }
         state.value.as_ref()?;
         let count = self.counter.0.swap(0, Ordering::Relaxed);
-        if count != 0 {
+        let banners = self.banners.swap(0, Ordering::Relaxed);
+        if count != 0 || banners != 0 {
             state.dirty = true;
             state.revision = state.revision.wrapping_add(1);
         }
         let value = state.value.as_mut()?;
         value.record(day, count);
+        value.record_banners(day, banners);
         let view = BlockerStatsView {
             today: value.today(),
             last_seven_days: value.last_seven_days(),
             days: value.days,
+            banners_today: value.banners_today(),
+            banners_week: value.banners_last_seven_days(),
         };
         Self::persist(&mut state, profile, store, force);
         Some(view)
@@ -176,10 +183,12 @@ impl Statistics {
         }
         self.state = fresh.state;
         self.counter.0.store(0, Ordering::Relaxed);
+        self.banners.store(0, Ordering::Relaxed);
     }
 
     fn active(&self) -> bool {
         self.counter.0.load(Ordering::Relaxed) != 0
+            || self.banners.load(Ordering::Relaxed) != 0
             || self.counter.1.load(Ordering::Relaxed)
             || self.state.lock().unwrap_or_else(|p| p.into_inner()).dirty
     }
@@ -208,6 +217,14 @@ impl Shell {
             }
         };
         statistics.load(profile, &self.store);
+    }
+
+    /// Fork (T-1487): one cookie banner of this profile was answered.
+    pub(super) fn count_refused_banner(&mut self, profile: ProfileId) {
+        self.ensure_blocker_statistics(profile, false);
+        if let Some(statistics) = self.blocker_statistics.get(&profile) {
+            statistics.banners.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     pub(super) fn query_blocker_statistics(&mut self, profile: ProfileId, reply: Reply) {
@@ -385,6 +402,25 @@ mod tests {
             fake.statistics.lock().unwrap()[&ProfileId::from(5)].today(),
             8
         );
+    }
+
+    #[test]
+    fn banners_are_stored_except_for_a_private_window() {
+        let fake = Arc::new(FakeStore::default());
+        let store: SharedStore = fake.clone();
+        for (raw, private) in [(6, false), (7, true)] {
+            let profile = ProfileId::from(raw);
+            let statistics = Statistics::new(private);
+            statistics.load(profile, &store);
+            statistics.banners.fetch_add(2, Ordering::Relaxed);
+            let view = statistics.collect(profile, &store, true).unwrap();
+            assert_eq!((view.banners_today, view.banners_week), (2, 2));
+            let stored = fake.statistics.lock().unwrap().get(&profile).cloned();
+            assert_eq!(
+                stored.map(|value| value.banners_today()),
+                (!private).then_some(2)
+            );
+        }
     }
 
     #[test]

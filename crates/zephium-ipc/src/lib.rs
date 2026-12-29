@@ -2173,6 +2173,13 @@ pub struct BlockerStatsView {
     pub last_seven_days: u64,
     #[specta(type = Vec<f64>)]
     pub days: [u64; 7],
+    /// Fork (T-1487): refused cookie banners.
+    #[serde(rename = "bannersToday")]
+    #[specta(type = f64)]
+    pub banners_today: u64,
+    #[serde(rename = "bannersWeek")]
+    #[specta(type = f64)]
+    pub banners_week: u64,
 }
 
 #[cfg(test)]
