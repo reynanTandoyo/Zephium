@@ -31076,10 +31076,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1550-claude): done — free_copy_find(tab) answers found{url}, none, no_article or failed (type FreeCopyV1, field kind). fmt and clippy (engine, desktop) are clean; no tests ran (CODE). bindings.ts NOT regenerated: export_typescript_bindings runs only in TEST, commit the new file there (ai_coverage tests need it too). A landing page at doi.org counts as found although it can lead back to the open page.
 
 ### T-1551 · Free copy 2: "Find a free copy" in the site menu
-- status: claimed
+- status: done
 - owner: phase-T-1551-claude
-- claimed: 2026-12-29T04:16+01:00
-- session: 6456e594-d14c-4ae2-a09c-a825b49e9bef
 - priority: P2 · difficulty: 2 · type: feature · area: modes
 - milestone: T-1549
 - why: One click from the article.
@@ -31095,10 +31093,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: each outcome, no second click, late answer dropped, no call before the click.
 - accept: One click opens the free copy or says why not; the menu does not change its size.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/FreeCopy.component.test.ts
+- commit: f755ee01ebaf8b6a85385db6f31782551e31325e
+- by: Reynan Henry Tandoyo
 - final: Late answers and the no-movement rule need judgement.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): dropped with T-1549 — Misunderstood: reynan does not want a search for free copies of research articles (2026-12-29).
 - note (2026-12-29, reynan-claude): reopened — reynan wants the search for free copies of research articles after all (2026-12-29).
+- note (2026-12-29, phase-T-1551-claude): verify deferred
+- note (2026-12-29, phase-T-1551-claude): done — Site menu line 'Find a free copy' added with tests (not run, CODE). Shown on http/https pages outside private windows; help text is its tooltip.
 
 ### T-1552 · Live checklist, second cycle: cookie banners and the new ad blocker rules
 - status: open
