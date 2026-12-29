@@ -46,3 +46,4 @@ zephium-core = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

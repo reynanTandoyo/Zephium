@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use zephium_core::work::model::{
@@ -351,13 +351,14 @@ impl EventSink for Sink {
 /// test never mint the same chat id.
 static CLOCKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// The real time, plus what a test skipped ahead.
-struct RealClock(Instant, u64, Arc<std::sync::atomic::AtomicU64>);
+/// The tokio clock: real time, or the paused time of a `start_paused` test, so
+/// the pacer and the timeouts agree. Plus what a test skipped ahead.
+struct RealClock(tokio::time::Instant, u64, Arc<std::sync::atomic::AtomicU64>);
 
 impl RealClock {
     fn new() -> Self {
         Self(
-            Instant::now(),
+            tokio::time::Instant::now(),
             CLOCKS.fetch_add(10_000_000, Ordering::Relaxed),
             Arc::default(),
         )
@@ -1990,7 +1991,7 @@ async fn model_call_with_timeouts(
     fault
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn model_stream_progress_resets_the_idle_timeout() {
     assert_eq!(
         model_call_with_timeouts(
@@ -2008,7 +2009,7 @@ async fn model_stream_progress_resets_the_idle_timeout() {
 
 /// T-937: a model that thinks without any text, but keeps sending signs of
 /// life, outlasts the idle limit and its answer is unchanged.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn silent_signs_of_life_reset_the_idle_timeout() {
     assert_eq!(
         model_call_with_timeouts(
@@ -2039,7 +2040,7 @@ async fn silent_signs_of_life_reset_the_idle_timeout() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_silent_model_times_out_without_claiming_provider_failure() {
     assert_eq!(
         model_call_with_timeouts(
@@ -2055,7 +2056,7 @@ async fn a_silent_model_times_out_without_claiming_provider_failure() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn continuous_model_progress_still_has_an_overall_cap() {
     assert_eq!(
         model_call_with_timeouts(
