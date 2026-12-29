@@ -29468,8 +29468,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1526-claude): done — Mailboxes tab: one card with the add row last; default account and stored mail are normal settings groups; loading/failed/setup states use the same card. Test added for the add row order. Verified in CODE by prettier only; vitest runs in TEST.
 
 ### T-1527 · Calendars tab: shared rows, Remove inside, one add row
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1527-claude
+- claimed: 2026-12-29T01:03+01:00
+- session: 1c3b776b-b308-4132-a0be-54d69a2e2047
 - priority: P2 · difficulty: 2 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
