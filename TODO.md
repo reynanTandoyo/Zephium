@@ -30469,8 +30469,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1505 · Extension packages: two stricter checks
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1505-claude
+- claimed: 2026-12-29T01:40+01:00
+- session: 53eabcd8-3b57-4cac-b1f0-52f46a9e04f9
 - priority: P3 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1477
 - why: A broken extension package must be refused early.
