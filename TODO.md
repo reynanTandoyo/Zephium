@@ -30072,7 +30072,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: This is the feature itself.
 - summary: After a page has loaded, Zephium refuses the banner in the page and in its banner frames.
 - depends: T-1484,T-1485,T-1504
-- files: crates/zephium-engine/src/host/consent.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/platform/windows/consent_frames.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-engine/Cargo.toml,crates/zephium-core/src/ports/engine.rs,crates/zephium-app/src/shell/consent.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/engine_events.rs,crates/zephium-app/src/shell/blocker_sites.rs
+- files: crates/zephium-engine/src/host/consent.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/navigation.rs,crates/zephium-engine/src/platform/windows/consent_frames.rs,crates/zephium-engine/src/platform/windows/mod.rs,crates/zephium-engine/Cargo.toml,crates/zephium-core/src/ports/engine.rs,crates/zephium-app/src/shell/consent.rs,crates/zephium-app/src/shell/mod.rs,crates/zephium-app/src/shell/engine_events.rs,crates/zephium-app/src/shell/blocker_sites.rs,crates/zephium-engine/src/lib.rs,Cargo.lock,crates/zephium-engine/src/host/construction.rs
 - read: crates/zephium-engine/src/host/capture_watch.rs,docs/security-model.md
 - steps:
   1. New fork-only files host/consent.rs and platform/windows/consent_frames.rs; follow capture_watch.rs: one answer per loaded document, tied to the exact navigation, late answers of an old page are dropped.
@@ -30089,6 +30089,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): In mode refuse the list that hides banners (blocker.list.cookies) is off since 2026-12-29: preferences::cookie_list_on, used in desktop/src/lib.rs optional_list_on. Reason: with a list that hides the banner first the probe found none or could not refuse it. Nothing to do for the lists in this task. Hiding as last step comes only from the script of zephium-consent.
 - note (2026-12-29, reynan-claude): The crate zephium-consent is in. Await the promise the script returns, as capture_watch does; plain ExecuteScript does not wait. Make the first call off the UI thread (105 ms, unpacks once). script_for gives None for child frames without a rule. T-1564 changes rules inside the crate only, its interface stays.
+- note (2026-12-29, reynan-claude): forced set (owner was phase-T-1486-claude)
 
 ### T-1487 · Refuse banners 5: count the refused banners per day
 - status: open
