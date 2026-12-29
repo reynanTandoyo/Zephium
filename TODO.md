@@ -29326,10 +29326,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1520-claude): done — 12 abstract icons (stored 16-27) replace the 16 old ones in ProfileIcon.svelte; old numbers 0-15 show letters; picker and tests updated. Checked by hand: prettier, eslint on the 6 files, svelte-check 0 errors (9156 files). Vitest verify runs in TEST.
 
 ### T-1521 · Profile picture: draw the person's own colour
-- status: claimed
+- status: done
 - owner: phase-T-1521-claude
-- claimed: 2026-12-29T02:01+01:00
-- session: b688630c-7cd1-4269-a2f1-ad6db8f023ae
 - priority: P3 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
@@ -29345,7 +29343,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. domain/profiles/avatar.ts: add `tint: number | null` to DrawnAvatar, take `tint` from profile.avatar in drawn() and return it. ToolShelf, ProfilesPage and ProfileSheet all draw through drawn(), so nothing else is needed.
 - accept: A profile with a tint is drawn in it; one without looks exactly as before.
 - verify: pnpm --dir frame exec vitest run --project unit src/shared/ui/ProfileAvatar/tests/tint.test.ts && pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- commit: 2732f557ccc33f8ded8672a322f2ee6cbe44d435
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1521-claude): verify deferred
+- note (2026-12-29, phase-T-1521-claude): done — Profile picture draws the person's own colour: tint.ts (hex/number convert, validity, ink), ProfileAvatar uses it when valid, drawn() carries tint. Checked by hand: prettier, eslint on the 5 files, svelte-check (only the empty generated i18n declarations in this worktree fail, not these files). Vitest verify runs in TEST.
 
 ### T-1522 · Edit Profile: choose the colour from Zephium's colour list
 - status: open
@@ -30697,8 +30699,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1513-claude): done — Took 8ada3b2b3 (filesystem.rs, hub/mod.rs); its product/mod.rs line is left out because the fork has no ProductStore. mod.rs conflict solved by hand: fork has no desk code, so opened(meta) follows the recovery check and opened(profile) runs only on a new open. The commit has no tests. Tests not run in CODE.
 
 ### T-1514 · A new profile is made faster and in one step
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1514-claude
+- claimed: 2026-12-29T02:18+01:00
+- session: 2c0cd98a-c875-4c54-916f-0a0958ea3e5e
 - priority: P3 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: A stop in the middle could leave half a database.
