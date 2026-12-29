@@ -29738,8 +29738,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1540-claude): done — Outside items reach the interface: outsideOpenRequested event, calendar incoming store, startOutsideOpen drain (mail to Mail, calendar file and webcal to Calendar, refusals as notices), wired into BrowserApp, with unit test. Only prettier run in CODE; vitest run deferred to TEST.
 
 ### T-1464 · Default apps 3: a calendar file or calendar link from another program opens in Zephium Calendar
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: calendar
 - milestone: T-1461
 - goal: Calendar files and links from any program open in Zephium.
@@ -29747,8 +29747,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Opening an .ics file shows its events and asks into which calendar they go; a webcal link offers to subscribe.
 - problem: calendar_files.rs reads and imports .ics files that are picked or dropped, calendar.rs subscribes to webcal addresses; neither can be started from outside.
 - accept: Double-clicking an .ics file shows its events and imports them only after a yes; a webcal link offers the subscription.
+- commit: 025bac31b
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1541, T-1542, T-1543
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1541 · Read an outside .ics file, keep it, and import it only on a yes
 - status: done
