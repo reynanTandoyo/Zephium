@@ -30671,16 +30671,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1509-claude): done — Took 511c946fc (crates/zephium-store/src/hub/bookmarks.rs) with its test; one conflict solved by hand: kept the fork's navigation::is_allowed_str check with upstream's before-import lookup. Tests not run in CODE.
 
 ### T-1479 · Official fixes 7: AI page restyle, Notes, Work quotes, faster start
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: upstream-sync
 - milestone: T-1472
 - goal: The fixes are in; an existing profile opens unchanged.
 - why: Many small ones in one go.
 - summary: The AI cannot hide a whole page when it restyles it, Notes links with .MD and embedded notes count, Work accepts true quotes with other quotation marks, a new profile is made faster.
 - accept: The fixes are in; an existing profile opens unchanged.
+- commit: ab467081c
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1510, T-1511, T-1512, T-1513, T-1514
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1510 · The AI cannot hide a whole page or make text unreadable when it restyles it
 - status: done
