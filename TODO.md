@@ -30039,6 +30039,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: hash of the files; a site rule is only in the script of its site; a frame rule only in frames; a broken address gives None; the script holds no accept action and no network call; size limit 700 KB.
 - accept: The script for any address is built in under 5 ms after the first time, and the tests pass.
 - verify: cargo test -p zephium-consent --locked && cargo clippy -p zephium-consent --all-targets --locked -- -D warnings
+- verified: 2026-12-29
 - commit: 3be0f88b9ecd0cebe5d527007da4010f1c8c21b4
 - by: Reynan Henry Tandoyo
 - final: Foreign code that runs in pages: selection and limits need care.
@@ -30089,6 +30090,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests: each reason not to run; old answer dropped; unknown word from a page is refused; private window stores nothing.
 - accept: On the test pages with a banner in the page and in a frame it is gone without a click, and "accept" was never pressed.
 - verify: cargo test -p zephium-engine -p zephium-app --lib --locked consent && cargo clippy -p zephium-engine -p zephium-app --all-targets --locked -- -D warnings
+- verified: 2026-12-29
 - commit: 506d2d01f016adf7dec010b80ce69ffbc93e7f37
 - by: Reynan Henry Tandoyo
 - final: Runs code in every website; the hardest part of the milestone.
@@ -30117,6 +30119,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: old record is read, day change moves both rows, private window counts only in memory.
 - accept: The numbers arrive in the interface.
 - verify: cargo test -p zephium-core -p zephium-app -p zephium-store --lib --locked statistics
+- verified: 2026-12-29
 - commit: 1d8ba69cc608bf28c7a61a742de28fb2ef5d0993
 - by: Reynan Henry Tandoyo
 - final: Spans several crates or needs a careful look at stored data.
@@ -30141,8 +30144,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1488 · Cookie banners in Settings: Refuse, Only hide, Off
-- status: done
-- owner: phase-T-1488-claude
+- status: blocked
+- owner: —
 - priority: P2 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1469
 - why: reynan wants no cookies as the default and a place to change it.
@@ -30157,17 +30160,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: default shows Refuse; each choice sends both values; the old switch is gone.
 - accept: A new profile shows Refuse; the three values work and the search finds it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/CookieBanners.component.test.ts
+- attempts: 1
 - commit: f63b85b0ffea8d9522ffc4a6c5adf5918971a21f
-- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): Change of plan for T-1488, step 2: write only blocker.cookie_banners. Do not set blocker.list.cookies any more, in no case. Main now derives that list from the choice in Rust (on only for 'Only hide', because a banner the list has hidden can no longer be refused). Test: each choice sends exactly one value, blocker.cookie_banners. The rest of the task stays the same.
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1488-claude)
 - note (2026-12-29, phase-T-1488-claude): verify deferred
 - note (2026-12-29, phase-T-1488-claude): done — Cookie banners select (Refuse default, Only hide, Off) above the protection lists; writes only blocker.cookie_banners; old cookie list switch and its catalog entry removed; search words for consent, cookie, banner added; T-1235 test moved to blocker.list.social; new CookieBanners.component.test.ts (default, switch gone, one write per choice, search)
+- note (2026-12-29, phase): stuck — verify failed after done: Tests  1 failed | 3 passed (4) | Start at  14:18:07 | Duration  8.46s (transform 0ms, setup 8ms, import 4.51s, tests 1.34s, environment 0ms)
 
 ### T-1489 · New tab page: "Cookie banners refused" with its own switch
-- status: done
-- owner: phase-T-1489-claude
+- status: blocked
+- owner: —
 - priority: P3 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1469
 - why: reynan asked for it next to "Ads & trackers blocked".
@@ -30182,12 +30186,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in the test file of the new tab page: shown with a number, hidden with the switch off.
 - accept: The figure shows the number and its switch hides it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/newtab
+- attempts: 1
 - commit: 618fb2615f9c9f3744a55fca1c12740f31f14d67
-- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1489-claude)
 - note (2026-12-29, phase-T-1489-claude): verify deferred
 - note (2026-12-29, phase-T-1489-claude): done — Banners figure on the new tab page with its own switch (ui.newtab-banners, default on); one blockerStats read serves both counts; private window shows none; count keeps a 3ch slot so arrival does not move neighbours; NewTabCustomization test counts 3->4 plus banners cases (shown, no layout jump, switch off, private). Not run in CODE; land check runs the tests.
+- note (2026-12-29, phase): stuck — verify failed after done: |component (chromium)| | include: src/**/*.component.test.ts | exclude:  **/node_modules/**, **/.git/**
 
 ### T-1470 · About page: remove the buttons Website, Help, GitHub, Discord and YouTube
 - status: done
@@ -30631,6 +30636,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Read every new script once: no network, no storage of page data, no channel to Zephium.
 - accept: The script tests pass and the coverage list says how many rules work now.
 - verify: node --test scripts/blocker-scriptlets/library.test.mjs && cargo test -p zephium-blocker --lib --locked
+- verified: 2026-12-29
 - commit: c658f7c8f4467db6a64f01bbd6507d9d6bf34ad7
 - by: Reynan Henry Tandoyo
 - final: Scripts that run in every page need a careful reader.
@@ -30658,6 +30664,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Raise the version numbers of the stored lists as the commit does, so old files are made anew.
 - accept: google.* matches google.de and google.co.uk, not google.evil.com; cargo deny passes.
 - verify: cargo test -p zephium-blocker --locked && cargo deny check
+- verified: 2026-12-29
 - commit: 74bc59b8cd7266eec016edf9cdd908fba00f62c0
 - by: Reynan Henry Tandoyo
 - final: Matching rules, a new dependency and stored data in one.
@@ -30681,6 +30688,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Write the number of working rules before and after into the note.
 - accept: The seed check passes and more rules count as working than before.
 - verify: cargo xtask check-blocker-seed
+- verified: 2026-12-29
 - commit: 24b3cea2e989330de269cc54a7ca3cd8971c7e62
 - by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
@@ -31299,6 +31307,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. No unread mail is opened, no address or mail text is written down, test data is removed at the end.
 - accept: Every point has passed or has its own new task.
 - verify: node --check scripts/fork/live/checklists/consent.mjs
+- verified: 2026-12-29
 - commit: 80a1baee0
 - by: Reynan Henry Tandoyo
 - final: Drives the installed app through many areas and must not harm the person's data.
@@ -31343,6 +31352,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Translate these five in the other 12 files, each about as short as the English one (free copy texts at most 30 letters), {browser} unchanged.
 - accept: All 13 files have the five texts; no other text changed.
 - verify: node scripts/fork/frame-check.mjs
+- verified: 2026-12-29
 - commit: ea433f8957d73c4ebe878a58e8549cfb31d4db5e
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31366,6 +31376,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test: a named account shows name then address; one without a name shows the address once.
 - accept: Switching the three tabs moves neither the tabs nor the card; rows show the name first in all three.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/accounts/tests/AccountsList.component.test.ts src/features/settings/tests/AccountsPage.component.test.ts
+- verified: 2026-12-29
 - commit: 0c093ef8602cce52ad03dd297b09f78fad51cc36
 - by: Reynan Henry Tandoyo
 - final: The place of the tabs has to be found in a narrow window too.
@@ -31388,6 +31399,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test with two hidden extensions, then with one: document.activeElement is never the body.
 - accept: Escape closes the panel straight after 'Show in sidebar'.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/extensions/tests/ExtensionActionsFocus.component.test.ts
+- verified: 2026-12-29
 - commit: 83d3046ad7c3ec522ab7aa410b2c42a6451593b1
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31408,6 +31420,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Tests: localhost, a.localhost, 127.0.0.1, 127.1.2.3, [::1] give none; localhost.example.com, 127.0.0.1.example.com, notlocalhost, 192.168.0.1 and 10.0.0.1 stay insecure.
 - accept: http://localhost shows no warning, a http website still does.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run src/features/address/tests/address-model.test.ts
+- verified: 2026-12-29
 - commit: d96adb54703d6d79aa41b3d9beae4da0c11ef47c
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31429,6 +31442,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Take over the wire tests; add one that an older model gets neither.
 - accept: Requests to the newest models carry the header and drop_block, older ones are unchanged.
 - verify: cargo test -p zephium-agentic --lib --locked lead && cargo clippy -p zephium-agentic --all-targets --locked -- -D warnings
+- verified: 2026-12-29
 - commit: fceef364c8e2635290afa94fbcf8a8700c10e0bb
 - by: Reynan Henry Tandoyo
 - final: Taken over by hand from a larger official change.
@@ -31450,6 +31464,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Renew bindings.ts with cargo test -p zephium-desktop --locked export_typescript_bindings, never by hand.
 - accept: A newer EncryptedBookmarks2 gives Sealed; a locked file still gives Busy.
 - verify: cargo test -p zephium-import --locked && cargo clippy -p zephium-import --all-targets --locked -- -D warnings
+- verified: 2026-12-29
 - commit: 36411a49e422c3a3589a48a2fc4be9f4ff93e29e
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31471,6 +31486,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test: a failed bookmarks import with problem sealed shows the text.
 - accept: Both places show the new text for sealed, the others are unchanged.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/settings/tests/ImportBrowserData.component.test.ts
+- verified: 2026-12-29
 - commit: 586dfc01d08e9e34a2eeb75adf3fb8b45056705f
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31492,6 +31508,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The tests pass and check the same; none waits in real time.
 - verify: cargo test -p zephium-work-composition --lib --locked --features durable-runtime page_assist
 - attempts: 2
+- verified: 2026-12-29
 - commit: 41893ea50c19ea57d06e23472790fdf7821559e2
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31564,6 +31581,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: every name on the list exists in the packed rules; for every name the script of a matching address holds no click step of that rule; a rule that refuses is unchanged; the list is not empty.
 - accept: No rule of the package presses a button that agrees; on a page with such a notice the notice is gone and the outcome is hidden.
 - verify: cargo test -p zephium-consent --locked && cargo clippy -p zephium-consent --all-targets --locked -- -D warnings
+- verified: 2026-12-29
 - commit: ced082bf9e8ab8298334424dffdd190dace79581
 - by: Reynan Henry Tandoyo
 - final: About 340 rules have to be judged one by one.
