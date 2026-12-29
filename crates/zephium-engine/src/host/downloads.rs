@@ -187,6 +187,45 @@ impl DecisionDeadline {
     }
 }
 
+/// A transfer that the engine began again from its first byte by itself, as it
+/// does where a server cannot continue one. Without a limit it stands at its
+/// end or starts over for ever.
+#[cfg(any(target_os = "windows", test))]
+#[derive(Clone, Copy, Default)]
+struct Restarts {
+    count: u8,
+    since: Option<Instant>,
+}
+#[cfg(any(target_os = "windows", test))]
+impl Restarts {
+    const MOST: u8 = 3;
+    const WAIT: Duration = Duration::from_secs(30);
+
+    /// It stopped to begin again. False when it did so too often.
+    fn stopped(&mut self, now: Instant) -> bool {
+        // The same stop can be reported more than once.
+        if self.since.is_none() {
+            self.since = Some(now);
+            self.count = self.count.saturating_add(1);
+        }
+        self.count <= Self::MOST
+    }
+    fn moves(&mut self) {
+        self.since = None;
+    }
+    fn stuck(&self, now: Instant) -> bool {
+        self.since
+            .is_some_and(|since| now.saturating_duration_since(since) >= Self::WAIT)
+    }
+    /// Fork (T-1493): the native transfer starts now, at once or because the
+    /// booster gave it back. What happened while it was held is no restart,
+    /// and one that stands still gets the whole wait from here.
+    fn begins(&mut self, now: Instant) {
+        self.count = 0;
+        self.since = self.since.map(|_| now);
+    }
+}
+
 /// One native, user-admitted initial navigation may download before its child
 /// is presented. Dropping an unconsumed admission also retires its empty tab.
 pub(in crate::host) struct InitialDownload {
@@ -892,6 +931,8 @@ impl Downloads {
         }
         // Fork (T-986): probes that waited too long fall back to native.
         self.boost_tick();
+        #[cfg(target_os = "windows")]
+        self.end_stuck();
         let mut cancel = Vec::new();
         let mut changed = Vec::new();
         let samples: Vec<_> = self
@@ -1066,6 +1107,10 @@ impl Downloads {
                     let destination = transfer.destination.as_ref()?;
                     let path = destination.payload();
                     let reply = transfer.destination_reply.take()?;
+                    #[cfg(target_os = "windows")]
+                    if let Some(native) = transfer.native.as_ref() {
+                        native.update_restarts(|restarts| restarts.begins(Instant::now()));
+                    }
                     transfer.record.state = DownloadState::Receiving;
                     transfer.record.revision += 1;
                     Some((
@@ -1369,6 +1414,47 @@ fn native_terminal_transition(
 #[cfg(test)]
 mod state_tests {
     use super::*;
+    #[test]
+    fn a_transfer_begins_again_a_few_times_and_never_waits_for_ever() {
+        let start = Instant::now();
+        let mut restarts = Restarts::default();
+        for _ in 0..Restarts::MOST {
+            assert!(restarts.stopped(start) && restarts.stopped(start));
+            assert!(!restarts.stuck(start + Restarts::WAIT / 2));
+            assert!(restarts.stuck(start + Restarts::WAIT));
+            restarts.moves();
+            assert!(!restarts.stuck(start + Restarts::WAIT * 2));
+        }
+        assert!(!restarts.stopped(start));
+    }
+
+    #[test]
+    fn a_boosted_download_that_falls_back_to_native_has_not_restarted() {
+        let start = Instant::now();
+        // Stops while the booster still probed, the last one still standing.
+        let mut restarts = Restarts::default();
+        for _ in 0..Restarts::MOST {
+            restarts.moves();
+            assert!(restarts.stopped(start));
+        }
+        let fallback = start + Restarts::WAIT;
+        restarts.begins(fallback);
+        assert!(!restarts.stuck(fallback));
+        assert!(restarts.stuck(fallback + Restarts::WAIT));
+        // Every restart is still allowed, and the limit still holds after.
+        for _ in 0..Restarts::MOST {
+            restarts.moves();
+            assert!(restarts.stopped(fallback));
+        }
+        restarts.moves();
+        assert!(!restarts.stopped(fallback));
+
+        // An untouched transfer starts with nothing to wait for.
+        let mut fresh = Restarts::default();
+        fresh.begins(start);
+        assert!(!fresh.stuck(start + Restarts::WAIT * 2));
+    }
+
     #[test]
     fn refused_background_and_capacity_downloads_project_a_failed_row_without_paths_or_url_secrets()
     {

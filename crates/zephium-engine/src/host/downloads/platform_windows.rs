@@ -26,6 +26,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 pub(super) struct Native {
     operation: ICoreWebView2DownloadOperation,
     pub(super) permit: EventPermit,
+    /// How often the engine began this operation again; shared by its clones.
+    restarts: Rc<Cell<Restarts>>,
+}
+impl Native {
+    pub(super) fn update_restarts<T>(&self, update: impl FnOnce(&mut Restarts) -> T) -> T {
+        let mut restarts = self.restarts.get();
+        let result = update(&mut restarts);
+        self.restarts.set(restarts);
+        result
+    }
 }
 pub(super) struct Delegate {
     operation: ICoreWebView2DownloadOperation,
@@ -480,9 +490,10 @@ fn interrupt_error(reason: COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON) -> DownloadEr
         | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_CROSS_ORIGIN_REDIRECT => {
             DownloadError::Server
         }
-        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_CONTENT_LENGTH_MISMATCH => {
-            DownloadError::Integrity
-        }
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_NO_RANGE => DownloadError::Server,
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_SERVER_CONTENT_LENGTH_MISMATCH
+        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_HASH_MISMATCH
+        | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_TOO_SHORT => DownloadError::Integrity,
         COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_DOWNLOAD_PROCESS_CRASHED
         | COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_SHUTDOWN => DownloadError::Runtime,
         COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED => DownloadError::Cancelled,
@@ -531,6 +542,72 @@ fn admits_without_surface_intent(
 }
 
 impl Downloads {
+    /// Whether the engine may begin this transfer again by itself. One still
+    /// held for its destination or the booster's probe has not begun yet, so
+    /// it is never ended here; `start_native` counts afresh.
+    fn may_restart(&self, id: DownloadId) -> bool {
+        self.active.borrow().get(&id).is_none_or(|transfer| {
+            let Some(native) = transfer.native.as_ref() else {
+                return true;
+            };
+            let allowed = native.update_restarts(|restarts| restarts.stopped(Instant::now()));
+            allowed || transfer.destination_reply.is_some()
+        })
+    }
+
+    /// The engine moves this transfer, or the person paused it: it no longer
+    /// waits to begin again.
+    fn restart_settled(&self, id: DownloadId) {
+        if let Some(native) = self
+            .active
+            .borrow()
+            .get(&id)
+            .and_then(|transfer| transfer.native.as_ref())
+        {
+            native.update_restarts(Restarts::moves);
+        }
+    }
+
+    /// Fails what stopped to begin again and never did. Only a receiving
+    /// native transfer can be stuck: one the booster probes or runs, and one
+    /// that is paused, waits for something else.
+    pub(super) fn end_stuck(self: &Rc<Self>) {
+        let now = Instant::now();
+        let stuck: Vec<_> = self
+            .active
+            .borrow()
+            .iter()
+            .filter(|(_, transfer)| {
+                !transfer.cancelling && transfer.record.state == DownloadState::Receiving
+            })
+            .filter_map(|(id, transfer)| Some((*id, transfer.native.clone()?)))
+            .filter(|(_, native)| native.restarts.get().stuck(now))
+            .collect();
+        for (id, native) in stuck {
+            let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
+            let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
+            let read = unsafe {
+                native
+                    .operation
+                    .State(&mut state)
+                    .and_then(|_| native.operation.InterruptReason(&mut reason))
+            };
+            if read.is_ok() && state != COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED {
+                native.update_restarts(Restarts::moves);
+                continue;
+            }
+            let error = interrupt_error(reason);
+            crate::diagnostics::note(format_args!(
+                "downloads: ended a native transfer that never began again"
+            ));
+            self.note_native_error(id, error);
+            unsafe {
+                let _ = native.operation.Cancel();
+            }
+            self.native_failed_with_error(id, error);
+        }
+    }
+
     pub(super) fn ensure_timer(self: &Rc<Self>) {
         let (mut period, slow) = self.tick_period();
         if slow {
@@ -716,7 +793,9 @@ impl Downloads {
             }
             let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
             unsafe { operation.State(&mut state) }?;
-            if state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
+            if state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS {
+                manager.restart_settled(id);
+            } else if state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
                 manager.native_finished(id);
             } else if state == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED {
                 let mut reason = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
@@ -725,6 +804,7 @@ impl Downloads {
                     // The pause the person asked for. One nobody asked for
                     // falls through and ends the transfer as any other stop.
                     if manager.user_paused(id) {
+                        manager.restart_settled(id);
                         return Ok(());
                     }
                 }
@@ -738,8 +818,14 @@ impl Downloads {
                         unsafe {
                             let _ = operation.Cancel();
                         }
+                        return Ok(());
                     }
-                    return Ok(());
+                    if manager.may_restart(id) {
+                        return Ok(());
+                    }
+                    crate::diagnostics::note(format_args!(
+                        "downloads: ended a native transfer that only starts again"
+                    ));
                 }
                 let mut can_resume = windows::core::BOOL::default();
                 if resumable_reason(reason)
@@ -809,6 +895,7 @@ impl Downloads {
                 Native {
                     operation: operation.clone(),
                     permit,
+                    restarts: Rc::default(),
                 },
                 Delegate { operation, token },
             )),
