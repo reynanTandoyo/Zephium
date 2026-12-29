@@ -63,6 +63,8 @@ mod page_permissions;
     any(target_os = "macos", target_os = "windows")
 ))]
 pub(crate) mod page_reader;
+// Fork (T-1550): the article number of a research page.
+pub mod article_id;
 // Fork (T-1242): default answers to what websites ask for.
 pub mod default_permissions;
 // Fork (T-1240): a website's question for notifications on Windows.

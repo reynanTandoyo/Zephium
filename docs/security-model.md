@@ -1168,6 +1168,15 @@ caching a negative result. Cross-origin/CDN-declared icons are intentionally uns
 until a profile-scoped network broker can preserve the exact proxy, cookie, DNS, and
 shutdown policy; such sites may still show a fallback icon.
 
+**Free copies of research articles (fork).** Only the person's click in the main window
+runs `free_copy_find`. A fixed script reads the article number (DOI) from three kinds of
+meta tag or a doi.org page address, bound to the committed navigation; Rust checks and
+percent-encodes it. One HTTPS request then goes to `api.openalex.org` with that number and
+a general client name: no cookies, key, referrer, page address or personal data. It ends
+after 10 seconds or 256 KiB and follows redirects on that host only. Only an https address
+of a copy marked as open is returned. It also works in a private window; nothing is stored,
+and the log names only the outcome.
+
 Future application-owned downloads, including maintained filter lists and signed update
 metadata, are distinct from browsing traffic. They require purpose-built bounded
 components with explicit source, redirect, proxy, integrity, retention, and shutdown

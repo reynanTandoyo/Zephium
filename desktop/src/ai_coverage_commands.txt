@@ -84,6 +84,7 @@ float_card_open | internal: window layout plumbing
 float_card_state | internal: window layout plumbing
 focus_control | internal: window layout plumbing
 frame_print | Mail: Print, open in new window
+free_copy_find | internal: page content plumbing
 glance_action | Browser: Mini and private windows (open)
 haptic | internal: interface state plumbing
 history_call | Browser: Search bookmarks and history

@@ -49,6 +49,8 @@ pub use reputation::{
 pub mod page_reader;
 #[cfg(all(target_os = "macos", feature = "blocker-bench"))]
 pub use platform::macos::qa_capture::capture_window_png;
+// Fork (T-1550): the article number of a research page.
+pub use host::article_id;
 // Fork (T-1242): default answers to what websites ask for.
 pub use host::default_permissions::{
     default_permission_names, set_default_permission, DefaultPermission,
@@ -2076,6 +2078,27 @@ impl WebviewEngine {
         {
             let _ = (tab, epoch);
             done(Err(page_reader::PageReadFailure::Unavailable));
+        }
+    }
+
+    /// Reads the article number of `tab`'s committed document (fork T-1550).
+    /// `done` runs once on the main thread, or is dropped unrun when the
+    /// engine is gone.
+    pub fn article_page(
+        &self,
+        tab: ItemId,
+        done: impl FnOnce(Result<article_id::ArticlePage, article_id::ArticleIdFailure>)
+            + Send
+            + 'static,
+    ) {
+        #[cfg(target_os = "windows")]
+        let _ = self.run(move || {
+            host::try_with(move |host| host.article_page(tab, Box::new(done)));
+        });
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = tab;
+            done(Err(article_id::ArticleIdFailure::Unavailable));
         }
     }
 

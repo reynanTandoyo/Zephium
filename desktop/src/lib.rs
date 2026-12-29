@@ -111,6 +111,8 @@ mod default_permissions;
 mod boost;
 mod capture_menu;
 mod frame_print;
+// Fork (T-1550): a free legal copy of a research article.
+mod free_copy;
 #[cfg(target_os = "linux")]
 mod linux_global_shortcuts;
 #[cfg(any(target_os = "linux", test))]
@@ -2256,6 +2258,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             page_translate::page_translate_run,
             page_translate::page_translate_show,
             page_translate::page_translate_close,
+            free_copy::free_copy_find,
             work_sites::work_sites,
             work_sites::work_set_site,
             work_sites::work_screenshot_sites,
