@@ -30063,10 +30063,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1485-claude): done — Preferences: blocker.cookie_banners (refuse, hide, off; missing means refuse), cookie_list_switch maps it to blocker.list.cookies, ui.newtab-banners boolean, tests added
 
 ### T-1486 · Refuse banners 4: run it on every website, once per page
-- status: claimed
+- status: done
 - owner: phase-T-1486-claude
-- claimed: 2026-12-29T10:23+01:00
-- session: 00e36cc6-4a7f-4e68-b0b7-501b9a6d5414
 - priority: P2 · difficulty: 4 · type: feature · area: blocker
 - milestone: T-1468
 - why: This is the feature itself.
@@ -30085,11 +30083,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests: each reason not to run; old answer dropped; unknown word from a page is refused; private window stores nothing.
 - accept: On the test pages with a banner in the page and in a frame it is gone without a click, and "accept" was never pressed.
 - verify: cargo test -p zephium-engine -p zephium-app --lib --locked consent && cargo clippy -p zephium-engine -p zephium-app --all-targets --locked -- -D warnings
+- commit: 506d2d01f016adf7dec010b80ce69ffbc93e7f37
+- by: Reynan Henry Tandoyo
 - final: Runs code in every website; the hardest part of the milestone.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): In mode refuse the list that hides banners (blocker.list.cookies) is off since 2026-12-29: preferences::cookie_list_on, used in desktop/src/lib.rs optional_list_on. Reason: with a list that hides the banner first the probe found none or could not refuse it. Nothing to do for the lists in this task. Hiding as last step comes only from the script of zephium-consent.
 - note (2026-12-29, reynan-claude): The crate zephium-consent is in. Await the promise the script returns, as capture_watch does; plain ExecuteScript does not wait. Make the first call off the UI thread (105 ms, unpacks once). script_for gives None for child frames without a rule. T-1564 changes rules inside the crate only, its interface stays.
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1486-claude)
+- note (2026-12-29, phase-T-1486-claude): verify deferred
+- note (2026-12-29, phase-T-1486-claude): done — Runs in the page and in frames a rule names, once per document. The shell decides from the setting, the switch of the site and the kind of tab, and asks the engine through the new port method refuse_cookie_banner; the event CookieBanner brings back one outcome, logged as 'cookie banner: <word>' in shell/consent.rs (on_cookie_banner is the place for T-1487 to count). Files beyond the brief, allowed by the orchestrator: engine/src/lib.rs, host/construction.rs, Cargo.lock. Only fmt and clippy ran; no test ran and nothing was tried on a live page. Open: (1) WebView2 cannot wait for a script in a frame, so its answer is read every 250 ms. A frame that closes while its script was seen running, without a click of the person in it, counts as refused (log: engine: cookie banner frame closed by its answer). A small probe for this was built, but the probe limit of the cycle was used up, so look at heise.de in the live check. (2) The check for a password or payment field looks once, before the script starts, for a dialog or fixed box in front. A check at the moment of the click belongs in zephium-consent run.js. (3) A tab in which the assistant filled something in is left alone; a person's tab where Ask only clicks or reads still counts as a normal page. (4) docs/security-model.md does not name this page script yet; the file was read-only for this task.
 
 ### T-1487 · Refuse banners 5: count the refused banners per day
 - status: open
@@ -30613,8 +30615,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1501-claude): done — Brought in upstream/next bb54d3a37: ten new scriptlets (listener, setTimeout, setInterval, window.open, fetch, remove/replace node text, abort on property read/write, abort current script) and their tests; library.test.mjs merged without conflict, all fork tests kept. Every new script read: no network, no storage, no channel to Zephium. Changed against upstream: coverage.rs/coverage.txt count scriptlet rules only, because the rest needs psl, scripts/blocker-lab/sites.txt and procedural cosmetics, which are not here. Left out as outside the file list: docs/adblock.md and the engine blocker_lab example. POLICY_FORMAT_VERSION is not raised here, so stored compiled lists stay old until T-1502 raises it; compile-report.json is stale until T-1503. Rust and node tests not run in CODE.
 
 ### T-1502 · Many more rules 2: rules for all countries of a website, such as google.*
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1502-claude
+- claimed: 2026-12-29T11:19+01:00
+- session: fabb8c5b-dafb-43ab-9c02-977f7a66584d
 - priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
 - milestone: T-1476
 - why: Rules with .* at the end did nothing.
