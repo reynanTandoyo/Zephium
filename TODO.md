@@ -31318,7 +31318,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: Seen live on 2026-12-29 (DEC-022, DEC-147): switching to Mailboxes moves the tabs 20 px, and Accounts shows the address first while Mailboxes shows the name first.
 - summary: Switching between Accounts, Mailboxes and Calendars moves nothing, and a row reads the same in all three.
 - depends: T-1554
-- files: frame/src/features/settings/components/sections/AccountsPage.svelte,frame/src/features/settings/components/sections/MailSettings.svelte,frame/src/features/accounts/components/AccountsList.svelte,frame/src/features/accounts/tests/AccountsList.component.test.ts
+- files: frame/src/features/settings/components/sections/AccountsPage.svelte,frame/src/features/settings/components/Settings.svelte,frame/src/features/mail/components/MailSettings.svelte,frame/src/features/accounts/components/AccountsList.svelte,frame/src/features/accounts/tests/AccountsList.component.test.ts,frame/src/features/settings/tests/SettingsTabs.component.test.ts
 - read: docs/fork-ui-rules.md,frame/src/features/accounts/components/AccountRow.svelte,frame/src/features/accounts/components/AddAccountRow.svelte
 - steps:
   1. Find where the tab buttons stand below the description. Let the place of the tabs not depend on the length of the description of the open tab, also in a narrow window.
@@ -31329,6 +31329,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/accounts/tests/AccountsList.component.test.ts src/features/settings/tests/AccountsPage.component.test.ts
 - final: The place of the tabs has to be found in a narrow window too.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): forced set (owner was phase-T-1555-claude)
 
 ### T-1556 · Site panel: Escape still closes it after 'Show in sidebar'
 - status: done
