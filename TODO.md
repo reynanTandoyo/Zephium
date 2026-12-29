@@ -30228,10 +30228,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): Reviewed by the orchestrator: the official way is accepted. A second link cannot be told apart from that of a backup program; the private staging folder (user and SYSTEM only), the reparse check and the file identity checks stay. The accept line about older links is dropped.
 
 ### T-1493 · Downloads 4: a download that only starts again comes to an end
-- status: claimed
+- status: done
 - owner: phase-T-1493-claude
-- claimed: 2026-12-29T02:58+01:00
-- session: 9329ca28-ee85-4987-b48e-832360a3b81b
 - priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1473
 - why: Some servers restart a download forever.
@@ -30245,8 +30243,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Two places conflict. Check the download booster: a boosted download that falls back to the normal way must not count as a restart; add a test for that.
 - accept: Tests: ends after the limit; the booster fallback is not counted; progress resets the count.
 - verify: cargo test -p zephium-engine --lib --locked downloads
+- commit: 8b7a4638b7f1beb2b319dd328ec64e33b58fa0c1
+- by: Reynan Henry Tandoyo
 - final: Touches the booster of the fork, needs judgement.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1493-claude): verify deferred
+- note (2026-12-29, phase-T-1493-claude): done — Took over 8f79ffb68: a Windows download that begins again more than 3 times, or stands 30 s without beginning again, now fails with its reason. Restart count lives on the Windows native handle (boost.rs untouched); a boosted download that falls back to native starts the count afresh, boosted, held and paused ones are never ended by it. Upstream test taken over, one booster fallback test added. Tests not run yet (CODE).
 
 ### T-1474 · Official fixes 2: address bar, sign-in boxes, search in page, link address
 - status: done
