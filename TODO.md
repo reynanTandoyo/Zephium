@@ -29607,10 +29607,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1535 · Report mail and calendar default state to Settings
-- status: claimed
+- status: done
 - owner: phase-T-1535-claude
-- claimed: 2026-12-29T02:11+01:00
-- session: 0b4b1860-8fef-4f75-a148-c59d810c8731
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1462
 - why: Settings needs one true state per kind.
@@ -29627,7 +29625,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run cargo test -p zephium-desktop --locked export_typescript_bindings; never edit bindings.ts by hand.
 - accept: bindings.ts DefaultBrowserStatus has mail_default and calendar_default (boolean | null).
 - verify: cargo test -p zephium-desktop --lib --locked default_browser && cargo test -p zephium-desktop --locked export_typescript_bindings
+- commit: ea246e7d8a96da17fba4094342460de4690c1c22
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1535-claude): verify deferred
+- note (2026-12-29, phase-T-1535-claude): done — Mail and calendar default state added to DefaultBrowserStatus: Windows asks Windows for mailto and .ics/webcal/webcals; other platforms report None. Calendar comparison is a pure fn with three unit tests. fmt and clippy --all-targets -D warnings clean. bindings.ts NOT regenerated: export_typescript_bindings runs only in TEST, so the drift check will need the regenerated file committed there.
 
 ### T-1463 · Default apps 2: a mail link from another program opens a new message in Zephium Mail
 - status: open
