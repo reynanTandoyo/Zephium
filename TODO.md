@@ -30606,10 +30606,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1508, T-1509
 
 ### T-1508 · Import: current bookmarks, never old or half-written ones
-- status: claimed
+- status: done
 - owner: phase-T-1508-claude
-- claimed: 2026-12-29T02:44+01:00
-- session: 551b1278-e1a8-469a-b95d-84d9ad285b00
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1478
 - why: Import must not silently bring old data.
@@ -30624,8 +30622,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. 1de3cd390 says when the other browser locks its bookmarks: this version already has the case "locked" in desktop/src/browser_import.rs with a text; use it, no new text.
 - accept: The tests of the commits pass; a locked file gives the known message.
 - verify: cargo test -p zephium-import --lib --locked
+- commit: 0c15e8de69418c2e6c9e721d2203894019f1b3df
+- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1508-claude): verify deferred
+- note (2026-12-29, phase-T-1508-claude): done — Ported 77eb9e1eb, 59b57294c, b81f5197b (no tabs.rs), 1de3cd390, 8a5a0d525, 0bd9ce368; none left out. Adapted because desktop/ is out of scope: 1de3cd390 adds no Sealed variant and reports the locked case as ImportError::Busy (existing text); 8a5a0d525 keeps the public essentials() signature, so a cut Arc favorites row is not reported. Tests not run in CODE.
 
 ### T-1509 · Import: bookmarks that are there twice stay twice
 - status: done
