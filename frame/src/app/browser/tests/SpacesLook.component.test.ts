@@ -199,7 +199,7 @@ const person = (n: number, name: string, color: number, revision = 1): ProfileEn
   id: ID(n),
   name,
   kind: n === 1 ? "default" : "named",
-  avatar: { style: n === 3 ? "symbol" : "initials", color, symbol: 4, revision },
+  avatar: { style: n === 3 ? "symbol" : "initials", color, symbol: 20, tint: null, revision },
 });
 const ONE: ProfilesView = {
   current: ID(1),
