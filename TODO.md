@@ -30525,10 +30525,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1504, T-1505, T-1506, T-1507
 
 ### T-1504 · Woken hidden tabs sleep again, and two safety checks before a page loads
-- status: claimed
+- status: done
 - owner: phase-T-1504-claude
-- claimed: 2026-12-29T03:17+01:00
-- session: 952e83ef-73df-4da1-8d44-0a842892d12c
 - priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1477
 - why: Hidden tabs that stay awake cost memory and battery.
@@ -30542,8 +30540,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. d761c3568 conflicts in one place: by hand. It stops a page when the buttons Save and Print of the PDF bar cannot be hidden; check that the PDF view of the fork hides the same buttons, else leave d761c3568 out.
 - accept: The tests of the commits pass; PDF files still open.
 - verify: cargo test -p zephium-engine --lib --locked stages && cargo clippy -p zephium-engine --all-targets --locked -- -D warnings
+- commit: 364c02ae46f82a4358911d967092611ce9b50d2d
+- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1504-claude): verify deferred
+- note (2026-12-29, phase-T-1504-claude): done — Took aa7dfbca1, 6c6a1962f and d761c3568 (all faults present here). d761c3568 import conflict resolved by hand (no KEY_UP import in fork); the fork hides the same PDF buttons Save, Save As, Print. The commits carry no tests. Only cargo fmt --check ran in CODE; verify check deferred to TEST.
 
 ### T-1505 · Extension packages: two stricter checks
 - status: done
