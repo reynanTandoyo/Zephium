@@ -30644,8 +30644,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1512 · Work accepts true quotes with other quotation marks
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1512-claude
+- claimed: 2026-12-29T01:59+01:00
+- session: fc84c114-41f2-400a-a2bb-3724804a8957
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: A right answer was refused because of curly quotation marks or spaces.
