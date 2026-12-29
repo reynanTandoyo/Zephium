@@ -30170,10 +30170,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1490, T-1491, T-1492, T-1493
 
 ### T-1490 · Downloads 1: names like .env stay, a file only called .exe warns
-- status: claimed
+- status: done
 - owner: phase-T-1490-claude
-- claimed: 2026-12-29T03:23+01:00
-- session: bc67377b-8538-4349-b95a-cd481cfe2707
 - priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1473
 - why: A saved .env file lost its dot; a file named only .exe had no warning.
@@ -30187,8 +30185,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. cba6fcada touches one place the fork changed (about 17 lines): put it in by hand.
 - accept: The tests of both commits pass.
 - verify: cargo test -p zephium-core --lib --locked downloads
+- commit: 071fedb8d16eeefbad734e8ca03533cd3034c81b
+- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1490-claude): verify deferred
+- note (2026-12-29, phase-T-1490-claude): done — Ported cba6fcada (conflict resolved by hand) and dafbcc53e with their tests; no commit left out. Tests run in TEST. Land checks first failed on stale shared build artifacts from other worktrees.
 
 ### T-1491 · Downloads 2: a short lock by a virus scanner does not break a finished download
 - status: done
