@@ -2,14 +2,17 @@
 # LES-034 · When a repair shows a saved number, also check who updates that number: unit tes
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-28T23:18:03+01:00
 - author: reynan
 - via: reynan-claude
 - confidence: measured
 - task: T-1454
 - topic: testing
+- approved: 2026-12-29T20:18:34+01:00 by reynan
+- valid-from: 2026-12-29T20:18:34+01:00
 - history: 2026-12-28T23:18:03+01:00 reynan via reynan-claude: created
+- history: 2026-12-29T20:18:34+01:00 reynan via reynan-claude: approved
 
 ## Statement
 
