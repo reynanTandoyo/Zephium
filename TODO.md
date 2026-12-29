@@ -29775,8 +29775,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1542 · A webcal link opens the subscribe form with the address filled in
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1542-claude
+- claimed: 2026-12-29T03:58+01:00
+- session: 2f18a0c2-138c-4b98-aa2b-5ca9ca588874
 - priority: P2 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1464
 - why: A webcal link should offer the subscription and ask first.
