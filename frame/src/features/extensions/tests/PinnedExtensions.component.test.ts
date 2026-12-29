@@ -10,9 +10,11 @@ const native = vi.hoisted(() => ({
     name: string;
     pinned: boolean;
     enabled: boolean;
+    hidden: boolean;
     icon: string | null;
   }[],
   invoke: vi.fn(async (..._args: unknown[]) => {}),
+  setHidden: vi.fn(async (..._args: unknown[]) => {}),
 }));
 vi.mock("$domain/webext", () => ({
   webext: {
@@ -20,6 +22,7 @@ vi.mock("$domain/webext", () => ({
     byInstall: (install: string) =>
       native.installed.find((item) => item.install_id === install) ?? null,
     MAX_PINNED: 3,
+    setHidden: native.setHidden,
   },
 }));
 vi.mock("$domain/tabs", () => ({
@@ -41,6 +44,7 @@ const ext = (id: string, overrides: Partial<(typeof native.installed)[number]> =
   name: `Extension ${id}`,
   pinned: true,
   enabled: true,
+  hidden: false,
   icon: null,
   ...overrides,
 });
@@ -85,6 +89,19 @@ test("enabled extensions get a button in the sidebar, disabled ones are hidden, 
     native.actions[2],
     expect.any(DOMRect),
   );
+});
+
+test("a hidden extension has no sidebar button, and the row goes when every extension is hidden", async () => {
+  native.actions = [action("a"), action("h")];
+  native.installed = [ext("a"), ext("h", { hidden: true })];
+  const screen = await render(PinnedExtensions);
+  const buttons = screen.container.querySelectorAll("button[data-pinned-extension]");
+  expect([...buttons].map((button) => button.getAttribute("data-pinned-extension"))).toEqual(["a"]);
+  await screen.unmount();
+
+  native.installed = [ext("h", { hidden: true })];
+  const onlyHidden = await render(PinnedExtensions);
+  expect(onlyHidden.container.querySelector(".pins")).toBeNull();
 });
 
 test("pinned extension stays visible, disabled, and at the same rect when the page has no action", async () => {

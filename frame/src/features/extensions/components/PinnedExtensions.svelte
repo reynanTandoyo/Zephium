@@ -4,14 +4,14 @@
   import { surface as browserPage } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
-  import type { ExtensionActionView, ExtensionButtonChoice } from "$shared/ipc/bindings";
+  import type { ExtensionActionView } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import { IS_MAC } from "$shared/platform";
   import type { MenuAction, MenuEntry } from "$shared/ui/Menu";
   import ContextMenu from "$shared/ui/Menu/LazyContextMenu.svelte";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { holdWhilePopupOpen } from "$session/popup-hold";
-  import { actOnButtonChoice, buttonMenu, openButtonMenu } from "../lib/button-menu";
+  import { actOnButtonChoice, buttonMenu, openButtonMenu, type Choice } from "../lib/button-menu";
 
   // `compact` is the rail: the same buttons stacked in a column.
   let { compact = false }: { compact?: boolean } = $props();
@@ -26,7 +26,7 @@
     );
     return webext
       .list()
-      .filter((extension) => extension.enabled)
+      .filter((extension) => extension.enabled && !extension.hidden)
       .map((extension) => ({
         installId: extension.install_id,
         extension,
@@ -70,18 +70,20 @@
 
   function handleMenuSelect(choice: string) {
     if (!menuInstall) return;
-    actOnButtonChoice(choice as ExtensionButtonChoice, menuInstall, () => {
+    actOnButtonChoice(choice as Choice, menuInstall, () => {
       void browserPage.open("extensions");
     });
   }
 </script>
 
 <!--
-  Pinned extensions have one spot, in the dock over the kept sites (wide: a
-  row, rail: a column), always shown while something is pinned and enabled.
-  When the current page has no toolbar action (e.g. the New Tab), the button
-  stays in place disabled with the extension's own icon and a tooltip so
-  nothing appears or disappears per page. The tray on the address holds the rest.
+  Sidebar extension buttons have one spot, in the dock over the kept sites (wide:
+  a row, rail: a column). Each enabled extension gets one unless it is hidden
+  from the sidebar (DEC-151); hiding keeps the extension switched on. The row is
+  always shown while at least one button is shown. When the current page has no
+  toolbar action (e.g. the New Tab), the button stays in place disabled with the
+  extension's own icon and a tooltip so nothing appears or disappears per page.
+  The tray on the address holds the rest.
 -->
 {#if pinned.length > 0}
   <div class="pins" data-compact={compact} role="group" aria-label={m.webext_page_title()}>

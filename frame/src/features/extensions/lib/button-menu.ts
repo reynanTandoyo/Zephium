@@ -4,6 +4,8 @@ import PinOffIcon from "@hugeicons/core-free-icons/PinOffIcon";
 import PuzzleIcon from "@hugeicons/core-free-icons/PuzzleIcon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
+import ViewIcon from "@hugeicons/core-free-icons/ViewIcon";
+import ViewOffSlashIcon from "@hugeicons/core-free-icons/ViewOffSlashIcon";
 import {
   commands,
   type ExtensionActionView,
@@ -13,9 +15,17 @@ import {
 } from "$shared/ipc/bindings";
 import { extensions, isPasswordManager } from "$domain/extensions";
 import { webext } from "$domain/webext";
+import * as notices from "$session/notice.svelte";
 import { IS_MAC } from "$shared/platform";
 import * as m from "$shared/i18n/messages";
 import type { MenuAction, MenuEntry } from "$shared/ui/Menu";
+
+/** A choice the frame's menu can make: the native ones, plus Hide and Show (DEC-151). */
+export type Choice = ExtensionButtonChoice | "hide" | "show";
+/** An entry as built here. Native gets only Mac entries, which have no frame-only choice. */
+type ButtonMenuEntry =
+  | { kind: "item"; choice: Choice; label: string; enabled: boolean; checked?: boolean | null }
+  | { kind: "separator" };
 
 /** How native names a choice made in the menu, followed by `<choice>:<install>`. */
 const CHOSEN = "extension.menu=";
@@ -70,23 +80,31 @@ function buttonMenuEntries(
   extension: WebExtensionView | null,
   roomToPin: boolean,
   site: string | null,
-): ExtensionButtonMenuEntry[] {
+): ButtonMenuEntry[] {
   const manage = {
     kind: "item",
     choice: "manage",
     label: m.webext_manage(),
     enabled: extension !== null,
-  } satisfies ExtensionButtonMenuEntry;
+  } satisfies ButtonMenuEntry;
   // The action snapshot can reach the tray before the install catalog.
   if (!extension) return [manage];
   return [
-    extension.pinned
-      ? { kind: "item", choice: "unpin", label: m.webext_unpin(), enabled: true }
+    // Windows hides or shows the sidebar button; pin stays on Mac only.
+    IS_MAC
+      ? extension.pinned
+        ? { kind: "item", choice: "unpin", label: m.webext_unpin(), enabled: true }
+        : {
+            kind: "item",
+            choice: "pin",
+            label: roomToPin ? m.webext_pin() : m.webext_pin_full(),
+            enabled: roomToPin,
+          }
       : {
           kind: "item",
-          choice: "pin",
-          label: roomToPin ? m.webext_pin() : m.webext_pin_full(),
-          enabled: roomToPin,
+          choice: extension.hidden ? "show" : "hide",
+          label: extension.hidden ? m.webext_show() : m.webext_hide(),
+          enabled: true,
         },
     ...(extension.has_options && extension.enabled
       ? [
@@ -129,6 +147,12 @@ export function buttonMenu(
         break;
       case "unpin":
         actions.push({ id: "unpin", label: entry.label, icon: PinOffIcon, disabled });
+        break;
+      case "hide":
+        actions.push({ id: "hide", label: entry.label, icon: ViewOffSlashIcon, disabled });
+        break;
+      case "show":
+        actions.push({ id: "show", label: entry.label, icon: ViewIcon, disabled });
         break;
       case "options":
         actions.push({ id: "options", label: entry.label, icon: Settings01Icon, disabled });
@@ -185,13 +209,16 @@ export function openButtonMenu(
   if (!extension && !IS_MAC) return;
   menuSite = site;
   const entries = buttonMenuEntries(extension, webext.pinnedCount() < webext.MAX_PINNED, site);
+  // Only the Mac entries reach native: its list never has a frame-only choice.
+  // Callers open this menu on Mac only; Windows builds its own with buttonMenu.
+  const native = entries as ExtensionButtonMenuEntry[];
   // WebKit adds the extension's own `contexts: ["action"]` items.
   if (IS_MAC) {
-    extensions.menu(profileId, action, anchor, entries);
+    extensions.menu(profileId, action, anchor, native);
     return;
   }
   void commands
-    .extensionButtonMenuPopup(install, entries, anchor.left, anchor.bottom)
+    .extensionButtonMenuPopup(install, native, anchor.left, anchor.bottom)
     .catch(() => {});
 }
 
@@ -213,7 +240,7 @@ export function buttonMenuChoice(
  * the menu opened is left alone.
  */
 export function actOnButtonChoice(
-  choice: ExtensionButtonChoice,
+  choice: Choice,
   install: string,
   openExtensions: () => void,
 ): void {
@@ -223,6 +250,17 @@ export function actOnButtonChoice(
     case "pin":
     case "unpin":
       void webext.setPinned(extension.id, choice === "pin");
+      break;
+    case "hide":
+      // The notice offers Undo: the sidebar button comes back at once.
+      void webext.setHidden(extension.id, true);
+      notices.show(m.webext_hidden_notice(), "extension", {
+        label: m.notice_undo(),
+        run: () => void webext.setHidden(extension.id, false),
+      });
+      break;
+    case "show":
+      void webext.setHidden(extension.id, false);
       break;
     case "options":
       void webext.openOptions(extension.id);

@@ -2,8 +2,15 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "$styles/global.css";
+import * as m from "$shared/i18n/messages";
+import * as notices from "$session/notice.svelte";
 import PinnedExtensions from "../components/PinnedExtensions.svelte";
-import { buttonMenuChoice, chooseFromButtonMenu } from "../lib/button-menu";
+import {
+  actOnButtonChoice,
+  buttonMenu,
+  buttonMenuChoice,
+  chooseFromButtonMenu,
+} from "../lib/button-menu";
 
 // Windows (#532): WebView2 lists none of an extension's own action items, so a
 // right click asked the engine for a menu it refused, and nothing opened.
@@ -13,6 +20,7 @@ const native = vi.hoisted(() => ({
   extensions: new Map<string, Record<string, unknown>>(),
   pinnedCount: 1,
   setPinned: vi.fn(async () => {}),
+  setHidden: vi.fn(async (..._args: unknown[]) => {}),
   openOptions: vi.fn(async () => {}),
   requestRemoval: vi.fn(),
   // Password managers installed (by extension id), the page in front, and the
@@ -33,6 +41,7 @@ vi.mock("$domain/webext", () => ({
     pinnedCount: () => native.pinnedCount,
     MAX_PINNED: 3,
     setPinned: native.setPinned,
+    setHidden: native.setHidden,
     openOptions: native.openOptions,
     requestRemoval: native.requestRemoval,
     managerChoiceAvailable: () => true,
@@ -78,10 +87,17 @@ function installed(install: string, overrides: Record<string, unknown> = {}) {
     name: "Dark Reader",
     enabled: true,
     pinned: true,
+    hidden: false,
     has_options: true,
     ...overrides,
   });
 }
+
+/** The icon-only actions of the open menu, by their labels, in order. */
+const actionLabels = () =>
+  [...document.querySelectorAll(".ui-menu-actions .ui-menu-action")].map((element) =>
+    element.getAttribute("aria-label"),
+  );
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -137,7 +153,7 @@ test("Use on this site is left out without a page, with one manager, or for an e
   });
 });
 
-test("right-clicking a pinned extension opens the browser's own entries in the shared DOM menu", async () => {
+test("right-clicking a sidebar extension opens the browser's own entries in the shared DOM menu, Hide first", async () => {
   installed("install-a");
   const screen = await render(PinnedExtensions);
   const button = screen.getByRole("button", { name: "Dark Reader" });
@@ -146,9 +162,10 @@ test("right-clicking a pinned extension opens the browser's own entries in the s
   expect(native.engineMenu).not.toHaveBeenCalled();
   expect(native.popup).not.toHaveBeenCalled();
   await expect.element(page.getByRole("menu", { name: "Dark Reader" })).toBeVisible();
-  expect(document.querySelectorAll(".ui-menu-actions .ui-menu-action")).toHaveLength(3);
+  // No pin on Windows: the first action hides the button, the others follow.
+  expect(actionLabels()).toEqual(["Hide from sidebar", "Options", "Remove…"]);
   await expect
-    .element(page.getByRole("menuitem", { name: "Unpin from sidebar", exact: true }))
+    .element(page.getByRole("menuitem", { name: "Hide from sidebar", exact: true }))
     .toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: "Options", exact: true })).toBeVisible();
   await expect
@@ -158,31 +175,34 @@ test("right-clicking a pinned extension opens the browser's own entries in the s
   await userEvent.keyboard("{Escape}");
 });
 
-test("an unpinned extension offers to pin while there is room, and no options it lacks", async () => {
-  installed("install-a", { pinned: false, has_options: false });
-  // The tray's rows render the same openMenu; drive the helper directly.
-  const { openButtonMenu } = await import("../lib/button-menu");
-  const anchor = new DOMRect(10, 20, 30, 30);
+test("a visible extension offers Hide from sidebar, and choosing it hides the button through the store with an Undo notice", async () => {
+  installed("install-a");
+  const screen = await render(PinnedExtensions);
+  await userEvent.click(screen.getByRole("button", { name: "Dark Reader" }), { button: "right" });
+  await expect.element(page.getByRole("menu", { name: "Dark Reader" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Hide from sidebar", exact: true }).click();
 
-  native.pinnedCount = 2;
-  openButtonMenu("profile", action("install-a") as never, anchor);
-  native.pinnedCount = 3;
-  openButtonMenu("profile", action("install-a") as never, anchor);
+  expect(native.setHidden).toHaveBeenCalledExactlyOnceWith("extension-install-a", true);
+  const shown = notices.notice();
+  expect(shown?.text).toBe(m.webext_hidden_notice());
+  expect(shown?.kind).toBe("extension");
+  expect(shown?.undo?.label).toBe(m.notice_undo());
+  shown?.undo?.run();
+  expect(native.setHidden).toHaveBeenLastCalledWith("extension-install-a", false);
+  if (shown) notices.dismiss(shown.id);
+});
 
-  const [room, full] = native.popup.mock.calls.map((call) => call[1]);
-  expect(room).toEqual([
-    { kind: "item", choice: "pin", label: "Pin to sidebar", enabled: true },
-    { kind: "separator" },
-    { kind: "item", choice: "manage", label: "Manage extensions", enabled: true },
-    { kind: "item", choice: "remove", label: "Remove…", enabled: true },
+test("a hidden extension offers Show in sidebar first, and choosing it shows the button again", () => {
+  installed("install-a", { hidden: true });
+  const built = buttonMenu(action("install-a") as never);
+  expect(built?.actions.map((item) => [item.id, item.label])).toEqual([
+    ["show", "Show in sidebar"],
+    ["options", "Options"],
+    ["remove", "Remove…"],
   ]);
-  expect((full as unknown[])[0]).toEqual({
-    kind: "item",
-    choice: "pin",
-    label: "Unpin one to pin another",
-    enabled: false,
-  });
-  expect(native.popup.mock.calls[0]?.slice(2)).toEqual([10, 50]);
+
+  actOnButtonChoice("show", "install-a", vi.fn());
+  expect(native.setHidden).toHaveBeenCalledExactlyOnceWith("extension-install-a", false);
 });
 
 test("an extension gone before the right click opens nothing", async () => {

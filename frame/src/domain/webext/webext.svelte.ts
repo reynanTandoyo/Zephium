@@ -235,6 +235,18 @@ export async function setPinned(id: string, pinned: boolean): Promise<void> {
   }
 }
 
+/** Hides or shows the extension's sidebar button; the extension stays on. */
+export async function setHidden(id: string, hidden: boolean): Promise<void> {
+  installed = installed.map((extension) =>
+    extension.id === id ? { ...extension, hidden } : extension,
+  );
+  const result = await commands.webExtensionSetHidden(id, hidden);
+  if (result.status !== "ok") {
+    failure = result.error;
+    await refresh();
+  }
+}
+
 export async function setAccess(id: string, mode: string, sites: string[] = []): Promise<void> {
   const result = await commands.webExtensionSetAccess(id, mode, sites);
   failure = result.status === "ok" ? null : result.error;
