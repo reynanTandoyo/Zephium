@@ -29079,8 +29079,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): done — Moves and deletes count the folders again in the background (unread and total only); the AI folder list asks the server first, at most 8 s. Clippy and TEST passed (269 steps); the live check follows.
 
 ### T-1455 · Outside AI app: a link that opens a new tab does nothing, but the app is told Done
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: ai-apps
 - milestone: T-1482
 - goal: An outside AI app is told when a link needs a new tab, and can open it.
@@ -29088,8 +29088,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: When an outside AI app clicks a link that opens a new tab, no tab opens and the page stays the same, yet the app reads 'Done'. In Ask Zephium the same link works.
 - problem: Live check 2026-12-28 with part 10 of scripts/fork/live/pages/ai-elements.html: browse_click answers Done, browse_read still shows the old page, no new tab exists.
 - accept: With part 10 of the test page an outside app reads the code 4711 and presses Confirm, or it is told clearly that the link opens a new tab and which address to open.
+- commit: c6b5eca74
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1544, T-1545
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1544 · Remember when a tab was refused a new window
 - status: done
