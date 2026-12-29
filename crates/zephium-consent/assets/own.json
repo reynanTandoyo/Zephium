@@ -1,0 +1,39 @@
+[
+  {
+    "name": "zephium-wetter.com",
+    "cosmetic": true,
+    "minimumRuleStepVersion": 3,
+    "runContext": { "main": true, "frame": false, "urlPattern": "^https?://([\\w-]+\\.)*wetter\\.com/" },
+    "detectCmp": [{ "exists": "html" }],
+    "detectPopup": [{ "visible": "#cmp-style-reset, #cmp-style-reset *, #cmp-wetter, #cmp-wetter *", "check": "any" }],
+    "optOut": [
+      { "hide": "#cmp-style-reset, #cmp-wetter" },
+      { "stylesheet": "body.cmp-prevent-scroll { overflow: auto !important; position: static !important; }", "stylesheetId": "zephium-wetter" }
+    ],
+    "optIn": []
+  },
+  {
+    "name": "zephium-kicker.de",
+    "cosmetic": true,
+    "minimumRuleStepVersion": 3,
+    "runContext": { "main": true, "frame": false, "urlPattern": "^https?://([\\w-]+\\.)*kicker\\.de/" },
+    "detectCmp": [{ "exists": "html" }],
+    "detectPopup": [{ "visible": "#kick__pur__layer, #kick__pur__layer *", "check": "any" }],
+    "optOut": [
+      { "hide": "#kick__pur__layer" },
+      { "stylesheet": "html, body { overflow: auto !important; position: static !important; height: auto !important; }", "stylesheetId": "zephium-kicker" }
+    ],
+    "optIn": []
+  },
+  {
+    "name": "zephium-ikea.com",
+    "runContext": { "main": true, "frame": false, "urlPattern": "^https?://([\\w-]+\\.)*ikea\\.com/" },
+    "detectCmp": [{ "exists": "ikea-cookie-consent" }],
+    "detectPopup": [{ "visible": ["ikea-cookie-consent", "#consent-banner-reject-optional"], "check": "any" }],
+    "optOut": [
+      { "waitForThenClick": ["ikea-cookie-consent", "#consent-banner-reject-optional"] },
+      { "waitForVisible": ["ikea-cookie-consent", "#consent-banner-reject-optional"], "timeout": 5000, "check": "none" }
+    ],
+    "optIn": []
+  }
+]

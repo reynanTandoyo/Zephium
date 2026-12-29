@@ -1,0 +1,16 @@
+[package]
+name = "zephium-consent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+flate2 = "=1.1.9"
+regex = "=1.12.4"
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+sha2 = "=0.10.9"
