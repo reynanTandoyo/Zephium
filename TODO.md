@@ -31696,10 +31696,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1570 · Site panel is missing on localhost pages
-- status: claimed
-- owner: phase-T-1570-claude
-- claimed: 2026-12-29T16:54+01:00
-- session: c6c80a28-ab9c-4730-b1c2-667a48ce75a3
+- status: blocked
+- owner: —
 - priority: P2 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1566
 - why: A side effect of T-1557.
@@ -31714,13 +31712,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test in address-model.test.ts: hasSite is true for http://localhost:3000/ and https://example.com/, false for about:blank, chrome-extension://abc/ and an empty address.
 - accept: On http://localhost the button is called Site information and opens the panel, without a red warning.
 - verify: cd frame && pnpm exec vitest run --project unit src/features/address/tests/address-model.test.ts
+- attempts: 1
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1570-claude): stuck — Step 3 fails: SiteHead.svelte, given page with security none (from Shell.svelte via BlockerShield head), draws ShieldAlertIcon in danger colour, aria-label and text from site_info_secure (Secure). Step 2 (AddressField sitePage uses hasSite) would therefore show a warning shield on localhost pages, so it is held. Done and committed as 353dc4b94 (hasSite export plus tests, not landed); needs a decision on SiteHead (render nothing for security none?) and an amended brief allowing SiteHead.svelte.
 
 ### T-1571 · Mailboxes: 'Add account' starts 4 px too far right
-- status: claimed
+- status: done
 - owner: phase-T-1571-claude
-- claimed: 2026-12-29T16:54+01:00
-- session: aa4c7a08-a181-455d-b16f-9a371e4b64f7
 - priority: P3 · difficulty: 1 · type: bug · area: mail
 - milestone: T-1566
 - why: Leftover of T-1555; the other two tabs are exact.
@@ -31733,7 +31731,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Correct the comment above it: the arrow column is 24px and the gap 8px.
 - accept: Both texts start at the same left edge.
 - verify: node scripts/fork/frame-check.mjs
+- commit: bcba33d555e3155013f7f99b951532d460de5bdb
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1571-claude): verify deferred
+- note (2026-12-29, phase-T-1571-claude): done — Add account row padding changed from 36px to 32px (arrow column 24px + 8px gap); comment corrected. One file changed: MailSettings.svelte.
 
 ### T-1572 · Reopen closed tab does nothing while the Extensions page is in front
 - status: claimed
