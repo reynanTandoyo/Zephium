@@ -40,6 +40,31 @@ HTTP stack. Supported syntax and losses are reported, not advertised as complete
 uBlock/Safari parity. The pinned adblock-rust fork is documented in
 [`vendor/adblock/UPSTREAM.md`](../vendor/adblock/UPSTREAM.md).
 
+### Scriptlet provenance and limits
+
+The node-text, listener, timer prevention, fetch prevention, popup and
+property-access functions are original MPL-2.0 code. The behavioural reference
+was the [Resources Library](https://github.com/gorhill/uBlock/wiki/Resources-Library);
+no implementation or resource files were imported. List licences and
+attribution remain with the seed.
+
+`rpnt` (`trusted-replace-node-text`) needs the trusted-list permission. In a
+script it may only delete the match, put a fixed `true`, `false`, `null` or a
+number of up to eight digits, or comment out a literal match; it never edits
+style nodes. A replacement carrying a JavaScript program is refused, and
+nothing is evaluated. Node edits share one observer per frame, which ends on
+DOMContentLoaded, pagehide, 32,768 added nodes or 15 seconds, and only text
+nodes of up to 262,144 UTF-16 code units are read. An observer cannot
+guarantee that an inline script has not already run. These functions refuse
+patterns with repetitions or groups.
+
+The seed regression `cargo test --locked -p zephium-blocker --lib seed_coverage`
+compares the scriptlet rules the compiler admits from the bundled lists with
+[the reviewed counts](../crates/zephium-blocker/src/cosmetics/coverage.txt).
+These are input counts: they cannot show that a page ran a call or that an ad
+disappeared. Review changes with every seed refresh and regenerate the compile
+report through the normal seed process.
+
 ## Ownership and startup
 
 - `zephium-blocker-update` validates immutable catalogs and owns the official
@@ -222,6 +247,11 @@ Physical Windows qualification must still establish CSP behavior and rendering.
 
 ## Cosmetics, site controls and picker
 
+A hiding rule whose site ends in `.*`, such as `google.*`, applies to that name
+before every public suffix in the embedded list, private suffixes included
+(`google.de`, `google.co.uk`), and never to another site such as
+`google.evil.com`.
+
 Static selectors are parsed/validated, with procedural syntax rejected. The
 compiler uses adblock-rust's URL-specific resources, generic class/ID lookup,
 selector exceptions and generic-hide controls. For the current seed the initial
@@ -400,6 +430,12 @@ reported upstream when it applies there.
   about 1.5 s before the poll acted, and on none of the 8 loads that played;
   the other 2 were raised before the listener attached. No global function is
   wrapped: a wrapped `Map.prototype.has` would show in its `toString`.
+  On macOS on 2026-12-22, a direct load signalled a hold at 599 ms,
+  before DOMContentLoaded at 664 ms. Reload came at 2783 ms and content at
+  3529 ms. Another signalled at 720 ms and reloaded at 721 ms. Discovery
+  now also runs on captured media startup events (emptied, play, waiting),
+  as the probe attached in time there. Only the player's announcement and
+  checked hold state can accelerate a retry. The poll remains as fallback.
   With it (macOS, 2026-11-06, 5 videos x 5 runs and two in-page clicks per
   run): no in-page video was held 1 s or more (0 of 10, against 10 of 10
   before), and the event ended 10 of 25 direct-load holds, with a stall of
@@ -447,7 +483,12 @@ reported upstream when it applies there.
 
 The September report records 134,081 network candidates, 106,244 accepted input
 rules, 27,518,677 bytes of WebKit network JSON, 1,024 prepared runtime regexes,
-and 24,066 accepted static cosmetic rules. Network report rejections include
+and 24,066 accepted static cosmetic rules.
+With the same list files, taking the further scriptlets and the `.*` site scopes
+raised the accepted static cosmetic rules from 30,080 to 31,309 (rejected 3,117
+to 1,871), the scriptlet calls from 1,138 to 4,588 on 19,620 hosts instead of
+3,397, and lowered the unknown scriptlet rules from 8,588 to 1,439. Unsupported
+scriptlet rules rose from 117 to 502. Network rule counts did not change. Network report rejections include
 cosmetic syntax intentionally processed by the separate cosmetic compiler;
 do not add those counts or describe them as total unsupported rules.
 
