@@ -4,3 +4,4 @@
 export * from "./link";
 export * as eventOpen from "./open-event.svelte";
 export * as newEvent from "./new-event.svelte";
+export * as calendarIncoming from "./incoming.svelte";

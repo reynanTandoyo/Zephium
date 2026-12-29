@@ -36,6 +36,7 @@
   import { applySpaceTheme, spaceThemeValues } from "$features/tabs";
   import * as m from "$shared/i18n/messages";
   import Shell from "./Shell.svelte";
+  import { startOutsideOpen } from "./outside-open";
 
   // Follows the stored preference and nothing else. Adopting reads the
   // sidebar's own shape; tracked, that read made every toggle re-adopt the
@@ -165,6 +166,7 @@
   });
   onMount(() => {
     let disposed = false;
+    let stopOutside: (() => void) | undefined;
 
     // Each async initializer performs its synchronous setup before its first
     // await. In particular, tabs installs every scoped projection listener
@@ -235,6 +237,7 @@
           throw new Error("native startup gate rejected UI");
         }
         motion.reveal();
+        stopOutside = startOutsideOpen();
       } catch {
         // Native owns the fail-closed watchdog. Keep attacker-controlled page
         // data and native internals out of this static diagnostic.
@@ -262,6 +265,7 @@
       void stopStoreClicks.then((stop) => stop());
       void stopDrops.then((stop) => stop());
       void stopAskStatus.then((stop) => stop());
+      stopOutside?.();
       favicons.dispose();
       tabs.dispose();
       ui.dispose();
