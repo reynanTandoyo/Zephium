@@ -29553,8 +29553,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1462 · Default apps 1: register Zephium in Windows for mail links and calendar files
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: modes
 - milestone: T-1461
 - goal: Windows offers Zephium for mail links and calendar files.
@@ -29562,8 +29562,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Tells Windows that Zephium can open mail links and calendar files and links, so it appears in the Windows list of default apps for them.
 - problem: Capabilities\URLAssociations holds only http and https; there is no FileAssociations key. Measured on 2026-12-28: mailto, webcal and webcals have no default here, .ics belongs to Outlook.
 - accept: Windows Settings, Default apps, Zephium Custom lists mailto, webcal, webcals and .ics; uninstalling leaves no key behind.
+- commit: 6c732fc34
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1533, T-1534, T-1535
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1533 · Register Zephium in Windows for mailto, webcal, webcals and .ics
 - status: done
