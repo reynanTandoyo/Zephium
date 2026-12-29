@@ -29324,8 +29324,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1520-claude): done — 12 abstract icons (stored 16-27) replace the 16 old ones in ProfileIcon.svelte; old numbers 0-15 show letters; picker and tests updated. Checked by hand: prettier, eslint on the 6 files, svelte-check 0 errors (9156 files). Vitest verify runs in TEST.
 
 ### T-1521 · Profile picture: draw the person's own colour
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1521-claude
+- claimed: 2026-12-29T02:01+01:00
+- session: b688630c-7cd1-4269-a2f1-ad6db8f023ae
 - priority: P3 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
