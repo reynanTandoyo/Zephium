@@ -31652,11 +31652,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: parts dropped for Refuse and Off, kept for Only hide, list without headings unchanged.
 - accept: With 'Block annoyances' on and Refuse, the test page on qa.localhost gets its Reject button pressed.
 - verify: cargo test -p zephium-blocker-update --lib --locked
+- verified: 2026-12-29
 - commit: 012409a337d7a889731aa5900326183ad304a881
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1567-claude): verify deferred
 - note (2026-12-29, phase-T-1567-claude): done — Annoyances list loads without its easylist_cookie parts unless Only hide is chosen; stored file unchanged; one log line when no such part exists. Tests written, not run yet (CODE phase).
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit abe3ca0a7ade26162f3f958226587b275ccc9ab7
 
 ### T-1568 · Block list switches and Only hide work at once, not only after a restart
 - status: done
@@ -31675,6 +31677,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: a changed choice builds new rules once; two quick changes end with the last one.
 - accept: In the installed app a page loaded a few seconds after switching a list follows the new choice without a restart.
 - verify: cargo test -p zephium-blocker-service -p zephium-app --lib --locked blocker
+- verified: 2026-12-29
 - commit: e723f5547a5face8c89bd310c340e6341411c0bb
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31698,11 +31701,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests for the three cases.
 - accept: A hidden banner without a click logs hidden and does not raise the number.
 - verify: cargo test -p zephium-consent --lib --locked
+- verified: 2026-12-29
 - commit: e513f25963b99f98d0ba6fb3f254f36c94fd8f02
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1569-claude): verify deferred
 - note (2026-12-29, phase-T-1569-claude): done — run.js counts real clicks; with none the word is hidden or none, except rules that answer through the page's own function. No tests added: brief allows run.js only and no JS harness exists.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit abe3ca0a7ade26162f3f958226587b275ccc9ab7
 
 ### T-1570 · Site panel is missing on localhost pages
 - status: done
@@ -31722,6 +31727,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: On http://localhost the button is called Site information and opens the panel, without a red warning.
 - verify: cd frame && pnpm exec vitest run --project component src/features/address/tests/SiteHead.component.test.ts
 - attempts: 1
+- verified: 2026-12-29
 - commit: 445be29128d31396505290afcfdc721ee6a1a9eb
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31729,6 +31735,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): unblocked
 - note (2026-12-29, phase-T-1570-claude): verify deferred
 - note (2026-12-29, phase-T-1570-claude): done — SiteHead: localhost pages (security none) show a neutral SecurityIcon mark, the name, and no status words; AddressField shows the site panel via hasSite(activeUrl); two component tests added. Tests not run in CODE; the verify check runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit abe3ca0a7ade26162f3f958226587b275ccc9ab7
 
 ### T-1571 · Mailboxes: 'Add account' starts 4 px too far right
 - status: done
@@ -31745,6 +31752,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Correct the comment above it: the arrow column is 24px and the gap 8px.
 - accept: Both texts start at the same left edge.
 - verify: node scripts/fork/frame-check.mjs
+- verified: 2026-12-29
 - commit: bcba33d555e3155013f7f99b951532d460de5bdb
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31763,11 +31771,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: Live check 2026-12-29: history_call reopen_closed answered 'reopened' while the Extensions page was in front; no tab came, also not after browser.return or after going to another tab. With a normal tab in front the same call worked. operation_reopen_closed_tab puts the command into browser_after_return, which seems never to run when the page has its own tab (not confirmed).
 - accept: The tab comes back at once, also with the Extensions page in front.
 - verify: cargo test -p zephium-app --lib --locked reopen
+- verified: 2026-12-29
 - commit: 48ce2a8c5522b8bdec18abc51827e4d78b3dd7be
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1572-claude): verify deferred
 - note (2026-12-29, phase-T-1572-claude): done — operation_reopen_closed_tab now honours browser_return_ready, so the replay after leaving an Extensions tab reopens the tab instead of requesting another return. No new regression test: the brief allows only operations.rs.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit abe3ca0a7ade26162f3f958226587b275ccc9ab7
 
 ### T-1573 · Live checklist for banners: qa.localhost, groups of websites, close only own tabs
 - status: done
@@ -31786,6 +31796,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. No more than one visit to Google and YouTube, or Google asks whether it is a robot.
 - accept: The checklist runs through in less than 4 minutes and fails with the version of 2026-12-29.
 - verify: node --check scripts/fork/live/checklists/consent.mjs
+- verified: 2026-12-29
 - commit: 7bed06d4b3e5661a83bd731318585229e49ea26b
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31810,11 +31821,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: update with two chosen lists keeps both; update without a choice is as before; the choice changed during an update wins.
 - accept: After 'Check for updates' in the installed app the sampled rules of the chosen lists still work.
 - verify: cargo test -p zephium-blocker-service --lib --locked
+- verified: 2026-12-29
 - commit: e723f5547
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): verify deferred
 - note (2026-12-29, reynan-claude): done — Done together with T-1568 by its worker: an official update is built once with the chosen lists and becomes the new base.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit abe3ca0a7ade26162f3f958226587b275ccc9ab7
+
+### T-1575 · Test of the new tab material must not depend on how busy the PC is
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: testing
+- why: One such failure cost 47 minutes of waiting on 2026-12-29.
+- summary: NewTabMaterial.component.test.ts failed beside other tests and passed alone.
+- files: frame/src/app/browser/tests/NewTabMaterial.component.test.ts
+- verify: cd frame && pnpm exec vitest run --project component src/app/browser/tests/NewTabMaterial.component.test.ts
+- note (2026-12-29, reynan-claude): added
 
 ## Done
 
