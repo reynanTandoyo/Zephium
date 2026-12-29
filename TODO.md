@@ -29550,14 +29550,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1460-claude): done — Arrows stacked in one column (24px buttons, 56px header kept); new component test checks stacking, shared left edge, 24px height and the 56px header.
 
 ### T-1461 · Milestone: Zephium as the Windows default for browsing, mail and calendar
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: modes
 - milestone: T-1482
 - goal: In Settings, General the person sees three lines, Browsing, Email and Calendar, each with its true state and a button to make Zephium the default.
 - why: reynan, 2026-12-28: can we also have the 'set as default' setting for email and calendar? This replaces the no of 2026-11-25 for mail (T-071, dropped).
 - summary: Mail links and calendar files clicked in other programs can open in Zephium, and Settings shows for browsing, mail and calendar whether Zephium is the default.
+- commit: 4d87f1c9f
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1462 · Default apps 1: register Zephium in Windows for mail links and calendar files
 - status: done
