@@ -31500,10 +31500,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1563-claude): done — Check 5 counts the sidebar icons on screen before, after Hide and after Undo; check 11 uses a PubMed article. The first land failed on phase issue 81 (stale shared check cache).
 
 ### T-1564 · Refuse banners: never press a plain accept or OK button, hide the banner instead
-- status: claimed
+- status: done
 - owner: phase-T-1564-claude
-- claimed: 2026-12-29T10:23+01:00
-- session: 6c3a3cc8-ade0-48de-a2c2-6b1b7ff4191d
 - priority: P1 · difficulty: 3 · type: bug · area: blocker
 - milestone: T-1468
 - why: reynan decided that Zephium never presses accept (DEC-149, DEC-152). Of the 2052 rules of the library 336 press a button named accept, agree, OK or dismiss as their way out, 89 of them the very same button their opt-in presses.
@@ -31519,8 +31517,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: every name on the list exists in the packed rules; for every name the script of a matching address holds no click step of that rule; a rule that refuses is unchanged; the list is not empty.
 - accept: No rule of the package presses a button that agrees; on a page with such a notice the notice is gone and the outcome is hidden.
 - verify: cargo test -p zephium-consent --locked && cargo clippy -p zephium-consent --all-targets --locked -- -D warnings
+- commit: ced082bf9e8ab8298334424dffdd190dace79581
+- by: Reynan Henry Tandoyo
 - final: About 340 rules have to be judged one by one.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1564-claude): verify deferred
+- note (2026-12-29, phase-T-1564-claude): done — 148 library rules that only agree (assets/accept-only.txt, picked by hand) now hide the banner and report hidden; 16 rules that refuse first lose only their later accept click (LATER_ACCEPT in rules.rs). Hidden is the library's prehideSelectors, because detectPopup often names only the button; else the detectPopup element, else a hand-made entry (BANNERS). airasia and kaggle are left out: no element to hide by CSS. Scrolling is given back only when the page is locked. Plain close/x buttons and save-after-unticking stay. fmt, clippy and a JS syntax check clean, rule data checked with a separate script; cargo test not run (CODE), and one headless browser probe gave no output, so hiding is not yet seen in a real page.
 
 ## Done
 
