@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { CheckmarkCircle02Icon, Delete02Icon, Download01Icon } from "@hugeicons/core-free-icons";
+  import {
+    CheckmarkCircle02Icon,
+    Delete02Icon,
+    Download01Icon,
+    Search01Icon,
+  } from "@hugeicons/core-free-icons";
   import { extensions } from "$domain/extensions";
   import { tabs } from "$domain/tabs";
   import { surface } from "$domain/surface";
@@ -13,6 +18,12 @@
       : null,
   );
   let listing = $derived(listedId !== null);
+  // Fork (T-1547): an Edge add-on page leads to the same extension in the Chrome Web Store.
+  let edgeSearch = $derived(
+    webext.isAvailable() && surface.currentPage() === null
+      ? extensions.edgeStoreSearchUrl(tabs.activeTab()?.url ?? "", tabs.activeTab()?.title ?? "")
+      : null,
+  );
   let installed = $derived(listedId === null ? null : webext.named(listedId));
   // Removal deletes the extension's data, so the rail asks for a second click.
   let armed = $state(false);
@@ -78,6 +89,19 @@
         {:else}
           <Icon icon={Download01Icon} size={16} />
         {/if}
+      </button>
+    {:else if edgeSearch}
+      <button
+        type="button"
+        class="install"
+        title={m.webext_edge_hint()}
+        aria-label={m.webext_edge_hint()}
+        onclick={() => {
+          const id = tabs.activeId();
+          if (id !== null) tabs.navigate(id, edgeSearch);
+        }}
+      >
+        <Icon icon={Search01Icon} size={16} />
       </button>
     {/if}
   </div>{/if}

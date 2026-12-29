@@ -104,6 +104,12 @@
       : null,
   );
   let listedInstalled = $derived(listedId === null ? null : webext.named(listedId));
+  // Fork (T-1547): an Edge add-on page leads to the same extension in the Chrome Web Store.
+  let edgeSearch = $derived(
+    webext.isAvailable() && surface.currentPage() === null
+      ? extensions.edgeStoreSearchUrl(activeUrl, tabs.activeTab()?.title ?? "")
+      : null,
+  );
   let removing = $state(false);
   $effect(() => {
     void listedId;
@@ -556,6 +562,18 @@
         {#if webext.error() !== null && webext.review() === null}
           <p class="store-error" role="alert">{webext.error()}</p>
         {/if}
+      {:else if edgeSearch}
+        <Button
+          variant="secondary"
+          size="compact"
+          class="w-full"
+          title={m.webext_edge_hint()}
+          aria-description={m.webext_edge_hint()}
+          onclick={() => {
+            const id = tabs.activeId();
+            if (id !== null) tabs.navigate(id, edgeSearch);
+          }}>{m.webext_edge_find()}</Button
+        >
       {/if}
     </div>
   {/if}
