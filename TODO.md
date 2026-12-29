@@ -31659,8 +31659,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1567-claude): done — Annoyances list loads without its easylist_cookie parts unless Only hide is chosen; stored file unchanged; one log line when no such part exists. Tests written, not run yet (CODE phase).
 
 ### T-1568 · Block list switches and Only hide work at once, not only after a restart
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1568-claude
+- claimed: 2026-12-29T17:01+01:00
+- session: 57e5d2d4-4fba-4df8-bde2-737439755719
 - priority: P1 · difficulty: 3 · type: bug · area: modes
 - milestone: T-1566
 - why: A switch in Settings that does nothing until a restart looks broken.
