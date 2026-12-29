@@ -30725,10 +30725,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1513-claude): done — Took 8ada3b2b3 (filesystem.rs, hub/mod.rs); its product/mod.rs line is left out because the fork has no ProductStore. mod.rs conflict solved by hand: fork has no desk code, so opened(meta) follows the recovery check and opened(profile) runs only on a new open. The commit has no tests. Tests not run in CODE.
 
 ### T-1514 · A new profile is made faster and in one step
-- status: claimed
+- status: done
 - owner: phase-T-1514-claude
-- claimed: 2026-12-29T02:18+01:00
-- session: 2c0cd98a-c875-4c54-916f-0a0958ea3e5e
 - priority: P3 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: A stop in the middle could leave half a database.
@@ -30744,8 +30742,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. When that test cannot be made to pass without changing old steps, leave the commit out and close the task with the reason.
 - accept: The three starting points give the same tables, or the task is closed with the reason.
 - verify: cargo test -p zephium-store --lib --locked migrations
+- commit: 866965d73272fb81fdcf1be9348ad5b094f031d6
+- by: Reynan Henry Tandoyo
 - final: Database code; a mistake can lose data.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1514-claude): verify deferred
+- note (2026-12-29, phase-T-1514-claude): done — Took over upstream 21b72a9ec by hand with its two tests: an empty database is created in one transaction, schema builds are serialised. Left out its product_prefix part and incremental reference check (not in this version). Added a test that empty, first-version, second-last and last-version databases of META, PROFILE, WORK and FORK_META end in the same form. Old steps unchanged. Tests not run in CODE, only rustfmt.
 
 ### T-1480 · Official fixes 8: the newest Claude models with an own API key refuse a forced tool
 - status: done
