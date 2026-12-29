@@ -30594,16 +30594,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1507-claude): done — Ported 988b357b9 and 85f83b34b by hand-resolved conflicts, Spotify watch kept. Left out the upstream tests of #1023 (not in this version). scripts/test-automatic-pip.mjs was not run.
 
 ### T-1478 · Official fixes 6: import from other browsers
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: upstream-sync
 - milestone: T-1472
 - goal: Import with the other browser open and closed gives the same bookmarks.
 - why: Import must not silently bring old or half-written data.
 - summary: Import from Chrome, Edge and Arc brings the current bookmarks, keeps duplicates, and says when the other browser locks them.
 - accept: Import with the other browser open and closed gives the same bookmarks.
+- commit: b335d1af2
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1508, T-1509
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1508 · Import: current bookmarks, never old or half-written ones
 - status: done
