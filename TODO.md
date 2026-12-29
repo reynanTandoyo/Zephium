@@ -31313,10 +31313,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1556 · Site panel: Escape still closes it after 'Show in sidebar'
-- status: claimed
+- status: done
 - owner: phase-T-1556-claude
-- claimed: 2026-12-29T09:49+01:00
-- session: 60b352b4-13c4-4d31-a0dd-d603bee19582
 - priority: P3 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1482
 - why: Seen live on 2026-12-29: the pressed row goes away, the focus is lost and Escape no longer closes the panel.
@@ -31328,7 +31326,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test with two hidden extensions, then with one: document.activeElement is never the body.
 - accept: Escape closes the panel straight after 'Show in sidebar'.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/extensions/tests/ExtensionActionsFocus.component.test.ts
+- commit: 83d3046ad7c3ec522ab7aa410b2c42a6451593b1
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1556-claude): verify deferred
+- note (2026-12-29, phase-T-1556-claude): done — Showing a hidden extension from its row now moves focus to the same button of the next row, else the row before, else the tray body (nearest tabindex parent), so Escape still closes the panel. New component test covers two rows, one row, and focus elsewhere. Tests were not run by the worker in CODE; the land check runs them.
 
 ### T-1557 · No red 'Not secure' for pages of this computer (localhost)
 - status: done
