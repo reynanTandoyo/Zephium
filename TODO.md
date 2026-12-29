@@ -30850,8 +30850,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1532 · Manage extensions: a switch 'Show in sidebar' for each
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1532-claude
+- claimed: 2026-12-29T02:20+01:00
+- session: bcf34703-29c6-4291-9e21-839ec383687a
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
