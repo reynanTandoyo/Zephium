@@ -29598,8 +29598,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1535 · Report mail and calendar default state to Settings
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1535-claude
+- claimed: 2026-12-29T02:11+01:00
+- session: 0b4b1860-8fef-4f75-a148-c59d810c8731
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1462
 - why: Settings needs one true state per kind.
