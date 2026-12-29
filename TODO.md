@@ -29951,14 +29951,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1466 · Milestone: Zephium refuses cookie banners by itself
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: blocker
 - milestone: T-1482
 - goal: On a website with a cookie banner Zephium chooses 'no cookies', or only the essential ones, and the banner is gone without a click by the person. On by default.
 - why: reynan, 2026-12-28: can you add block cookie banner too? Default should be no cookie, or at the very least essential cookies only.
 - summary: Today there is only 'Block cookie notices' among the filter lists, off by default, and it only hides banners. New: Zephium answers the banner with no, hides it only when there is no way to say no, and never accepts.
+- commit: 6f08de440
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1467 · Cookie banners 1: try out how to say no on real websites
 - status: done
