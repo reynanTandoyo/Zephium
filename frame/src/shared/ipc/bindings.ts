@@ -1276,6 +1276,16 @@ export const commands = {
 	 *  which the system cannot register.
 	 */
 	can_request: boolean,
+	/**
+	 *  Whether Zephium is the default for `mailto:` links. None where Windows
+	 *  does not offer that choice, which is every platform but Windows.
+	 */
+	mail_default: boolean | null,
+	/**
+	 *  Whether Zephium is the default for calendar files and webcal links.
+	 *  None where Windows does not offer that choice.
+	 */
+	calendar_default: boolean | null,
 } | null>("default_browser_status"),
 	/**
 	 *  Asks the system to make Zephium the default browser, then reports what is
@@ -1289,6 +1299,16 @@ export const commands = {
 	 *  which the system cannot register.
 	 */
 	can_request: boolean,
+	/**
+	 *  Whether Zephium is the default for `mailto:` links. None where Windows
+	 *  does not offer that choice, which is every platform but Windows.
+	 */
+	mail_default: boolean | null,
+	/**
+	 *  Whether Zephium is the default for calendar files and webcal links.
+	 *  None where Windows does not offer that choice.
+	 */
+	calendar_default: boolean | null,
 } | null>("default_browser_request"),
 	loginItemStatus: () => __TAURI_INVOKE<LoginItemStatus>("login_item_status"),
 	/**  Registers or removes the login item, then reports what the system holds. */
@@ -2325,6 +2345,16 @@ export type DefaultBrowserStatus = {
 	 *  which the system cannot register.
 	 */
 	can_request: boolean,
+	/**
+	 *  Whether Zephium is the default for `mailto:` links. None where Windows
+	 *  does not offer that choice, which is every platform but Windows.
+	 */
+	mail_default: boolean | null,
+	/**
+	 *  Whether Zephium is the default for calendar files and webcal links.
+	 *  None where Windows does not offer that choice.
+	 */
+	calendar_default: boolean | null,
 };
 
 /**
