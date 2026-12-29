@@ -37,7 +37,7 @@ test("a delayed initial read cannot restore a profile removed by a live update",
     id: "personal",
     name: "Personal",
     kind: "default" as const,
-    avatar: { style: "initials" as const, color: 1, symbol: 0, revision: 0 },
+    avatar: { style: "initials" as const, color: 1, symbol: 0, revision: 0, tint: null },
   };
   const work = { ...personal, id: "work", name: "Work", kind: "named" as const };
   const stale: ProfilesView = { current: work.id, private: true, profiles: [personal, work] };

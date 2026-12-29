@@ -17,7 +17,7 @@ const roster: ProfilesView = {
       id: "01J00000000000000000000001",
       name: "Personal",
       kind: "default",
-      avatar: { style: "initials", color: 1, symbol: 0, revision: 0 },
+      avatar: { style: "initials", color: 1, symbol: 0, revision: 0, tint: null },
     },
   ],
 };

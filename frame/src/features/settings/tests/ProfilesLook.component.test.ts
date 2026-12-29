@@ -82,7 +82,7 @@ const profile = (
   id: ID(n),
   name,
   kind,
-  avatar: { style: "initials", color: 1, symbol: 0, revision: 1, ...avatar },
+  avatar: { style: "initials", color: 1, symbol: 0, revision: 1, tint: null, ...avatar },
 });
 const roster: ProfilesView = {
   current: ID(1),

@@ -67,7 +67,7 @@ const entry = (
   id: ID(n),
   name,
   kind: n === 1 ? "default" : "named",
-  avatar: { style: "initials", color: 1, symbol: 0, revision: 1, ...avatar },
+  avatar: { style: "initials", color: 1, symbol: 0, revision: 1, tint: null, ...avatar },
 });
 const profiles = [
   entry(1, "Ada Lovelace", { style: "photo", revision: 3 }),

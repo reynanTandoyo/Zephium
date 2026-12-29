@@ -67,6 +67,7 @@
     color: choice.color,
     symbol: choice.symbol,
     photo: choice.style === "photo" ? choice.photo : null,
+    tint: null,
   });
 
   /** A kept photo has no token; it is saved already and needs no write. */

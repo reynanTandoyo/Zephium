@@ -19,7 +19,7 @@ const ROSTER: ProfilesView = {
       id: "p1",
       name: "Reynan",
       kind: "default",
-      avatar: { style: "initials", color: 3, symbol: 0, revision: 0 },
+      avatar: { style: "initials", color: 3, symbol: 0, revision: 0, tint: null },
     },
   ],
 };
@@ -62,7 +62,10 @@ test("editing the picture or colour updates the sidebar profile at once", async 
   emitNativeEvent("profilesChanged", {
     ...ROSTER,
     profiles: [
-      { ...ROSTER.profiles[0]!, avatar: { style: "symbol", color: 5, symbol: 1, revision: 1 } },
+      {
+        ...ROSTER.profiles[0]!,
+        avatar: { style: "symbol", color: 5, symbol: 1, revision: 1, tint: null },
+      },
     ],
   });
   await expect.poll(() => caseFace()?.dataset.color).toBe("5");

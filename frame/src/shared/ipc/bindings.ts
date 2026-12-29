@@ -4889,6 +4889,8 @@ export type ProfileAvatarInputV1 = {
 	symbol: number,
 	/**  The token `profile_avatar_pick` returned, for a photo style. */
 	photo: string | null,
+	/**  0xRRGGBB, chosen by the person; None draws the numbered hue. */
+	tint: number | null,
 };
 
 export type ProfileAvatarPickV1 = { kind: "picked"; token: string } | { kind: "cancelled" } | { kind: "unsupported" } | { kind: "unavailable" };
@@ -4904,6 +4906,8 @@ export type ProfileAvatarView = {
 	color: number,
 	symbol: number,
 	revision: number,
+	/**  0xRRGGBB, chosen by the person; None draws the numbered hue */
+	tint: number | null,
 };
 
 export type ProfileEntryView = {

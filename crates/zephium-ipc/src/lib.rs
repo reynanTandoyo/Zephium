@@ -605,6 +605,8 @@ pub struct ProfileAvatarView {
     pub color: u8,
     pub symbol: u8,
     pub revision: u32,
+    /// 0xRRGGBB, chosen by the person; None draws the numbered hue
+    pub tint: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

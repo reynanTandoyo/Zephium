@@ -21,7 +21,7 @@ test("pending deletion stays visible and checks the original operation", async (
       id: "profile",
       name: "Work",
       kind: "named",
-      avatar: { style: "initials", color: 1, symbol: 0, revision: 0 },
+      avatar: { style: "initials", color: 1, symbol: 0, revision: 0, tint: null },
     },
   });
   await screen.getByRole("button", { name: "Delete Profile…" }).click();
@@ -43,7 +43,7 @@ test("pending deletion can be closed without offering cancellation", async () =>
       id: "profile",
       name: "Work",
       kind: "named",
-      avatar: { style: "initials", color: 1, symbol: 0, revision: 0 },
+      avatar: { style: "initials", color: 1, symbol: 0, revision: 0, tint: null },
     },
   });
   await screen.getByRole("button", { name: "Delete Profile…" }).click();

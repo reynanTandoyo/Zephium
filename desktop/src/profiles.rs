@@ -22,6 +22,8 @@ pub(crate) struct ProfileAvatarInputV1 {
     symbol: u8,
     /// The token `profile_avatar_pick` returned, for a photo style.
     photo: Option<String>,
+    /// 0xRRGGBB, chosen by the person; None draws the numbered hue.
+    tint: Option<u32>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, specta::Type)]
@@ -65,7 +67,7 @@ fn avatar_of(input: &ProfileAvatarInputV1) -> Option<(ProfileAvatar, Option<Arc<
         color: input.color,
         symbol: input.symbol,
         revision: 0,
-        tint: None,
+        tint: input.tint,
     };
     avatar.valid().then_some((avatar, photo))
 }

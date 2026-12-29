@@ -10,7 +10,7 @@ const native = vi.hoisted(() => ({
   profiles: vi.fn(),
 }));
 
-const avatar = { style: "initials" as const, color: 1, symbol: 0, revision: 0 };
+const avatar = { style: "initials" as const, color: 1, symbol: 0, revision: 0, tint: null };
 const roster = (over: Partial<ProfilesView>): ProfilesView => ({
   current: "p1",
   private: false,

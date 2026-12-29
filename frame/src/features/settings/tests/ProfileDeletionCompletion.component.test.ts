@@ -14,7 +14,7 @@ const workProfile: ProfileEntryView = {
   id: "work-profile",
   name: "Work",
   kind: "named",
-  avatar: { style: "initials", color: 1, symbol: 0, revision: 0 },
+  avatar: { style: "initials", color: 1, symbol: 0, revision: 0, tint: null },
 };
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -48,7 +48,7 @@ test("completed deletion erases profile drafts after its pending sheet closes an
       id: "deleted-profile",
       name: "Work",
       kind: "named",
-      avatar: { style: "initials", color: 1, symbol: 0, revision: 0 },
+      avatar: { style: "initials", color: 1, symbol: 0, revision: 0, tint: null },
     },
   });
   await screen.getByRole("button", { name: "Delete Profile…" }).click();

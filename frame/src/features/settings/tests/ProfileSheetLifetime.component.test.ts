@@ -19,7 +19,7 @@ const work: ProfileEntryView = {
   id: "work",
   name: "Work",
   kind: "named",
-  avatar: { style: "initials", color: 1, symbol: 0, revision: 0 },
+  avatar: { style: "initials", color: 1, symbol: 0, revision: 0, tint: null },
 };
 const school: ProfileEntryView = { ...work, id: "school", name: "School" };
 
@@ -50,7 +50,7 @@ test("a save applies the submitted avatar to the original profile after reopenin
 
   await expect
     .poll(() => vi.mocked(profiles.setAvatar).mock.calls[0])
-    .toEqual([work.id, { style: "initials", color: 2, symbol: 0, photo: null }]);
+    .toEqual([work.id, { style: "initials", color: 2, symbol: 0, photo: null, tint: null }]);
   await expect.element(screen.getByRole("dialog")).toHaveAttribute("data-state", "open");
 });
 

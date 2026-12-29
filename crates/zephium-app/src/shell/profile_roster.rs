@@ -23,6 +23,7 @@ fn avatar_view(avatar: ProfileAvatar) -> ProfileAvatarView {
         color: avatar.color,
         symbol: avatar.symbol,
         revision: avatar.revision,
+        tint: avatar.tint,
     }
 }
 
