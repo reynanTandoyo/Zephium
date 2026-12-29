@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressSecurity, editingAddress, restingAddress } from "../lib/address-model";
+import { addressSecurity, editingAddress, hasSite, restingAddress } from "../lib/address-model";
 
 describe("address presentation", () => {
   it("shows only the host while browser chrome is at rest", () => {
@@ -59,5 +59,20 @@ describe("address presentation", () => {
     expect(addressSecurity("http://192.168.0.1/")).toBe("insecure");
     expect(addressSecurity("http://10.0.0.1/")).toBe("insecure");
     expect(addressSecurity("ws://192.168.0.1:9000/")).toBe("insecure");
+  });
+
+  it("gives every web address a site, this computer included (T-1570)", () => {
+    expect(hasSite("http://localhost:3000/")).toBe(true);
+    expect(hasSite("https://example.com/")).toBe(true);
+    expect(hasSite("ws://localhost:9000/")).toBe(true);
+    expect(hasSite("wss://example.com/socket")).toBe(true);
+  });
+
+  it("gives a page with no web address no site, and never rescues a bad one (T-1570)", () => {
+    expect(hasSite("about:blank")).toBe(false);
+    expect(hasSite("chrome-extension://abc/")).toBe(false);
+    expect(hasSite("")).toBe(false);
+    expect(hasSite(null)).toBe(false);
+    expect(hasSite("not a url")).toBe(false);
   });
 });

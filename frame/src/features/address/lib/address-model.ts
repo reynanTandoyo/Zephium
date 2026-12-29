@@ -76,6 +76,28 @@ export function addressSecurity(
   }
 }
 
+/**
+ * True when the page in front has a site to describe: any web address, over
+ * http, https, ws or wss, including this computer (T-1570). An internal page,
+ * an extension page, a blank page, an empty or a malformed address has none.
+ */
+export function hasSite(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    switch (new URL(url).protocol) {
+      case "http:":
+      case "https:":
+      case "ws:":
+      case "wss:":
+        return true;
+      default:
+        return false;
+    }
+  } catch {
+    return false;
+  }
+}
+
 /** What the site panel is told about the page in front, when it has a site. */
 export type SitePage = {
   url: string;
