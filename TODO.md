@@ -31696,25 +31696,28 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1570 · Site panel is missing on localhost pages
-- status: blocked
-- owner: —
+- status: claimed
+- owner: phase-T-1570-claude
+- claimed: 2026-12-29T16:56+01:00
+- session: 183d9205-5f3d-4fb7-9e6f-59af7f955e00
 - priority: P2 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1566
 - why: A side effect of T-1557.
 - summary: Since pages of this computer lost their red warning, they also lost the site panel with permissions, clear data and zoom.
-- files: frame/src/features/address/components/AddressField.svelte,frame/src/features/address/lib/address-model.ts,frame/src/features/address/tests/address-model.test.ts
-- read: frame/src/features/address/components/SiteHead.svelte
+- files: frame/src/features/address/components/AddressField.svelte,frame/src/features/address/components/SiteHead.svelte,frame/src/features/address/lib/address-model.ts,frame/src/features/address/tests/address-model.test.ts,frame/src/features/address/tests/SiteHead.component.test.ts
+- read: frame/src/app/browser/Shell.svelte
 - problem: AddressField.svelte builds sitePage only when security !== 'none'; addressSecurity now returns 'none' for http://localhost, so the button says Utilities instead of Site information.
 - steps:
-  1. In address-model.ts export hasSite(url): true for every address with http:, https:, ws: or wss:, false for anything else and for a malformed address.
-  2. In AddressField.svelte replace security !== "none" in the sitePage condition with hasSite(activeUrl). Change nothing else there; the warning stays null for security none.
-  3. Look at SiteHead.svelte: with security none it must show no lock and no warning. When it does, stop and report.
-  4. Test in address-model.test.ts: hasSite is true for http://localhost:3000/ and https://example.com/, false for about:blank, chrome-extension://abc/ and an empty address.
+  1. Commit 353dc4b94 on branch reynanTandoyo/t-1570 already has hasSite(url) with its test in address-model.ts. Keep it.
+  2. SiteHead.svelte, for page.security === "none" (a page of this computer): the mark shows the icon SecurityIcon from @hugeicons/core-free-icons in the colour var(--color-muted), without role img, label or title, with aria-hidden="true". With a label only the name is shown and no status line. Without a label the name is m.site_info_label(). Never show the words Secure, Not secure or a red colour. The other three values stay exactly as they are.
+  3. AddressField.svelte: in the sitePage condition replace security !== "none" with hasSite(activeUrl). Change nothing else there.
+  4. SiteHead.component.test.ts: add one test for security none with a label (name shown, no status words, no role img) and one without a label (Site information).
 - accept: On http://localhost the button is called Site information and opens the panel, without a red warning.
-- verify: cd frame && pnpm exec vitest run --project unit src/features/address/tests/address-model.test.ts
+- verify: cd frame && pnpm exec vitest run --project component src/features/address/tests/SiteHead.component.test.ts
 - attempts: 1
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1570-claude): stuck — Step 3 fails: SiteHead.svelte, given page with security none (from Shell.svelte via BlockerShield head), draws ShieldAlertIcon in danger colour, aria-label and text from site_info_secure (Secure). Step 2 (AddressField sitePage uses hasSite) would therefore show a warning shield on localhost pages, so it is held. Done and committed as 353dc4b94 (hasSite export plus tests, not landed); needs a decision on SiteHead (render nothing for security none?) and an amended brief allowing SiteHead.svelte.
+- note (2026-12-29, reynan-claude): unblocked
 
 ### T-1571 · Mailboxes: 'Add account' starts 4 px too far right
 - status: done
