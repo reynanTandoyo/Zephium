@@ -29746,8 +29746,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1541, T-1542, T-1543
 
 ### T-1541 · Read an outside .ics file, keep it, and import it only on a yes
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1541-claude
+- claimed: 2026-12-29T03:51+01:00
+- session: 3efa57f6-cda9-4379-bbec-91c4da344545
 - priority: P2 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1464
 - why: Nothing may be written without the person's yes.
