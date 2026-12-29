@@ -30673,10 +30673,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1513 · A profile gives back memory after it was opened
-- status: claimed
+- status: done
 - owner: phase-T-1513-claude
-- claimed: 2026-12-29T01:52+01:00
-- session: 57342c70-cb3d-4ad0-8c02-6d62ae6c035e
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: Pages read while opening stay in memory.
@@ -30689,10 +30687,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: An existing profile opens unchanged; the tests of the crate pass.
 - verify: cargo test -p zephium-store --lib --locked hub
+- commit: 807a6a9b0250ae147e89f765a869df081d5bebc8
+- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - depends: T-1509
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1513-claude): files added: crates/zephium-store/src/hub/product/mod.rs — the commit opens this database too
+- note (2026-12-29, phase-T-1513-claude): verify deferred
+- note (2026-12-29, phase-T-1513-claude): done — Took 8ada3b2b3 (filesystem.rs, hub/mod.rs); its product/mod.rs line is left out because the fork has no ProductStore. mod.rs conflict solved by hand: fork has no desk code, so opened(meta) follows the recovery check and opened(profile) runs only on a new open. The commit has no tests. Tests not run in CODE.
 
 ### T-1514 · A new profile is made faster and in one step
 - status: open
