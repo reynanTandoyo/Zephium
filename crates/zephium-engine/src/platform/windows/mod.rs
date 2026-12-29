@@ -178,9 +178,9 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2_14, ICoreWebView2_18, ICoreWebView2_5,
     COREWEBVIEW2_BROWSER_PROCESS_EXIT_KIND_FAILED, COREWEBVIEW2_BROWSER_PROCESS_EXIT_KIND_NORMAL,
     COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
-    COREWEBVIEW2_PDF_TOOLBAR_ITEMS_PRINT, COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE,
-    COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE_AS, COREWEBVIEW2_PROCESS_FAILED_KIND,
-    COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+    COREWEBVIEW2_PDF_TOOLBAR_ITEMS, COREWEBVIEW2_PDF_TOOLBAR_ITEMS_PRINT,
+    COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE, COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE_AS,
+    COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
@@ -432,6 +432,16 @@ fn configure_with_credential_denied(
     unsafe {
         settings.SetAreHostObjectsAllowed(false)?;
         settings.SetIsWebMessageEnabled(false)?;
+        // Require an explicit false from both getters before the first navigation.
+        let mut host_objects_allowed = windows_core::BOOL::from(true);
+        let mut web_messages_enabled = windows_core::BOOL::from(true);
+        settings.AreHostObjectsAllowed(&mut host_objects_allowed)?;
+        settings.IsWebMessageEnabled(&mut web_messages_enabled)?;
+        if host_objects_allowed.as_bool() || web_messages_enabled.as_bool() {
+            return Err(windows_core::Error::from_hresult(
+                windows::Win32::Foundation::E_ACCESSDENIED,
+            ));
+        }
         // Password/form UI and suggestions are profile-persistent native
         // surfaces. A caller preference is insufficient: require Settings4,
         // disable both independent controls, and verify the runtime applied
@@ -455,11 +465,17 @@ fn configure_with_credential_denied(
         // Native modal dialogs are likewise disabled until browser chrome has
         // an origin-labelled, rate-limited dialog broker.
         settings.SetAreDefaultScriptDialogsEnabled(false)?;
-        settings7.SetHiddenPdfToolbarItems(
-            COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE
-                | COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE_AS
-                | COREWEBVIEW2_PDF_TOOLBAR_ITEMS_PRINT,
-        )?;
+        let required = COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE
+            | COREWEBVIEW2_PDF_TOOLBAR_ITEMS_SAVE_AS
+            | COREWEBVIEW2_PDF_TOOLBAR_ITEMS_PRINT;
+        settings7.SetHiddenPdfToolbarItems(required)?;
+        let mut hidden = COREWEBVIEW2_PDF_TOOLBAR_ITEMS::default();
+        settings7.HiddenPdfToolbarItems(&mut hidden)?;
+        if !hidden.contains(required) {
+            return Err(windows_core::Error::from_hresult(
+                windows::Win32::Foundation::E_ACCESSDENIED,
+            ));
+        }
     }
 
     // Wry's navigation callback covers top-level navigations. WebView2 has a
@@ -2442,17 +2458,38 @@ pub fn try_suspend(view: &wry::WebView, done: impl FnOnce(bool) + 'static) -> bo
     true
 }
 
+/// Wakes a suspended view. One that stays off screen is shown and hidden:
+/// `Resume` alone leaves its page believing it is visible, so it runs at full
+/// speed and every later suspension is refused. The shell holds the view's
+/// place on screen, so nothing appears.
 pub fn resume(view: &wry::WebView) {
+    if !suspended(view) {
+        return;
+    }
+    let controller = view.controller();
+    let mut visible = windows_core::BOOL::default();
+    // SAFETY: the view keeps its controller alive, and this is its apartment.
+    unsafe {
+        if controller.IsVisible(&mut visible).is_ok()
+            && !visible.as_bool()
+            && controller.SetIsVisible(true).is_ok()
+        {
+            let _ = controller.SetIsVisible(false);
+        }
+    }
+}
+
+/// Whether WebView2 still has the view suspended.
+pub fn suspended(view: &wry::WebView) -> bool {
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
     use windows_core::Interface;
-    let controller = view.controller();
-    let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
-        return;
-    };
-    let Ok(v3) = core.cast::<ICoreWebView2_3>() else {
-        return;
-    };
-    let _ = unsafe { v3.Resume() };
+    let mut suspended = windows_core::BOOL::default();
+    // SAFETY: as above.
+    unsafe { view.controller().CoreWebView2() }
+        .and_then(|core| core.cast::<ICoreWebView2_3>())
+        .and_then(|core| unsafe { core.IsSuspended(&mut suspended) })
+        .is_ok()
+        && suspended.as_bool()
 }
 
 /// The DevTools protocol's reload with the cache ignored is what Edge's own
