@@ -8757,6 +8757,7 @@ fn finish_browser_setup(
         None => write_diagnostic(format_args!("blocker: list updates on")),
     }
     zephium_blocker_service::set_diagnostics(work_provider::record_diagnostic);
+    zephium_blocker_service::OptionalListCache::set_diagnostics(work_provider::record_diagnostic);
     let _ = MANAGED_BLOCKER.set(blocker.clone());
     let startup_optional =
         zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {

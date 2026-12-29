@@ -6,6 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -100,6 +101,32 @@ fn host_rules(text: &str) -> String {
     rules
 }
 
+/// Starts the heading of every part the annoyances list is put together from.
+const PART_HEADING: &str = "! *** ";
+/// Starts the heading of a part that comes from the cookie list.
+const COOKIE_PART_HEADING: &str = "! *** easylist:easylist_cookie/";
+
+/// The annoyances list also carries the cookie list, which hides banners
+/// before they can be refused (fork, T-1567). Returns the text without those
+/// parts, or `None` when it has no such part.
+fn without_cookie_parts(text: &str) -> Option<String> {
+    let mut kept = String::with_capacity(text.len());
+    let mut in_cookie_part = false;
+    let mut found = false;
+    for line in text.split_inclusive('\n') {
+        if line.starts_with(PART_HEADING) {
+            in_cookie_part = line.starts_with(COOKIE_PART_HEADING);
+            found |= in_cookie_part;
+        }
+        if !in_cookie_part {
+            kept.push_str(line);
+        }
+    }
+    found.then_some(kept)
+}
+
+static DIAGNOSTICS: OnceLock<fn(std::fmt::Arguments<'_>)> = OnceLock::new();
+
 /// Summary of one bounded optional-list refresh pass.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct OptionalRefreshReport {
@@ -134,7 +161,16 @@ impl OptionalListCache {
         }
     }
 
+    /// Where the cache writes its log lines, never an address (fork, T-1567).
+    /// The first sink stays.
+    pub fn set_diagnostics(sink: fn(std::fmt::Arguments<'_>)) {
+        let _ = DIAGNOSTICS.set(sink);
+    }
+
     /// Loads validated cached [`PolicySource`]s for every enabled optional list.
+    ///
+    /// The annoyances list comes without its cookie parts unless the cookie
+    /// list itself is selected; the stored file stays as downloaded.
     ///
     /// Missing, oversized, or non-UTF-8 files are safely skipped without failing
     /// the core built-in catalog.
@@ -143,10 +179,18 @@ impl OptionalListCache {
         for filter in selection.enabled_filters() {
             if let (Ok(id), Some(text)) = (SourceId::new(filter.id()), self.read_validated(filter))
             {
-                let text = if filter == OptionalFilter::Malware {
-                    host_rules(&text)
-                } else {
-                    text
+                let text = match filter {
+                    OptionalFilter::Malware => host_rules(&text),
+                    OptionalFilter::Annoyances if !selection.cookies => without_cookie_parts(&text)
+                        .unwrap_or_else(|| {
+                            if let Some(sink) = DIAGNOSTICS.get() {
+                                sink(format_args!(
+                                    "blocker: annoyances list has no cookie parts, used unchanged"
+                                ));
+                            }
+                            text
+                        }),
+                    _ => text,
                 };
                 out.push(PolicySource::new(id, SourceFormat::Standard, text.into()));
             }
@@ -317,6 +361,68 @@ mod tests {
             ),
             "||bad.example^\n||1.55.243.196^\n"
         );
+    }
+
+    const MIXED: &str = "! Title: t\n\
+        ! *** easylist:fanboy-addon/a.txt ***\n||a.example^\n\
+        ! *** easylist:easylist_cookie/b.txt ***\n! note\n##.cookie-b\n\
+        ! *** easylist:easylist_cookie/c.txt ***\n##.cookie-c\n\
+        ! *** easylist:fanboy-addon/d.txt ***\n##.d\n\
+        ! *** easylist:easylist_cookie/e.txt ***\n##.cookie-e";
+    const WITHOUT_COOKIES: &str = "! Title: t\n\
+        ! *** easylist:fanboy-addon/a.txt ***\n||a.example^\n\
+        ! *** easylist:fanboy-addon/d.txt ***\n##.d\n";
+
+    #[test]
+    fn cookie_parts_end_at_the_next_heading() {
+        assert_eq!(
+            without_cookie_parts(MIXED).as_deref(),
+            Some(WITHOUT_COOKIES)
+        );
+        assert_eq!(without_cookie_parts(WITHOUT_COOKIES), None);
+        assert_eq!(without_cookie_parts("||a.example^\n"), None);
+    }
+
+    #[test]
+    fn annoyances_keep_their_cookie_parts_only_for_only_hide() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = OptionalListCache::new(dir.path());
+        let loaded_len = |stored: &str, banners: Option<&str>| {
+            cache
+                .store_bytes(
+                    OptionalFilter::Annoyances,
+                    stored.as_bytes(),
+                    &FilterValidators::default(),
+                    1,
+                )
+                .unwrap();
+            let selection = OptionalListSelection::from_preferences(|key| match key {
+                "blocker.list.annoyances" => true,
+                "blocker.list.cookies" => zephium_core::preferences::cookie_list_on(banners),
+                _ => false,
+            });
+            let loaded = cache.load_cached_sources(selection);
+            assert_eq!(loaded.len(), 1);
+            assert_eq!(
+                cache.read_validated(OptionalFilter::Annoyances).as_deref(),
+                Some(stored),
+                "the stored file stays as downloaded"
+            );
+            loaded[0].byte_len()
+        };
+        for banners in [None, Some("refuse"), Some("off")] {
+            assert_eq!(
+                loaded_len(MIXED, banners),
+                WITHOUT_COOKIES.len(),
+                "{banners:?}"
+            );
+            assert_eq!(
+                loaded_len("||a.example^\n", banners),
+                "||a.example^\n".len(),
+                "{banners:?}"
+            );
+        }
+        assert_eq!(loaded_len(MIXED, Some("hide")), MIXED.len());
     }
 
     #[test]
