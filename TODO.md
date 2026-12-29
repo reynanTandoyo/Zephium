@@ -30290,8 +30290,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1496-claude): done — Taken from upstream/next: e72accf5e put in by hand (status bar on for browsing tabs; Mail, Calendar, Work and other browser pages are not built in that block, so they keep the status bar off). ad2dc0c1c applied as committed, with its tests (a page waits up to 2 s for the last browser process to exit; a page joining a browser withdraws its expected private record). Commit ddeaab02a. Tests and clippy not run here (CODE phase); the verify check runs in TEST.
 
 ### T-1497 · A proxy that asks for a name and password shows the question
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1497-claude
+- claimed: 2026-12-29T02:24+01:00
+- session: 9819e9a8-f83a-4dac-af94-02a331765c7f
 - priority: P3 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1474
 - why: With such a proxy pages failed without a word.
