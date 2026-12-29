@@ -30536,8 +30536,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1509 · Import: bookmarks that are there twice stay twice
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1509-claude
+- claimed: 2026-12-29T01:21+01:00
+- session: 0c706676-9059-4569-bd3b-c729bc1ae274
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1478
 - why: The second one was dropped.
