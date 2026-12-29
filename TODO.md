@@ -29298,10 +29298,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1519-claude): done — Profile colour carried to the interface: ProfileAvatarView and ProfileAvatarInputV1 carry an optional tint (0xRRGGBB); roster and draft pass it through; bindings regenerated; the 14 listed files updated with tint null. Checked: cargo fmt --check clean, clippy -D warnings clean for zephium-ipc, zephium-app, zephium-desktop, eslint and prettier clean on changed frame files, svelte-check shows only the expected ToolShelf.component.test.ts error plus SpacesLook.component.test.ts:202 (not in brief). Vitest verify runs in TEST.
 
 ### T-1520 · Profile icons: replace the 16 old icons by the 12 abstract ones
-- status: claimed
+- status: done
 - owner: phase-T-1520-claude
-- claimed: 2026-12-29T01:39+01:00
-- session: 69edce2f-23ff-4c06-9e5e-049bc4565b99
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
@@ -29319,7 +29317,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. In frame/src/features/dock/tests/ToolShelf.component.test.ts add `tint: null` to every profile avatar object (left over from T-1519).
 - accept: The picker shows the 12 new icons; a profile saved with an old icon shows its letters.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesLook.component.test.ts src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- commit: 1610816b18cb027b061a034891a240324c52b426
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1520-claude): verify deferred
+- note (2026-12-29, phase-T-1520-claude): done — 12 abstract icons (stored 16-27) replace the 16 old ones in ProfileIcon.svelte; old numbers 0-15 show letters; picker and tests updated. Checked by hand: prettier, eslint on the 6 files, svelte-check 0 errors (9156 files). Vitest verify runs in TEST.
 
 ### T-1521 · Profile picture: draw the person's own colour
 - status: open
