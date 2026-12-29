@@ -13,6 +13,7 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Shell::{SHChangeNotify, ShellExecuteW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+mod apps;
 mod query;
 
 const SCHEMES: [&str; 2] = ["http", "https"];
@@ -154,6 +155,7 @@ pub(crate) fn register() -> bool {
     let written = entries
         .iter()
         .all(|(key, name, value)| write_string(key, name, value));
+    let written = written && apps::register(client, prog_id, &capabilities, &exe);
     // SAFETY: a documented broadcast with no item pointers.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
     written
