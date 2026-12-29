@@ -31310,10 +31310,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1554-claude): done — Free copy texts shortened (3 keys), Mailboxes description shortened, onb_import_sealed added in all 13 locales; JSON parses; frame-check to run in TEST
 
 ### T-1555 · Accounts: the three tabs keep their place, and Accounts names a row like Mailboxes does
-- status: claimed
+- status: done
 - owner: phase-T-1555-claude
-- claimed: 2026-12-29T10:23+01:00
-- session: 6f645359-9bd7-478f-b8aa-5fe2d816e544
 - priority: P2 · difficulty: 2 · type: ux · area: modes
 - milestone: T-1482
 - why: Seen live on 2026-12-29 (DEC-022, DEC-147): switching to Mailboxes moves the tabs 20 px, and Accounts shows the address first while Mailboxes shows the name first.
@@ -31328,9 +31326,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test: a named account shows name then address; one without a name shows the address once.
 - accept: Switching the three tabs moves neither the tabs nor the card; rows show the name first in all three.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/accounts/tests/AccountsList.component.test.ts src/features/settings/tests/AccountsPage.component.test.ts
+- commit: 0c093ef8602cce52ad03dd297b09f78fad51cc36
+- by: Reynan Henry Tandoyo
 - final: The place of the tabs has to be found in a narrow window too.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1555-claude)
+- note (2026-12-29, phase-T-1555-claude): verify deferred
+- note (2026-12-29, phase-T-1555-claude): done — Tab descriptions share one grid cell so the tabs keep their place; Accounts rows show name then address; Add account row in Mailboxes indented past the reorder arrows; tests added, to run in TEST
 
 ### T-1556 · Site panel: Escape still closes it after 'Show in sidebar'
 - status: done
