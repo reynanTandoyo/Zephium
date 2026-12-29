@@ -30160,10 +30160,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1488-claude): done — Cookie banners select (Refuse default, Only hide, Off) above the protection lists; writes only blocker.cookie_banners; old cookie list switch and its catalog entry removed; search words for consent, cookie, banner added; T-1235 test moved to blocker.list.social; new CookieBanners.component.test.ts (default, switch gone, one write per choice, search)
 
 ### T-1489 · New tab page: "Cookie banners refused" with its own switch
-- status: claimed
+- status: done
 - owner: phase-T-1489-claude
-- claimed: 2026-12-29T12:04+01:00
-- session: 08e8897d-6f69-45d5-805b-fc1482fd6d03
 - priority: P3 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1469
 - why: reynan asked for it next to "Ads & trackers blocked".
@@ -30178,8 +30176,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in the test file of the new tab page: shown with a number, hidden with the switch off.
 - accept: The figure shows the number and its switch hides it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/newtab
+- commit: 618fb2615f9c9f3744a55fca1c12740f31f14d67
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1489-claude)
+- note (2026-12-29, phase-T-1489-claude): verify deferred
+- note (2026-12-29, phase-T-1489-claude): done — Banners figure on the new tab page with its own switch (ui.newtab-banners, default on); one blockerStats read serves both counts; private window shows none; count keeps a 3ch slot so arrival does not move neighbours; NewTabCustomization test counts 3->4 plus banners cases (shown, no layout jump, switch off, private). Not run in CODE; land check runs the tests.
 
 ### T-1470 · About page: remove the buttons Website, Help, GitHub, Discord and YouTube
 - status: done
