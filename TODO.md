@@ -29800,8 +29800,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1542-claude): done — Webcal link opens the accounts panel on the subscribe step with its address filled in: CalendarPage takes a pending subscribe item into a feed prop, AccountsPanel opens the subscribe step; store cleared on leave; new component test checks the field value and that calendarAddSubscription is not called. Only prettier run; tests deferred to TEST.
 
 ### T-1543 · Calendar shows an outside .ics file and asks which calendar
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1543-claude
+- claimed: 2026-12-29T04:03+01:00
+- session: 282dba89-8c55-4ce4-adfd-bb75b9ef35da
 - priority: P2 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1464
 - why: Nothing may be written without the person's yes.
