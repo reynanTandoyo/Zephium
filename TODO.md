@@ -29092,8 +29092,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1544, T-1545
 
 ### T-1544 · Remember when a tab was refused a new window
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1544-claude
+- claimed: 2026-12-29T02:06+01:00
+- session: 5d45125b-6c2d-4962-920a-76fa4480cacf
 - priority: P2 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1455
 - why: An outside app's own tab may not open new tabs, and nothing tells the app.
