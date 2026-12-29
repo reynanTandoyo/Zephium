@@ -31371,8 +31371,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1557-claude): done — addressSecurity: plain http/ws to localhost, *.localhost, [::1] and 127.x.x.x report none; other hosts stay insecure; tests added in address-model.test.ts
 
 ### T-1558 · Own Anthropic key: the newest Claude models drop old thinking instead of refusing
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1558-claude
+- claimed: 2026-12-29T10:23+01:00
+- session: 1e29b8c7-782a-41dd-9817-a828c5886182
 - priority: P2 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1482
 - why: The newest models refuse a request when something before their old thinking changed, such as the tools; the official version solved it in 3d5fa5a23.
@@ -31482,8 +31484,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): unblocked
 
 ### T-1564 · Refuse banners: never press a plain accept or OK button, hide the banner instead
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1564-claude
+- claimed: 2026-12-29T10:23+01:00
+- session: 6c3a3cc8-ade0-48de-a2c2-6b1b7ff4191d
 - priority: P1 · difficulty: 3 · type: bug · area: blocker
 - milestone: T-1468
 - why: reynan decided that Zephium never presses accept (DEC-149, DEC-152). Of the 2052 rules of the library 336 press a button named accept, agree, OK or dismiss as their way out, 89 of them the very same button their opt-in presses.
