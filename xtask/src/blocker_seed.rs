@@ -1788,6 +1788,11 @@ fn compile_one(
         "__compile-blocker-seed",
         target.argument(),
     ]);
+    // Windows cannot replace the running xtask.exe, which this build with other
+    // features would do, so it gets a target tree of its own.
+    let shared = std::env::var_os("CARGO_TARGET_DIR")
+        .map_or_else(|| repository.join("target"), PathBuf::from);
+    command.env("CARGO_TARGET_DIR", shared.join("xtask-check"));
     command.args(paths);
     if let Some(output) = artifact_output {
         command.arg("--artifact").arg(output);
