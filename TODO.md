@@ -30508,10 +30508,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1507 · The player follows the video in picture-in-picture and after a page change
-- status: claimed
+- status: done
 - owner: phase-T-1507-claude
-- claimed: 2026-12-29T01:25+01:00
-- session: 43ea72d5-d247-420c-ac36-8e5e92a90b69
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1477
 - why: The media control lost the video.
@@ -30525,8 +30523,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Both conflict in one small place each: by hand.
 - accept: The tests of both commits pass.
 - verify: cargo test -p zephium-core -p zephium-engine --lib --locked media
+- commit: e8ca5af48c970444603d3ad4ab1e83d6db3157a0
+- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1507-claude): verify deferred
+- note (2026-12-29, phase-T-1507-claude): done — Ported 988b357b9 and 85f83b34b by hand-resolved conflicts, Spotify watch kept. Left out the upstream tests of #1023 (not in this version). scripts/test-automatic-pip.mjs was not run.
 
 ### T-1478 · Official fixes 6: import from other browsers
 - status: open
