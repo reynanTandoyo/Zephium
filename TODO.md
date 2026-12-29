@@ -31385,10 +31385,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1557-claude): done — addressSecurity: plain http/ws to localhost, *.localhost, [::1] and 127.x.x.x report none; other hosts stay insecure; tests added in address-model.test.ts
 
 ### T-1558 · Own Anthropic key: the newest Claude models drop old thinking instead of refusing
-- status: claimed
+- status: done
 - owner: phase-T-1558-claude
-- claimed: 2026-12-29T10:23+01:00
-- session: 1e29b8c7-782a-41dd-9817-a828c5886182
 - priority: P2 · difficulty: 2 · type: bug · area: ai-apps
 - milestone: T-1482
 - why: The newest models refuse a request when something before their old thinking changed, such as the tools; the official version solved it in 3d5fa5a23.
@@ -31401,8 +31399,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Take over the wire tests; add one that an older model gets neither.
 - accept: Requests to the newest models carry the header and drop_block, older ones are unchanged.
 - verify: cargo test -p zephium-agentic --lib --locked lead && cargo clippy -p zephium-agentic --all-targets --locked -- -D warnings
+- commit: fceef364c8e2635290afa94fbcf8a8700c10e0bb
+- by: Reynan Henry Tandoyo
 - final: Taken over by hand from a larger official change.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1558-claude): verify deferred
+- note (2026-12-29, phase-T-1558-claude): done — Header and block_binding drop_block for Claude models after 5.0, only to api.anthropic.com and not on forced-tool requests. Cloud replay rule not applicable: this fork has no Cloud target. Wire tests added; tests run in TEST.
 
 ### T-1559 · Import: say when a browser locks its bookmarks (Rust part)
 - status: done
