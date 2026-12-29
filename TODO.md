@@ -29648,8 +29648,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1535-claude): done — Mail and calendar default state added to DefaultBrowserStatus: Windows asks Windows for mailto and .ics/webcal/webcals; other platforms report None. Calendar comparison is a pure fn with three unit tests. fmt and clippy --all-targets -D warnings clean. bindings.ts NOT regenerated: export_typescript_bindings runs only in TEST, so the drift check will need the regenerated file committed there.
 
 ### T-1463 · Default apps 2: a mail link from another program opens a new message in Zephium Mail
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: mail
 - milestone: T-1461
 - goal: A mail link from any program opens a new message in Zephium.
@@ -29657,8 +29657,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Clicking an email address in Word, a PDF or another program opens the new message window of Zephium with the address filled in.
 - problem: Links from outside arrive in external_links.rs as pages to open. mail.rs route_mailto() already opens the new message for a link clicked inside Zephium.
 - accept: With Zephium open and with Zephium closed, a mailto link opens one new message with address, subject and text.
+- commit: 22215fece
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1538, T-1539, T-1540
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1538 · Recognise mail links, webcal links and .ics files among launch arguments
 - status: done
