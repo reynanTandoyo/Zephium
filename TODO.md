@@ -31425,8 +31425,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1562 · The blocker fork check runs through cargo on Windows
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1562-claude
+- claimed: 2026-12-29T10:07+01:00
+- session: bf8eb445-e540-41db-bdbe-c586c7b44485
 - priority: P3 · difficulty: 2 · type: chore · area: build-release
 - milestone: T-1482
 - why: cargo xtask check-blocker-security-fork fails on Windows with 'access denied': it rebuilds the program that is running.
