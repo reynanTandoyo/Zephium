@@ -30357,8 +30357,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1498-claude): done — Brought in upstream/next f9c2a7647 (fetch method match), e5d873b80 (lowercase XHR method), def5ce8fd (XHR async flag as boolean), a38015115 (negative set-constant value) and the scriptlet and test parts of 288b35cfb (player holds during media startup, zephium-player-marker.js). All five faults were still present in this version, so no commit was left out. docs/adblock.md of 288b35cfb was left out: its added paragraph describes a macOS direct load that signalled a hold at 599 ms before DOMContentLoaded at 664 ms, and says discovery now also runs on captured emptied, play and waiting media events. Commit 144aa0049. Verify (node --test library.test.mjs and cargo test zephium-blocker scriptlets) was not run in CODE; it is deferred to the land check.
 
 ### T-1499 · The ad blocker needs less memory for its patterns
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1499-claude
+- claimed: 2026-12-29T02:39+01:00
+- session: 7318dac0-f4b8-446a-a2c3-cc070c549870
 - priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1475
 - why: Each prepared pattern was kept twice.
