@@ -30087,10 +30087,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1546-claude): done — Added edgeStoreSearchUrl in store-listing.ts, re-exported from extensions.svelte.ts, and added tests for the Keepa title, slug fallback, lookalike host, http, wrong path, long title and empty name. Tests were not run in CODE; phase run test covers them at the end of the cycle.
 
 ### T-1547 · On an Edge add-on page show 'Find in Chrome Web Store' in the store button's place
-- status: claimed
+- status: done
 - owner: phase-T-1547-claude
-- claimed: 2026-12-29T01:39+01:00
-- session: 323a995a-864a-4ff1-b9dc-274ccbe91260
 - priority: P3 · difficulty: 2 · type: ux · area: modes
 - milestone: T-1471
 - why: Nothing tells the person that the same extension works from the Chrome Web Store.
@@ -30105,8 +30103,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test: tab on https://microsoftedge.microsoft.com/addons/detail/keepa/<32 a-p> shows the button, click calls tabsNavigate with the search url; the field and slot rectangles equal those on a normal page.
 - accept: On the Keepa page of the Edge store one click leads to Keepa in the Chrome Web Store; nothing below the address field moves.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/AddressFieldEdgeStore.component.test.ts src/features/address/tests/AddressFieldLayout.component.test.ts
+- commit: 9360a27a83cf9eb218dec8913ac40c5a2a7ec6b9
+- by: Reynan Henry Tandoyo
 - final: Component test setup and the no-movement rule need judgement.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1547-claude): verify deferred
+- note (2026-12-29, phase-T-1547-claude): done — Edge add-on pages show a Chrome Web Store search button in the field's store slot and the rail; component test added, runs in TEST.
 
 ### T-1472 · Milestone: take the useful fixes of the official 2.0 branch
 - status: open
