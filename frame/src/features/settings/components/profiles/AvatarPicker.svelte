@@ -15,6 +15,7 @@
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
   import ProfileAvatar, { AVATAR_COLORS, AVATAR_SYMBOLS } from "$shared/ui/ProfileAvatar";
+  import ProfileIcon from "$shared/ui/ProfileAvatar/ProfileIcon.svelte";
 
   let {
     value = $bindable(),
@@ -88,19 +89,19 @@
         type="button"
         class="tile"
         data-color={value.color}
-        aria-pressed={value.style === "initials"}
+        aria-pressed={value.style === "initials" || (value.style === "symbol" && value.symbol < 16)}
         aria-label={m.profiles_avatar_initials()}
         onclick={() => choose({ style: "initials" })}
         ><span class="letters">{initials}</span></button
       >
-      {#each AVATAR_SYMBOLS as icon, index (index)}<button
+      {#each AVATAR_SYMBOLS as stored, index (stored)}<button
           type="button"
           class="tile"
           data-color={value.color}
-          aria-pressed={value.style === "symbol" && value.symbol === index}
+          aria-pressed={value.style === "symbol" && value.symbol === stored}
           aria-label={m.profiles_avatar_symbol({ index: index + 1 })}
-          onclick={() => choose({ style: "symbol", symbol: index })}
-          ><Icon {icon} size={17} strokeWidth={1.7} /></button
+          onclick={() => choose({ style: "symbol", symbol: stored })}
+          ><ProfileIcon {index} size={20} /></button
         >{/each}
     </div>
   </fieldset>

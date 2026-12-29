@@ -1,42 +1,7 @@
 <script lang="ts" module>
-  import {
-    Airplane01Icon,
-    Book02Icon,
-    Briefcase01Icon,
-    Building03Icon,
-    Camera01Icon,
-    CodeIcon,
-    Coffee01Icon,
-    FavouriteIcon,
-    GameController01Icon,
-    Home01Icon,
-    Leaf01Icon,
-    Moon02Icon,
-    Mortarboard01Icon,
-    MusicNote01Icon,
-    PaintBoardIcon,
-    Rocket01Icon,
-  } from "@hugeicons/core-free-icons";
-
-  /** The curated glyphs, in the order Rust stores their index. */
-  export const AVATAR_SYMBOLS = [
-    Briefcase01Icon,
-    Home01Icon,
-    FavouriteIcon,
-    Leaf01Icon,
-    CodeIcon,
-    PaintBoardIcon,
-    MusicNote01Icon,
-    Camera01Icon,
-    Book02Icon,
-    Mortarboard01Icon,
-    Coffee01Icon,
-    GameController01Icon,
-    Airplane01Icon,
-    Rocket01Icon,
-    Moon02Icon,
-    Building03Icon,
-  ] as const;
+  /** The stored numbers of the 12 abstract icons (16 to 27); 0 to 15 are the old
+   *  glyphs, which now show letters. Rust accepts symbols below 28. */
+  export const AVATAR_SYMBOLS: readonly number[] = Array.from({ length: 12 }, (_, i) => 16 + i);
   export const AVATAR_COLORS = 10;
 
   /** Display-only: what to draw, already resolved by the caller. */
@@ -50,7 +15,7 @@
 </script>
 
 <script lang="ts">
-  import Icon from "../Icon";
+  import ProfileIcon from "./ProfileIcon.svelte";
 
   let {
     view,
@@ -62,7 +27,7 @@
     view.style === "photo" && view.src && broken !== view.src ? view.src : null,
   );
   const symbol = $derived(
-    view.style === "symbol" ? (AVATAR_SYMBOLS[view.symbol] ?? AVATAR_SYMBOLS[0]) : null,
+    view.style === "symbol" && view.symbol >= 16 && view.symbol < 28 ? view.symbol - 16 : null,
   );
   const color = $derived(
     Number.isInteger(view.color) && view.color >= 0 && view.color < AVATAR_COLORS ? view.color : 0,
@@ -82,10 +47,9 @@
       alt=""
       draggable="false"
       onerror={() => (broken = photo)}
-    />{:else if symbol}<Icon
-      icon={symbol}
-      size={Math.round(size * 0.5)}
-      strokeWidth={size >= 40 ? 1.6 : 1.8}
+    />{:else if symbol !== null}<ProfileIcon
+      index={symbol}
+      size={Math.round(size * 0.6)}
     />{:else}<span class="letters">{view.initials}</span>{/if}</span
 >
 

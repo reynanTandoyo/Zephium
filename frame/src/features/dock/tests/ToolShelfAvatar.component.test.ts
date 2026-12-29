@@ -64,13 +64,25 @@ test("editing the picture or colour updates the sidebar profile at once", async 
     profiles: [
       {
         ...ROSTER.profiles[0]!,
-        avatar: { style: "symbol", color: 5, symbol: 1, revision: 1, tint: null },
+        avatar: { style: "symbol", color: 5, symbol: 17, revision: 1, tint: null },
       },
     ],
   });
   await expect.poll(() => caseFace()?.dataset.color).toBe("5");
   expect(caseFace()!.querySelector("svg")).not.toBeNull();
   expect(caseFace()!.querySelector(".letters")).toBeNull();
+
+  // An old number, from before the 12 new icons, still shows its letters.
+  emitNativeEvent("profilesChanged", {
+    ...ROSTER,
+    profiles: [
+      {
+        ...ROSTER.profiles[0]!,
+        avatar: { style: "symbol", color: 5, symbol: 1, revision: 2, tint: null },
+      },
+    ],
+  });
+  await expect.poll(() => caseFace()?.querySelector(".letters")?.textContent).toBe("R");
 });
 
 test("a private window shows the person glyph, not the profile's picture", async () => {

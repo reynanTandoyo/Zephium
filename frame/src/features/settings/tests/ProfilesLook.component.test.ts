@@ -89,7 +89,7 @@ const roster: ProfilesView = {
   private: false,
   profiles: [
     profile(1, "Ada Lovelace", "default", { style: "photo", revision: 3 }),
-    profile(2, "Work", "named", { style: "symbol", color: 1, symbol: 0 }),
+    profile(2, "Work", "named", { style: "symbol", color: 1, symbol: 16 }),
     profile(3, "Side Project", "named", { style: "initials", color: 8 }),
   ],
 };

@@ -20,7 +20,7 @@ const names = (root: HTMLElement) =>
     item.querySelector(".shelf-label")?.textContent?.trim(),
   );
 
-const avatar = { style: "initials" as const, color: 1, symbol: 0, revision: 0 };
+const avatar = { style: "initials" as const, color: 1, symbol: 0, revision: 0, tint: null };
 const ROSTER: ProfilesView = {
   current: "p1",
   private: false,
