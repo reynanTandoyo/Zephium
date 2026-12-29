@@ -39,7 +39,13 @@ vi.mock("$shared/ipc/bindings", async () => {
     timeCall: async () => ({ kind: "focus_days" as const, days: [] }),
     blockerStats: async () => ({
       status: "ok" as const,
-      data: { today: 0, last7Days: 0, days: [0, 0, 0, 0, 0, 0, 0] },
+      data: {
+        today: 0,
+        last7Days: 0,
+        days: [0, 0, 0, 0, 0, 0, 0],
+        bannersToday: 0,
+        bannersWeek: 0,
+      },
     }),
     calendarAccounts: async () => ({
       status: "ok" as const,

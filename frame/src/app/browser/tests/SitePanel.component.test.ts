@@ -26,7 +26,7 @@ const native = vi.hoisted(() => ({
   setProtected: vi.fn(async (_protect: boolean) => true),
   stats: vi.fn(async () => ({
     status: "ok" as const,
-    data: { today: 42, last7Days: 0, days: [] },
+    data: { today: 42, last7Days: 0, days: [], bannersToday: 0, bannersWeek: 0 },
   })),
   status: null as unknown as BlockerStatusView,
   extensions: false,

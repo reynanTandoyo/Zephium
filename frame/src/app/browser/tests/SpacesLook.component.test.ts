@@ -85,7 +85,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     }),
     blockerStats: async () => ({
       status: "ok" as const,
-      data: { today: 128, last7Days: 1460, days: [] },
+      data: { today: 128, last7Days: 1460, days: [], bannersToday: 0, bannersWeek: 0 },
     }),
     spacesCreate: ok,
     tabDragOver: async () => undefined,

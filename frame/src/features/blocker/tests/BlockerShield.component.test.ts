@@ -20,7 +20,7 @@ const native = vi.hoisted(() => ({
   hidingActive: vi.fn(() => false),
   stats: vi.fn(async () => ({
     status: "ok" as const,
-    data: { today: 12345, last7Days: 0, days: [] },
+    data: { today: 12345, last7Days: 0, days: [], bannersToday: 0, bannersWeek: 0 },
   })),
   status: null as unknown as BlockerStatusView,
 }));
