@@ -29231,11 +29231,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Do not touch the message files.
 - accept: One profile: no label. Two or more: 'In use' on the current one. The sentence is under the list.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesPage.component.test.ts src/features/settings/tests/ProfilesLook.component.test.ts
+- verified: 2026-12-29
 - commit: 776672d49c0a1f745abdb4181cb32c6bd21d20e1
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1516-claude): verify deferred
 - note (2026-12-29, phase-T-1516-claude): done — Profiles page: 'In use' only when there are several profiles, and the note under the list now says what a profile is for (profiles_about). Two component tests added: one profile shows neither 'In use' nor 'This window' and shows the new sentence; two profiles show 'In use' exactly once. Checked by hand in CODE: prettier clean for both files (the test file got one line re-wrapped); eslint reports only the boundaries error on the unchanged i18n import, because the gitignored generated i18n folder is absent in this worktree. Vitest verify runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1517 · Remove interface texts nobody uses any more
 - status: done
@@ -29353,11 +29355,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. In frame/src/features/dock/tests/ToolShelf.component.test.ts add `tint: null` to every profile avatar object (left over from T-1519).
 - accept: The picker shows the 12 new icons; a profile saved with an old icon shows its letters.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesLook.component.test.ts src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- verified: 2026-12-29
 - commit: 1610816b18cb027b061a034891a240324c52b426
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1520-claude): verify deferred
 - note (2026-12-29, phase-T-1520-claude): done — 12 abstract icons (stored 16-27) replace the 16 old ones in ProfileIcon.svelte; old numbers 0-15 show letters; picker and tests updated. Checked by hand: prettier, eslint on the 6 files, svelte-check 0 errors (9156 files). Vitest verify runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1521 · Profile picture: draw the person's own colour
 - status: done
@@ -29403,11 +29407,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: in ProfilesLook open the colour control inside the sheet, pick one colour by its name and check the large preview's style contains that hex; check the trigger reads 'Original colour' for tint null. In ProfileSheetLifetime keep the expected drafts in step (tint: null).
 - accept: Any colour of the list, also a new custom one, can be picked in the sheet and is saved; the sheet does not change size when picking.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesLook.component.test.ts src/features/settings/tests/ProfileSheetLifetime.component.test.ts
+- verified: 2026-12-29
 - commit: 7807a967e1227a5569a506ee3a03f7f0be1f42b9
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1522-claude): verify deferred
 - note (2026-12-29, phase-T-1522-claude): done — Edit Profile colour control is now the Zephium palette (SwatchPicker with an Original colour entry that stands for no own colour); the picked colour is saved as tint, the preview and the pressed tile show it. Checked by hand: prettier on the five files, eslint on the five files (exit 0); svelte-check not run here (no node_modules in worktree). The vitest verify runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1459 · Settings, Accounts: the tabs Accounts, Mailboxes and Calendars use one and the same style
 - status: done
@@ -29445,11 +29451,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Component test: a row without expanded has no aria-expanded and clicking anywhere in it calls onselect; with expanded=false aria-expanded is 'false'; a button passed as aside is clickable and does not call onselect; two rows (with and without colour) have the same height; AddAccountRow calls onclick.
 - accept: The three components exist, are exported and tested.
 - verify: pnpm --dir frame exec vitest run --project component src/features/accounts/tests/AccountRow.component.test.ts
+- verified: 2026-12-29
 - commit: 614ca1abd568c2e14fa9e85552e76ff58fd432a7
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1523-claude): verify deferred
 - note (2026-12-29, phase-T-1523-claude): done — Shared AccountRow and AddAccountRow, with AccountMark (provider mark plus account colour dot), exported from the accounts feature; AccountsList left unchanged. Verified in CODE only by prettier and a Svelte compile of the new components; vitest runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1524 · Accounts tab: use the shared rows with a thin line between
 - status: done
@@ -29470,11 +29478,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Keep the status line and the note under the list. Update the test's selectors only where the markup changed; add an assertion that the second li has a 1px top border.
 - accept: Rows look and behave as before, now with lines between; sign-in warning and add still work.
 - verify: pnpm --dir frame exec vitest run --project component src/features/accounts/tests/AccountsList.component.test.ts src/features/settings/tests/AccountsPage.component.test.ts src/features/settings/tests/AccountsPagePassword.component.test.ts
+- verified: 2026-12-29
 - commit: 125a5963c90815ccecefc7835bdf4d94141c9ddd
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1524-claude): verify deferred
 - note (2026-12-29, phase-T-1524-claude): done — Accounts list uses the shared AccountRow and AddAccountRow with a 1px line between rows; sign-in mark moved into the row's aside; detail head uses AccountMark; old row CSS removed. One new test asserts the 1px top border. Prettier and Svelte compile checked in CODE; vitest runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1525 · Mailboxes tab: each account's header is the shared account row
 - status: done
@@ -29545,12 +29555,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Update the four tests: click 'Add account' before the three choices; open a row before Change password or Remove.
 - accept: Same rows and add row as the other two tabs; add, subscribe, Google/Microsoft, change password and remove all work.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarBuiltInSignIn.component.test.ts src/features/calendar/tests/CalendarCaldavPassword.component.test.ts src/features/calendar/tests/CalendarPageAccounts.component.test.ts src/features/settings/tests/MailCalendarPages.component.test.ts
+- verified: 2026-12-29
 - commit: 231a4a2d0eef682e57777ef23012d40971287835
 - by: Reynan Henry Tandoyo
 - final: Turning a flat list into collapsible rows with a new step needs care with focus and four test files.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1527-claude): verify deferred
 - note (2026-12-29, phase-T-1527-claude): done — Calendars tab uses the shared account rows; actions inside the open row; one add row leading to a choose step. Four tests updated; tests run in TEST. typecheck and eslint clean.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1460 · Mail accounts: put the up and down arrows below each other
 - status: done
@@ -29742,6 +29754,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Unit tests for a pure queue function (order, limit 4). Run the bindings export.
 - accept: outside_take and OutsideOpenV1 are in bindings.ts; a mailto argument is queued also before the shell exists; refusals name their reason.
 - verify: cargo test -p zephium-desktop --lib --locked external_links && cargo test -p zephium-desktop --lib --locked ai_coverage && cargo test -p zephium-desktop --locked export_typescript_bindings
+- verified: 2026-12-29
 - commit: c087cb25a10310048c0f44a8f02552c965ce5b25
 - by: Reynan Henry Tandoyo
 - final: Rust across several files with private helpers and IPC types; compile errors need judgement.
@@ -29768,11 +29781,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Unit test outside-open.test.ts (mockBindings, mock $domain/surface, $domain/mail, $session/notice.svelte): a mail item reaches mailtoInbox and opens mail; a refused item shows its notice; an item waiting before start is taken.
 - accept: With Zephium open and closed a mailto link opens one new message; refusals show a notice.
 - verify: pnpm --dir frame exec vitest run --project unit src/app/browser/tests/outside-open.test.ts
+- verified: 2026-12-29
 - commit: 298db1286adf47a8c63103e1ec9883bf3514a98d
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1540-claude): verify deferred
 - note (2026-12-29, phase-T-1540-claude): done — Outside items reach the interface: outsideOpenRequested event, calendar incoming store, startOutsideOpen drain (mail to Mail, calendar file and webcal to Calendar, refusals as notices), wired into BrowserApp, with unit test. Only prettier run in CODE; vitest run deferred to TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1464 · Default apps 3: a calendar file or calendar link from another program opens in Zephium Calendar
 - status: done
@@ -29808,6 +29823,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests for preview: two events give total 2 and titles; text without events and garbage give None; 12 events give 10 listed, total 12.
 - accept: A large, broken or empty file gives BadFile; nothing is written before calendar_import_outside.
 - verify: cargo test -p zephium-desktop --lib --locked calendar && cargo test -p zephium-desktop --lib --locked ai_coverage && cargo test -p zephium-desktop --locked export_typescript_bindings
+- verified: 2026-12-29
 - commit: 498ad7fe5427ade6e06eaaf256c08fc3acb40209
 - by: Reynan Henry Tandoyo
 - final: Touches the calendar crate's parser types and IPC registration; needs compiler judgement.
@@ -29833,11 +29849,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. New component test: before setup() call calendarIncoming.request({kind:"subscribe", url:"webcal://example.com/a.ics"}); the address field (label m.calendar_field_feed()) holds it and native saw no calendarAddSubscription call.
 - accept: The subscribe form opens filled in; nothing is added by itself.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarIncomingLink.component.test.ts src/features/calendar/tests/CalendarPageAccounts.component.test.ts
+- verified: 2026-12-29
 - commit: e82c66f8cda85d335fdf7f80c1a562f314e24ff8
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1542-claude): verify deferred
 - note (2026-12-29, phase-T-1542-claude): done — Webcal link opens the accounts panel on the subscribe step with its address filled in: CalendarPage takes a pending subscribe item into a feed prop, AccountsPanel opens the subscribe step; store cleared on leave; new component test checks the field value and that calendarAddSubscription is not called. Only prettier run; tests deferred to TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1543 · Calendar shows an outside .ics file and asks which calendar
 - status: done
@@ -29856,12 +29874,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test: request a file item, see the titles, no calendarImportOutside call before the click, one call with the chosen calendar after it; Cancel writes nothing.
 - accept: Events are shown first and imported only after the click; the page's column and background do not move.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarIncomingFile.component.test.ts src/features/calendar/tests/CalendarPage.component.test.ts
+- verified: 2026-12-29
 - commit: c6b12ff18e4b13b54ca278be9c4674f79d89816e
 - by: Reynan Henry Tandoyo
 - final: New panel inside a large page with layout rules; needs judgement.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1543-claude): verify deferred
 - note (2026-12-29, phase-T-1543-claude): done — IncomingFile panel asks which calendar before calendar_import_outside; new component test added. Only prettier run; tests deferred to TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1465 · Default apps 4: Settings, General shows Browsing, Email and Calendar with their own button
 - status: done
@@ -29897,6 +29917,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run pnpm --dir frame run i18n.
 - accept: All keys exist in 13 files and the message module compiles.
 - verify: pnpm --dir frame run i18n && pnpm --dir frame exec vitest run --project unit vitest-messages.test.ts
+- verified: 2026-12-29
 - commit: cc296bd51bd5577dbb1fe4b7032fc06942d489c0
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -29921,11 +29942,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Component test (mock $shared/ipc/bindings with mockBindings as in default-browser.svelte.test.ts; call defaultBrowser.refresh): three rows with buttons; a true value shows 'Default' and no button; preferences mail off hides Email (mock $domain/preferences enabled); the row rectangles are equal for true and false states.
 - accept: Three rows show the true state; a switched-off feature has no row; no layout jump; searching 'email' or 'calendar' finds the setting.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/DefaultAppsCard.component.test.ts src/features/settings/tests/TimeFormatSetting.component.test.ts
+- verified: 2026-12-29
 - commit: a32d311f3ca8ceee37c2ba5e77fb3409aaaae829
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1537-claude): verify deferred
 - note (2026-12-29, phase-T-1537-claude): done — Added DefaultAppsCard with Browsing, Email and Calendar rows (fixed-size choice box, Email and Calendar hidden when the feature is off); GeneralPage shows it when mail default state is known, otherwise the old callout; search words extended; component test added. Tests not run in CODE; verify deferred to TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1466 · Milestone: Zephium refuses cookie banners by itself
 - status: open
@@ -30137,11 +30160,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Do not touch message files (another task removes unused texts) and do not touch the licence or third-party notices.
 - accept: The About page shows logo, name, version and the Windows line, then 'Software'.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/AboutPage.component.test.ts src/features/settings/tests/AboutLook.component.test.ts
+- verified: 2026-12-29
 - commit: 56b0b4db081dad75410a111af56d07471b63c465
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, phase-T-1470-claude): verify deferred
 - note (2026-12-29, phase-T-1470-claude): done — About page: removed the Website, Help, GitHub, Discord and YouTube buttons (AboutLinks.svelte and its Windows test deleted); links.ts keeps only WEBSITE; hero padding 18px 28px; links test replaced by a no-navigation test. Prettier passed; land check cargo check --all-targets passed; vitest runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1471 · Extensions: on Microsoft's Edge add-on store say that Zephium uses the Chrome Web Store
 - status: done
@@ -30176,11 +30201,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: Keepa title, slug fallback, lookalike host, http, wrong path, long title.
 - accept: Function returns the search address only for real Edge add-on pages.
 - verify: pnpm --dir frame exec vitest run --project unit src/domain/extensions/tests/store-listing.test.ts
+- verified: 2026-12-29
 - commit: b7da4edaa3b4bc06a9f671706bcb894e0386fa8f
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1546-claude): verify deferred
 - note (2026-12-29, phase-T-1546-claude): done — Added edgeStoreSearchUrl in store-listing.ts, re-exported from extensions.svelte.ts, and added tests for the Keepa title, slug fallback, lookalike host, http, wrong path, long title and empty name. Tests were not run in CODE; phase run test covers them at the end of the cycle.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1547 · On an Edge add-on page show 'Find in Chrome Web Store' in the store button's place
 - status: done
@@ -30199,12 +30226,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test: tab on https://microsoftedge.microsoft.com/addons/detail/keepa/<32 a-p> shows the button, click calls tabsNavigate with the search url; the field and slot rectangles equal those on a normal page.
 - accept: On the Keepa page of the Edge store one click leads to Keepa in the Chrome Web Store; nothing below the address field moves.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/AddressFieldEdgeStore.component.test.ts src/features/address/tests/AddressFieldLayout.component.test.ts
+- verified: 2026-12-29
 - commit: 9360a27a83cf9eb218dec8913ac40c5a2a7ec6b9
 - by: Reynan Henry Tandoyo
 - final: Component test setup and the no-movement rule need judgement.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1547-claude): verify deferred
 - note (2026-12-29, phase-T-1547-claude): done — Edge add-on pages show a Chrome Web Store search button in the field's store slot and the rail; component test added, runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1472 · Milestone: take the useful fixes of the official 2.0 branch
 - status: open
@@ -30247,6 +30276,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. cba6fcada touches one place the fork changed (about 17 lines): put it in by hand.
 - accept: The tests of both commits pass.
 - verify: cargo test -p zephium-core --lib --locked downloads
+- verified: 2026-12-29
 - commit: 071fedb8d16eeefbad734e8ca03533cd3034c81b
 - by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
@@ -30269,11 +30299,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: The tests of both commits pass.
 - verify: cargo test -p zephium-engine --lib --locked download_files
+- verified: 2026-12-29
 - commit: 80fd4ec4f74752b1b477ae3c078695947429878f
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1491-claude): verify deferred
 - note (2026-12-29, phase-T-1491-claude): done — Ported upstream 71a8565c4 (staging folder held without delete access during transfers) and f31c1ae40 (retry a busy Windows rename after completion) into crates/zephium-engine/src/host/download_files_windows.rs with git apply --3way; both faults were present in this version, both patches applied cleanly, and their tests came with them. Only that one file changed, one copy of each change, rustfmt --check passes; the cargo tests (download_files) were not run in CODE and are left to phase run test.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1492 · Downloads 3: folders of Google Drive or a backup program work
 - status: done
@@ -30292,6 +30324,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. This commit was made between 71a8565c4 and f31c1ae40, so one place conflicts: put it in by hand and keep all checks against foreign files.
 - accept: The tests of the commit pass; a file with a second link made before the download is still refused.
 - verify: cargo test -p zephium-engine --lib --locked download_files
+- verified: 2026-12-29
 - commit: 8d95b0986d1fae6bad5bd5de7206d6411873c5e7
 - by: Reynan Henry Tandoyo
 - final: File safety checks in one place with a conflict.
@@ -30299,6 +30332,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1492-claude): verify deferred
 - note (2026-12-29, phase-T-1492-claude): done — Ported upstream 8076cd4a8 into download_files_windows.rs: a payload that a backup client (Google Drive) also hard-links is accepted, and staging folders or payloads marked read-only are still removed. The fault was present here. One conflict, in the tests only: kept the fork's boost reopen tests and all four upstream tests. Identity, private-folder and reparse checks are unchanged. rustfmt passes; cargo tests not run in CODE, left to phase run test.
 - note (2026-12-29, reynan-claude): Reviewed by the orchestrator: the official way is accepted. A second link cannot be told apart from that of a backup program; the private staging folder (user and SYSTEM only), the reparse check and the file identity checks stay. The accept line about older links is dropped.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1493 · Downloads 4: a download that only starts again comes to an end
 - status: done
@@ -30316,12 +30350,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Two places conflict. Check the download booster: a boosted download that falls back to the normal way must not count as a restart; add a test for that.
 - accept: Tests: ends after the limit; the booster fallback is not counted; progress resets the count.
 - verify: cargo test -p zephium-engine --lib --locked downloads
+- verified: 2026-12-29
 - commit: 8b7a4638b7f1beb2b319dd328ec64e33b58fa0c1
 - by: Reynan Henry Tandoyo
 - final: Touches the booster of the fork, needs judgement.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1493-claude): verify deferred
 - note (2026-12-29, phase-T-1493-claude): done — Took over 8f79ffb68: a Windows download that begins again more than 3 times, or stands 30 s without beginning again, now fails with its reason. Restart count lives on the Windows native handle (boost.rs untouched); a boosted download that falls back to native starts the count afresh, boosted, held and paused ones are never ended by it. Upstream test taken over, one booster fallback test added. Tests not run yet (CODE).
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1474 · Official fixes 2: address bar, sign-in boxes, search in page, link address
 - status: done
@@ -30354,6 +30390,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Search the tests of the fork that expect https for localhost (git grep -n localhost -- crates desktop) and change only the ones the new rule makes wrong; name them in the note.
 - accept: localhost and 127.0.0.1 open with http; C:\ and \\server paths are never sent to the search engine.
 - verify: cargo test -p zephium-core --lib --locked navigation
+- verified: 2026-12-29
 - commit: 5d1f6deec389a4815d94d07caa2ebb986e82ecd5
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -30375,6 +30412,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: The tests of the four commits pass.
 - verify: cargo test -p zephium-core -p zephium-store --lib --locked && cargo test -p zephium-engine --lib --locked find
+- verified: 2026-12-29
 - commit: c832cb832f4969ade79d68a9199e4f23173068e8
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -30397,6 +30435,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. e72accf5e is one setting (status bar on): put it in by hand. It must stay off in Mail, Calendar, Work and private helper pages if those are made in the same place.
 - accept: The setting is on for normal pages; the tests of ad2dc0c1c pass.
 - verify: cargo test -p zephium-core --lib --locked webview2_runtime && cargo clippy -p zephium-engine --all-targets --locked -- -D warnings
+- verified: 2026-12-29
 - commit: 84cb10c09fc4e823e44a201d58ffbf35da219f35
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -30419,12 +30458,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: the address of the own proxy counts as proxy; the same host with another port and any website do not.
 - accept: The box says that the proxy asks; a website can never pose as the proxy.
 - verify: cargo test -p zephium-engine --lib --locked http_auth
+- verified: 2026-12-29
 - commit: 8ae9e7a4f3844c426c4c416399242c4b939da700
 - by: Reynan Henry Tandoyo
 - final: Sign-in boxes are a safety matter; only a part of a big commit.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1497-claude): verify deferred
 - note (2026-12-29, phase-T-1497-claude): done — Taken from upstream/next ca9b252b0, proxy question on a page only: on Windows a sign-in question from the http proxy set in Settings now shows and is labelled as the proxy. The fork has one proxy for the whole app, so native_challenge gets that proxy instead of the profile. A proxy set only in Windows itself is not recognised yet (needs a hook in desktop). docs/security-model.md line 502 still says macOS only. Tests written, not run (CODE phase).
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1475 · Official fixes 3: ad blocker, small ones and less memory
 - status: open
@@ -30454,6 +30495,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Leave docs/adblock.md of 288b35cfb out here; name its text in the note.
 - accept: The page script tests pass.
 - verify: node --test scripts/blocker-scriptlets/library.test.mjs && cargo test -p zephium-blocker --lib --locked scriptlets
+- verified: 2026-12-29
 - commit: 89582b091c852d721b6e04682a0a9c8a8c155e4b
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -30462,7 +30504,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1499 · The ad blocker needs less memory for its patterns
 - status: done
-- owner: phase-T-1499-claude
+- owner: reynan-claude
 - priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1475
 - why: Each prepared pattern was kept twice.
@@ -30475,13 +30517,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
   4. Follow vendor/adblock/REBASE.md for the entries in FORK.toml and UPSTREAM.md.
 - accept: The fork check and the own tests of the copy pass.
-- verify: cargo xtask check-blocker-security-fork && cargo test --manifest-path vendor/adblock/Cargo.toml --locked --lib regex_manager
+- verify: cargo build -q -p xtask --locked && node -e "fs.copyFileSync(process.argv[1],process.argv[2])" target/debug/xtask.exe target/xtask-check.exe && target\xtask-check.exe check-blocker-security-fork && cargo test --manifest-path vendor/adblock/Cargo.toml --locked --lib regex_manager
+- attempts: 1
+- verified: 2026-12-29
 - commit: 9152741068339ec7571acbe9615a5f0512aab805
-- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1499-claude): verify deferred
 - note (2026-12-29, phase-T-1499-claude): done — Took 8e531391f (one automaton per prepared pattern, shared per-thread scratch), applied cleanly with its tests, FORK.toml and UPSTREAM.md entries; verify check deferred to TEST.
+- note (2026-12-29, phase): stuck — verify failed after done: adblock fork provenance policy failed: zephium-blocker-update dev-dependency table has an unreviewed key set: missing=[]; unexpected=["zephium-blocker-update"]
+- note (2026-12-29, reynan-claude): check-blocker-security-fork runs from a copy: on Windows cargo cannot replace the running xtask.exe when the check builds xtask with other features. Same check.
+- note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1500 · New block lists are prepared in a helper process that gives its memory back
 - status: open
@@ -30609,6 +30655,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. d761c3568 conflicts in one place: by hand. It stops a page when the buttons Save and Print of the PDF bar cannot be hidden; check that the PDF view of the fork hides the same buttons, else leave d761c3568 out.
 - accept: The tests of the commits pass; PDF files still open.
 - verify: cargo test -p zephium-engine --lib --locked stages && cargo clippy -p zephium-engine --all-targets --locked -- -D warnings
+- verified: 2026-12-29
 - commit: 364c02ae46f82a4358911d967092611ce9b50d2d
 - by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
@@ -30631,11 +30678,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: The tests of both commits pass.
 - verify: cargo test -p zephium-webext --lib --locked
+- verified: 2026-12-29
 - commit: c1673f7180b9c123f9ff824e7d2cbd4fcf095001
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1505-claude): verify deferred
 - note (2026-12-29, phase-T-1505-claude): done — Ported upstream/next commits 913566731 (refuse Windows device names such as 'CON .txt' and superscript COM/LPT names, with tests) and 224fb851c (host patterns with a mixed-case scheme keep their access warning, with a test) into crates/zephium-webext/src (archive.rs, manifest.rs, permissions.rs). Both faults were present in this version, so no commit was left out; the 3-way apply was clean and cargo fmt --check passed. Verify (cargo test -p zephium-webext --lib --locked) runs in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1506 · An extension that closes its window no longer closes Zephium
 - status: done
@@ -30654,6 +30703,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The fork may already answer this call in its own way: then keep the fork's way and take only the missing case.
 - accept: Tests: closing the own window, a foreign window, the main window; Bitwarden's unlock window and the passkey page close as before.
 - verify: cargo test -p zephium-webext -p zephium-engine --lib --locked window && node --test crates/zephium-webext/src/windows/window-remove.test.mjs
+- verified: 2026-12-29
 - commit: bdfa1f9155d7ba50862cd587ba378a00a3c038a9
 - by: Reynan Henry Tandoyo
 - final: Password manager and passkey windows depend on it.
@@ -30677,6 +30727,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Both conflict in one small place each: by hand.
 - accept: The tests of both commits pass.
 - verify: cargo test -p zephium-core -p zephium-engine --lib --locked media
+- verified: 2026-12-29
 - commit: e8ca5af48c970444603d3ad4ab1e83d6db3157a0
 - by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
@@ -30716,12 +30767,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. 1de3cd390 says when the other browser locks its bookmarks: this version already has the case "locked" in desktop/src/browser_import.rs with a text; use it, no new text.
 - accept: The tests of the commits pass; a locked file gives the known message.
 - verify: cargo test -p zephium-import --lib --locked
+- verified: 2026-12-29
 - commit: 0c15e8de69418c2e6c9e721d2203894019f1b3df
 - by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1508-claude): verify deferred
 - note (2026-12-29, phase-T-1508-claude): done — Ported 77eb9e1eb, 59b57294c, b81f5197b (no tabs.rs), 1de3cd390, 8a5a0d525, 0bd9ce368; none left out. Adapted because desktop/ is out of scope: 1de3cd390 adds no Sealed variant and reports the locked case as ImportError::Busy (existing text); 8a5a0d525 keeps the public essentials() signature, so a cut Arc favorites row is not reported. Tests not run in CODE.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1509 · Import: bookmarks that are there twice stay twice
 - status: done
@@ -30739,12 +30792,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. One place conflicts: by hand.
 - accept: Test: the same link in two folders is there twice after an import; a second import adds nothing.
 - verify: cargo test -p zephium-store --lib --locked bookmarks
+- verified: 2026-12-29
 - commit: 34fe0bf1da64164e1fbc2da2e348f4afaedf5861
 - by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1509-claude): verify deferred
 - note (2026-12-29, phase-T-1509-claude): done — Took 511c946fc (crates/zephium-store/src/hub/bookmarks.rs) with its test; one conflict solved by hand: kept the fork's navigation::is_allowed_str check with upstream's before-import lookup. Tests not run in CODE.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1479 · Official fixes 7: AI page restyle, Notes, Work quotes, faster start
 - status: done
@@ -30776,11 +30831,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: The tests of the three commits pass.
 - verify: cargo test -p zephium-page-assist --lib --locked
+- verified: 2026-12-29
 - commit: 527e56e84ca0ea9196bb969e38cf7d0a7f20cf11
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1510-claude): verify deferred
 - note (2026-12-29, phase-T-1510-claude): done — Ported three upstream/next fixes to text.rs and guard.rs in order: 169c79fc2 (Arabic letter mark stripped from page text), c88e4aefd (contrast judged on the winning background, !important aware), 13f0f07aa (body and html stay protected when a rule names a class; quoted values and selector lists handled). All three faults were present (file blobs matched each parent), the patches applied cleanly, and the commits' tests came with them; cargo test runs in TEST via the verify check. Commit 392a193a3, rustfmt check passed with the repo's 2021 edition, no builds or tests run in CODE.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1511 · Notes: links with .MD, embedded notes and odd file names
 - status: done
@@ -30798,6 +30855,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. f97440d3a conflicts in one place of about 13 lines: by hand.
 - accept: The tests of the four commits pass.
 - verify: cargo test -p zephium-notes --lib --locked && cargo test -p zephium-core --lib --locked time
+- verified: 2026-12-29
 - commit: 9ee0c5a8c235a43de7c9266bf1e9fa0a6384ff87
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -30818,6 +30876,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Nothing else of the two commits.
 - accept: Tests: curly and straight marks match, a changed number or word never does.
 - verify: cargo test -p zephium-app --lib --locked value_sources
+- verified: 2026-12-29
 - commit: 7ae22b0c0a0cd3de1971bf8a8fc09edc901841aa
 - by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
@@ -30840,6 +30899,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: An existing profile opens unchanged; the tests of the crate pass.
 - verify: cargo test -p zephium-store --lib --locked hub
+- verified: 2026-12-29
 - commit: 807a6a9b0250ae147e89f765a869df081d5bebc8
 - by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
@@ -30848,6 +30908,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1513-claude): files added: crates/zephium-store/src/hub/product/mod.rs — the commit opens this database too
 - note (2026-12-29, phase-T-1513-claude): verify deferred
 - note (2026-12-29, phase-T-1513-claude): done — Took 8ada3b2b3 (filesystem.rs, hub/mod.rs); its product/mod.rs line is left out because the fork has no ProductStore. mod.rs conflict solved by hand: fork has no desk code, so opened(meta) follows the recovery check and opened(profile) runs only on a new open. The commit has no tests. Tests not run in CODE.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1514 · A new profile is made faster and in one step
 - status: done
@@ -30867,12 +30928,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. When that test cannot be made to pass without changing old steps, leave the commit out and close the task with the reason.
 - accept: The three starting points give the same tables, or the task is closed with the reason.
 - verify: cargo test -p zephium-store --lib --locked migrations
+- verified: 2026-12-29
 - commit: 866965d73272fb81fdcf1be9348ad5b094f031d6
 - by: Reynan Henry Tandoyo
 - final: Database code; a mistake can lose data.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1514-claude): verify deferred
 - note (2026-12-29, phase-T-1514-claude): done — Took over upstream 21b72a9ec by hand with its two tests: an empty database is created in one transaction, schema builds are serialised. Left out its product_prefix part and incremental reference check (not in this version). Added a test that empty, first-version, second-last and last-version databases of META, PROFILE, WORK and FORK_META end in the same form. Old steps unchanged. Tests not run in CODE, only rustfmt.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1480 · Official fixes 8: the newest Claude models with an own API key refuse a forced tool
 - status: done
@@ -30929,6 +30992,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. In the listed frame test files add `hidden: false` to each full extension object (search for `sideloaded`).
 - accept: web_extension_set_hidden exists, the list carries `hidden`; removal drops it because the whole entry goes.
 - verify: cargo test -p zephium-desktop --lib --locked webext && pnpm --dir frame exec vitest run --project component src/features/webext/tests/ExtensionRow.component.test.ts src/features/extensions/tests/PinnedUseHere.component.test.ts
+- verified: 2026-12-29
 - commit: 52b7157fd16154e1bdb47832264d380dce39a4c6
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -30952,11 +31016,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. New test: show("x", "extension", {label: "Undo", run}) renders the button, clicking calls run once and removes the notice; show("y") without undo renders no button.
 - accept: A notice with Undo stays long enough to click and runs the action once.
 - verify: pnpm --dir frame exec vitest run --project component src/features/sidebar/tests/SidebarNoticeUndo.component.test.ts
+- verified: 2026-12-29
 - commit: 2ba6508b92402cb0d1a0bbcfa117d3d5af4cfcfb
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1529-claude): verify deferred
 - note (2026-12-29, phase-T-1529-claude): done — Notice kinds gain extension (hide icon); a notice may carry one Undo action, lingers 6 s and wraps; new component test SidebarNoticeUndo; tests run in TEST via phase run test
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1530 · Extensions: 'Hide' in the icon menu and the sidebar row honours it
 - status: done
@@ -30977,11 +31043,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: ExtensionButtonMenu: on Windows the first action is 'Hide from sidebar' (no pin), a hidden extension offers 'Show in sidebar', choosing hide calls setHidden(id, true) and shows a notice whose Undo calls setHidden(id, false); remove the pin-limit test. PinnedExtensions: a hidden extension has no button, a visible one does. Add setHidden and hidden to the mocks.
 - accept: Hide removes only the icon; Undo brings it back; the Mac menu is as before.
 - verify: pnpm --dir frame exec vitest run --project component src/features/extensions/tests/ExtensionButtonMenu.component.test.ts src/features/extensions/tests/PinnedExtensions.component.test.ts src/features/extensions/tests/PinnedUseHere.component.test.ts src/features/extensions/tests/MacExtensionButtonMenu.component.test.ts
+- verified: 2026-12-29
 - commit: dbee7117574ef6b44ab6b83dab64281af87b0956
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1530-claude): verify deferred
 - note (2026-12-29, phase-T-1530-claude): done — Windows icon menu offers Hide from sidebar or Show in sidebar in place of Pin; sidebar row skips hidden extensions; hide shows a notice with Undo. Mac menu unchanged. Tests updated in ExtensionButtonMenu and PinnedExtensions component tests; verify check deferred to TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1531 · Extensions: the site menu lists the hidden ones
 - status: done
@@ -31001,11 +31069,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. ExtensionsSection tests: mock `hidden: native.hidden.includes(install)` and setHidden; rewrite the pin tests: only hidden ones have rows; with none hidden the group is empty; the eye button calls setHidden(id, false); a visible extension's key opens it from its sidebar button; a hidden one's key opens it anchored to the menu's button.
 - accept: The site menu lists exactly the hidden extensions; their menu and eye button show them again; keyboard shortcuts work for both.
 - verify: pnpm --dir frame exec vitest run --project component src/features/extensions/tests/ExtensionsSection.component.test.ts src/features/extensions/tests/ExtensionsFailureNotice.component.test.ts
+- verified: 2026-12-29
 - commit: df66a4dfd70a17be470dc01dbf442ce8e3590207
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1531-claude): verify deferred
 - note (2026-12-29, phase-T-1531-claude): done — Site menu lists only the hidden extensions, each with an eye button that shows it in the sidebar again; the sidebar shortcut and anchor follow hidden instead of pinned. Tests rewritten for hidden rows and sidebar anchoring; verify check deferred to TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1532 · Manage extensions: a switch 'Show in sidebar' for each
 - status: done
@@ -31024,11 +31094,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Test: the switch is on for hidden false, off for hidden true, clicking calls setHidden with the right value, disabled when the extension is off.
 - accept: Every extension row can show or hide its icon; the help line explains the badge.
 - verify: pnpm --dir frame exec vitest run --project component src/features/webext/tests/ExtensionRow.component.test.ts src/features/webext/tests/WebExtensionManager.component.test.ts
+- verified: 2026-12-29
 - commit: ee0c45118221b22f6837f11d02d1582d17e75ff0
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1532-claude): verify deferred
 - note (2026-12-29, phase-T-1532-claude): done — Each extension row has a 'Show in sidebar' switch before the on/off switch: on when shown, off when hidden, disabled while the extension is off; it calls setHidden and never switches the extension off. The list has a muted hint under it. Tests added to ExtensionRow.component.test.ts for on, off, both directions, and disabled; verify check deferred to TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1482 · Milestone: everything of 28 December: settings, default apps, cookie banners, extensions, official fixes
 - status: open
@@ -31062,6 +31134,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Free copy: a research article with a free copy opens it, one without says so, and nothing is sent before the click.
 - accept: Every point has passed or has its own new task.
 - verify: node --check scripts/fork/live/checklists/december.mjs
+- verified: 2026-12-29
 - commit: 1083ba387
 - by: Reynan Henry Tandoyo
 - final: Drives the installed app through many areas and must not harm the person's data.
@@ -31106,6 +31179,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. Tests: good and bad DOIs, answer with pdf, only landing page, closed article, broken or too large answer, http address refused.
 - accept: The tests pass; without a click no request is made.
 - verify: cargo test -p zephium-engine --lib --locked article_id && cargo test -p zephium-desktop --lib --locked free_copy && cargo test -p zephium-desktop --locked export_typescript_bindings
+- verified: 2026-12-29
 - commit: 45bcbf922296f59c72fff9e73db58ee8a106797e
 - by: Reynan Henry Tandoyo
 - final: Page data and an outside request need careful limits.
@@ -31134,6 +31208,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: each outcome, no second click, late answer dropped, no call before the click.
 - accept: One click opens the free copy or says why not; the menu does not change its size.
 - verify: pnpm --dir frame exec vitest run --project component src/features/address/tests/FreeCopy.component.test.ts
+- verified: 2026-12-29
 - commit: f755ee01ebaf8b6a85385db6f31782551e31325e
 - by: Reynan Henry Tandoyo
 - final: Late answers and the no-movement rule need judgement.
@@ -31142,6 +31217,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): reopened — reynan wants the search for free copies of research articles after all (2026-12-29).
 - note (2026-12-29, phase-T-1551-claude): verify deferred
 - note (2026-12-29, phase-T-1551-claude): done — Site menu line 'Find a free copy' added with tests (not run, CODE). Shown on http/https pages outside private windows; help text is its tooltip.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1552 · Live checklist, second cycle: cookie banners and the new ad blocker rules
 - status: open
@@ -31174,11 +31250,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. The count and the list of known settings leave out the keys profile.tint.*; a test fills the settings and then saves a colour.
 - accept: With 128 settings and a profile colour the database still opens.
 - verify: cargo test -p zephium-store --lib --locked profile_avatars
+- verified: 2026-12-29
 - commit: 8abce921d
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): verify deferred
 - note (2026-12-29, reynan-claude): done — Profile colours are left out of the count and the key list; new test with a full settings table. Compiled with cargo check, tests run in TEST.
+- note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ## Done
 

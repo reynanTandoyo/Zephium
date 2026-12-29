@@ -1037,9 +1037,16 @@ fn validate_blocker_update_manifest(repository: &Path) -> Result<(), String> {
     let dev_dependencies = require_table(&update, "dev-dependencies")?;
     require_key_set(
         dev_dependencies,
-        &["aws-lc-rs", "jiff", "tempfile", "zephium-core"],
+        &[
+            "aws-lc-rs",
+            "jiff",
+            "tempfile",
+            "zephium-blocker-update",
+            "zephium-core",
+        ],
         "zephium-blocker-update dev-dependency table",
     )?;
+    require_self_dev_dependency(dev_dependencies, "zephium-blocker-update")?;
     require_dependency_version(dev_dependencies, "aws-lc-rs", "=1.18.1")?;
     require_dependency_version(dev_dependencies, "jiff", "0.2")?;
     require_workspace_dependency(dev_dependencies, "tempfile", &[])?;
@@ -1259,9 +1266,10 @@ fn validate_blocker_service_manifest(repository: &Path) -> Result<(), String> {
     let dev_dependencies = require_table(&service, "dev-dependencies")?;
     require_key_set(
         dev_dependencies,
-        &["tempfile"],
+        &["tempfile", "zephium-blocker-service"],
         "zephium-blocker-service dev-dependency table",
     )?;
+    require_self_dev_dependency(dev_dependencies, "zephium-blocker-service")?;
     require_workspace_dependency(dev_dependencies, "tempfile", &[])
 }
 
@@ -1653,6 +1661,19 @@ fn require_dependency_table<'a>(
         .get(name)
         .and_then(toml::Value::as_table)
         .ok_or_else(|| format!("dependency `{name}` is not a structured table"))
+}
+
+/// Fork (T-1295): a crate's own tests turn on its HTTPS updates. For that it may
+/// name itself, and nothing else, with that one feature.
+fn require_self_dev_dependency(dev_dependencies: &toml::Table, name: &str) -> Result<(), String> {
+    let itself = require_dependency_table(dev_dependencies, name)?;
+    require_key_set(
+        itself,
+        &["features", "path"],
+        &format!("{name} dev-dependency on itself"),
+    )?;
+    require_string(itself, "path", ".")?;
+    require_string_array(itself, "features", &["official-https"])
 }
 
 fn require_dependency_version(
@@ -2795,11 +2816,29 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        git_blob, parse_feature_tree, sha256_file, validate_blocker_fuzz_deny_source,
-        validate_fork_root_layout, validate_relative_path, verify_imported_files, UpstreamEntry,
-        FORK_ROOT_DIRECTORIES, FORK_ROOT_FILES,
+        git_blob, parse_feature_tree, require_self_dev_dependency, sha256_file,
+        validate_blocker_fuzz_deny_source, validate_fork_root_layout, validate_relative_path,
+        verify_imported_files, UpstreamEntry, FORK_ROOT_DIRECTORIES, FORK_ROOT_FILES,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn a_crate_may_name_only_itself_with_the_one_feature_for_its_tests() {
+        let check = |entry: &str| {
+            let table = format!("a-crate = {entry}").parse::<toml::Table>().unwrap();
+            require_self_dev_dependency(&table, "a-crate")
+        };
+        assert!(check(r#"{ path = ".", features = ["official-https"] }"#).is_ok());
+        for refused in [
+            r#"{ path = "../other", features = ["official-https"] }"#,
+            r#"{ path = ".", features = ["official-https", "tuf"] }"#,
+            r#"{ path = ".", features = ["official-https"], package = "other" }"#,
+            r#"{ git = "https://example.org/a", features = ["official-https"] }"#,
+            r#""1.0""#,
+        ] {
+            assert!(check(refused).is_err(), "{refused}");
+        }
+    }
 
     #[test]
     fn inventory_paths_are_strictly_relative() {
