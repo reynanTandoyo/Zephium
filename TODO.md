@@ -31636,10 +31636,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1567 · Refuse banners: leave the cookie rules out of the annoyances list unless the choice is Only hide
-- status: claimed
+- status: done
 - owner: phase-T-1567-claude
-- claimed: 2026-12-29T16:54+01:00
-- session: c00f969a-3959-4282-9f9b-e56b4ac08898
 - priority: P1 · difficulty: 3 · type: bug · area: modes
 - milestone: T-1566
 - why: reynan wants banners refused (DEC-149), and has 'Block annoyances' on; there every banner is only hidden.
@@ -31654,7 +31652,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: parts dropped for Refuse and Off, kept for Only hide, list without headings unchanged.
 - accept: With 'Block annoyances' on and Refuse, the test page on qa.localhost gets its Reject button pressed.
 - verify: cargo test -p zephium-blocker-update --lib --locked
+- commit: 012409a337d7a889731aa5900326183ad304a881
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1567-claude): verify deferred
+- note (2026-12-29, phase-T-1567-claude): done — Annoyances list loads without its easylist_cookie parts unless Only hide is chosen; stored file unchanged; one log line when no such part exists. Tests written, not run yet (CODE phase).
 
 ### T-1568 · Block list switches and Only hide work at once, not only after a restart
 - status: open
