@@ -20,6 +20,7 @@
   import ProfileAvatar, {
     AVATAR_SYMBOLS,
     hexToTint,
+    tintInk,
     tintToHex,
     validTint,
   } from "$shared/ui/ProfileAvatar";
@@ -55,6 +56,7 @@
     own === null ? undefined : `color-mix(in oklab, ${tintToHex(own)} 82%, white)`,
   );
   const tileBottom = $derived(own === null ? undefined : tintToHex(own));
+  const tileInk = $derived(own === null ? undefined : tintInk(own));
 
   async function choosePhoto() {
     if (picking) return;
@@ -111,6 +113,7 @@
         data-color={value.color}
         style:--tile-top={tileTop}
         style:--tile-bottom={tileBottom}
+        style:--tile-ink={tileInk}
         aria-pressed={value.style === "initials" || (value.style === "symbol" && value.symbol < 16)}
         aria-label={m.profiles_avatar_initials()}
         onclick={() => choose({ style: "initials" })}
@@ -122,6 +125,7 @@
           data-color={value.color}
           style:--tile-top={tileTop}
           style:--tile-bottom={tileBottom}
+          style:--tile-ink={tileInk}
           aria-pressed={value.style === "symbol" && value.symbol === stored}
           aria-label={m.profiles_avatar_symbol({ index: index + 1 })}
           onclick={() => choose({ style: "symbol", symbol: stored })}
@@ -238,7 +242,7 @@
 
   .tile[aria-pressed="true"] {
     background: linear-gradient(180deg, var(--tile-top), var(--tile-bottom));
-    color: var(--avatar-ink);
+    color: var(--tile-ink, var(--avatar-ink));
   }
 
   .tile-photo {

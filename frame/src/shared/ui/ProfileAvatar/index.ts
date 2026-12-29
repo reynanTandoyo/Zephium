@@ -1,3 +1,3 @@
 export { default, AVATAR_COLORS, AVATAR_SYMBOLS } from "./ProfileAvatar.svelte";
 export type { ProfileAvatarView } from "./ProfileAvatar.svelte";
-export { tintToHex, hexToTint, validTint } from "./tint";
+export { tintToHex, hexToTint, tintInk, validTint } from "./tint";
