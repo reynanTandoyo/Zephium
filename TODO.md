@@ -30569,10 +30569,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1500 · New block lists are prepared in a helper process that gives its memory back
-- status: claimed
-- owner: phase-T-1500-claude
-- claimed: 2026-12-29T12:04+01:00
-- session: def666ec-aa02-48a8-bc7a-0d47cefec639
+- status: blocked
+- owner: —
 - priority: P3 · difficulty: 4 · type: chore · area: upstream-sync
 - milestone: T-1475
 - why: Preparing the lists leaves a few hundred MB in the browser process.
@@ -30588,8 +30586,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: result of both ways is the same; helper missing, killed and with a broken answer falls back.
 - accept: Lists are updated as before, the helper ends, and the memory after an update is lower than before; otherwise the task is closed with numbers.
 - verify: cargo test -p zephium-blocker -p zephium-blocker-service --lib --locked
+- attempts: 1
 - final: A new start path of the program, with a measurement that decides.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1500-claude): stuck — The measurement of step 1 decides whether the task is needed; it is taken in LIVE_TEST: memory of the installed app before and after a list update. No product code was written. Known so far: the installed app uses 50 MB private memory (peak 109 MB) when it has loaded its lists from the cache and compiled none. The phase probe limit of this cycle was used up, so the measuring program was type-checked but never run; the orchestrator saved it and run.ps1 outside the worktree.
 
 ### T-1476 · Official fixes 4: ad blocker understands many more rules
 - status: open
@@ -31279,7 +31279,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1482
 - why: One pass in the installed app after the build, instead of trying things one by one.
 - summary: A written checklist, with a script where a script can check it, for all points of the milestone.
-- depends: T-1500,T-1486,T-1502,T-1483,T-1484,T-1488,T-1485,T-1501,T-1503,T-1487,T-1489,T-1548,T-1554,T-1555,T-1556,T-1557,T-1558,T-1559,T-1560,T-1561,T-1562,T-1563
+- depends: T-1486,T-1502,T-1483,T-1484,T-1488,T-1485,T-1501,T-1503,T-1487,T-1489,T-1548,T-1554,T-1555,T-1556,T-1557,T-1558,T-1559,T-1560,T-1561,T-1562,T-1563,T-1564,T-1565
 - files: scripts/fork/live/checklists/consent.mjs
 - read: scripts/fork/live/checklists/ask-long.mjs,scripts/fork/live/lib/checklist.mjs
 - steps:
@@ -31291,6 +31291,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: Drives the installed app through many areas and must not harm the person's data.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): AdGuard for Windows runs on this PC and hides cookie banners in WebView2 programs (seen as local.adguard.org in the page). First check whether it also changes pages in the installed Zephium; if so, the banners must be judged by the outcome words in the log and with own test pages on 127.0.0.1, never by changing AdGuard.
+- note (2026-12-29, reynan-claude): Measure for T-1500: private memory of the installed app 5 minutes after the start, then update the block lists in Settings, and again 5 minutes later. Below 80 MB more: T-1500 is not needed. The worker's measuring program is in target/plan33/t1500.
 
 ### T-1553 · Profile colours must not use up the room of the settings table
 - status: done
