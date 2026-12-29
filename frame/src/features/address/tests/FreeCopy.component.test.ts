@@ -85,9 +85,9 @@ test("a found copy opens in a new tab", async () => {
 });
 
 for (const [kind, text] of [
-  ["none", "No free legal copy was found."],
+  ["none", "No free copy found"],
   ["no_article", /article number/u],
-  ["failed", /did not work/u],
+  ["failed", /Search failed/u],
 ] as const) {
   test(`${kind} is said in the same line, and nothing moves`, async () => {
     const give = pending();

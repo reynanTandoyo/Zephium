@@ -74,7 +74,7 @@ test("a refused CalDAV calendar's Sign in again opens Settings > Calendar with i
   native.refused = ["c2"];
   settings.select("accounts");
   render(AccountsPage);
-  await expect.element(page.getByText("me", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Team", { exact: true })).toBeVisible();
   firstRow().click();
   await page.getByRole("button", { name: "Sign in again to me" }).click();
   expect(calendarPasswordRequest.current()).toBe("c2");

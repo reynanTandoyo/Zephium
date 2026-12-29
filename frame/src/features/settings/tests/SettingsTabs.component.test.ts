@@ -68,6 +68,8 @@ test("the Accounts tabs keep their place in a narrow window (T-1555)", async () 
   const screen = await render(Settings);
   await expect.element(tab("Accounts")).toBeChecked();
   const top = () => screen.container.querySelector(".settings-tabs")!.getBoundingClientRect().top;
+  // The page slides in when it opens; its places count from then on.
+  await Promise.all(document.getAnimations().map((animation) => animation.finished));
   const before = top();
   for (const name of ["Mailboxes", "Calendars", "Accounts"]) {
     await tab(name).click();

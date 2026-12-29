@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import { preferences } from "$domain/preferences";
 import ProtectionControls from "../components/ProtectionControls.svelte";
+import { loadEverydayWords } from "../lib/everyday-words.svelte";
 import { searchSettings } from "../lib/settings-model";
 
 const native = vi.hoisted(() => ({
@@ -102,7 +103,9 @@ test("each choice writes exactly the one banner value", async () => {
   ]);
 });
 
-test("settings search finds the cookie banner choice by cookie, banner and consent", () => {
+test("settings search finds the cookie banner choice by cookie, banner and consent", async () => {
+  // Zephium loads the everyday words with the first search.
+  await loadEverydayWords();
   for (const query of ["cookie", "banner", "consent"]) {
     expect(searchSettings(query).map((result) => result.target)).toContain(
       "blocker.cookie_banners",
