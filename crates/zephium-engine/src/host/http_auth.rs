@@ -289,15 +289,22 @@ pub(super) fn native_challenge(challenge: &wry::HttpAuthChallenge) -> Option<Aut
     })
 }
 
-/// WebView2 names only the address that asked; it keeps no failure count,
-/// so a repeat is recognised by the shared rules.
+/// WebView2 names only the address that asked, which for a proxy is the
+/// proxy's; it keeps no failure count, so a repeat is recognised by the shared
+/// rules. `chosen` is the proxy the person set.
 #[cfg(target_os = "windows")]
-pub(super) fn native_challenge(uri: &str) -> Option<AuthChallenge> {
+pub(super) fn native_challenge(
+    uri: &str,
+    chosen: Option<&zephium_core::proxy::ProxyServer>,
+) -> Option<AuthChallenge> {
     let origin = origin(uri)?;
+    let proxy = origin.scheme() == "http"
+        && chosen
+            .is_some_and(|chosen| crate::network::is_proxy(chosen, origin.host(), origin.port()));
     Some(AuthChallenge {
         insecure: origin.scheme() != "https",
         origin,
-        proxy: false,
+        proxy,
         previous_failures: None,
     })
 }
@@ -377,5 +384,59 @@ impl EngineHost {
         if let Some(view) = self.views.get(&item) {
             view.http_auth.expire(request);
         }
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+    use zephium_core::proxy::from_settings;
+
+    #[test]
+    fn a_sign_in_is_the_proxys_only_at_the_proxys_own_address() {
+        let chosen = from_settings("http", "proxy.test:8080");
+        let asks = |uri: &str| native_challenge(uri, chosen.as_ref()).unwrap().proxy;
+        assert!(asks("http://proxy.test:8080/"));
+        assert!(asks("http://PROXY.test:8080"));
+        for uri in [
+            "http://proxy.test/",
+            "http://proxy.test:8081/",
+            "https://proxy.test:8080/",
+            "http://site.test:8080/",
+            "https://site.test/",
+        ] {
+            assert!(!asks(uri), "{uri}");
+        }
+    }
+
+    #[test]
+    fn an_ipv6_proxy_is_recognised_however_it_was_written() {
+        let chosen = from_settings("http", "[2001:db8:0:0::5]:3128");
+        let asks = |uri: &str| native_challenge(uri, chosen.as_ref()).unwrap().proxy;
+        assert!(asks("http://[2001:db8::5]:3128/"));
+        assert!(!asks("http://[2001:db8::6]:3128/"));
+    }
+
+    #[test]
+    fn without_a_chosen_http_proxy_only_websites_ask() {
+        let socks = from_settings("socks5", "proxy.test:8080");
+        for chosen in [None, socks.as_ref()] {
+            let challenge = native_challenge("http://proxy.test:8080/", chosen).unwrap();
+            assert!(!challenge.proxy);
+        }
+        assert!(native_challenge("not an address", None).is_none());
+    }
+
+    #[test]
+    fn the_proxys_question_is_admitted_while_another_site_loads() {
+        let chosen = from_settings("http", "proxy.test:8080");
+        let loading = MainFrame {
+            in_flight: origin("https://site.test/"),
+            committed: None,
+        };
+        let from_proxy = native_challenge("http://proxy.test:8080/", chosen.as_ref()).unwrap();
+        assert!(loading.admits(&from_proxy));
+        let from_other = native_challenge("http://other.test:8080/", chosen.as_ref()).unwrap();
+        assert!(!loading.admits(&from_other));
     }
 }

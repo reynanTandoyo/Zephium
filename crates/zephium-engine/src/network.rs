@@ -5,6 +5,8 @@
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::RwLock;
 
+#[cfg(windows)]
+use zephium_core::proxy::ProxyKind;
 use zephium_core::proxy::ProxyServer;
 
 static PROXY: RwLock<Option<ProxyServer>> = RwLock::new(None);
@@ -31,6 +33,18 @@ pub(crate) fn current() -> Option<ProxyServer> {
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
+}
+
+/// Whether `host:port` is the address of `proxy`, for a sign-in question that
+/// names only who asked. A SOCKS proxy never asks over http.
+#[cfg(windows)]
+pub(crate) fn is_proxy(proxy: &ProxyServer, host: &str, port: u16) -> bool {
+    use std::net::Ipv6Addr;
+    let same_host = match (proxy.host.parse::<Ipv6Addr>(), host.parse::<Ipv6Addr>()) {
+        (Ok(chosen), Ok(asking)) => chosen == asking,
+        _ => proxy.host.eq_ignore_ascii_case(host),
+    };
+    proxy.kind == ProxyKind::Http && proxy.port == port && same_host
 }
 
 /// WebView2's browser arguments for a new environment. An environment keeps

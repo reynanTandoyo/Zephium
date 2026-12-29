@@ -2598,7 +2598,7 @@ impl EngineHost {
             if let Err(error) = security_policy.route_basic_authentication(move |uri, responder| {
                 if let (Some(broker), Some(challenge)) = (
                     auth_broker.upgrade(),
-                    super::http_auth::native_challenge(uri),
+                    super::http_auth::native_challenge(uri, crate::network::current().as_ref()),
                 ) {
                     broker.challenge(challenge, None, responder);
                 }
