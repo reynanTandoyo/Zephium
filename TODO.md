@@ -30117,8 +30117,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1488, T-1489
 
 ### T-1488 · Cookie banners in Settings: Refuse, Only hide, Off
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1488-claude
+- claimed: 2026-12-29T10:07+01:00
+- session: 76a7e58d-4db6-4566-ac05-40ed7fc82692
 - priority: P2 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1469
 - why: reynan wants no cookies as the default and a place to change it.
