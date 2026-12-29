@@ -60,6 +60,11 @@ pub(crate) fn read_ics(path: &std::path::Path) -> Result<String, CalendarError> 
     Ok(text.trim_start_matches('\u{feff}').to_owned())
 }
 
+/// Fork (T-1539): Calendar is switched on in Settings.
+pub(crate) fn calendar_on() -> bool {
+    enabled()
+}
+
 pub(crate) fn is_ics(path: &std::path::Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())

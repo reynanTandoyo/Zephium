@@ -1384,6 +1384,17 @@ fn mailto_out(parsed: zephium_mail::mailto::Mailto) -> MailtoV1 {
     }
 }
 
+/// Fork (T-1539): a `mailto:` link from another program as compose fields,
+/// `None` when the parser refuses it.
+pub(crate) fn outside_mailto(url: &str) -> Option<MailtoV1> {
+    zephium_mail::mailto::parse(url).ok().map(mailto_out)
+}
+
+/// Fork (T-1539): true when at least one mail account is set up.
+pub(crate) async fn has_account() -> bool {
+    matches!(db(|cache| cache.accounts()).await, Ok(accounts) if !accounts.is_empty())
+}
+
 fn rule_in(rule: &MailRuleV1) -> Rule {
     Rule {
         field: match rule.field {

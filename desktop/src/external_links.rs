@@ -26,6 +26,11 @@ pub(crate) fn hand_off(
     arguments: impl IntoIterator<Item = String>,
     forward: bool,
 ) {
+    let arguments: Vec<String> = arguments.into_iter().collect();
+    // Mail, webcal and .ics launches wait for the interface (T-1539).
+    if cfg!(windows) && !shutdown_started(app) {
+        outside::accept(app, &arguments);
+    }
     let urls: Vec<String> = arguments
         .into_iter()
         .filter_map(|argument| external_target(&argument))

@@ -223,6 +223,7 @@ open_software_update | Notes, tasks and the rest: Updates
 operation_acknowledge | internal: operation status tracking
 operation_status | internal: operation status tracking
 operations_reconcile | internal: operation status tracking
+outside_take | internal: interface state plumbing
 page_assist_archive | Notes, tasks and the rest: Ask Zephium's own buttons
 page_assist_ask | Notes, tasks and the rest: Ask Zephium's own buttons
 page_assist_chats | Notes, tasks and the rest: Ask Zephium's own buttons
