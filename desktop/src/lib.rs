@@ -4564,6 +4564,17 @@ pub(crate) fn app_setting(key: &str) -> Option<String> {
     APP_STORE.get().and_then(|store| store.app_setting(key))
 }
 
+/// Fork: whether an optional block list is on. The one that hides cookie
+/// banners follows the person's choice for banners, not its own old switch.
+fn optional_list_on(key: &str, stored: impl Fn(&str) -> Option<String>) -> bool {
+    if key == "blocker.list.cookies" {
+        return zephium_core::preferences::cookie_list_on(
+            stored("blocker.cookie_banners").as_deref(),
+        );
+    }
+    stored(key).as_deref() == Some("true")
+}
+
 /// The appearance the app shows, which is the person's choice when they made
 /// one. A window's own theme reports the system's, so a light app on a dark
 /// Mac would otherwise paint its window and tint its glass for dark.
@@ -6154,17 +6165,19 @@ fn setting_set(
                 .unwrap_or_else(|_| rejected_operation());
         }
         default_permissions::changed(&key, &value);
-        if key.starts_with("blocker.list.") {
+        if key.starts_with("blocker.list.") || key == "blocker.cookie_banners" {
             let changed_key = key.clone();
             let changed_value = value.clone();
             if let Some(blocker) = MANAGED_BLOCKER.get().cloned() {
                 let selection =
                     zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {
-                        if pref_key == changed_key {
-                            changed_value == "true"
-                        } else {
-                            app_setting(pref_key).as_deref() == Some("true")
-                        }
+                        optional_list_on(pref_key, |name| {
+                            if name == changed_key {
+                                Some(changed_value.clone())
+                            } else {
+                                app_setting(name)
+                            }
+                        })
                     });
                 let _ = blocker.apply_optional_lists(selection);
             }
@@ -8747,7 +8760,7 @@ fn finish_browser_setup(
     let _ = MANAGED_BLOCKER.set(blocker.clone());
     let startup_optional =
         zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {
-            app_setting(pref_key).as_deref() == Some("true")
+            optional_list_on(pref_key, app_setting)
         });
     if !startup_optional.is_empty() {
         let _ = blocker.apply_optional_lists(startup_optional);

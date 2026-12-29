@@ -175,16 +175,12 @@ pub fn strip_tracking_enabled(value: Option<&str>) -> bool {
     value != Some("false")
 }
 
-/// Fork: the value `blocker.list.cookies` holds for a stored
-/// `blocker.cookie_banners` value, so the engine's list switch follows the
-/// person's choice. Refuse and hide switch the cookie list on, off switches it
-/// off; a missing or unknown value means refuse, which is on.
-pub fn cookie_list_switch(banners: Option<&str>) -> &'static str {
-    if banners == Some("off") {
-        "false"
-    } else {
-        "true"
-    }
+/// Fork: whether the list that hides cookie banners (`blocker.list.cookies`)
+/// is on for a stored `blocker.cookie_banners` value. Only for "hide": a banner
+/// the list has hidden cannot be refused any more, so refuse keeps it off. A
+/// missing or unknown value means refuse.
+pub fn cookie_list_on(banners: Option<&str>) -> bool {
+    banners == Some("hide")
 }
 
 /// Fork: Essentials that may be kept running in the background at once.
@@ -837,7 +833,7 @@ mod tests {
     }
 
     #[test]
-    fn cookie_banner_choice_sets_the_cookie_list_switch() {
+    fn cookie_banner_choice_decides_the_cookie_list() {
         assert!(KEYS.contains(&"blocker.cookie_banners"));
         assert!(KEYS.contains(&"blocker.list.cookies"));
         for value in ["refuse", "hide", "off"] {
@@ -846,12 +842,10 @@ mod tests {
         for value in ["", "Refuse", "on", "true", " off", "off "] {
             assert!(!value_allowed("blocker.cookie_banners", value), "{value:?}");
         }
-        assert_eq!(cookie_list_switch(Some("refuse")), "true");
-        assert_eq!(cookie_list_switch(Some("hide")), "true");
-        assert_eq!(cookie_list_switch(Some("off")), "false");
-        // A wrong value and a missing one both mean refuse, so the list is on.
-        for value in [Some("Off"), Some("on"), Some(""), None] {
-            assert_eq!(cookie_list_switch(value), "true", "{value:?}");
+        assert!(cookie_list_on(Some("hide")));
+        // A wrong value and a missing one both mean refuse.
+        for value in [Some("refuse"), Some("off"), Some("Hide"), Some(""), None] {
+            assert!(!cookie_list_on(value), "{value:?}");
         }
     }
 
