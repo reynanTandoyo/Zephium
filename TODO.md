@@ -31793,8 +31793,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1573-claude): done — consent.mjs: qa.localhost pages counting their clicks, check 1 also with Block annoyances, sites in groups of five, closes only own tabs; node --check passed, not run live
 
 ### T-1574 · A list update keeps the optional block lists
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-29T17:22+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · type: bug · area: modes
 - milestone: T-1566
 - why: Protection silently gets weaker while Zephium runs.
