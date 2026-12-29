@@ -31451,10 +31451,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1561-claude)
 
 ### T-1562 · The blocker fork check runs through cargo on Windows
-- status: claimed
+- status: done
 - owner: phase-T-1562-claude
-- claimed: 2026-12-29T10:07+01:00
-- session: bf8eb445-e540-41db-bdbe-c586c7b44485
 - priority: P3 · difficulty: 2 · type: chore · area: build-release
 - milestone: T-1482
 - why: cargo xtask check-blocker-security-fork fails on Windows with 'access denied': it rebuilds the program that is running.
@@ -31465,8 +31463,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Find the inner cargo calls of check_blocker_security_fork that build the xtask package with other features. Give just these calls an own --target-dir below target (target/xtask-check), or leave xtask out when it is not what is checked. Nothing that is checked may be dropped.
 - accept: cargo xtask check-blocker-security-fork passes on Windows started from cargo.
 - verify: cargo xtask check-blocker-security-fork
+- commit: 5dfb509abe760a98127965673bb35bb0c9cafae7
+- by: Reynan Henry Tandoyo
 - final: The right inner call has to be found first.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1562-claude): verify deferred
+- note (2026-12-29, phase-T-1562-claude): done — Seed-compiler xtask builds in check-blocker-security-fork use <target>/xtask-check, so the running xtask.exe is not rebuilt; not built or run in CODE, verify check deferred to TEST
 
 ### T-1563 · Live script of December: count icons right and use a stable article
 - status: claimed
