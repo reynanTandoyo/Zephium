@@ -29225,8 +29225,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1516-claude): done — Profiles page: 'In use' only when there are several profiles, and the note under the list now says what a profile is for (profiles_about). Two component tests added: one profile shows neither 'In use' nor 'This window' and shows the new sentence; two profiles show 'In use' exactly once. Checked by hand in CODE: prettier clean for both files (the test file got one line re-wrapped); eslint reports only the boundaries error on the unchanged i18n import, because the gitignored generated i18n folder is absent in this worktree. Vitest verify runs in TEST.
 
 ### T-1517 · Remove interface texts nobody uses any more
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1517-claude
+- claimed: 2026-12-29T04:19+01:00
+- session: 922a6d65-46eb-43f6-a75a-aece6946fa91
 - priority: P3 · difficulty: 1 · type: chore · area: modes
 - milestone: T-1457
 - why: The changes leave old texts behind.
