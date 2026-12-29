@@ -30666,7 +30666,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1479
 - why: Pages read while opening stay in memory.
 - summary: One small change after opening the database.
-- files: crates/zephium-store/src/hub/filesystem.rs,crates/zephium-store/src/hub/mod.rs
+- files: crates/zephium-store/src/hub/filesystem.rs, crates/zephium-store/src/hub/mod.rs, crates/zephium-store/src/hub/product/mod.rs
 - read: docs/architecture.md
 - steps:
   1. For each of these commits in this order: 8ada3b2b3. Run `git diff <hash>^ <hash> -- <files> | git apply --3way`, with only these files: crates/zephium-store/src/hub. The commits are in the remote branch upstream/next (git fetch upstream if one is missing).
@@ -30677,6 +30677,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: A conflict with changes of the fork is solved by hand.
 - depends: T-1509
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1513-claude): files added: crates/zephium-store/src/hub/product/mod.rs — the commit opens this database too
 
 ### T-1514 · A new profile is made faster and in one step
 - status: open
