@@ -30580,8 +30580,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1510, T-1511, T-1512, T-1513, T-1514
 
 ### T-1510 · The AI cannot hide a whole page or make text unreadable when it restyles it
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1510-claude
+- claimed: 2026-12-29T01:30+01:00
+- session: dd516f46-b787-439e-88b1-75b45445436b
 - priority: P3 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: A wrong style could make a page empty.
