@@ -31667,7 +31667,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1566
 - why: A switch in Settings that does nothing until a restart looks broken.
 - summary: Zephium stores a new choice of block lists but never rebuilds its rules, so nothing changes until the next start.
-- files: crates/zephium-blocker-service/src/lib.rs,desktop/src/lib.rs
+- files: crates/zephium-blocker-service/src/lib.rs,desktop/src/lib.rs,crates/zephium-core/src/ports/blocker.rs,crates/zephium-app/src/shell/blocker.rs,crates/zephium-app/src/shell/tests/blocker.rs,crates/zephium-app/src/shell/tests/mod.rs
 - read: crates/zephium-blocker/src/worker.rs,docs/adblock.md
 - problem: Live check 2026-12-29: 'Block annoyances' switched off, 115 seconds later its rules still hid everything; after a restart they were gone. The log line 'optional lists enabled=4' comes at once. ManagedBlocker::apply_optional_lists calls compiler.replace_catalog(catalog, Box::new(|| {})), which only drops the finished rules; nobody asks for new ones, and desktop/src/lib.rs ignores the answer.
 - steps:
@@ -31676,8 +31676,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The old rules stay in force until the new ones are ready.
   4. Tests: a changed choice builds new rules once; two quick changes end with the last one.
 - accept: In the installed app a page loaded a few seconds after switching a list follows the new choice without a restart.
-- verify: cargo test -p zephium-blocker-service --lib --locked
+- verify: cargo test -p zephium-blocker-service -p zephium-app --lib --locked blocker
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): forced set (owner was phase-T-1568-claude)
 
 ### T-1569 · Refuse banners: say 'refused' only when a button was really pressed
 - status: done
