@@ -29234,8 +29234,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1458 · Edit Profile: use Zephium's own colours and 12 new abstract icons
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: modes
 - milestone: T-1482
 - goal: Profiles use the colours of Zephium and the 12 new icons.
@@ -29244,9 +29244,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: AvatarPicker.svelte draws AVATAR_COLORS (10) by number and the profile stores that number, not a colour value, so the own colours cannot be chosen. AVATAR_SYMBOLS are 16 hugeicons, stored by position.
 - fix: Colours: the shared SwatchPicker, and a colour value stored beside the old number so saved profiles keep their colour. Icons: the 16 old ones go (reynan, 2026-12-28), the 12 of docs/fork-profile-icons.svg come.
 - accept: The profile colour can be any colour of Zephium's own list, also a custom one; existing profiles look as before until changed.
+- commit: be789af9a
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-28, reynan-claude): files added: docs/fork-profile-icons.svg — reynan, 2026-12-28: remove the old icons, 12 new abstract, modern ones without a meaning. Drawn in docs/fork-profile-icons.svg (24x24, currentColor, depth by opacity; ids orbit to mosaic). The old 16 are stored by number 0 to 15: a profile that has one gets its letter, the new icons get new numbers.
 - note (2026-12-29, reynan-claude): split into T-1518, T-1519, T-1520, T-1521, T-1522
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1518 · Profile colour: store an optional own colour beside the old number
 - status: done
