@@ -30689,8 +30689,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1510-claude): done — Ported three upstream/next fixes to text.rs and guard.rs in order: 169c79fc2 (Arabic letter mark stripped from page text), c88e4aefd (contrast judged on the winning background, !important aware), 13f0f07aa (body and html stay protected when a rule names a class; quoted values and selector lists handled). All three faults were present (file blobs matched each parent), the patches applied cleanly, and the commits' tests came with them; cargo test runs in TEST via the verify check. Commit 392a193a3, rustfmt check passed with the repo's 2021 edition, no builds or tests run in CODE.
 
 ### T-1511 · Notes: links with .MD, embedded notes and odd file names
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1511-claude
+- claimed: 2026-12-29T03:10+01:00
+- session: f909c682-7455-41e2-b8d7-ccaf465af9b1
 - priority: P3 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: Some links between notes did not count.
