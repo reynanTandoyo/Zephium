@@ -31032,18 +31032,21 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1549 · Research articles behind a paywall: find a free legal copy, like Unpaywall
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: modes
 - milestone: T-1482
 - goal: On an article with a free legal copy one click opens it.
 - why: reynan asked for something like Unpaywall; Zephium has nothing like it.
 - summary: On the page of a research article one click looks for a free legal copy and opens it in a new tab.
 - accept: On an article with a free copy the copy opens; without one a short message says so.
+- commit: 21fa3fd8f
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1550, T-1551
 - note (2026-12-29, reynan-claude): dropped — Misunderstood: reynan does not want a search for free copies of research articles (2026-12-29).
 - note (2026-12-29, reynan-claude): reopened — reynan wants the search for free copies of research articles after all (2026-12-29).
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1550 · Free copy 1: read the article number of the page and ask OpenAlex
 - status: done
