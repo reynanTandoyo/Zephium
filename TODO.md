@@ -29671,8 +29671,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1538-claude): done — classify() in desktop/src/external_outside.rs turns a launch argument into Mail (mailto), Webcal (webcal or webcals with a host) or Ics (absolute .ics path); None otherwise, with the 8192-byte and leading-dash refusals. tauri::Url is used because desktop has no url dependency. The only expectation is dead_code on classify; the first land check showed Outside needs none, so it was dropped in a second commit. Tests are in the module and run in TEST.
 
 ### T-1539 · Queue outside mail and calendar items for the interface
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1539-claude
+- claimed: 2026-12-29T03:04+01:00
+- session: 3e230609-c8cd-4231-8bdc-e3197bdfb2c1
 - priority: P2 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1463
 - why: Without this the default would open an empty tab.
