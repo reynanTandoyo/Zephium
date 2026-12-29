@@ -10,10 +10,12 @@
   import Button from "$shared/ui/Button";
   import PreferenceSwitch from "./PreferenceSwitch.svelte";
   import ProtectionView from "./ProtectionView.svelte";
+  import Select from "$shared/ui/Select";
+  import { preferences } from "$domain/preferences";
+  import { fields } from "../lib/catalog";
 
   const OPTIONAL_LISTS = [
     "blocker.list.annoyances",
-    "blocker.list.cookies",
     "blocker.list.social",
     "blocker.list.malware",
     "blocker.list.adguard_extra",
@@ -39,6 +41,19 @@
     return seconds > 0 ? new Date(seconds * 1000) : null;
   });
   let listsOld = $derived(!!listsMade && Date.now() - listsMade.getTime() > LISTS_OLD_AFTER);
+  // The cookie banner choice (T-1488) replaces the old cookie list switch. Only
+  // this one value is written; the engine derives the cookie list from it.
+  const banners = fields["blocker.cookie_banners"];
+  let bannerOptions = $derived(
+    banners.options.map((option) => ({ value: option.value, label: option.label() })),
+  );
+  let storedBanners = $derived(preferences.value("blocker.cookie_banners"));
+  // A stored value the choice does not know shows as the default.
+  let shownBanners = $derived(
+    bannerOptions.some((option) => option.value === storedBanners)
+      ? storedBanners
+      : banners.initial,
+  );
   /** Switched-on lists that are not part of the protection right now (T-1235). */
   let unused = $state.raw<string[]>([]);
   $effect(() => {
@@ -120,6 +135,21 @@
     >
   {/if}
   {#if message}<p class="feedback" role="status">{message}</p>{/if}
+  <SettingsRow
+    settingId="blocker.cookie_banners"
+    title={banners.label()}
+    description={banners.description()}
+  >
+    <Select
+      label={banners.label()}
+      labelHidden
+      value={shownBanners}
+      disabled={preferences.saving()}
+      options={bannerOptions}
+      steady
+      onchange={(next) => void preferences.set("blocker.cookie_banners", next)}
+    />
+  </SettingsRow>
   {#each OPTIONAL_LISTS as list (list)}
     <PreferenceSwitch
       id={list}

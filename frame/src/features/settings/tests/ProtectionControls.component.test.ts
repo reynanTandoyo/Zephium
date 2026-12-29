@@ -164,11 +164,11 @@ test("says how old the lists in use are, and warns after a week (T-1195)", async
 });
 
 test("a switched-on list that is not in use says so in its own row (T-1235)", async () => {
-  native.unused.mockResolvedValue(["blocker.list.cookies"]);
+  native.unused.mockResolvedValue(["blocker.list.social"]);
   const screen = await render(ProtectionControls);
   const row = (id: string) => screen.container.querySelector(`[data-setting="${id}"]`)!;
   await vi.waitFor(() =>
-    expect(row("blocker.list.cookies").textContent).toContain("Not in use right now"),
+    expect(row("blocker.list.social").textContent).toContain("Not in use right now"),
   );
-  expect(row("blocker.list.social").textContent).not.toContain("Not in use right now");
+  expect(row("blocker.list.annoyances").textContent).not.toContain("Not in use right now");
 });

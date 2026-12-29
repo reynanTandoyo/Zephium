@@ -24,6 +24,8 @@ export const searchWords: Readonly<Record<string, string>> = {
   "appearance.zoom": "magnify page size bigger vergrößern seitengröße",
   "search.provider": "google duckduckgo bing address bar suchmaschine adressleiste",
   "privacy.blocking": "adblock ad blocker advertising ads popups werbeblocker werbung",
+  "blocker.cookie_banners":
+    "consent cookie banner notice cookie-banner einwilligung cookie-hinweis",
   "privacy.clear": "delete history cache cookies remove löschen verlauf cache cookies",
   "downloads.path":
     "download folder directory save files downloadordner speichern dateien herunterladen",

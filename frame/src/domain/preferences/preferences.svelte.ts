@@ -121,6 +121,7 @@ const defaults = {
   "permissions.default.popups": "ask",
   "permissions.default.downloads": "ask",
   "permissions.default.app_links": "ask",
+  "blocker.cookie_banners": "refuse",
   "blocker.list.annoyances": "false",
   "blocker.list.cookies": "false",
   "blocker.list.social": "false",

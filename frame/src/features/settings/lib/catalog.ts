@@ -882,16 +882,21 @@ export const fields = {
       { value: "never", label: m.permissions_choice_never },
     ],
   },
+  "blocker.cookie_banners": {
+    section: "privacy",
+    label: m.blocker_cookie_banners,
+    description: m.blocker_cookie_banners_help,
+    initial: "refuse",
+    options: [
+      { value: "refuse", label: m.blocker_cookie_banners_refuse },
+      { value: "hide", label: m.blocker_cookie_banners_hide },
+      { value: "off", label: m.blocker_cookie_banners_off },
+    ],
+  },
   "blocker.list.annoyances": {
     section: "privacy",
     label: m.blocker_list_annoyances,
     description: m.blocker_list_annoyances_desc,
-    initial: false,
-  },
-  "blocker.list.cookies": {
-    section: "privacy",
-    label: m.blocker_list_cookies,
-    description: m.blocker_list_cookies_desc,
     initial: false,
   },
   "blocker.list.social": {
