@@ -30160,8 +30160,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1488-claude): done — Cookie banners select (Refuse default, Only hide, Off) above the protection lists; writes only blocker.cookie_banners; old cookie list switch and its catalog entry removed; search words for consent, cookie, banner added; T-1235 test moved to blocker.list.social; new CookieBanners.component.test.ts (default, switch gone, one write per choice, search)
 
 ### T-1489 · New tab page: "Cookie banners refused" with its own switch
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1489-claude
+- claimed: 2026-12-29T12:04+01:00
+- session: 08e8897d-6f69-45d5-805b-fc1482fd6d03
 - priority: P3 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1469
 - why: reynan asked for it next to "Ads & trackers blocked".
