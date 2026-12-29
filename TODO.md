@@ -30123,16 +30123,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1487-claude): done — Refused and essential banners are counted per day (private window in memory only); BlockerStatsView has bannersToday and bannersWeek. consent.rs on_cookie_banner edited with the orchestrator's yes; hub/blocker.rs needed no change. fmt and clippy (core, app, ipc) ran; no tests ran (CODE). bindings.ts NOT regenerated: the orchestrator renews it after the land.
 
 ### T-1469 · Cookie banners 3: setting, on by default, and the count on the new tab page
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: blocker
 - milestone: T-1466
 - goal: A new profile starts with Refuse; the number on the new tab page goes up after a refused banner and can be hidden.
 - why: reynan asked for it next to 'Ads & trackers blocked' and wants no cookies as the default.
 - summary: Settings, Privacy & security gets 'Cookie banners' with Refuse (default), Only hide and Off. The new tab page can show how many were refused, with its own switch under Figures.
 - accept: A new profile starts with Refuse; the number on the new tab page goes up after a refused banner and can be hidden.
+- commit: f88217bde
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1488, T-1489
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1488 · Cookie banners in Settings: Refuse, Only hide, Off
 - status: done
