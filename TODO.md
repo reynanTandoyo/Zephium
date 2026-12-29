@@ -30308,10 +30308,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1496-claude): done — Taken from upstream/next: e72accf5e put in by hand (status bar on for browsing tabs; Mail, Calendar, Work and other browser pages are not built in that block, so they keep the status bar off). ad2dc0c1c applied as committed, with its tests (a page waits up to 2 s for the last browser process to exit; a page joining a browser withdraws its expected private record). Commit ddeaab02a. Tests and clippy not run here (CODE phase); the verify check runs in TEST.
 
 ### T-1497 · A proxy that asks for a name and password shows the question
-- status: claimed
+- status: done
 - owner: phase-T-1497-claude
-- claimed: 2026-12-29T02:24+01:00
-- session: 9819e9a8-f83a-4dac-af94-02a331765c7f
 - priority: P3 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1474
 - why: With such a proxy pages failed without a word.
@@ -30325,8 +30323,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: the address of the own proxy counts as proxy; the same host with another port and any website do not.
 - accept: The box says that the proxy asks; a website can never pose as the proxy.
 - verify: cargo test -p zephium-engine --lib --locked http_auth
+- commit: 8ae9e7a4f3844c426c4c416399242c4b939da700
+- by: Reynan Henry Tandoyo
 - final: Sign-in boxes are a safety matter; only a part of a big commit.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1497-claude): verify deferred
+- note (2026-12-29, phase-T-1497-claude): done — Taken from upstream/next ca9b252b0, proxy question on a page only: on Windows a sign-in question from the http proxy set in Settings now shows and is labelled as the proxy. The fork has one proxy for the whole app, so native_challenge gets that proxy instead of the profile. A proxy set only in Windows itself is not recognised yet (needs a hook in desktop). docs/security-model.md line 502 still says macOS only. Tests written, not run (CODE phase).
 
 ### T-1475 · Official fixes 3: ad blocker, small ones and less memory
 - status: open
