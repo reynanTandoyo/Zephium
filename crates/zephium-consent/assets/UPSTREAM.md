@@ -23,11 +23,32 @@ The files are unchanged; only the storage is gzip (`gzip -9n`).
 out of the library, so the script holds no code that accepts. It adds only the
 rules that fit the address of the document.
 
+Zephium never presses a button that agrees (DEC-149, DEC-152). The rules in
+`accept-only.txt` have no other way out: their `optOut` steps are replaced by
+hiding the banner. Rules that refuse first and agree only as a later way out
+are in `LATER_ACCEPT` in `src/rules.rs`; only that click is replaced. What is
+hidden is the rule's `prehideSelectors`, else the element of its `detectPopup`,
+else the entry in `BANNERS`. A listed rule without any of these is left out.
+
+`accept-only.txt` was made by hand from `rules/autoconsent/*.json`:
+
+1. Take every rule whose `optOut` clicks a selector that its `optIn` clicks
+   too, or one that says accept, agree, allow, ok, got it, understood, dismiss,
+   continue or confirm, also in other languages.
+2. Drop the rules that refuse, that keep only the essential cookies, that
+   switch the choices off and then save them, or that press a plain close
+   button (close, x, cross and the same in other languages).
+3. A single button that is also the opt-in button and has no close in its name
+   stays on the list, also when its name says nothing. In doubt a rule is listed.
+4. A rule that agrees in only one of its branches goes to `LATER_ACCEPT`.
+
 ## Taking a new version
 
 1. Check the archive's hash and run nothing of it.
 2. Replace the three files and every value above.
 3. Compare `filterCompactRules` in `lib/encoding.ts`, and `detectCmp` in
    `lib/cmps/sourcepoint-frame.ts`, with `src/rules.rs`.
-4. Run `cargo test -p zephium-consent --locked`. It fails when a site pattern
+4. Make `accept-only.txt`, `LATER_ACCEPT` and `BANNERS` again as told above.
+   The tests fail for a name that is gone, not for a new rule that agrees.
+5. Run `cargo test -p zephium-consent --locked`. It fails when a site pattern
    uses a lookahead that `split_lookahead` cannot take apart.

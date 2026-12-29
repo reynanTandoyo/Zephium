@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 
 use regex::bytes::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use url::Url;
 
 use crate::Frame;
@@ -21,6 +21,85 @@ const LIBRARY: &[u8] = include_bytes!("../assets/autoconsent.js.gz");
 const COMPACT_RULES: &[u8] = include_bytes!("../assets/compact-rules.json.gz");
 const OWN_RULES: &str = include_str!("../assets/own.json");
 const RUNNER: &str = include_str!("../assets/run.js");
+/// The rules that only agree; they hide the banner instead.
+const ACCEPT_ONLY: &str = include_str!("../assets/accept-only.txt");
+
+/// Rules that refuse where they can and press this agreeing button only when
+/// they cannot. Only that step hides the banner. The parts of a selector
+/// through shadow roots are joined with ` >> `.
+const LATER_ACCEPT: [(&str, &str); 16] = [
+    (
+        "7plus",
+        "[class^='cookieContainer'] [class*='closeButton'], [class^='cookieContainer'] [class*='acceptAndCloseButton']",
+    ),
+    ("Complianz categories", ".cc-dismiss"),
+    ("Complianz optin", ".cc-dismiss"),
+    ("asus", "#cookie-policy-info .btn-ok"),
+    (
+        "cookie-consent-li-jp",
+        "xpath///*[contains(concat(' ', @class, ' '), ' cookie_consent ')]//*[contains(concat(' ', @class, ' '), ' cookie_agree ') and normalize-space()='閉じる']",
+    ),
+    ("faphouse", "#cookie-wall-short #cwc-accept"),
+    ("fera-cookies", ".cookies-container .accept-hide-message-btn"),
+    ("ftmo", "#ftmo-cookie-bar button"),
+    ("globes.co.il", "#cookiesConfirmDiv span[onclick]"),
+    ("keurig.com", "#cookies-banner > button"),
+    ("lovense", ".u-cookie .u-cookie-accept"),
+    (
+        "meowdb.com",
+        "div[role=region][aria-label='Cookie consent'] button",
+    ),
+    (
+        "mq.edu.au",
+        "mq-alert-cookies[variant=cookies] >> .alert .button-container button",
+    ),
+    (
+        "rabobank",
+        "feature-modular-cookiebanner-variant-one .cookiebanner-default-consent-button",
+    ),
+    (
+        "shopgold",
+        "xpath///div[@id='InfoCookie']//span[@id='InfoAkcept'][contains(., 'Nie pokazuj')]",
+    ),
+    (
+        "swisscom-ecare",
+        ".js-consent-modal #validate_cookie_foreign_btn",
+    ),
+];
+
+/// The banner of rules that name only its button, or not the banner this
+/// step is about.
+const BANNERS: [(&str, &str); 15] = [
+    ("alps.museum", "#cookie-warning"),
+    ("babylonbee", ".cookie-notice-layout"),
+    ("cookie-box-notice", "div[class*='cookie-box__in']"),
+    ("cookie-consent-li-jp", ".cookie_consent"),
+    ("dlibra", ".cookies:has(> p > button.cookies__button)"),
+    (
+        "doc24-ch",
+        ".c-notice:has(+ .cursor-pointer), .c-notice + .cursor-pointer",
+    ),
+    ("ecoprivacy", ".ecoPrivacyMain"),
+    ("fallco-cookie-policy", "the-cookie-policy"),
+    ("fera-cookies", ".cookies-container"),
+    ("nperf", "#consent.container-banner-cookie"),
+    (
+        "rejestr.io",
+        "#footer > .container > .d-flex:has(> button.btn-outline-primary)",
+    ),
+    ("shopgold", "#InfoCookie, #InfoCookieTlo"),
+    (
+        "txxx-network",
+        ".cookie-notify:has(a[href*='cookies_policy']), .cookies-policy-block:has(a[href*='cookies_policy']), .header__cookie:has(a[href*='cookies_policy'])",
+    ),
+    ("vd-ch", ".alert-cookie"),
+    ("walla.co.il", "div:has(> [class*='styles_consentText'])"),
+];
+
+/// Gives page scrolling back. `run.js` knows the step by its id: it reports
+/// the banner as hidden, and adds the style only when scrolling is locked.
+const SCROLL_ID: &str = "zephium-hidden";
+const SCROLL_STYLE: &str = "html { overflow: auto !important; } body { overflow: visible !important; position: static !important; }";
 
 /// More than either file unpacks to.
 const UNPACKED_LIMIT: u64 = 4 * 1024 * 1024;
@@ -53,6 +132,8 @@ struct Rule {
     /// yes and 2 is not said.
     context: u64,
     strings: Vec<usize>,
+    /// It only agrees, and names no banner that can be hidden.
+    left_out: bool,
 }
 
 #[derive(Deserialize)]
@@ -94,7 +175,7 @@ fn unpack(packed: &[u8]) -> Option<String> {
 impl Package {
     fn load() -> Option<Self> {
         let compact_text = unpack(COMPACT_RULES)?;
-        let compact: CompactRules = serde_json::from_str(&compact_text).ok()?;
+        let mut compact: CompactRules = serde_json::from_str(&compact_text).ok()?;
         let count = compact.r.len();
         for range in [
             compact.index.generic_rule_range,
@@ -111,7 +192,15 @@ impl Package {
                 .iter()
                 .map(|rule| rule.get(3).and_then(Value::as_str).unwrap_or_default()),
         )?;
-        let rules = compact.r.iter().map(Rule::new).collect::<Option<_>>()?;
+        let accept_only: HashSet<&str> = accept_only().collect();
+        let rules = compact
+            .r
+            .iter_mut()
+            .map(|rule| {
+                let kept = never_agree(rule, &compact.s, &accept_only)?;
+                Rule::new(rule, !kept)
+            })
+            .collect::<Option<_>>()?;
         let own = serde_json::from_str::<Vec<Value>>(OWN_RULES)
             .ok()?
             .iter()
@@ -179,7 +268,9 @@ impl Package {
                 Frame::Main => context != 1,
                 Frame::Child => !matches!(context, 20 | 22 | 10 | 12),
             };
-            in_frame && (!self.sites.named(*rule) || sites.contains(rule))
+            in_frame
+                && !self.rules[*rule].left_out
+                && (!self.sites.named(*rule) || sites.contains(rule))
         };
         match frame {
             Frame::Child => self.index.frame_rule_range.range().filter(runs).collect(),
@@ -241,7 +332,7 @@ impl Package {
 }
 
 impl Rule {
-    fn new(rule: &Value) -> Option<Self> {
+    fn new(rule: &Value, left_out: bool) -> Option<Self> {
         let mut strings = Vec::new();
         for hidden in rule.get(5)?.as_array()? {
             strings.push(usize::try_from(hidden.as_u64()?).ok()?);
@@ -253,7 +344,119 @@ impl Rule {
             json: rule.to_string(),
             context: rule.get(4)?.as_u64()?,
             strings,
+            left_out,
         })
+    }
+}
+
+fn accept_only() -> impl Iterator<Item = &'static str> {
+    ACCEPT_ONLY
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
+
+fn entry(table: &[(&str, &'static str)], name: &str) -> Option<&'static str> {
+    table
+        .iter()
+        .find(|(rule, _)| *rule == name)
+        .map(|(_, selector)| *selector)
+}
+
+/// Replaces the clicks that agree by hiding the banner. False when the rule
+/// names no banner to hide, `None` when it is not a rule.
+fn never_agree(rule: &mut Value, strings: &[String], accept_only: &HashSet<&str>) -> Option<bool> {
+    let name = rule.get(1)?.as_str()?;
+    let later = entry(&LATER_ACCEPT, name);
+    let only = accept_only.contains(name);
+    if !only && later.is_none() {
+        return Some(true);
+    }
+    let Some(banner) = banner(rule, strings) else {
+        return Some(false);
+    };
+    let hide = [
+        json!({ "hide": banner }),
+        json!({ "stylesheet": SCROLL_STYLE, "stylesheetId": SCROLL_ID }),
+    ];
+    if only {
+        // A rule that only hides comes after those that can refuse.
+        *rule.get_mut(2)? = json!(1);
+        *rule.get_mut(8)? = json!(hide);
+    } else if let Some(button) = later {
+        replace_click(rule.get_mut(8)?, strings, button, &hide);
+    }
+    Some(true)
+}
+
+/// What to hide: the elements the library itself hides while it works, or
+/// else the one it looks for, unless that is only the button.
+fn banner(rule: &Value, strings: &[String]) -> Option<String> {
+    if let Some(known) = entry(&BANNERS, rule.get(1)?.as_str()?) {
+        return Some(known.to_owned());
+    }
+    let named: Vec<&str> = rule
+        .get(5)?
+        .as_array()?
+        .iter()
+        .map(|position| text_at(position, strings))
+        .collect::<Option<_>>()?;
+    if !named.is_empty() {
+        return Some(named.join(", "));
+    }
+    let mut pressed = Vec::new();
+    clicks(rule.get(8)?, strings, &mut pressed);
+    rule.get(7)?
+        .as_array()?
+        .iter()
+        .filter_map(|step| text_at(step.get("v")?, strings))
+        .find(|seen| !seen.starts_with("xpath/") && !pressed.iter().any(|click| click == seen))
+        .map(str::to_owned)
+}
+
+fn text_at<'a>(position: &Value, strings: &'a [String]) -> Option<&'a str> {
+    let position = usize::try_from(position.as_u64()?).ok()?;
+    strings.get(position).map(String::as_str)
+}
+
+/// The button a step presses.
+fn click(step: &Value, strings: &[String]) -> Option<String> {
+    if let Some(position) = step.get("k").or_else(|| step.get("c")) {
+        return text_at(position, strings).map(str::to_owned);
+    }
+    match step.get("click").or_else(|| step.get("waitForThenClick"))? {
+        Value::Array(parts) => {
+            let parts: Vec<&str> = parts.iter().filter_map(Value::as_str).collect();
+            Some(parts.join(" >> "))
+        }
+        selector => selector.as_str().map(str::to_owned),
+    }
+}
+
+fn clicks(steps: &Value, strings: &[String], pressed: &mut Vec<String>) {
+    for step in steps.as_array().into_iter().flatten() {
+        pressed.extend(click(step, strings));
+        for nested in STEP_KEYS.iter().filter_map(|key| step.get(*key)) {
+            clicks(nested, strings, pressed);
+        }
+    }
+}
+
+fn replace_click(steps: &mut Value, strings: &[String], button: &str, hide: &[Value]) {
+    let Some(steps) = steps.as_array_mut() else {
+        return;
+    };
+    for mut step in std::mem::take(steps) {
+        if click(&step, strings).as_deref() == Some(button) {
+            steps.extend_from_slice(hide);
+            continue;
+        }
+        for key in STEP_KEYS {
+            if let Some(nested) = step.get_mut(key) {
+                replace_click(nested, strings, button, hide);
+            }
+        }
+        steps.push(step);
     }
 }
 
@@ -493,5 +696,109 @@ mod tests {
             kept,
             "var snippets = {\n  EVAL_KEEP: () => 1,\n};\nclass A {\n  async optOut() {\n    return false;\n  }\n}\n"
         );
+    }
+
+    fn packed() -> CompactRules {
+        serde_json::from_str(&unpack(COMPACT_RULES).expect("rules")).expect("json")
+    }
+
+    fn name(rule: &Value) -> &str {
+        rule[1].as_str().expect("name")
+    }
+
+    fn changed(name: &str) -> bool {
+        accept_only().any(|listed| listed == name) || entry(&LATER_ACCEPT, name).is_some()
+    }
+
+    #[test]
+    fn every_listed_name_is_a_packed_rule() {
+        let packed = packed();
+        let listed: Vec<&str> = accept_only().collect();
+        assert!(listed.len() > 100, "{}", listed.len());
+        assert!(listed.is_sorted_by(|a, b| a < b));
+        let later = LATER_ACCEPT.map(|(name, _)| name);
+        assert!(!listed.iter().any(|name| later.contains(name)));
+        for known in listed.iter().chain(&later) {
+            let found = packed.r.iter().filter(|rule| name(rule) == *known).count();
+            assert_eq!(found, 1, "{known}");
+        }
+        for (known, _) in BANNERS {
+            assert!(changed(known), "{known}");
+        }
+    }
+
+    #[test]
+    fn a_rule_that_only_agrees_hides_the_banner() {
+        let package = package().expect("package");
+        let mut left_out = Vec::new();
+        for rule in &package.rules {
+            let json: Value = serde_json::from_str(&rule.json).expect("json");
+            if !accept_only().any(|listed| listed == name(&json)) {
+                assert!(!rule.left_out, "{}", name(&json));
+                continue;
+            }
+            if rule.left_out {
+                left_out.push(name(&json).to_owned());
+                continue;
+            }
+            let mut pressed = Vec::new();
+            clicks(&json[8], &package.strings, &mut pressed);
+            assert!(pressed.is_empty(), "{}", name(&json));
+            assert_eq!(json[2], 1, "{}", name(&json));
+            assert_eq!(json[8].as_array().map(Vec::len), Some(2));
+            let banner = json[8][0]["hide"].as_str().expect("banner");
+            assert!(!banner.is_empty() && !banner.contains("xpath/"), "{banner}");
+            assert_eq!(json[8][1]["stylesheetId"], SCROLL_ID);
+        }
+        left_out.sort();
+        assert_eq!(left_out, ["airasia", "kaggle"]);
+    }
+
+    #[test]
+    fn a_later_accept_is_the_only_step_that_goes() {
+        let package = package().expect("package");
+        for (before, rule) in packed().r.iter().zip(&package.rules) {
+            let Some(button) = entry(&LATER_ACCEPT, name(before)) else {
+                continue;
+            };
+            let after: Value = serde_json::from_str(&rule.json).expect("json");
+            let mut wanted = Vec::new();
+            clicks(&before[8], &package.strings, &mut wanted);
+            let all = wanted.len();
+            wanted.retain(|click| click != button);
+            assert!(wanted.len() < all, "{}", name(before));
+            let mut pressed = Vec::new();
+            clicks(&after[8], &package.strings, &mut pressed);
+            assert_eq!(pressed, wanted, "{}", name(before));
+            assert!(rule.json.contains(SCROLL_ID) && !rule.left_out);
+        }
+    }
+
+    #[test]
+    fn a_rule_that_refuses_is_unchanged() {
+        let package = package().expect("package");
+        let packed = packed();
+        assert_eq!(packed.r.len(), package.rules.len());
+        let mut same = 0;
+        for (before, after) in packed.r.iter().zip(&package.rules) {
+            if !changed(name(before)) {
+                assert_eq!(before.to_string(), after.json);
+                same += 1;
+            }
+        }
+        assert!(same > 1500, "{same}");
+    }
+
+    #[test]
+    fn a_page_gets_the_rule_that_hides() {
+        let package = package().expect("package");
+        for (address, rule, there) in [
+            ("https://www.menti.com/", "menti.com", true),
+            ("https://www.kaggle.com/", "kaggle", false),
+        ] {
+            let url = Url::parse(address).expect("address");
+            let script = package.script(&url, Frame::Main).expect("script");
+            assert_eq!(script.contains(&format!("\"{rule}\",1,")), there, "{rule}");
+        }
     }
 }

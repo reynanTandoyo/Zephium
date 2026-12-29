@@ -33,9 +33,10 @@ pub enum Outcome {
     /// The banner was refused.
     Refused,
     /// Only the essential cookies were kept, or a notice without a choice
-    /// was closed.
+    /// was closed with its close button.
     Essential,
-    /// The banner was hidden without an answer.
+    /// The banner was hidden without an answer, because it only lets the
+    /// person agree.
     Hidden,
     /// No banner was found, or its own frame answers for it.
     None,

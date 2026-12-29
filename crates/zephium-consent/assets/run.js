@@ -11,6 +11,7 @@
   const observers = new Set();
   let consent;
   let popupSeen = false;
+  let bannerHidden = false;
   let stopped = false;
   let settle;
   const outcome = new Promise((resolve) => {
@@ -52,12 +53,26 @@
       ...clicked(step.any),
     ]);
   const wordFor = (cmp) => {
-    if (cmp.isCosmetic) return "hidden";
+    if (cmp.isCosmetic || bannerHidden) return "hidden";
     // The banner lives in a frame or on a next page, which reports for itself.
     if (cmp.isIntermediate) return "none";
     const buttons = clicked(cmp.rule?.optOut);
     if (buttons.some((button) => REFUSES.test(button))) return "refused";
     return KEEPS.test(buttons.at(-1) ?? "") ? "essential" : "refused";
+  };
+
+  // A hidden banner can leave the page locked. A page that never scrolls
+  // because everything fits is left as it is.
+  const scrollLocked = () => {
+    const root = document.documentElement;
+    const { body } = document;
+    if (!body || Math.max(root.scrollHeight, body.scrollHeight) <= window.innerHeight) return false;
+    const page = getComputedStyle(body);
+    return (
+      page.position === "fixed" ||
+      page.overflowY === "hidden" ||
+      getComputedStyle(root).overflowY === "hidden"
+    );
   };
 
   const receive = async (message) => {
@@ -81,6 +96,13 @@
       const act = consent.domActions[name].bind(consent.domActions);
       consent.domActions[name] = async (...args) => !stopped && act(...args);
     }
+    // The last step of a rule that hides the banner instead of agreeing.
+    const addStyle = consent.domActions.stylesheet.bind(consent.domActions);
+    consent.domActions.stylesheet = (css, id) => {
+      if (id !== "zephium-hidden") return addStyle(css, id);
+      bannerHidden = true;
+      return !scrollLocked() || addStyle(css, id);
+    };
     consent.initialize(
       {
         autoAction: "optOut",
