@@ -29773,10 +29773,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1536, T-1537
 
 ### T-1536 · New messages for default apps, outside links, the Edge store hint and cookie banners
-- status: claimed
+- status: done
 - owner: phase-T-1536-claude
-- claimed: 2026-12-29T01:16+01:00
-- session: 516f4dad-18e7-44df-aa4b-d13913edc57e
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1465
 - why: All new texts must exist in the 13 languages.
@@ -29792,7 +29790,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run pnpm --dir frame run i18n.
 - accept: All keys exist in 13 files and the message module compiles.
 - verify: pnpm --dir frame run i18n && pnpm --dir frame exec vitest run --project unit vitest-messages.test.ts
+- commit: cc296bd51bd5577dbb1fe4b7032fc06942d489c0
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1536-claude): verify deferred
+- note (2026-12-29, phase-T-1536-claude): done — Added 33 new keys and changed the two default-apps keys in all 13 message files; pnpm --dir frame run i18n compiled cleanly; vitest-messages check deferred to TEST.
 
 ### T-1537 · Settings, General: rows Browsing, Email and Calendar with their own button
 - status: open
@@ -30549,10 +30551,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1509 · Import: bookmarks that are there twice stay twice
-- status: claimed
+- status: done
 - owner: phase-T-1509-claude
-- claimed: 2026-12-29T01:21+01:00
-- session: 0c706676-9059-4569-bd3b-c729bc1ae274
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1478
 - why: The second one was dropped.
@@ -30566,8 +30566,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. One place conflicts: by hand.
 - accept: Test: the same link in two folders is there twice after an import; a second import adds nothing.
 - verify: cargo test -p zephium-store --lib --locked bookmarks
+- commit: 34fe0bf1da64164e1fbc2da2e348f4afaedf5861
+- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1509-claude): verify deferred
+- note (2026-12-29, phase-T-1509-claude): done — Took 511c946fc (crates/zephium-store/src/hub/bookmarks.rs) with its test; one conflict solved by hand: kept the fork's navigation::is_allowed_str check with upstream's before-import lookup. Tests not run in CODE.
 
 ### T-1479 · Official fixes 7: AI page restyle, Notes, Work quotes, faster start
 - status: open
