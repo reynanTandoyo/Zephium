@@ -416,6 +416,7 @@ mod tests {
         }
         let avatar = ProfileAvatar {
             tint: Some(0x0033_66cc),
+            revision: 1,
             ..ProfileAvatar::initial(profile)
         };
         hub.save_profile_avatar(profile, avatar, None).unwrap();

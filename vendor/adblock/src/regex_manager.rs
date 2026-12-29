@@ -93,6 +93,10 @@ pub struct PreparedRegex {
     backtracker: BoundedBacktracker,
 }
 
+/// The backtracker counts its bound in bits, so a caller's "no limit" has to
+/// leave room for that.
+const MAX_SEARCH_BYTES: usize = usize::MAX / 16;
+
 #[derive(Default)]
 struct Scratch {
     backtracker: Option<backtrack::Cache>,
@@ -130,7 +134,7 @@ impl PreparedRegex {
             .configure(
                 BoundedBacktracker::config()
                     .prefilter(prefilter)
-                    .visited_capacity(search_bytes),
+                    .visited_capacity(search_bytes.min(MAX_SEARCH_BYTES)),
             )
             .build_from_nfa(nfa)
             .map_err(|_| PrepareError::Automaton)?;

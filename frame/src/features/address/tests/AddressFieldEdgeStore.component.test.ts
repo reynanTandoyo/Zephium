@@ -76,9 +76,8 @@ test("an Edge add-on page offers the Chrome Web Store search in the store slot",
     split_group: null,
   });
   const screen = await render(AddressFieldHost, { plainTrailing: true });
-  const input = screen.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
-  input.blur();
-  await expect.poll(() => getComputedStyle(input).paddingLeft).toBe("20px");
+  // A website in front: the field is at rest once its page actions are there.
+  await expect.element(screen.getByRole("button", { name: m.translate_title() })).toBeVisible();
   const field = screen.container.querySelector(".address-field")!;
   const slot = screen.container.querySelector(".store-slot")!;
   const fieldBefore = box(field);

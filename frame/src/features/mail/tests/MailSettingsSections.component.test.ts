@@ -82,15 +82,18 @@ test("every section starts closed with its header: colour, name, address, provid
 });
 
 // T-1525: each header is the shared account row (T-1523). The card around the
-// list frames the account, so the section has no border; an open section's
-// header keeps a divider above its body.
+// list frames the accounts, so a section has no frame of its own, only a line
+// between two; an open section's header keeps a divider above its body.
 test("each header is the shared account row, and only an open one has a divider", async () => {
   await shown([google, company]);
   for (const id of ["g", "c"]) {
     expect(header(id).classList.contains("account-row"), id).toBe(true);
     expect(header(id).querySelector(".mark"), id).not.toBeNull();
-    expect(getComputedStyle(section(id)).borderTopWidth, id).toBe("0px");
+    expect(getComputedStyle(section(id)).borderLeftWidth, id).toBe("0px");
+    expect(getComputedStyle(section(id)).borderBottomWidth, id).toBe("0px");
   }
+  expect(getComputedStyle(section("g")).borderTopWidth).toBe("0px");
+  expect(getComputedStyle(section("c")).borderTopWidth).toBe("1px");
   expect(getComputedStyle(header("g")).boxShadow).toBe("none");
   toggle("g").click();
   await vi.waitFor(() => expect(body("g").hidden).toBe(false));

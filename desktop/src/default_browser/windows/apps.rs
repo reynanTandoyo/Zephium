@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn ids_of_a_full_length_prog_id_stay_within_the_limit() {
-        let prog_id = format!("{}URL", "Z".repeat(37));
+        let prog_id = format!("{}URL", "Z".repeat(36));
         assert_eq!(prog_id.len(), 39);
         let (mail, calendar, ics) = ids(&prog_id);
         for id in [mail, calendar, ics] {

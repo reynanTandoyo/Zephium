@@ -20,7 +20,11 @@ vi.mock("$domain/permissions", () => ({
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ freeCopyFind: native.find, browserOpenUrl: native.open });
+  return mockBindings({
+    freeCopyFind: native.find,
+    browserOpenUrl: native.open,
+    siteBoostGet: async () => ({ site: null, force_dark: false, font: "default" as const }),
+  });
 });
 
 const ARTICLE = "https://journal.example/article";

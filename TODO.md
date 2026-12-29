@@ -29096,7 +29096,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1544 · Remember when a tab was refused a new window
 - status: done
-- owner: phase-T-1544-claude
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1455
 - why: An outside app's own tab may not open new tabs, and nothing tells the app.
@@ -29112,15 +29112,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: other tab not returned; entry older than start not returned; a javascript: url gives Some(None); 17 entries keep 16.
 - accept: The engine's refusal is kept per tab, bounded and unlogged.
 - verify: cargo test -p zephium-desktop --lib --locked refused_window
+- attempts: 1
+- verified: 2026-12-29
 - commit: f7241f2dfed469c3b1e552235a485dd6c2c263d1
-- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1544-claude): verify deferred
 - note (2026-12-29, phase-T-1544-claude): done — Engine sink notes refused new windows per tab (16 entries, web addresses only, 8192 bytes max); since() returns and removes the newest one; five tests in refused_window. Tests not run in CODE, only rustfmt.
+- note (2026-12-29, phase): stuck — verify failed after done: Compiling tauri-plugin-single-instance v2.4.5 | Compiling tauri-specta v2.0.0-rc.25 | Compiling rustls-webpki v0.103.16
+- note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1545 · Tell the outside app that a click opens a new tab, with its address
 - status: done
-- owner: phase-T-1545-claude
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1455
 - why: Never report Done when nothing happened.
@@ -29135,15 +29138,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Unit test refused_answer: with a url it contains browse_open and the url and not 'Done'; without a url it contains no 'Done'.
 - accept: With part 10 of scripts/fork/live/pages/ai-elements.html the app is told the address; browse_open then shows code 4711.
 - verify: cargo test -p zephium-desktop --lib --locked browse_act
+- attempts: 1
+- verified: 2026-12-29
 - commit: 0cce84c9734b498c87ab2da4152d7a8d4c0804bb
-- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1545-claude): verify deferred
 - note (2026-12-29, phase-T-1545-claude): done — browse_act: after a click, press or submit that returns Ok or Failed, the step looks up to 10 times, 50 ms apart, for a refused new window of its tab. If one is there, it returns the address to open with browse_open, or the new-window text when no address was kept, and logs result=new_window. since() in refused_window is gated on work-product instead of expect(dead_code). Unit test a_refused_new_window_is_never_reported_as_done added. In CODE only rustfmt ran (clean); tests run in TEST.
+- note (2026-12-29, phase): stuck — verify failed after done: Compiling zephium-calendar v0.1.0 (C:\Project\Zephium\crates\zephium-calendar) | Compiling zephium-work-composition v0.1.0 (C:\Project\Zephium\crates\zephium-work-composition) | Compiling zephium-desktop v1.0.5 (C:\Project\Zephium\desktop)
+- note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1456 · Ask Windows itself whether Zephium is the default browser
 - status: done
-- owner: phase-T-1456-claude
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1482
 - why: reynan, 2026-12-28: I just set this as default now, why is it still like that?
@@ -29159,11 +29165,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. In query.rs add #[cfg(test)] tests for all_ours: both ours = true; one ours and one other = false; none ours = false; a None answer = false; empty list = false.
 - accept: is_default() no longer reads UserChoice from the registry; the four cases are tested; the Tauri command and oauth.rs need no change.
 - verify: cargo test -p zephium-desktop --lib --locked default_browser
+- attempts: 1
+- verified: 2026-12-29
 - commit: 7554df153495c9c4ce314ba34b3b640f03e9767c
-- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, phase-T-1456-claude): verify deferred
 - note (2026-12-29, phase-T-1456-claude): done — Windows default-browser check now asks Windows (IApplicationAssociationRegistration) per http/https; rustfmt clean, query tests added but not run in CODE
+- note (2026-12-29, phase): stuck — verify failed after done: Compiling zephium-desktop v1.0.5 (C:\Project\Zephium\desktop)
+- note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1457 · Profiles page: with one profile it looks useless, and 'This window' says nothing
 - status: done
@@ -29198,6 +29207,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Run: pnpm --dir frame run i18n. Never edit anything under frame/src/shared/i18n by hand. Do not remove any key.
 - accept: All 13 files have the 10 new keys and the i18n script runs without error.
 - verify: pnpm --dir frame run i18n
+- verified: 2026-12-29
 - commit: 32425c1b2af05ddafa4bce6cbb5e986fbaa10460
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -29243,6 +29253,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run: pnpm --dir frame run i18n.
 - accept: No file in frame/messages has an unused one of these keys and i18n runs.
 - verify: pnpm --dir frame run i18n
+- verified: 2026-12-29
 - commit: 56efccacb84e2147fb3739de0625a40d799ae90e
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -29269,7 +29280,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1518 · Profile colour: store an optional own colour beside the old number
 - status: done
-- owner: phase-T-1518-claude
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
@@ -29286,11 +29297,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. In the test avatars_round_trip_and_leave_with_their_profile: the bad `symbol: 16` case becomes `symbol: 28`; save one avatar with `tint: Some(0x3366cc)` and assert it loads back; save again with None and assert None; after the profile deletion assert no settings row with key 'profile.tint.<id>' is left.
 - accept: An own colour survives save and load, goes with its profile, and old saved avatars load unchanged.
 - verify: cargo test -p zephium-core --lib --locked profiles && cargo test -p zephium-store --lib --locked profile_avatars
+- attempts: 1
+- verified: 2026-12-29
 - commit: 0bbc8b409b1ce1c25298db370297c62e5fa12601
-- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1518-claude): verify deferred
 - note (2026-12-29, phase-T-1518-claude): done — Profile colour stored as optional tint beside the old number: settings row profile.tint.<id>, symbols 0-27, tint row removed in the profile delete commit. rustfmt --check clean on changed files; tests run in TEST.
+- note (2026-12-29, phase): stuck — verify failed after done: Compiling zephium-private-fs v0.1.0 (C:\Project\Zephium\crates\zephium-private-fs) | Compiling zephium-agentic v0.1.0 (C:\Project\Zephium\crates\zephium-agentic) | Compiling zephium-store v0.1.0 (C:\Project\Zephium\crates\zephium-store)
+- note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1519 · Profile colour: carry it between the app and the interface
 - status: done
@@ -29312,6 +29326,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. frame/src/features/dock/tests/ToolShelf.component.test.ts gets the same line in the next task T-1520 (file limit); a type error in that one file is expected until then.
 - accept: bindings.ts has tint in ProfileAvatarView and ProfileAvatarInputV1 and all listed tests pass.
 - verify: cargo test -p zephium-app --lib --locked shell::tests::profiles && pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfileSheetLifetime.component.test.ts src/features/settings/tests/ProfilesLook.component.test.ts src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- verified: 2026-12-29
 - commit: 8fcb2274938636150d2a2cdb37217633b2ed3e56
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -29362,6 +29377,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. domain/profiles/avatar.ts: add `tint: number | null` to DrawnAvatar, take `tint` from profile.avatar in drawn() and return it. ToolShelf, ProfilesPage and ProfileSheet all draw through drawn(), so nothing else is needed.
 - accept: A profile with a tint is drawn in it; one without looks exactly as before.
 - verify: pnpm --dir frame exec vitest run --project unit src/shared/ui/ProfileAvatar/tests/tint.test.ts && pnpm --dir frame exec vitest run --project component src/features/dock/tests/ToolShelfAvatar.component.test.ts
+- verified: 2026-12-29
 - commit: 2732f557ccc33f8ded8672a322f2ee6cbe44d435
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -29478,6 +29494,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Update tests that relied on removed classes (.name becomes strong); keep every behaviour assertion.
 - accept: Header shows provider logo with colour dot, name, address and kind, chevron; arrows, badge and collapsing work as before.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettingsSections.component.test.ts src/features/mail/tests/MailSettings.component.test.ts src/features/mail/tests/AccountEditorSignIn.component.test.ts src/features/mail/tests/AccountEditorLayout.component.test.ts
+- verified: 2026-12-29
 - commit: df817e8a8bb2d7e3d8d105e6252981dd3933c3e4
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -29502,6 +29519,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Update the tests: the add control is now the last row named 'Add account'; add an assertion that it comes after the last account.
 - accept: Same card, title place and add row as the Accounts tab; switching tabs does not move the card; nothing is lost.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettings.component.test.ts src/features/mail/tests/MailSettingsSections.component.test.ts src/features/settings/tests/MailCalendarPages.component.test.ts
+- verified: 2026-12-29
 - commit: d383f7273486799d7bcea006debbc0426b39d0d8
 - by: Reynan Henry Tandoyo
 - final: Card layout across three files and a test must be adjusted by eye so nothing nests or jumps.
@@ -29550,6 +29568,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. In MailSettingsSections.component.test.ts add a test with two or more accounts: the down button's top is >= the up button's bottom, both have the same left, both are at least 24px high, and the .header is 56px high.
 - accept: Up is above down, the row is as high as before, and both work with mouse and keyboard.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettingsSections.component.test.ts src/features/mail/tests/MailSettings.component.test.ts
+- verified: 2026-12-29
 - commit: 63c1fb2e966b5dced33366b0e72fee9cff29c0af
 - by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
@@ -29587,7 +29606,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1533 · Register Zephium in Windows for mailto, webcal, webcals and .ics
 - status: done
-- owner: phase-T-1533-claude
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1462
 - why: Windows only offers an app as default for something the app has registered for.
@@ -29603,11 +29622,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Test in apps.rs: ids("ZephiumURL") == ("ZephiumMTO","ZephiumCAL","ZephiumICS"); a 39-character prog id ending in URL gives ids of at most 39 characters.
 - accept: register() writes the new keys next to the browser keys; only choices are added, no default is taken.
 - verify: cargo test -p zephium-desktop --lib --locked default_browser
+- attempts: 1
+- verified: 2026-12-29
 - commit: 2a80f844e43dcc226a42b48a8a72af5f8c14a766
-- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1533-claude): verify deferred
 - note (2026-12-29, phase-T-1533-claude): done — Registers mailto, webcal, webcals and .ics handlers beside the browser keys (new windows/apps.rs, two-line hook in windows.rs); ids tests written, rustfmt clean, tests not run in CODE
+- note (2026-12-29, phase): stuck — verify failed after done: Compiling zephium-desktop v1.0.5 (C:\Project\Zephium\desktop)
+- note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1534 · The uninstaller removes the mail and calendar registration
 - status: done
@@ -29626,6 +29648,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Block calendar file: read value ".ics" of ...\Capabilities\FileAssociations; when the class name is "${PRODUCTNAME} Calendar File": DeleteRegKey HKCU "Software\Classes\$R0" and DeleteRegValue HKCU "Software\Classes\.ics\OpenWithProgids" "$R0".
 - accept: Every key and value written by apps.rs is removed by the hook; other apps' values under .ics stay.
 - verify: grep -c "Calendar File\|Calendar Link\|Mail Link" desktop/windows/installer-hooks.nsh
+- verified: 2026-12-29
 - commit: 4013a6e452bf4edf64a3946f563fcc4be07d1f22
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -29634,7 +29657,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 
 ### T-1535 · Report mail and calendar default state to Settings
 - status: done
-- owner: phase-T-1535-claude
+- owner: reynan-claude
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1462
 - why: Settings needs one true state per kind.
@@ -29651,11 +29674,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Run cargo test -p zephium-desktop --locked export_typescript_bindings; never edit bindings.ts by hand.
 - accept: bindings.ts DefaultBrowserStatus has mail_default and calendar_default (boolean | null).
 - verify: cargo test -p zephium-desktop --lib --locked default_browser && cargo test -p zephium-desktop --locked export_typescript_bindings
+- attempts: 1
+- verified: 2026-12-29
 - commit: ea246e7d8a96da17fba4094342460de4690c1c22
-- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1535-claude): verify deferred
 - note (2026-12-29, phase-T-1535-claude): done — Mail and calendar default state added to DefaultBrowserStatus: Windows asks Windows for mailto and .ics/webcal/webcals; other platforms report None. Calendar comparison is a pure fn with three unit tests. fmt and clippy --all-targets -D warnings clean. bindings.ts NOT regenerated: export_typescript_bindings runs only in TEST, so the drift check will need the regenerated file committed there.
+- note (2026-12-29, phase): stuck — verify failed after done: test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 1457 filtered out; finished in 0.00s | Blocking waiting for file lock on package cache | Compiling zephium-desktop v1.0.5 (C:\Project\Zephium\desktop)
+- note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1463 · Default apps 2: a mail link from another program opens a new message in Zephium Mail
 - status: done
@@ -29689,6 +29715,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: mailto any case; webcal and webcals; absolute C:\x\a.ics and A.ICS; relative a.ics, a.ics.exe, http URL, '--qa-control', 9000-byte string give None.
 - accept: classify is tested; no other behaviour changes; no address is logged.
 - verify: cargo test -p zephium-desktop --lib --locked external_links
+- verified: 2026-12-29
 - commit: df735e6a0099b92a8aa5f84b21802252545528f1
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added

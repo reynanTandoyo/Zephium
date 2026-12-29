@@ -7,3 +7,6 @@ level1_max_files = 14
 # Haiku-class workers take it. A complex task is not forced down: it stays at
 # level 2, 3 or 4, kept with --final and its reason.
 target_difficulty = "1"
+
+# A cold compile of the desktop crate takes longer than the default 5 minutes.
+verify_timeout_seconds = 900

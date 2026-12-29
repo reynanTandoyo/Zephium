@@ -28,6 +28,7 @@ vi.mock("$domain/blocker", async (original) => ({
 vi.mock("$domain/extensions", () => ({
   extensions: {
     chromeStoreListingId: (url: string) => (url.includes("chromewebstore") ? "abc" : null),
+    edgeStoreSearchUrl: () => null,
   },
 }));
 vi.mock("$domain/webext", () => ({

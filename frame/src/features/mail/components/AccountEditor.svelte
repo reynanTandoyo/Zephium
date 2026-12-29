@@ -497,12 +497,13 @@
   }
 
   /* The open section shows its final size in the first frame; only its
-     contents fade in. The sections below move by its height alone. */
+     contents fade in. The sections below move by its height alone. Its sides
+     are the header row's, so both start at the same edge. */
   .body {
     position: relative;
     display: grid;
     gap: 20px;
-    padding: 16px;
+    padding: 16px 12px;
   }
 
   .body[hidden] {
@@ -654,12 +655,12 @@
      is above it, so nothing in the section moves while it is asked. */
   .confirm {
     position: absolute;
-    inset-inline: -16px;
+    inset-inline: -12px;
     inset-block-end: -16px;
     z-index: 2;
     display: grid;
     gap: 8px;
-    padding: 12px 16px 16px;
+    padding: 12px 12px 16px;
     border-block-start: 1px solid var(--color-border);
     border-end-start-radius: calc(var(--radius-card) - 1px);
     border-end-end-radius: calc(var(--radius-card) - 1px);

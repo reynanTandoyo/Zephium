@@ -20,9 +20,10 @@
   let actionRoot = $state<HTMLDivElement>();
   // Fork (T-978, T-1531): a visible extension already has its button in the
   // sidebar, so the menu lists only the hidden ones, each with a button to show
-  // it there again. No whitespace is left inside the group, so `.actions:empty`
-  // still hides it when no rows remain.
-  const isHidden = (installId: string) => webext.byInstall(installId)?.hidden ?? false;
+  // it there again. One the install catalog does not know yet has no sidebar
+  // button either, so it is listed until the catalog arrives. No whitespace is
+  // left inside the group, so `.actions:empty` still hides it when no rows remain.
+  const isHidden = (installId: string) => webext.byInstall(installId)?.hidden ?? true;
   let rows = $derived(actions.filter((action) => isHidden(action.runtime.install_id)));
 
   // The menu holding the rows closes when one is chosen, so a popup hangs
