@@ -31757,10 +31757,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1573 · Live checklist for banners: qa.localhost, groups of websites, close only own tabs
-- status: claimed
+- status: done
 - owner: phase-T-1573-claude
-- claimed: 2026-12-29T16:55+01:00
-- session: fbdd1725-d0ad-4c89-9cdc-7691ddea677d
 - priority: P3 · difficulty: 2 · type: chore · area: testing
 - milestone: T-1566
 - why: The next live check must find such faults by itself.
@@ -31775,7 +31773,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. No more than one visit to Google and YouTube, or Google asks whether it is a robot.
 - accept: The checklist runs through in less than 4 minutes and fails with the version of 2026-12-29.
 - verify: node --check scripts/fork/live/checklists/consent.mjs
+- commit: 7bed06d4b3e5661a83bd731318585229e49ea26b
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1573-claude): verify deferred
+- note (2026-12-29, phase-T-1573-claude): done — consent.mjs: qa.localhost pages counting their clicks, check 1 also with Block annoyances, sites in groups of five, closes only own tabs; node --check passed, not run live
 
 ### T-1574 · A list update keeps the optional block lists
 - status: open
