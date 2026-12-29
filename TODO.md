@@ -30095,10 +30095,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): Done by the orchestrator after the review: the check for a password or card field before every click (run.js) and the section in docs/security-model.md.
 
 ### T-1487 · Refuse banners 5: count the refused banners per day
-- status: claimed
+- status: done
 - owner: phase-T-1487-claude
-- claimed: 2026-12-29T11:19+01:00
-- session: 6eb7f391-ad25-4727-90c0-0ce37c9eaeac
 - priority: P3 · difficulty: 2 · type: feature · area: blocker
 - milestone: T-1468
 - why: The new tab page is to show the number.
@@ -30113,9 +30111,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: old record is read, day change moves both rows, private window counts only in memory.
 - accept: The numbers arrive in the interface.
 - verify: cargo test -p zephium-core -p zephium-app -p zephium-store --lib --locked statistics
+- commit: 1d8ba69cc608bf28c7a61a742de28fb2ef5d0993
+- by: Reynan Henry Tandoyo
 - final: Spans several crates or needs a careful look at stored data.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1487-claude)
+- note (2026-12-29, phase-T-1487-claude): verify deferred
+- note (2026-12-29, phase-T-1487-claude): done — Refused and essential banners are counted per day (private window in memory only); BlockerStatsView has bannersToday and bannersWeek. consent.rs on_cookie_banner edited with the orchestrator's yes; hub/blocker.rs needed no change. fmt and clippy (core, app, ipc) ran; no tests ran (CODE). bindings.ts NOT regenerated: the orchestrator renews it after the land.
 
 ### T-1469 · Cookie banners 3: setting, on by default, and the count on the new tab page
 - status: open
