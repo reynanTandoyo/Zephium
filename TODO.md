@@ -31274,8 +31274,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1554 · Shorter texts for the free copy line and the Mailboxes tab, and one for locked bookmarks
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1554-claude
+- claimed: 2026-12-29T09:48+01:00
+- session: 40e60d3d-26cf-4650-afad-1b77ec0a624c
 - priority: P2 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1482
 - why: Seen live on 2026-12-29: the free copy line keeps room for its longest text (63 to 66 px high), and the longer Mailboxes text pushes the tabs 20 px down.
