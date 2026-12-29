@@ -78,7 +78,7 @@
           >
         </div>
         <div class="actions">
-          {#if here}<span class="here">{m.profiles_this_window()}</span>
+          {#if here}{#if list.length > 1}<span class="here">{m.profiles_in_use()}</span>{/if}
           {:else}<Button
               size="compact"
               pending={switching === profile.id}
@@ -103,7 +103,7 @@
     </li>
   </ul>
   <p class="note deletion-status" role="status">{showDeletion ? m.profiles_delete_done() : ""}</p>
-  <p class="note">{m.profiles_list_note()}</p>
+  <p class="note">{m.profiles_about()}</p>
 </section>
 
 <ProfileSheet

@@ -9,7 +9,7 @@ import ProfilesPage from "../components/sections/ProfilesPage.svelte";
 const native = vi.hoisted(() => ({
   create: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
-const roster: ProfilesView = {
+let roster: ProfilesView = {
   current: "01J00000000000000000000001",
   private: false,
   profiles: [
@@ -53,4 +53,52 @@ test("New Profile from the sidebar creates and switches; from the list it only c
     expect.objectContaining({ style: "initials", photo: null }),
     false,
   );
+});
+
+test("One profile: no 'In use' and no 'This window', and the note says what a profile is for", async () => {
+  await page.viewport(1200, 800);
+  roster = {
+    current: "01J00000000000000000000001",
+    private: false,
+    profiles: [
+      {
+        id: "01J00000000000000000000001",
+        name: "Personal",
+        kind: "default",
+        avatar: { style: "initials", color: 1, symbol: 0, revision: 0, tint: null },
+      },
+    ],
+  };
+  const screen = await render(ProfilesPage);
+  await expect.element(screen.getByRole("button", { name: "Edit Personal" })).toBeVisible();
+  expect(page.getByText("In use", { exact: true }).elements()).toHaveLength(0);
+  expect(page.getByText("This window", { exact: true }).elements()).toHaveLength(0);
+  await expect.element(screen.getByText(/A profile keeps work and private apart/u)).toBeVisible();
+  await screen.unmount();
+});
+
+test("Two profiles: 'In use' marks the current one, exactly once", async () => {
+  await page.viewport(1200, 800);
+  roster = {
+    current: "01J00000000000000000000001",
+    private: false,
+    profiles: [
+      {
+        id: "01J00000000000000000000001",
+        name: "Personal",
+        kind: "default",
+        avatar: { style: "initials", color: 1, symbol: 0, revision: 0, tint: null },
+      },
+      {
+        id: "01J00000000000000000000002",
+        name: "Work",
+        kind: "named",
+        avatar: { style: "initials", color: 2, symbol: 0, revision: 0, tint: null },
+      },
+    ],
+  };
+  const screen = await render(ProfilesPage);
+  await expect.element(screen.getByRole("button", { name: "Edit Work" })).toBeVisible();
+  expect(page.getByText("In use", { exact: true }).elements()).toHaveLength(1);
+  await screen.unmount();
 });
