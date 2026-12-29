@@ -141,6 +141,26 @@ test("a refusal by macOS says what to turn on and offers the setting", async () 
   expect(opened).toEqual(["zen"]);
 });
 
+test("a failed bookmarks import with problem sealed shows the text", async () => {
+  const fake = importer();
+  browserImport.provide(fake.adapter);
+  const screen = await render(ImportBrowserData);
+  await screen.getByRole("button", { name: "Import" }).click();
+
+  fake.emit({
+    source: "zen",
+    profile: "p",
+    finished: true,
+    cancelled: false,
+    kinds: [{ kind: "bookmarks", state: "failed", done: 0, total: null, problem: "sealed" }],
+  });
+  await expect
+    .element(
+      screen.getByText("Zen locks its bookmarks. Export them there and choose the file here."),
+    )
+    .toBeVisible();
+});
+
 test("a source with nothing to bring says so instead of claiming it is already here", async () => {
   const fake = importer();
   browserImport.provide(fake.adapter);

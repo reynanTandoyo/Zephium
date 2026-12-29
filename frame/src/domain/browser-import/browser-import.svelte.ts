@@ -27,7 +27,7 @@ export type ImportSource = {
 type KindState = "queued" | "running" | "done" | "partial" | "failed" | "skipped";
 
 /** Why a kind failed, when there is something the person can do about it. */
-export type ImportProblem = "busy" | "permission" | "unreadable" | "missing" | "storage";
+export type ImportProblem = "busy" | "sealed" | "permission" | "unreadable" | "missing" | "storage";
 
 type KindProgress = {
   kind: ImportKind;

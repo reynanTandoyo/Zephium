@@ -131,11 +131,13 @@
       <span class="reading"
         >{failure.problem === "busy"
           ? m.onb_import_quit({ browser: jobBrowser })
-          : failure.problem === "permission"
-            ? m.onb_import_permission({ browser: jobBrowser })
-            : failure.problem === "storage"
-              ? m.onb_import_storage()
-              : m.onb_import_failed({ browser: jobBrowser })}</span
+          : failure.problem === "sealed"
+            ? m.onb_import_sealed({ browser: jobBrowser })
+            : failure.problem === "permission"
+              ? m.onb_import_permission({ browser: jobBrowser })
+              : failure.problem === "storage"
+                ? m.onb_import_storage()
+                : m.onb_import_failed({ browser: jobBrowser })}</span
       >
       {#if failure.problem === "permission"}
         <Button

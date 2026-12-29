@@ -79,6 +79,8 @@
     switch (problem) {
       case "busy":
         return m.onb_import_quit({ browser });
+      case "sealed":
+        return m.onb_import_sealed({ browser });
       case "permission":
         return m.onb_import_permission({ browser });
       case "storage":
