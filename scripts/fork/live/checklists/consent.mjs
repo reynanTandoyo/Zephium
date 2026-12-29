@@ -165,7 +165,7 @@ export const checks = [
       const profile = found?.current;
       if (!profile) return note("read it on the new tab page by hand");
       const seen = async () =>
-        (await inv(ui, "blocker_stats", { profile })).banners_today;
+        (await inv(ui, "blocker_stats", { profile })).bannersToday;
       const before = await seen();
       await local(ui, "page");
       const after = await seen();
