@@ -29710,8 +29710,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1539-claude): done — Outside mail/webcal/.ics launch items are queued (max 4), announced with zephium:outside-open and taken by outside_take. Only rustfmt run in CODE. bindings.ts NOT regenerated (export_typescript_bindings runs only in TEST): commit the regenerated file there.
 
 ### T-1540 · The interface takes outside items: compose window, calendar request or notice
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1540-claude
+- claimed: 2026-12-29T03:51+01:00
+- session: 84df7ccf-d460-4d1c-aa11-259fe3534478
 - priority: P2 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1463
 - why: Without this the default would open an empty tab.
@@ -30158,16 +30160,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-28, reynan-claude): added
 
 ### T-1473 · Official fixes 1: downloads
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
 - goal: The six fixes are in and downloads work as before, also with the booster.
 - why: A finished download must not fail because of a virus scanner or a backup program.
 - summary: Downloads survive a short lock by a virus scanner and folders of Google Drive or a backup program, no longer restart forever, keep names like .env, and warn for a file that is only called .exe.
 - accept: The six fixes are in and downloads work as before, also with the booster.
+- commit: 38ceaebb2
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1490, T-1491, T-1492, T-1493
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1490 · Downloads 1: names like .env stay, a file only called .exe warns
 - status: done
