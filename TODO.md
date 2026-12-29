@@ -30830,8 +30830,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1530-claude): done — Windows icon menu offers Hide from sidebar or Show in sidebar in place of Pin; sidebar row skips hidden extensions; hide shows a notice with Undo. Mac menu unchanged. Tests updated in ExtensionButtonMenu and PinnedExtensions component tests; verify check deferred to TEST.
 
 ### T-1531 · Extensions: the site menu lists the hidden ones
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1531-claude
+- claimed: 2026-12-29T02:20+01:00
+- session: 0e25a655-4bf4-4020-8aaa-3c79a1bc0185
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
