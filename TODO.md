@@ -29191,10 +29191,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1515-claude): done — Added the 10 new keys to en.json and the 12 other locale files, each next to its prefix group with translations. pnpm --dir frame run i18n compiled cleanly.
 
 ### T-1516 · Profiles page: say what a profile is for, and 'In use' only with several
-- status: claimed
+- status: done
 - owner: phase-T-1516-claude
-- claimed: 2026-12-29T01:39+01:00
-- session: 74eaddc4-9863-42bc-95e2-7b8119b79177
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1457
 - why: reynan, 2026-12-28: this looks like a useless setting, and what does 'This window' mean?
@@ -29209,7 +29207,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Do not touch the message files.
 - accept: One profile: no label. Two or more: 'In use' on the current one. The sentence is under the list.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesPage.component.test.ts src/features/settings/tests/ProfilesLook.component.test.ts
+- commit: 776672d49c0a1f745abdb4181cb32c6bd21d20e1
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1516-claude): verify deferred
+- note (2026-12-29, phase-T-1516-claude): done — Profiles page: 'In use' only when there are several profiles, and the note under the list now says what a profile is for (profiles_about). Two component tests added: one profile shows neither 'In use' nor 'This window' and shows the new sentence; two profiles show 'In use' exactly once. Checked by hand in CODE: prettier clean for both files (the test file got one line re-wrapped); eslint reports only the boundaries error on the unchanged i18n import, because the gitignored generated i18n folder is absent in this worktree. Vitest verify runs in TEST.
 
 ### T-1517 · Remove interface texts nobody uses any more
 - status: open
@@ -30656,8 +30658,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1513 · A profile gives back memory after it was opened
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1513-claude
+- claimed: 2026-12-29T01:52+01:00
+- session: 57342c70-cb3d-4ad0-8c02-6d62ae6c035e
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: Pages read while opening stay in memory.
