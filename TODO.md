@@ -30063,8 +30063,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1485-claude): done — Preferences: blocker.cookie_banners (refuse, hide, off; missing means refuse), cookie_list_switch maps it to blocker.list.cookies, ui.newtab-banners boolean, tests added
 
 ### T-1486 · Refuse banners 4: run it on every website, once per page
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1486-claude
+- claimed: 2026-12-29T10:23+01:00
+- session: 00e36cc6-4a7f-4e68-b0b7-501b9a6d5414
 - priority: P2 · difficulty: 4 · type: feature · area: blocker
 - milestone: T-1468
 - why: This is the feature itself.
