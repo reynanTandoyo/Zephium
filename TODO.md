@@ -30839,10 +30839,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1530-claude): done — Windows icon menu offers Hide from sidebar or Show in sidebar in place of Pin; sidebar row skips hidden extensions; hide shows a notice with Undo. Mac menu unchanged. Tests updated in ExtensionButtonMenu and PinnedExtensions component tests; verify check deferred to TEST.
 
 ### T-1531 · Extensions: the site menu lists the hidden ones
-- status: claimed
+- status: done
 - owner: phase-T-1531-claude
-- claimed: 2026-12-29T02:20+01:00
-- session: 0e25a655-4bf4-4020-8aaa-3c79a1bc0185
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
@@ -30858,7 +30856,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. ExtensionsSection tests: mock `hidden: native.hidden.includes(install)` and setHidden; rewrite the pin tests: only hidden ones have rows; with none hidden the group is empty; the eye button calls setHidden(id, false); a visible extension's key opens it from its sidebar button; a hidden one's key opens it anchored to the menu's button.
 - accept: The site menu lists exactly the hidden extensions; their menu and eye button show them again; keyboard shortcuts work for both.
 - verify: pnpm --dir frame exec vitest run --project component src/features/extensions/tests/ExtensionsSection.component.test.ts src/features/extensions/tests/ExtensionsFailureNotice.component.test.ts
+- commit: df66a4dfd70a17be470dc01dbf442ce8e3590207
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1531-claude): verify deferred
+- note (2026-12-29, phase-T-1531-claude): done — Site menu lists only the hidden extensions, each with an eye button that shows it in the sidebar again; the sidebar shortcut and anchor follow hidden instead of pinned. Tests rewritten for hidden rows and sidebar anchoring; verify check deferred to TEST.
 
 ### T-1532 · Manage extensions: a switch 'Show in sidebar' for each
 - status: done
