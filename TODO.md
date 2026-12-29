@@ -30237,10 +30237,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1496 · Pointing at a link shows where it leads; the browser engine is let go after cleaning up
-- status: claimed
+- status: done
 - owner: phase-T-1496-claude
-- claimed: 2026-12-29T01:05+01:00
-- session: 285c865e-d055-4831-ad7a-bb1ef9c441b6
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1474
 - why: The address of a link was not visible before a click.
@@ -30254,7 +30252,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. e72accf5e is one setting (status bar on): put it in by hand. It must stay off in Mail, Calendar, Work and private helper pages if those are made in the same place.
 - accept: The setting is on for normal pages; the tests of ad2dc0c1c pass.
 - verify: cargo test -p zephium-core --lib --locked webview2_runtime && cargo clippy -p zephium-engine --all-targets --locked -- -D warnings
+- commit: 84cb10c09fc4e823e44a201d58ffbf35da219f35
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1496-claude): verify deferred
+- note (2026-12-29, phase-T-1496-claude): done — Taken from upstream/next: e72accf5e put in by hand (status bar on for browsing tabs; Mail, Calendar, Work and other browser pages are not built in that block, so they keep the status bar off). ad2dc0c1c applied as committed, with its tests (a page waits up to 2 s for the last browser process to exit; a page joining a browser withdraws its expected private record). Commit ddeaab02a. Tests and clippy not run here (CODE phase); the verify check runs in TEST.
 
 ### T-1497 · A proxy that asks for a name and password shows the question
 - status: open
