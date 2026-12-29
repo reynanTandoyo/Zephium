@@ -86,6 +86,8 @@ pub(super) struct BlockerProfile {
     pending_mutation: Option<PendingBlockerMutation>,
     background_target: Option<BlockerConfig>,
     pending_catalog_revision: Option<u64>,
+    /// Optional lists changed since the applied policy was compiled (fork).
+    pending_rules_epoch: Option<u64>,
     compiling_catalog: Option<CatalogCompileAttempt>,
     applied_catalog_revision: Option<u64>,
     /// A locally constructed allow-all is being installed before the enabled
@@ -227,6 +229,7 @@ struct CatalogCompileAttempt {
     generation: ContentPolicyGeneration,
     installed: CatalogInstalledIdentity,
     source_material_epoch: u64,
+    optional_rules_epoch: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -501,6 +504,7 @@ impl BlockerCoordinator {
                     pending_mutation: None,
                     background_target: None,
                     pending_catalog_revision: None,
+                    pending_rules_epoch: None,
                     compiling_catalog: None,
                     applied_catalog_revision: None,
                     startup_provisional: false,
@@ -539,6 +543,7 @@ impl BlockerCoordinator {
                 pending_mutation: None,
                 background_target: None,
                 pending_catalog_revision: None,
+                pending_rules_epoch: None,
                 compiling_catalog: None,
                 applied_catalog_revision: None,
                 startup_provisional: false,
@@ -733,6 +738,7 @@ impl BlockerCoordinator {
                         generation,
                         installed,
                         source_material_epoch: self.catalog.source_material_epoch,
+                        optional_rules_epoch: self.catalog.optional_rules_epoch,
                     })
             });
             entry.state = BlockerProfileState::Compiling {
@@ -1002,6 +1008,7 @@ impl BlockerCoordinator {
             entry.pending_mutation = None;
             entry.background_target = None;
             entry.pending_catalog_revision = None;
+            entry.pending_rules_epoch = None;
             entry.compiling_catalog = None;
             entry.applied_catalog_revision = None;
             entry.state = BlockerProfileState::Retired;
@@ -1258,6 +1265,7 @@ impl Shell {
             .filter(|revision| Some(*revision) != current.installed_revision);
         let source_material_advanced =
             observed.source_material_epoch > current.source_material_epoch;
+        let optional_rules_changed = observed.optional_rules_epoch > current.optional_rules_epoch;
         self.blocker.catalog_authority = next_authority;
         self.blocker.catalog = observed;
         self.blocker.exhausted_catalog_activation_poll_revision = None;
@@ -1282,6 +1290,23 @@ impl Shell {
                 );
                 entry.background_target = Some(entry.desired_config);
                 drive.push(*profile);
+            }
+        }
+        if optional_rules_changed {
+            for (profile, entry) in &mut self.blocker.profiles {
+                if !entry.desired_config.enabled
+                    || matches!(
+                        entry.state,
+                        BlockerProfileState::Uninitialized | BlockerProfileState::Retired
+                    )
+                {
+                    continue;
+                }
+                entry.pending_rules_epoch = Some(observed.optional_rules_epoch);
+                entry.background_target = Some(entry.desired_config);
+                if !drive.contains(profile) {
+                    drive.push(*profile);
+                }
             }
         }
         if source_material_advanced {
@@ -2189,7 +2214,9 @@ impl Shell {
             BlockerProfileState::Ready { applied: _ }
                 if entry.applied_config == Some(target)
                     && entry.desired_config == target
-                    && (!target.enabled || entry.pending_catalog_revision.is_none()) =>
+                    && (!target.enabled
+                        || (entry.pending_catalog_revision.is_none()
+                            && entry.pending_rules_epoch.is_none())) =>
             {
                 if operation_target.is_some() {
                     let outcome = entry
@@ -2582,13 +2609,14 @@ impl Shell {
         if requested != desired {
             return;
         }
-        let attempted_catalog_revision = self
+        let attempt = self
             .blocker
             .profiles
             .get(&profile)
             .and_then(|entry| entry.compiling_catalog)
-            .filter(|attempt| attempt.generation == desired)
-            .map(|attempt| attempt.installed.revision);
+            .filter(|attempt| attempt.generation == desired);
+        let attempted_catalog_revision = attempt.map(|attempt| attempt.installed.revision);
+        let attempted_rules_epoch = attempt.map(|attempt| attempt.optional_rules_epoch);
         if let Some(entry) = self.blocker.profiles.get_mut(&profile) {
             entry.compiling_catalog = None;
         }
@@ -2619,9 +2647,13 @@ impl Shell {
                             }) {
                                 entry.pending_catalog_revision = None;
                             }
+                            if attempted_rules_epoch >= entry.pending_rules_epoch {
+                                entry.pending_rules_epoch = None;
+                            }
                         } else {
                             entry.applied_catalog_revision = None;
                             entry.pending_catalog_revision = None;
+                            entry.pending_rules_epoch = None;
                         }
                         entry.state = BlockerProfileState::Ready { applied: desired };
                     } else {
@@ -3069,7 +3101,9 @@ impl CatalogAuthority {
         if previous.enabled_policy_terminal && !observed.enabled_policy_terminal {
             return None;
         }
-        if observed.source_material_epoch < previous.source_material_epoch {
+        if observed.source_material_epoch < previous.source_material_epoch
+            || observed.optional_rules_epoch < previous.optional_rules_epoch
+        {
             return None;
         }
         let next_current = catalog_current_identity(observed).ok()?;

@@ -68,6 +68,7 @@ pub(super) fn test_catalog_snapshot() -> BlockerCatalogSnapshot {
         ),
         refresh_supported: true,
         source_material_epoch: 0,
+        optional_rules_epoch: 0,
         source_material_repair_pending: false,
         source_material_repair_retry_pending: false,
         activation_pending: false,

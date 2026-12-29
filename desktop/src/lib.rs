@@ -4575,6 +4575,36 @@ fn optional_list_on(key: &str, stored: impl Fn(&str) -> Option<String>) -> bool 
     stored(key).as_deref() == Some("true")
 }
 
+/// Choices for the block lists made since the start. The store writes a moment
+/// later, so a second quick change would still read the first one's old value.
+static BLOCKER_CHOICES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// Fork: whether a setting decides which block lists are in force.
+fn blocker_choice_key(key: &str) -> bool {
+    key.starts_with("blocker.list.") || key == "blocker.cookie_banners"
+}
+
+/// Fork: puts a changed choice of block lists in force at once (T-1568).
+fn apply_blocker_choice(key: String, value: String) {
+    let mut choices = BLOCKER_CHOICES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let made = choices.get_or_insert_default();
+    made.insert(key, value);
+    let selection = zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {
+        optional_list_on(pref_key, |name| {
+            made.get(name).cloned().or_else(|| app_setting(name))
+        })
+    });
+    // Still under the lock, so two changes reach the blocker in their order.
+    if let Some(blocker) = MANAGED_BLOCKER.get() {
+        let applied = blocker.apply_optional_lists(selection);
+        write_diagnostic(format_args!(
+            "blocker: list choice changed, handed over={applied}"
+        ));
+    }
+}
+
 /// The appearance the app shows, which is the person's choice when they made
 /// one. A window's own theme reports the system's, so a light app on a dark
 /// Mac would otherwise paint its window and tint its glass for dark.
@@ -6165,24 +6195,12 @@ fn setting_set(
                 .unwrap_or_else(|_| rejected_operation());
         }
         default_permissions::changed(&key, &value);
-        if key.starts_with("blocker.list.") || key == "blocker.cookie_banners" {
-            let changed_key = key.clone();
-            let changed_value = value.clone();
-            if let Some(blocker) = MANAGED_BLOCKER.get().cloned() {
-                let selection =
-                    zephium_blocker_service::OptionalListSelection::from_preferences(|pref_key| {
-                        optional_list_on(pref_key, |name| {
-                            if name == changed_key {
-                                Some(changed_value.clone())
-                            } else {
-                                app_setting(name)
-                            }
-                        })
-                    });
-                let _ = blocker.apply_optional_lists(selection);
-            }
+        let choice = blocker_choice_key(&key).then(|| (key.clone(), value.clone()));
+        let operation = dispatch_operation(&app, &shell, Command::SetAppSetting { key, value });
+        if let Some((key, value)) = choice.filter(|_| operation.accepted) {
+            apply_blocker_choice(key, value);
         }
-        return dispatch_operation(&app, &shell, Command::SetAppSetting { key, value });
+        return operation;
     }
     rejected_operation()
 }
@@ -6208,7 +6226,7 @@ pub(crate) fn apply_preference(app: &tauri::AppHandle, key: &str, value: &str) -
     let Some(shell) = app.try_state::<Handle>() else {
         return false;
     };
-    dispatch_operation(
+    let accepted = dispatch_operation(
         app,
         &shell,
         Command::SetAppSetting {
@@ -6216,7 +6234,12 @@ pub(crate) fn apply_preference(app: &tauri::AppHandle, key: &str, value: &str) -
             value: value.to_owned(),
         },
     )
-    .accepted
+    .accepted;
+    // Only the choice for cookie banners gets here; the lists are refused above.
+    if accepted && blocker_choice_key(key) {
+        apply_blocker_choice(key.to_owned(), value.to_owned());
+    }
+    accepted
 }
 
 #[tauri::command]

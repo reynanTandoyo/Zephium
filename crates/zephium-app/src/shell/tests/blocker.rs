@@ -474,6 +474,7 @@ fn catalog_revision(status_revision: u64, package_revision: u64) -> BlockerCatal
         ),
         refresh_supported: true,
         source_material_epoch: 0,
+        optional_rules_epoch: 0,
         source_material_repair_pending: false,
         source_material_repair_retry_pending: false,
         activation_pending: false,
@@ -1128,6 +1129,79 @@ fn catalog_replacements_coalesce_without_displacing_an_inflight_native_generatio
         status.source_installed_revision.as_deref(),
         Some("0000000000000003")
     );
+}
+
+#[test]
+fn changed_optional_lists_compile_again_behind_the_same_package() {
+    let (mut shell, _engine, compiler, _store, _operations) = controlled_shell_with_operation_log();
+    shell.handle(Command::Bootstrap);
+    let profile = shell.windows.focused().unwrap().profile;
+    let settle = |shell: &mut Shell, generation| {
+        shell.handle(Command::BlockerReady(profile));
+        shell.handle(Command::Engine(EngineEvent::ContentRulesSettled {
+            profile,
+            requested: generation,
+            settlement: ContentRuleSettlement::Applied { generation },
+        }));
+    };
+    let initial = initial_installation(&shell, profile);
+    settle(&mut shell, initial);
+
+    // A profile without protection has no lists to renew.
+    let mut lists = catalog_revision(2, 1);
+    lists.optional_rules_epoch = 1;
+    compiler.set_catalog(lists);
+    shell.handle(Command::BlockerCatalogChanged);
+    assert!(compiler.requests.lock().unwrap().is_empty());
+
+    shell.handle(blocker_operation("enable", true));
+    let enabled = compiler.complete_next(enabled_rules());
+    settle(&mut shell, enabled);
+    assert!(compiler.requests.lock().unwrap().is_empty());
+
+    lists.revision = 3;
+    lists.optional_rules_epoch = 2;
+    compiler.set_catalog(lists);
+    shell.handle(Command::BlockerCatalogChanged);
+    assert_eq!(compiler.requests.lock().unwrap().len(), 1);
+    // The applied policy stays until the new one is installed.
+    assert!(matches!(
+        shell.blocker.profiles[&profile].state,
+        BlockerProfileState::Compiling { retained: Some(retained), .. } if retained == enabled
+    ));
+
+    // A change during the compile runs once more after it, not beside it.
+    lists.revision = 4;
+    lists.optional_rules_epoch = 3;
+    compiler.set_catalog(lists);
+    shell.handle(Command::BlockerCatalogChanged);
+    assert_eq!(compiler.requests.lock().unwrap().len(), 1);
+    let first = compiler.complete_next(enabled_rules());
+    settle(&mut shell, first);
+    assert_eq!(compiler.requests.lock().unwrap().len(), 1);
+    let last = compiler.complete_next(enabled_rules());
+    settle(&mut shell, last);
+    assert!(compiler.requests.lock().unwrap().is_empty());
+    let status = shell.focused_blocker_status_view();
+    assert_eq!(status.protection, BlockerProtection::Active);
+    assert_eq!(
+        status.source_installed_revision.as_deref(),
+        Some("0000000000000001")
+    );
+}
+
+#[test]
+fn an_optional_list_count_that_goes_back_is_refused() {
+    let mut initial = catalog_revision(1, 1);
+    initial.optional_rules_epoch = 2;
+    let (mut shell, compiler) = shell_with_initial_catalog(initial);
+    shell.handle(Command::Bootstrap);
+    let mut older = catalog_revision(2, 1);
+    older.optional_rules_epoch = 1;
+    compiler.set_catalog(older);
+    shell.handle(Command::Tick);
+    let status = shell.focused_blocker_status_view();
+    assert_eq!(status.source_failure, Some(BlockerSourceFailure::Rollback));
 }
 
 #[test]

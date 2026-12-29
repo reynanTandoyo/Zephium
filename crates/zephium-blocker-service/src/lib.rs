@@ -124,12 +124,80 @@ pub struct ManagedBlocker {
     /// Runtime HTTPS cache for user-selected optional lists (never bundled).
     #[cfg(feature = "official-https")]
     optional_cache: Option<OptionalListCache>,
-    /// Switched-on optional lists that are not part of the policy.
+    /// The chosen optional lists. Taken after the state lock, never before it.
     #[cfg(feature = "official-https")]
-    unused_optional: Mutex<Vec<&'static str>>,
+    optional: Mutex<OptionalLists>,
+    /// Tells the shell to look at the catalog again.
+    #[cfg(feature = "official-https")]
+    change_waker: Arc<Mutex<Option<ChangeWaker>>>,
     /// Fork: why the list updates did not start, in the store's closed words.
     #[cfg(feature = "official-https")]
     updater_failure: std::sync::OnceLock<String>,
+}
+
+#[cfg(feature = "official-https")]
+type ChangeWaker = Arc<dyn Fn() + Send + Sync>;
+
+/// The person's choice of optional lists and what the compiler has of it.
+#[cfg(feature = "official-https")]
+#[derive(Default)]
+struct OptionalLists {
+    selection: OptionalListSelection,
+    /// Counts new choices and newly downloaded lists.
+    wanted: u64,
+    /// The `wanted` the compiler's catalog was built from.
+    applied: u64,
+    /// A replacement is queued at the compiler.
+    replacing: Arc<AtomicBool>,
+    /// A replacement took effect and the profiles have not been told yet.
+    replaced: Arc<AtomicBool>,
+    /// Switched-on optional lists that are not part of the policy.
+    unused: Vec<&'static str>,
+    candidate: Option<OptionalCandidate>,
+    /// Manifest of a list update refused while the optional lists were in it.
+    refused_with: Option<[u8; 32]>,
+}
+
+/// A list update being built, with the choice that went into it.
+#[cfg(feature = "official-https")]
+struct OptionalCandidate {
+    manifest: [u8; 32],
+    base: PolicyCatalog,
+    wanted: u64,
+    unused: Vec<&'static str>,
+    combined: bool,
+}
+
+/// `base` with the chosen lists that fit, and the settings keys of those that
+/// are missing or left out.
+#[cfg(feature = "official-https")]
+fn with_optional_lists(
+    cache: &OptionalListCache,
+    selection: OptionalListSelection,
+    base: &StaticPolicyCatalog,
+) -> (StaticPolicyCatalog, Vec<&'static str>) {
+    let started = Instant::now();
+    let extra = cache.load_cached_sources(selection);
+    let loaded: Vec<_> = extra.iter().map(|source| source.id().to_owned()).collect();
+    let zephium_blocker::OptionalFit { catalog, left_out } =
+        zephium_blocker::fit_optional_sources(base, extra);
+    let enabled = selection.enabled_filters();
+    let unused = enabled
+        .iter()
+        .filter(|filter| {
+            let id = filter.id();
+            !loaded.iter().any(|known| known == id) || left_out.iter().any(|known| known == id)
+        })
+        .map(|filter| filter.preference_key())
+        .collect();
+    note(format_args!(
+        "blocker: optional lists enabled={} missing={} left_out={} ms={}",
+        enabled.len(),
+        enabled.len().saturating_sub(loaded.len()),
+        left_out.len(),
+        started.elapsed().as_millis()
+    ));
+    (catalog, unused)
 }
 
 const STARTUP_CANDIDATE_YIELD: Duration = Duration::from_secs(10);
@@ -181,6 +249,7 @@ struct ServiceState {
     enabled_policy_terminal: bool,
     repaired_candidate: Option<CatalogIdentity>,
     source_material_epoch: u64,
+    optional_rules_epoch: u64,
     source_material_repair: Option<SourceMaterialRepair>,
     automatic_source_material_repair: Option<CatalogIdentity>,
     native_retry: Option<(CatalogIdentity, u8, Instant)>,
@@ -320,6 +389,7 @@ impl ManagedBlocker {
                 enabled_policy_terminal: false,
                 repaired_candidate: None,
                 source_material_epoch: 0,
+                optional_rules_epoch: 0,
                 source_material_repair: None,
                 automatic_source_material_repair: None,
                 native_retry: None,
@@ -339,7 +409,9 @@ impl ManagedBlocker {
             #[cfg(feature = "official-https")]
             optional_cache: None,
             #[cfg(feature = "official-https")]
-            unused_optional: Mutex::new(Vec::new()),
+            optional: Mutex::new(OptionalLists::default()),
+            #[cfg(feature = "official-https")]
+            change_waker: Arc::default(),
             #[cfg(feature = "official-https")]
             updater_failure: std::sync::OnceLock::new(),
         }))
@@ -374,6 +446,7 @@ impl ManagedBlocker {
             enabled_policy_terminal: false,
             repaired_candidate: None,
             source_material_epoch: 0,
+            optional_rules_epoch: 0,
             source_material_repair: None,
             automatic_source_material_repair: None,
             native_retry: None,
@@ -400,7 +473,9 @@ impl ManagedBlocker {
             #[cfg(feature = "official-https")]
             optional_cache: None,
             #[cfg(feature = "official-https")]
-            unused_optional: Mutex::new(Vec::new()),
+            optional: Mutex::new(OptionalLists::default()),
+            #[cfg(feature = "official-https")]
+            change_waker: Arc::default(),
             #[cfg(feature = "official-https")]
             updater_failure: std::sync::OnceLock::new(),
         }))
@@ -469,6 +544,7 @@ impl ManagedBlocker {
             enabled_policy_terminal: false,
             repaired_candidate: None,
             source_material_epoch: 0,
+            optional_rules_epoch: 0,
             source_material_repair: None,
             automatic_source_material_repair: None,
             native_retry: None,
@@ -507,14 +583,21 @@ impl ManagedBlocker {
             base_catalog: Mutex::new(base_catalog),
             optional_cache: Some(optional_cache),
             #[cfg(feature = "official-https")]
-            unused_optional: Mutex::new(Vec::new()),
+            optional: Mutex::new(OptionalLists::default()),
+            #[cfg(feature = "official-https")]
+            change_waker: Arc::default(),
             updater_failure: std::sync::OnceLock::new(),
         }))
     }
 
-    /// Applies the user's optional-list selection on top of the active base
-    /// catalog in the single built-in blocker engine, and spawns a bounded
-    /// background HTTPS refresh if any enabled optional list is missing/stale.
+    /// Remembers the user's optional-list selection, puts it on top of the
+    /// installed base catalog, and spawns a bounded background HTTPS refresh
+    /// if any enabled optional list is missing/stale.
+    ///
+    /// Profiles learn of the new rules through `optional_rules_epoch` and keep
+    /// their applied policy until the new one is installed. A choice that
+    /// cannot be handed over right now is tried again by later maintenance.
+    /// Returns whether the compiler already has the current choice.
     #[cfg(feature = "official-https")]
     pub fn apply_optional_lists(self: &Arc<Self>, selection: OptionalListSelection) -> bool {
         if self.sealed.load(Ordering::Acquire) {
@@ -523,15 +606,25 @@ impl ManagedBlocker {
         let Some(cache) = self.optional_cache.clone() else {
             return false;
         };
-        let applied = self.replace_with_optional_sources(&cache, selection);
+        {
+            let mut optional = self.lock_optional();
+            if optional.selection != selection {
+                optional.selection = selection;
+                optional.wanted += 1;
+            }
+        }
+        let applied = self.install_optional_lists();
         if !selection.is_empty() {
             let service = Arc::clone(self);
             let _ = thread::Builder::new()
                 .name("zephium-blocker-optional".into())
                 .spawn(move || {
                     let report = cache.refresh_enabled_blocking(selection, false);
-                    if report.updated > 0 && !service.sealed.load(Ordering::Acquire) {
-                        let _ = service.replace_with_optional_sources(&cache, selection);
+                    // The choice may have changed meanwhile; what is installed
+                    // is always the latest one.
+                    if report.updated > 0 {
+                        service.lock_optional().wanted += 1;
+                        let _ = service.install_optional_lists();
                     }
                 });
         }
@@ -543,21 +636,53 @@ impl ManagedBlocker {
     /// were too large (fork, T-1235).
     #[cfg(feature = "official-https")]
     pub fn unused_optional_lists(&self) -> Vec<&'static str> {
-        self.unused_optional
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.lock_optional().unused.clone()
     }
 
     #[cfg(feature = "official-https")]
-    fn replace_with_optional_sources(
-        &self,
-        cache: &OptionalListCache,
-        selection: OptionalListSelection,
-    ) -> bool {
-        let started = Instant::now();
-        let extra = cache.load_cached_sources(selection);
-        let loaded: Vec<_> = extra.iter().map(|source| source.id().to_owned()).collect();
+    fn lock_optional(&self) -> MutexGuard<'_, OptionalLists> {
+        self.optional
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[cfg(feature = "official-https")]
+    fn install_optional_lists(&self) -> bool {
+        let _serial = self
+            .maintenance_serial
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.install_optional_lists_locked()
+    }
+
+    /// Hands the current choice to the compiler unless it has it already. The
+    /// caller holds the maintenance serial.
+    #[cfg(feature = "official-https")]
+    fn install_optional_lists_locked(&self) -> bool {
+        if self.sealed.load(Ordering::Acquire) {
+            return false;
+        }
+        let Some(cache) = self.optional_cache.as_ref() else {
+            return false;
+        };
+        {
+            // Replacing the catalog drops a prepared list update, whose
+            // activation would then fail for good: the update goes first.
+            let state = self.lock_state();
+            if state.transition.is_some() && state.terminal_failure.is_none() {
+                return false;
+            }
+        }
+        let (selection, wanted) = {
+            let optional = self.lock_optional();
+            if optional.applied == optional.wanted {
+                return true;
+            }
+            if optional.replacing.load(Ordering::Acquire) {
+                return false;
+            }
+            (optional.selection, optional.wanted)
+        };
         let base = self
             .base_catalog
             .lock()
@@ -566,32 +691,130 @@ impl ManagedBlocker {
         let Ok(static_base) = base.load_static() else {
             return false;
         };
-        let zephium_blocker::OptionalFit { catalog, left_out } =
-            zephium_blocker::fit_optional_sources(&static_base, extra);
-        let enabled = selection.enabled_filters();
-        let unused: Vec<_> = enabled
-            .iter()
-            .filter(|filter| {
-                let id = filter.id();
-                !loaded.iter().any(|known| known == id) || left_out.iter().any(|known| known == id)
+        let (catalog, unused) = with_optional_lists(cache, selection, &static_base);
+        let mut optional = self.lock_optional();
+        let replacing = Arc::clone(&optional.replacing);
+        let replaced = Arc::clone(&optional.replaced);
+        let waker = Arc::clone(&self.change_waker);
+        replacing.store(true, Ordering::Release);
+        let dispatch = self.compiler.replace_catalog(
+            catalog,
+            Box::new(move || {
+                replaced.store(true, Ordering::Release);
+                replacing.store(false, Ordering::Release);
+                let wake = waker
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .clone();
+                if let Some(wake) = wake {
+                    wake();
+                }
+            }),
+        );
+        if dispatch != CatalogReplacementDispatch::Scheduled {
+            optional.replacing.store(false, Ordering::Release);
+            note(format_args!("blocker: optional lists wait: {dispatch:?}"));
+            return false;
+        }
+        optional.applied = wanted;
+        optional.unused = unused;
+        true
+    }
+
+    /// The catalog to build for a list update: its own lists with the chosen
+    /// optional ones, so the rules are built once (fork, T-1574).
+    #[cfg(feature = "official-https")]
+    fn catalog_for_candidate(&self, candidate: &ActivatedCatalog) -> PolicyCatalog {
+        let manifest = candidate.identity.manifest_sha256;
+        let (selection, wanted, refused) = {
+            let optional = self.lock_optional();
+            (
+                optional.selection,
+                optional.wanted,
+                optional.refused_with == Some(manifest),
+            )
+        };
+        let mut catalog = candidate.catalog.clone();
+        let mut unused = Vec::new();
+        let mut combined = false;
+        if refused {
+            unused = selection
+                .enabled_filters()
+                .iter()
+                .map(|filter| filter.preference_key())
+                .collect();
+        } else if let Some(cache) = self
+            .optional_cache
+            .as_ref()
+            .filter(|_| !selection.is_empty())
+        {
+            // Unreadable sources go to the compiler as they are: its failure
+            // starts the repair of the update.
+            if let Ok(base) = candidate.catalog.load_static() {
+                let (with_lists, left) = with_optional_lists(cache, selection, &base);
+                catalog = PolicyCatalog::eager(with_lists);
+                unused = left;
+                combined = true;
+            }
+        }
+        self.lock_optional().candidate = Some(OptionalCandidate {
+            manifest,
+            base: candidate.catalog.clone(),
+            wanted,
+            unused,
+            combined,
+        });
+        catalog
+    }
+
+    /// A list update refused together with the optional lists is tried once
+    /// more on its own, so they never cost it its place. True when the
+    /// completion is dealt with.
+    #[cfg(feature = "official-https")]
+    fn retry_candidate_alone(&self, completion: &CatalogTransitionCompletion) -> bool {
+        let CatalogTransitionCompletion::Prepared(
+            identity,
+            CatalogPreparationOutcome::Failed(
+                BlockerCompileFailure::InvalidSource | BlockerCompileFailure::ResourceLimit,
+            ),
+        ) = completion
+        else {
+            return false;
+        };
+        let mut state = self.lock_state();
+        let mut optional = self.lock_optional();
+        if !matches!(&state.transition, Some(CatalogTransition::Preparing(expected)) if expected == identity)
+            || !optional.candidate.as_ref().is_some_and(|candidate| {
+                candidate.combined && candidate.manifest == identity.manifest_sha256
             })
-            .map(|filter| filter.preference_key())
-            .collect();
+        {
+            return false;
+        }
+        optional.refused_with = Some(identity.manifest_sha256);
+        state.transition = None;
         note(format_args!(
-            "blocker: optional lists enabled={} missing={} left_out={} ms={}",
-            enabled.len(),
-            enabled.len().saturating_sub(loaded.len()),
-            left_out.len(),
-            started.elapsed().as_millis()
+            "blocker: list update refused with the optional lists, trying it alone"
         ));
+        true
+    }
+
+    /// The activated list update is the base from now on, and its rules carry
+    /// the choice it was built with. A later choice is still to be installed.
+    #[cfg(feature = "official-https")]
+    fn adopt_activated_base(&self, manifest: [u8; 32]) {
+        let mut optional = self.lock_optional();
+        let Some(candidate) = optional
+            .candidate
+            .take_if(|candidate| candidate.manifest == manifest)
+        else {
+            return;
+        };
         *self
-            .unused_optional
+            .base_catalog
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = unused;
-        matches!(
-            self.compiler.replace_catalog(catalog, Box::new(|| {})),
-            CatalogReplacementDispatch::Scheduled
-        )
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = candidate.base;
+        optional.applied = candidate.wanted;
+        optional.unused = candidate.unused;
     }
 
     /// Starts the authenticated updater, recovers its durable current package,
@@ -636,6 +859,7 @@ impl ManagedBlocker {
             enabled_policy_terminal: false,
             repaired_candidate: None,
             source_material_epoch: 0,
+            optional_rules_epoch: 0,
             source_material_repair: None,
             automatic_source_material_repair: None,
             native_retry: None,
@@ -666,7 +890,9 @@ impl ManagedBlocker {
             #[cfg(feature = "official-https")]
             optional_cache: None,
             #[cfg(feature = "official-https")]
-            unused_optional: Mutex::new(Vec::new()),
+            optional: Mutex::new(OptionalLists::default()),
+            #[cfg(feature = "official-https")]
+            change_waker: Arc::default(),
             #[cfg(feature = "official-https")]
             updater_failure: std::sync::OnceLock::new(),
         }))
@@ -712,6 +938,13 @@ impl ManagedBlocker {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .take();
+        #[cfg(feature = "official-https")]
+        let completion = completion.filter(|completion| !self.retry_candidate_alone(completion));
+        #[cfg(feature = "official-https")]
+        let activated = match &completion {
+            Some(CatalogTransitionCompletion::Activated(identity, true)) => Some(identity.clone()),
+            _ => None,
+        };
         let source_failure = self.source_material_signal.take();
         {
             let mut state = self.lock_state();
@@ -725,7 +958,20 @@ impl ManagedBlocker {
                 state.admit_source_material_failure(identity);
             }
             state.expire_retry_candidate(now_unix());
+            #[cfg(feature = "official-https")]
+            {
+                if let Some(identity) =
+                    activated.filter(|identity| state.installed.as_ref() == Some(identity))
+                {
+                    self.adopt_activated_base(identity.manifest_sha256);
+                }
+                if self.lock_optional().replaced.swap(false, Ordering::AcqRel) {
+                    state.optional_rules_epoch += 1;
+                }
+            }
         }
+        #[cfg(feature = "official-https")]
+        let _ = self.install_optional_lists_locked();
 
         self.drive_catalog_transition();
 
@@ -859,6 +1105,11 @@ impl ManagedBlocker {
         };
         match action {
             Action::Prepare(candidate) => {
+                // The compiler takes one change at a time; its end wakes us.
+                #[cfg(feature = "official-https")]
+                if self.lock_optional().replacing.load(Ordering::Acquire) {
+                    return;
+                }
                 let identity = candidate.identity.clone();
                 let callback_identity = identity.clone();
                 let marker = self.compile_marker.clone();
@@ -874,11 +1125,15 @@ impl ManagedBlocker {
                         return;
                     }
                 }
+                #[cfg(feature = "official-https")]
+                let catalog = self.catalog_for_candidate(&candidate);
+                #[cfg(not(feature = "official-https"))]
+                let catalog = candidate.catalog;
                 let completion = Arc::clone(&self.transition_completion);
                 let native_validation = self.native_validation.clone();
                 let dispatch = self.compiler.prepare_catalog_rules(
                     identity.manifest_sha256,
-                    candidate.catalog,
+                    catalog,
                     Box::new(move |outcome| {
                         // The marker stays through WebKit's check: a list
                         // that crashes it is refused at launch too.
@@ -1800,6 +2055,7 @@ impl ServiceState {
             Some(CatalogTransition::RepairRetryPending(_, _))
         );
         next.source_material_epoch = self.source_material_epoch;
+        next.optional_rules_epoch = self.optional_rules_epoch;
         next.source_material_repair_pending = matches!(
             self.source_material_repair,
             Some(SourceMaterialRepair::Requested(_) | SourceMaterialRepair::InFlight { .. })
@@ -1902,6 +2158,7 @@ impl ServiceState {
             installed_provenance: Some(BlockerCatalogProvenance::ReleaseBundle),
             refresh_supported: false,
             source_material_epoch: self.source_material_epoch,
+            optional_rules_epoch: self.optional_rules_epoch,
             source_material_repair_pending: false,
             source_material_repair_retry_pending: false,
             activation_pending: false,
@@ -1973,6 +2230,13 @@ impl BlockerCatalog for ManagedBlocker {
     }
 
     fn set_change_waker(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        #[cfg(feature = "official-https")]
+        {
+            *self
+                .change_waker
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Arc::clone(&wake));
+        }
         if let Some(updater) = self
             .updater
             .lock()
@@ -2345,6 +2609,7 @@ fn snapshot_from_update_at(
         installed_provenance: installed.map(|_| BlockerCatalogProvenance::TufRepository),
         refresh_supported: true,
         source_material_epoch: 0,
+        optional_rules_epoch: 0,
         source_material_repair_pending: false,
         source_material_repair_retry_pending: false,
         activation_pending,
@@ -2567,6 +2832,268 @@ mod tests {
         assert!(!service.pages_allow_candidate([3; 32], Instant::now()));
         drop(loading);
         completion.finish(ContentRuleValidationOutcome::Valid);
+    }
+
+    const NEVER_EXPIRES: u64 = 4_000_000_000;
+
+    fn list_catalog(hash: u8, text: &str) -> PolicyCatalog {
+        use zephium_blocker::{PolicySource, SourceFormat, SourceId};
+        PolicyCatalog::authenticated(
+            [hash; 32],
+            StaticPolicyCatalog::new(vec![PolicySource::new(
+                SourceId::new("test").unwrap(),
+                SourceFormat::Standard,
+                Arc::from(text),
+            )])
+            .unwrap(),
+        )
+    }
+
+    fn two_lists() -> OptionalListSelection {
+        OptionalListSelection {
+            annoyances: true,
+            social: true,
+            ..OptionalListSelection::default()
+        }
+    }
+
+    /// A service with both lists of [`two_lists`] downloaded and fresh, so no
+    /// test reaches the network.
+    fn optional_service() -> (tempfile::TempDir, Arc<ManagedBlocker>) {
+        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let mut current = identity(1, 1);
+        current.expires_unix = NEVER_EXPIRES;
+        let mut service = ManagedBlocker::with_release_seed(
+            ReleaseCatalogSeed {
+                identity: current,
+                catalog: list_catalog(1, "||old.example.invalid^\n"),
+            },
+            CompiledArtifactCacheConfig::new(root.path().join("compiled")).unwrap(),
+        )
+        .unwrap();
+        let cache = OptionalListCache::new(root.path());
+        for filter in two_lists().enabled_filters() {
+            let rule = format!("||{}.example.invalid^\n", filter.preference_key());
+            cache
+                .store_bytes(filter, rule.as_bytes(), &Default::default(), now_unix())
+                .unwrap();
+        }
+        let inner = Arc::get_mut(&mut service).unwrap();
+        inner.optional_cache = Some(cache);
+        inner.page_activity = Arc::new(PageActivity::new());
+        (root, service)
+    }
+
+    fn drive_until(service: &ManagedBlocker, done: impl Fn(&ManagedBlocker) -> bool) {
+        let deadline = Instant::now() + CANDIDATE_COMPILED;
+        while !done(service) {
+            assert!(Instant::now() < deadline, "the service never got there");
+            service.maintain();
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn epoch(service: &ManagedBlocker) -> u64 {
+        service.maintain().optional_rules_epoch
+    }
+
+    fn compiled_digest(service: &ManagedBlocker) -> zephium_core::blocker::ContentRuleDigest {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let deadline = Instant::now() + CANDIDATE_COMPILED;
+        let profile = ProfileId::generate();
+        // The profile is free again only after its last callback returned.
+        while service.compile(
+            profile,
+            ContentPolicyGeneration::new(1).unwrap(),
+            BlockerConfig { enabled: true },
+            Box::new({
+                let tx = tx.clone();
+                move |outcome| tx.send(outcome).unwrap()
+            }),
+        ) != BlockerDispatch::Scheduled
+        {
+            assert!(Instant::now() < deadline, "the compile was never taken");
+            thread::sleep(Duration::from_millis(5));
+        }
+        match rx.recv_timeout(CANDIDATE_COMPILED).unwrap() {
+            BlockerCompileOutcome::Compiled(rules) => rules.digest(),
+            BlockerCompileOutcome::Failed(failure) => panic!("{failure:?}"),
+        }
+    }
+
+    /// Admits an update and brings it to the step before activation; the
+    /// durable commit needs an updater, which these tests do not have.
+    fn prepare_update(service: &ManagedBlocker) -> CatalogIdentity {
+        let mut update = identity(2, 2);
+        update.expires_unix = NEVER_EXPIRES;
+        service.lock_state().admit_activation(
+            ActivatedCatalog {
+                identity: update.clone(),
+                catalog: list_catalog(2, "||new.example.invalid^\n"),
+            },
+            now_unix(),
+        );
+        service.drive_locked(false);
+        let deadline = Instant::now() + CANDIDATE_COMPILED;
+        let completion = loop {
+            assert!(Instant::now() < deadline, "the update was never prepared");
+            if let Some(completion) = service.transition_completion.lock().unwrap().take() {
+                break completion;
+            }
+            thread::sleep(Duration::from_millis(5));
+        };
+        let mut state = service.lock_state();
+        state.apply_transition_completion(completion);
+        assert!(matches!(
+            state.transition,
+            Some(CatalogTransition::ReadyToCommit(_))
+        ));
+        state.transition = Some(CatalogTransition::Committing(update.clone()));
+        update
+    }
+
+    fn activate_update(service: &ManagedBlocker, update: &CatalogIdentity) {
+        service.lock_state().transition = Some(CatalogTransition::ReadyToActivate(update.clone()));
+        drive_until(service, |service| {
+            service.lock_state().installed.as_ref() == Some(update)
+        });
+        assert!(service.lock_state().terminal_failure.is_none());
+    }
+
+    #[test]
+    fn a_changed_choice_builds_new_rules_once() {
+        let (_root, service) = optional_service();
+        let woken = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&woken);
+        service.set_change_waker(Arc::new(move || flag.store(true, Ordering::Release)));
+        let before = compiled_digest(&service);
+        assert!(service.apply_optional_lists(two_lists()));
+        drive_until(&service, |service| epoch(service) == 1);
+        assert!(woken.load(Ordering::Acquire));
+        assert_ne!(compiled_digest(&service), before);
+        assert!(service.unused_optional_lists().is_empty());
+
+        // The same choice again changes nothing.
+        assert!(service.apply_optional_lists(two_lists()));
+        assert_eq!(service.lock_optional().wanted, 1);
+        assert_eq!(epoch(&service), 1);
+
+        service.apply_optional_lists(OptionalListSelection::default());
+        drive_until(&service, |service| epoch(service) == 2);
+        assert_eq!(compiled_digest(&service), before);
+    }
+
+    #[test]
+    fn quick_changes_end_with_the_last_choice_after_a_refused_replacement() {
+        let (_root, service) = optional_service();
+        let before = compiled_digest(&service);
+        let (held_tx, held) = std::sync::mpsc::channel();
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        // The worker stays in this callback, and the preparation queued behind
+        // it takes the one slot for catalog changes.
+        assert_eq!(
+            service.compiler.replace_catalog(
+                StaticPolicyCatalog::empty(),
+                Box::new(move || {
+                    held_tx.send(()).unwrap();
+                    wait.recv().unwrap();
+                }),
+            ),
+            CatalogReplacementDispatch::Scheduled
+        );
+        held.recv_timeout(CANDIDATE_COMPILED).unwrap();
+        assert_eq!(
+            service.compiler.prepare_catalog(
+                [9; 32],
+                PolicyCatalog::eager(StaticPolicyCatalog::empty()),
+                Box::new(|_| {}),
+            ),
+            CatalogReplacementDispatch::Scheduled
+        );
+        let mut one_list = two_lists();
+        one_list.social = false;
+        assert!(!service.apply_optional_lists(two_lists()));
+        assert!(!service.apply_optional_lists(one_list));
+        assert_eq!(epoch(&service), 0);
+        release.send(()).unwrap();
+
+        drive_until(&service, |service| epoch(service) == 1);
+        let last = compiled_digest(&service);
+        assert_ne!(last, before);
+        assert_eq!(service.lock_optional().selection, one_list);
+        // Both changes became one replacement.
+        assert_eq!(epoch(&service), 1);
+
+        service.apply_optional_lists(two_lists());
+        drive_until(&service, |service| epoch(service) == 2);
+        assert_ne!(compiled_digest(&service), last);
+    }
+
+    #[test]
+    fn an_update_keeps_the_chosen_lists_and_builds_once() {
+        let (_root, service) = optional_service();
+        service.apply_optional_lists(two_lists());
+        drive_until(&service, |service| epoch(service) == 1);
+        let update = prepare_update(&service);
+        activate_update(&service, &update);
+        let updated = compiled_digest(&service);
+        // Nothing was replaced after the activation: it carried the lists.
+        assert_eq!(epoch(&service), 1);
+        assert!(service.unused_optional_lists().is_empty());
+
+        // The update is the base now, so it stays when the lists go.
+        service.apply_optional_lists(OptionalListSelection::default());
+        drive_until(&service, |service| epoch(service) == 2);
+        let (_plain_root, plain) = optional_service();
+        let update = prepare_update(&plain);
+        activate_update(&plain, &update);
+        assert_eq!(epoch(&plain), 0);
+        let alone = compiled_digest(&plain);
+        assert_eq!(compiled_digest(&service), alone);
+        assert_ne!(updated, alone);
+    }
+
+    #[test]
+    fn a_choice_made_during_an_update_wins_and_leaves_the_update_whole() {
+        let (_root, service) = optional_service();
+        service.apply_optional_lists(two_lists());
+        drive_until(&service, |service| epoch(service) == 1);
+        let update = prepare_update(&service);
+        assert!(!service.apply_optional_lists(OptionalListSelection::default()));
+        assert_eq!(epoch(&service), 1);
+        activate_update(&service, &update);
+        drive_until(&service, |service| epoch(service) == 2);
+
+        let (_plain_root, plain) = optional_service();
+        let update = prepare_update(&plain);
+        activate_update(&plain, &update);
+        assert_eq!(compiled_digest(&service), compiled_digest(&plain));
+    }
+
+    #[test]
+    fn an_update_refused_with_the_optional_lists_is_tried_alone() {
+        let (_root, service) = optional_service();
+        service.apply_optional_lists(two_lists());
+        drive_until(&service, |service| epoch(service) == 1);
+        let mut update = identity(2, 2);
+        update.expires_unix = NEVER_EXPIRES;
+        let candidate = ActivatedCatalog {
+            identity: update.clone(),
+            catalog: list_catalog(2, "||new.example.invalid^\n"),
+        };
+        let _ = service.catalog_for_candidate(&candidate);
+        service.lock_state().transition = Some(CatalogTransition::Preparing(update.clone()));
+        let refused = CatalogTransitionCompletion::Prepared(
+            update.clone(),
+            CatalogPreparationOutcome::Failed(BlockerCompileFailure::ResourceLimit),
+        );
+        assert!(service.retry_candidate_alone(&refused));
+        assert!(service.lock_state().transition.is_none());
+
+        let _ = service.catalog_for_candidate(&candidate);
+        service.lock_state().transition = Some(CatalogTransition::Preparing(update));
+        // Refused on its own as well: the usual rejection follows.
+        assert!(!service.retry_candidate_alone(&refused));
     }
 
     fn cache() -> (tempfile::TempDir, CompiledArtifactCacheConfig) {
@@ -2845,6 +3372,7 @@ mod tests {
             enabled_policy_terminal: false,
             repaired_candidate: None,
             source_material_epoch: 0,
+            optional_rules_epoch: 0,
             source_material_repair: None,
             automatic_source_material_repair: None,
             native_retry: None,

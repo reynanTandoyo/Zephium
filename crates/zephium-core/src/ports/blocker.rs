@@ -171,6 +171,12 @@ pub struct BlockerCatalogSnapshot {
     /// This advances only after the updater has reauthenticated and repaired
     /// the exact installed package without changing its signed identity.
     pub source_material_epoch: u64,
+    /// Process-local count of changes to the optional lists the compiler adds
+    /// to the installed package (fork, T-1568).
+    ///
+    /// It never changes a package identity: profiles compile again behind the
+    /// same authenticated package, keeping their applied policy until then.
+    pub optional_rules_epoch: u64,
     /// Exact installed-package material is crossing its bounded authenticated
     /// repair barrier.
     pub source_material_repair_pending: bool,
@@ -216,6 +222,7 @@ impl BlockerCatalogSnapshot {
             installed_provenance: None,
             refresh_supported: false,
             source_material_epoch: 0,
+            optional_rules_epoch: 0,
             source_material_repair_pending: false,
             source_material_repair_retry_pending: false,
             activation_pending: false,
