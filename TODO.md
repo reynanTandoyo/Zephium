@@ -30231,16 +30231,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1474 · Official fixes 2: address bar, sign-in boxes, search in page, link address
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
 - goal: Each case above behaves as described in the installed app.
 - why: Small faults of everyday browsing.
 - summary: localhost opens without https, a file path is not sent to the search engine, a very long address no longer stops saving the open tabs, find shows the right number, more than 64 own shortcuts are kept, pointing at a link shows where it leads.
 - accept: Each case above behaves as described in the installed app.
+- commit: c79e493e3
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1494, T-1495, T-1496, T-1497
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1494 · Address bar: localhost without https, file paths are not searched
 - status: done
