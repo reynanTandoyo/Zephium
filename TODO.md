@@ -29536,10 +29536,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1533, T-1534, T-1535
 
 ### T-1533 · Register Zephium in Windows for mailto, webcal, webcals and .ics
-- status: claimed
+- status: done
 - owner: phase-T-1533-claude
-- claimed: 2026-12-29T01:04+01:00
-- session: 8d617671-96e6-4696-8f83-eaf1cf668959
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1462
 - why: Windows only offers an app as default for something the app has registered for.
@@ -29555,7 +29553,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Test in apps.rs: ids("ZephiumURL") == ("ZephiumMTO","ZephiumCAL","ZephiumICS"); a 39-character prog id ending in URL gives ids of at most 39 characters.
 - accept: register() writes the new keys next to the browser keys; only choices are added, no default is taken.
 - verify: cargo test -p zephium-desktop --lib --locked default_browser
+- commit: 2a80f844e43dcc226a42b48a8a72af5f8c14a766
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1533-claude): verify deferred
+- note (2026-12-29, phase-T-1533-claude): done — Registers mailto, webcal, webcals and .ics handlers beside the browser keys (new windows/apps.rs, two-line hook in windows.rs); ids tests written, rustfmt clean, tests not run in CODE
 
 ### T-1534 · The uninstaller removes the mail and calendar registration
 - status: open
