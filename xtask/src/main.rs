@@ -999,7 +999,8 @@ fn check_blocker_security_fork() {
     share_workspace_target_dir();
     check_security_fork_locks();
     let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    if let Err(error) = blocker_seed::check(&repository) {
+    let checked = with_separate_xtask_target_dir(|| blocker_seed::check(&repository));
+    if let Err(error) = checked {
         eprintln!("bundled blocker seed policy failed: {error}");
         exit(1);
     }
@@ -1045,6 +1046,19 @@ fn share_workspace_target_dir() {
         let target = workspace.join("target");
         std::env::set_var("CARGO_TARGET_DIR", target);
     }
+}
+
+// The seed check builds xtask again with other features. Windows cannot
+// replace the running xtask.exe, so those builds need a target tree of their
+// own. The variable is restored for every later gate.
+fn with_separate_xtask_target_dir<T>(check: impl FnOnce() -> T) -> T {
+    let shared = std::env::var_os("CARGO_TARGET_DIR")
+        .expect("share_workspace_target_dir must have run first");
+    let separate = std::path::Path::new(&shared).join("xtask-check");
+    std::env::set_var("CARGO_TARGET_DIR", separate);
+    let result = check();
+    std::env::set_var("CARGO_TARGET_DIR", shared);
+    result
 }
 
 fn run_blocker_feature_gates() {
