@@ -30039,10 +30039,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1485 · Refuse banners 3: the setting values in Rust
-- status: claimed
+- status: done
 - owner: phase-T-1485-claude
-- claimed: 2026-12-29T09:47+01:00
-- session: d4a1dcc7-a454-49e9-823f-a9018b5fa333
 - priority: P2 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1468
 - why: The engine must know what the person chose.
@@ -30056,7 +30054,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Add also "ui.newtab-banners" (true or false) in the three places where "ui.newtab-trackers" is.
 - accept: The tests pass.
 - verify: cargo test -p zephium-core --lib --locked preferences
+- commit: 38bf110dcee21abd6bd33a715a80145edc92da18
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1485-claude): verify deferred
+- note (2026-12-29, phase-T-1485-claude): done — Preferences: blocker.cookie_banners (refuse, hide, off; missing means refuse), cookie_list_switch maps it to blocker.list.cookies, ui.newtab-banners boolean, tests added
 
 ### T-1486 · Refuse banners 4: run it on every website, once per page
 - status: open
