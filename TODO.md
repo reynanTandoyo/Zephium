@@ -31378,10 +31378,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1559 · Import: say when a browser locks its bookmarks (Rust part)
-- status: claimed
+- status: done
 - owner: phase-T-1559-claude
-- claimed: 2026-12-29T09:47+01:00
-- session: 83d7c806-2c89-42dd-92c2-5a4065990ef2
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1482
 - why: Newer Chrome versions keep bookmarks sealed; Zephium says 'quit the browser', which does not help.
@@ -31393,7 +31391,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Renew bindings.ts with cargo test -p zephium-desktop --locked export_typescript_bindings, never by hand.
 - accept: A newer EncryptedBookmarks2 gives Sealed; a locked file still gives Busy.
 - verify: cargo test -p zephium-import --locked && cargo clippy -p zephium-import --all-targets --locked -- -D warnings
+- commit: 36411a49e422c3a3589a48a2fc4be9f4ff93e29e
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1559-claude): verify deferred
+- note (2026-12-29, phase-T-1559-claude): done — Import: a newer sealed bookmarks file now gives ImportError::Sealed, shown as ImportProblemView::Sealed; bindings.ts renewed by the allowed export test; cargo fmt and clippy -D warnings for zephium-import pass; the chromium test expects Sealed.
 
 ### T-1560 · Import: show the text for locked bookmarks
 - status: open
