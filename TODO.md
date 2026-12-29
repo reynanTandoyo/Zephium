@@ -29191,8 +29191,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1515-claude): done — Added the 10 new keys to en.json and the 12 other locale files, each next to its prefix group with translations. pnpm --dir frame run i18n compiled cleanly.
 
 ### T-1516 · Profiles page: say what a profile is for, and 'In use' only with several
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1516-claude
+- claimed: 2026-12-29T01:39+01:00
+- session: 74eaddc4-9863-42bc-95e2-7b8119b79177
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1457
 - why: reynan, 2026-12-28: this looks like a useless setting, and what does 'This window' mean?
