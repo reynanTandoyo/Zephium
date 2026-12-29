@@ -290,6 +290,7 @@ impl Hub {
         if hub.recovery_required.is_some() {
             return Ok(hub);
         }
+        filesystem::opened(&hub.meta);
         let primary = dir.join("default.sqlite");
         let backup = dir.join("default.sqlite.bak");
         let legacy_source = if regular_file_exists(&primary)? {
@@ -426,6 +427,7 @@ impl Hub {
         }
         use std::collections::hash_map::Entry;
         let media = self.media.clone();
+        let fresh = !self.profiles.contains_key(&id);
         let conn = match self.profiles.entry(id) {
             Entry::Occupied(slot) => slot.into_mut(),
             Entry::Vacant(slot) => {
