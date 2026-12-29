@@ -30560,10 +30560,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1505-claude): done — Ported upstream/next commits 913566731 (refuse Windows device names such as 'CON .txt' and superscript COM/LPT names, with tests) and 224fb851c (host patterns with a mixed-case scheme keep their access warning, with a test) into crates/zephium-webext/src (archive.rs, manifest.rs, permissions.rs). Both faults were present in this version, so no commit was left out; the 3-way apply was clean and cargo fmt --check passed. Verify (cargo test -p zephium-webext --lib --locked) runs in TEST.
 
 ### T-1506 · An extension that closes its window no longer closes Zephium
-- status: claimed
+- status: done
 - owner: phase-T-1506-claude
-- claimed: 2026-12-29T02:54+01:00
-- session: a345b097-0df7-4752-addb-0d9de497e22c
 - priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
 - milestone: T-1477
 - why: chrome.windows.remove could end the whole browser.
@@ -30578,8 +30576,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. The fork may already answer this call in its own way: then keep the fork's way and take only the missing case.
 - accept: Tests: closing the own window, a foreign window, the main window; Bitwarden's unlock window and the passkey page close as before.
 - verify: cargo test -p zephium-webext -p zephium-engine --lib --locked window && node --test crates/zephium-webext/src/windows/window-remove.test.mjs
+- commit: bdfa1f9155d7ba50862cd587ba378a00a3c038a9
+- by: Reynan Henry Tandoyo
 - final: Password manager and passkey windows depend on it.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1506-claude): verify deferred
+- note (2026-12-29, phase-T-1506-claude): done — Ported d7316cd99 (nothing left out; the fault was here for extension pages, the toolbar popup and real windows in the worker). Fork kept: popout windows of T-796 answer first, because the guard loads before worker-compat.js; script id 14, as 8 is the passkey guard T-780. Added: WINDOW_ID_NONE (-1) is refused, since tabs.query takes it as every window. Package revision pin changed, so extensions are prepared again once. cargo check, fmt and clippy of both crates pass; tests not run in CODE. The new native test native_windows_extension_window_remove_closes_only_its_tab is ignored by default and was not run; check live with a Bitwarden popout that closes itself.
 
 ### T-1507 · The player follows the video in picture-in-picture and after a page change
 - status: done
