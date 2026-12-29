@@ -29350,10 +29350,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1521-claude): done — Profile picture draws the person's own colour: tint.ts (hex/number convert, validity, ink), ProfileAvatar uses it when valid, drawn() carries tint. Checked by hand: prettier, eslint on the 5 files, svelte-check (only the empty generated i18n declarations in this worktree fail, not these files). Vitest verify runs in TEST.
 
 ### T-1522 · Edit Profile: choose the colour from Zephium's colour list
-- status: claimed
+- status: done
 - owner: phase-T-1522-claude
-- claimed: 2026-12-29T02:19+01:00
-- session: 22a9fa25-d6b3-4734-97f0-be1c01feaec5
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
@@ -29370,7 +29368,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: in ProfilesLook open the colour control inside the sheet, pick one colour by its name and check the large preview's style contains that hex; check the trigger reads 'Original colour' for tint null. In ProfileSheetLifetime keep the expected drafts in step (tint: null).
 - accept: Any colour of the list, also a new custom one, can be picked in the sheet and is saved; the sheet does not change size when picking.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/ProfilesLook.component.test.ts src/features/settings/tests/ProfileSheetLifetime.component.test.ts
+- commit: 7807a967e1227a5569a506ee3a03f7f0be1f42b9
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1522-claude): verify deferred
+- note (2026-12-29, phase-T-1522-claude): done — Edit Profile colour control is now the Zephium palette (SwatchPicker with an Original colour entry that stands for no own colour); the picked colour is saved as tint, the preview and the pressed tile show it. Checked by hand: prettier on the five files, eslint on the five files (exit 0); svelte-check not run here (no node_modules in worktree). The vitest verify runs in TEST.
 
 ### T-1459 · Settings, Accounts: the tabs Accounts, Mailboxes and Calendars use one and the same style
 - status: done
