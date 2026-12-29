@@ -31449,9 +31449,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1560-claude): done — Import: a failed bookmarks import with problem sealed shows the locked-bookmarks text in Settings and onboarding; the sealed problem added to the ImportProblem union (approved by the coordinator); component test added. Checks run in TEST.
 
 ### T-1561 · Test for silent signs of life must not depend on a real 40 ms
-- status: claimed
-- owner: phase-T-1561-claude
-- claimed: 2026-12-29T11:52+01:00
+- status: blocked
+- owner: —
 - priority: P3 · difficulty: 1 · type: chore · area: testing
 - milestone: T-1482
 - why: It failed once on a busy PC on 2026-12-29 and passed on repeat.
@@ -31462,11 +31461,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. silent_signs_of_life_reset_the_idle_timeout and the neighbours that call model_call_with_timeouts with 40 ms: #[tokio::test(start_paused = true)]. Check that every wait inside uses tokio time, and that tokio's test-util is on for tests (it may not be added to the normal build). Keep every assertion.
 - accept: The tests pass and check the same; none waits in real time.
 - verify: cargo test -p zephium-work-composition --lib --locked --features durable-runtime page_assist
-- attempts: 1
+- attempts: 2
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1561-claude)
 - note (2026-12-29, phase-T-1561-claude): stuck — phase land: commit 475294a09 is rebased onto main and nothing is merged. The land check cargo check --all-targets fails in zephium-desktop build.rs (desktop/build.rs:52): it reads a tauri-plugin-updater permission file under the t-1558 worktree, which no longer exists. The shared target C:\Project\Zephium\target\phase-land-check holds a stale build-script output from it. Not in T-1561 files; needs the shared land-check cache cleared or rebuilt, then phase land T-1561 again.
 - note (2026-12-29, reynan-claude): unblocked
+- note (2026-12-29, phase-T-1561-claude): stuck — phase land retried twice more (commit 20fbf8e42, rebased onto main, nothing merged): cargo check --all-targets fails in zephium-desktop desktop/build.rs:52 reading a tauri-plugin-updater permission file under the removed t-1558 worktree. Shared target C:\Project\Zephium\target\phase-land-check keeps the stale output. Not in T-1561 files; needs phase issue 81 fixed or the shared cache cleared.
 
 ### T-1562 · The blocker fork check runs through cargo on Windows
 - status: done
