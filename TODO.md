@@ -30793,8 +30793,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1529-claude): done — Notice kinds gain extension (hide icon); a notice may carry one Undo action, lingers 6 s and wraps; new component test SidebarNoticeUndo; tests run in TEST via phase run test
 
 ### T-1530 · Extensions: 'Hide' in the icon menu and the sidebar row honours it
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1530-claude
+- claimed: 2026-12-29T02:07+01:00
+- session: e766d1cb-e042-43fe-861b-6aa6bd9a3b9c
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
