@@ -30487,8 +30487,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1507 · The player follows the video in picture-in-picture and after a page change
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1507-claude
+- claimed: 2026-12-29T01:25+01:00
+- session: 43ea72d5-d247-420c-ac36-8e5e92a90b69
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1477
 - why: The media control lost the video.
