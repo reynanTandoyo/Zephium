@@ -19,7 +19,12 @@
   import { AccountRow, AddAccountForm, AddAccountRow } from "$features/accounts";
   import { faultText } from "../lib/format";
 
-  let { onclose, embedded = false }: { onclose?: () => void; embedded?: boolean } = $props();
+  // A webcal link from outside passes its address here (T-1542).
+  let {
+    onclose,
+    embedded = false,
+    feed,
+  }: { onclose?: () => void; embedded?: boolean; feed?: string } = $props();
 
   type Step = "list" | "choose" | "address" | "sign-in" | "subscribe" | "provider";
   let step = $state<Step>("list");
@@ -143,6 +148,17 @@
     if (id === null) return;
     const known = calendar.accounts().some((account) => account.id === id);
     if (known && calendarPasswordRequest.take(id)) untrack(() => openPassword(id));
+  });
+
+  // An outside webcal link opens the subscribe step with its address filled in;
+  // nothing is subscribed until the person submits the form (T-1542).
+  $effect(() => {
+    const value = feed;
+    if (value)
+      untrack(() => {
+        feedUrl = value;
+        go("subscribe");
+      });
   });
 
   async function savePassword(event: SubmitEvent, id: string) {

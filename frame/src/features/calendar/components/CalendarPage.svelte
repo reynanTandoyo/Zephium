@@ -31,6 +31,7 @@
     inLocalTime,
     calendar,
     calendarGroups,
+    calendarIncoming,
     defaultCalendarId,
     editPolicy,
     canMoveCalendar,
@@ -92,7 +93,7 @@
         slot?: SlotUpdate;
       }
     | { kind: "scope"; action: "edit" | "move" | "delete"; event: PlacedEvent; start: Date | null }
-    | { kind: "accounts" }
+    | { kind: "accounts"; feed?: string }
     | { kind: "keys" }
     | { kind: "look"; id: string }
     | { kind: "tasks" };
@@ -174,6 +175,7 @@
     void calendar.init();
     return () => {
       eventOpen.clear();
+      calendarIncoming.clear();
       newEvent.clear();
       calendar.release();
     };
@@ -669,6 +671,16 @@
     }
   });
 
+  // An outside webcal link (T-1542): the accounts panel opens on its subscribe
+  // step with the address filled in; the item is taken so it opens only once.
+  $effect(() => {
+    const item = calendarIncoming.pending();
+    if (item?.kind === "subscribe") {
+      panel = { kind: "accounts", feed: item.url };
+      calendarIncoming.clear();
+    }
+  });
+
   async function join(url: string) {
     panelFault = (await calendar.openLink(url)) ? null : "unavailable";
   }
@@ -1096,6 +1108,7 @@
             </LazyView>
           {/if}
         {:else if panel.kind === "accounts"}
+          {@const accounts = panel}
           <!-- Account setup and its words load when it is opened. -->
           <LazyView
             loader={() => import("./AccountsPanel.svelte")}
@@ -1103,7 +1116,7 @@
             failureLabel={m.calendar_load_failed()}
             retryLabel={m.calendar_retry()}
           >
-            {#snippet children(Accounts)}<Accounts onclose={close} />{/snippet}
+            {#snippet children(Accounts)}<Accounts onclose={close} feed={accounts.feed} />{/snippet}
           </LazyView>
         {/if}
       </aside>
