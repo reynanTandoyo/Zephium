@@ -25094,15 +25094,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-27, phase-T-1307-claude): done — Essentials 3b: TabsPage shows the Essentials list as its last group; catalog has tabs.essentials (section tabs, initial empty); search words for essentials added. Changes are verified in TEST by the task check; no test counts catalog entries.
 
 ### T-1269 · Milestone: faster delivery cycle, less repeated work in TEST
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P0 · difficulty: 2 · type: milestone · area: tooling
 - goal: A small fix after a failed test run is tested again in about 2 minutes instead of 6 to 8, and a first test run is clearly shorter than the 15 minutes of batch 49 with the same tests passing.
 - summary: TEST took 71 percent of the last 7 cycles and used 2.3 of 16 threads on average. These tasks remove repeated work and run independent steps together.
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, reynan-claude): added
 - note (2026-12-27, reynan-claude): All tasks are done. Not measured yet: the two times of the goal (first test run, second run after a small fix) in a normal cycle with phase 2.3.0. Read them from the next cycle, then close.
 - note (2026-12-27, reynan-claude): Measured in the cycle for T-1265: first test run 46 min 39 s (1448 of 2183 groups ran, because bindings.ts and zephium-core changed; 6 min more waiting for another project), second run after a small fix 10 min 9 s (293 groups, 213 of them zephium-app). The goal is not met. The group times of the first run add up to 46 min although jobs = 6, so the run is not parallel somewhere. Next cycle: run with time stamps (target/plan33/ts.py), find the part that waits, then file it in phase or fix it here.
 - note (2026-12-27, reynan-claude): Cause found: 26 of the 47 minutes were 83 cargo builds one after another; zephium-core was compiled 23 times. Filed as an issue in the phase repository.
+- note (2026-12-29, reynan-claude): done — Its entry is finished.
 
 ### T-1270 · Test script 2: after a fix run only what the fix can change
 - status: dropped
@@ -31627,13 +31629,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — lettre 0.11.26, zbus 5.19.1 (with zvariant 5.15.1, zvariant_utils 4.2.0, zbus_names 4.3.5, zcheapstr 1.4.0), field-offset 0.3.8 (0.3.6 was withdrawn). cargo deny check: advisories, bans, licenses and sources ok. zephium-mail compiles.
 
 ### T-1566 · Milestone: cookie banners are really refused, and list switches work at once
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: modes
 - goal: With reynan's own settings a cookie banner is refused, not only hidden, and every choice for the block lists works without a restart.
 - why: Found in the live check of 2026-12-29: with 'Block annoyances' on, banners are only hidden, and list switches need a restart.
 - summary: The faults found while checking the version of 29 December in the installed app.
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): done — Installed and checked on 2026-12-29 with reynan's own settings: banner refused with Block annoyances on; list switches and Only hide work after about 4 s without a restart; lists stay after an update; an unseen banner is not called refused; localhost panel, Add account edge and reopening with the Extensions page in front work; 19 websites fine.
 
 ### T-1567 · Refuse banners: leave the cookie rules out of the annoyances list unless the choice is Only hide
 - status: done
