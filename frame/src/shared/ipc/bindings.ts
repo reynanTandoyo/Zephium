@@ -742,6 +742,11 @@ export const commands = {
 	pageTranslateShow: (tab: string, translated: boolean) => __TAURI_INVOKE<boolean>("page_translate_show", { tab, translated }),
 	/**  Restores the original text of `tab` and forgets the translation. */
 	pageTranslateClose: (tab: string) => __TAURI_INVOKE<boolean>("page_translate_close", { tab }),
+	/**
+	 *  Finds a free legal copy of the article open in `tab`. Call it only when the
+	 *  person asked for it: it sends the article number to OpenAlex.
+	 */
+	freeCopyFind: (tab: string) => __TAURI_INVOKE<FreeCopyV1>("free_copy_find", { tab }),
 	workSites: (expectedProfile: string) => __TAURI_INVOKE<WorkSiteAccessResponseV1>("work_sites", { expectedProfile }),
 	workSetSite: (expectedProfile: string, change: WorkSiteChangeV1) => __TAURI_INVOKE<WorkSiteAccessResponseV1>("work_set_site", { expectedProfile, change }),
 	workScreenshotSites: (expectedProfile: string) => __TAURI_INVOKE<WorkScreenshotSitesResponseV1>("work_screenshot_sites", { expectedProfile }),
@@ -2748,6 +2753,17 @@ export type FocusView = {
 	/**  Sites let through for a moment. */
 	allowed: string[],
 };
+
+/**  What the search for a free copy found. */
+export type FreeCopyV1 =
+/**  A free copy at this https address, other than the open page. */
+{ kind: "found"; url: string } |
+/**  No free copy is known, or the open page is the free copy. */
+{ kind: "none" } |
+/**  The page names no research article. */
+{ kind: "no_article" } |
+/**  The page or the service could not be read. */
+{ kind: "failed" };
 
 /**  How an invitation compares with a stored copy of the same event. */
 export type Freshness =
