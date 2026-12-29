@@ -29116,10 +29116,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1544-claude): done — Engine sink notes refused new windows per tab (16 entries, web addresses only, 8192 bytes max); since() returns and removes the newest one; five tests in refused_window. Tests not run in CODE, only rustfmt.
 
 ### T-1545 · Tell the outside app that a click opens a new tab, with its address
-- status: claimed
+- status: done
 - owner: phase-T-1545-claude
-- claimed: 2026-12-29T03:13+01:00
-- session: 92d308fa-1381-4f47-a84e-182c28b7c2f8
 - priority: P2 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1455
 - why: Never report Done when nothing happened.
@@ -29134,7 +29132,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Unit test refused_answer: with a url it contains browse_open and the url and not 'Done'; without a url it contains no 'Done'.
 - accept: With part 10 of scripts/fork/live/pages/ai-elements.html the app is told the address; browse_open then shows code 4711.
 - verify: cargo test -p zephium-desktop --lib --locked browse_act
+- commit: 0cce84c9734b498c87ab2da4152d7a8d4c0804bb
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1545-claude): verify deferred
+- note (2026-12-29, phase-T-1545-claude): done — browse_act: after a click, press or submit that returns Ok or Failed, the step looks up to 10 times, 50 ms apart, for a refused new window of its tab. If one is there, it returns the address to open with browse_open, or the new-window text when no address was kept, and logs result=new_window. since() in refused_window is gated on work-product instead of expect(dead_code). Unit test a_refused_new_window_is_never_reported_as_done added. In CODE only rustfmt ran (clean); tests run in TEST.
 
 ### T-1456 · Ask Windows itself whether Zephium is the default browser
 - status: done
