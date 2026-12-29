@@ -41,4 +41,23 @@ describe("address presentation", () => {
     expect(addressSecurity("http://nas.local/", true)).toBe("insecure");
     expect(addressSecurity("about:blank", true)).toBe("none");
   });
+
+  it("shows plain http or ws to this computer as none, never as secure (T-1557)", () => {
+    expect(addressSecurity("http://localhost/")).toBe("none");
+    expect(addressSecurity("http://localhost:3000/app")).toBe("none");
+    expect(addressSecurity("http://a.localhost/")).toBe("none");
+    expect(addressSecurity("http://127.0.0.1/")).toBe("none");
+    expect(addressSecurity("http://127.1.2.3:8080/")).toBe("none");
+    expect(addressSecurity("http://[::1]:8080/")).toBe("none");
+    expect(addressSecurity("ws://localhost:9000/")).toBe("none");
+  });
+
+  it("keeps plain http or ws to any other host insecure (T-1557)", () => {
+    expect(addressSecurity("http://localhost.example.com/")).toBe("insecure");
+    expect(addressSecurity("http://127.0.0.1.example.com/")).toBe("insecure");
+    expect(addressSecurity("http://notlocalhost/")).toBe("insecure");
+    expect(addressSecurity("http://192.168.0.1/")).toBe("insecure");
+    expect(addressSecurity("http://10.0.0.1/")).toBe("insecure");
+    expect(addressSecurity("ws://192.168.0.1:9000/")).toBe("insecure");
+  });
 });

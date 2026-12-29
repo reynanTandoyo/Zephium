@@ -34,10 +34,25 @@ export function editingAddress(url: string | null | undefined): string {
 export type AddressSecurity = "none" | "secure" | "insecure" | "untrusted";
 
 /**
+ * True for this computer: `localhost`, any `*.localhost`, `[::1]` and an IPv4
+ * address in 127.0.0.0/8. Traffic to these never leaves the machine (T-1557).
+ */
+function isThisComputer(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "[::1]" ||
+    /^127(\.\d{1,3}){3}$/.test(hostname)
+  );
+}
+
+/**
  * Transport standing of one authoritative URL. Anything that is not an exact
  * known web scheme reports `none` rather than guessing, so an internal page or
  * a malformed authoritative value never renders a reassuring lock. An
  * encrypted page whose certificate the person continued past is `untrusted`.
+ * Plain http or ws to this computer reports `none`, not `insecure`, because
+ * nothing crosses the network; it is never `secure`.
  */
 export function addressSecurity(
   url: string | null | undefined,
@@ -45,13 +60,14 @@ export function addressSecurity(
 ): AddressSecurity {
   if (!url) return "none";
   try {
-    switch (new URL(url).protocol) {
+    const shown = new URL(url);
+    switch (shown.protocol) {
       case "https:":
       case "wss:":
         return certificateException ? "untrusted" : "secure";
       case "http:":
       case "ws:":
-        return "insecure";
+        return isThisComputer(shown.hostname) ? "none" : "insecure";
       default:
         return "none";
     }
