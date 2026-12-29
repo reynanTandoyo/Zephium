@@ -31357,8 +31357,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1559 · Import: say when a browser locks its bookmarks (Rust part)
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1559-claude
+- claimed: 2026-12-29T09:47+01:00
+- session: 83d7c806-2c89-42dd-92c2-5a4065990ef2
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1482
 - why: Newer Chrome versions keep bookmarks sealed; Zephium says 'quit the browser', which does not help.
