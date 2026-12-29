@@ -31313,8 +31313,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1556 · Site panel: Escape still closes it after 'Show in sidebar'
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1556-claude
+- claimed: 2026-12-29T09:49+01:00
+- session: 60b352b4-13c4-4d31-a0dd-d603bee19582
 - priority: P3 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1482
 - why: Seen live on 2026-12-29: the pressed row goes away, the focus is lost and Escape no longer closes the panel.
