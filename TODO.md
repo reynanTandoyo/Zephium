@@ -29800,10 +29800,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1542-claude): done — Webcal link opens the accounts panel on the subscribe step with its address filled in: CalendarPage takes a pending subscribe item into a feed prop, AccountsPanel opens the subscribe step; store cleared on leave; new component test checks the field value and that calendarAddSubscription is not called. Only prettier run; tests deferred to TEST.
 
 ### T-1543 · Calendar shows an outside .ics file and asks which calendar
-- status: claimed
+- status: done
 - owner: phase-T-1543-claude
-- claimed: 2026-12-29T04:03+01:00
-- session: 282dba89-8c55-4ce4-adfd-bb75b9ef35da
 - priority: P2 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1464
 - why: Nothing may be written without the person's yes.
@@ -29818,8 +29816,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Component test: request a file item, see the titles, no calendarImportOutside call before the click, one call with the chosen calendar after it; Cancel writes nothing.
 - accept: Events are shown first and imported only after the click; the page's column and background do not move.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarIncomingFile.component.test.ts src/features/calendar/tests/CalendarPage.component.test.ts
+- commit: c6b12ff18e4b13b54ca278be9c4674f79d89816e
+- by: Reynan Henry Tandoyo
 - final: New panel inside a large page with layout rules; needs judgement.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1543-claude): verify deferred
+- note (2026-12-29, phase-T-1543-claude): done — IncomingFile panel asks which calendar before calendar_import_outside; new component test added. Only prettier run; tests deferred to TEST.
 
 ### T-1465 · Default apps 4: Settings, General shows Browsing, Email and Calendar with their own button
 - status: done
