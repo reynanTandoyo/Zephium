@@ -31411,8 +31411,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1559-claude): done — Import: a newer sealed bookmarks file now gives ImportError::Sealed, shown as ImportProblemView::Sealed; bindings.ts renewed by the allowed export test; cargo fmt and clippy -D warnings for zephium-import pass; the chromium test expects Sealed.
 
 ### T-1560 · Import: show the text for locked bookmarks
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1560-claude
+- claimed: 2026-12-29T10:23+01:00
+- session: 867d9bf0-8d85-45f4-b0ab-3af86d163bb8
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1482
 - why: The person needs to know that exporting the bookmarks helps.
