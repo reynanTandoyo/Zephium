@@ -30079,7 +30079,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1468
 - why: The new tab page is to show the number.
 - summary: The refused ones are counted next to the blocked ads, without any site name.
-- depends: T-1486,T-1541,T-1550
+- depends: T-1486,T-1541,T-1550,T-1559
 - files: crates/zephium-core/src/blocker/statistics.rs,crates/zephium-app/src/shell/blocker_statistics.rs,crates/zephium-ipc/src/lib.rs,crates/zephium-store/src/hub/blocker.rs,frame/src/shared/ipc/bindings.ts
 - read: crates/zephium-app/src/shell/consent.rs
 - steps:
@@ -31226,7 +31226,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1482
 - why: One pass in the installed app after the build, instead of trying things one by one.
 - summary: A written checklist, with a script where a script can check it, for all points of the milestone.
-- depends: T-1500, T-1486, T-1502, T-1483, T-1484, T-1488, T-1485, T-1501, T-1503, T-1487, T-1489, T-1548
+- depends: T-1500,T-1486,T-1502,T-1483,T-1484,T-1488,T-1485,T-1501,T-1503,T-1487,T-1489,T-1548,T-1554,T-1555,T-1556,T-1557,T-1558,T-1559,T-1560,T-1561,T-1562,T-1563
 - files: scripts/fork/live/checklists/consent.mjs
 - read: scripts/fork/live/checklists/ask-long.mjs,scripts/fork/live/lib/checklist.mjs
 - steps:
@@ -31257,6 +31257,173 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): verify deferred
 - note (2026-12-29, reynan-claude): done — Profile colours are left out of the count and the key list; new test with a full settings table. Compiled with cargo check, tests run in TEST.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
+
+### T-1554 · Shorter texts for the free copy line and the Mailboxes tab, and one for locked bookmarks
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1482
+- why: Seen live on 2026-12-29: the free copy line keeps room for its longest text (63 to 66 px high), and the longer Mailboxes text pushes the tabs 20 px down.
+- summary: Texts that fit on one line, so nothing jumps and no empty room is left.
+- files: frame/messages/en.json,frame/messages/de.json,frame/messages/es.json,frame/messages/fr.json,frame/messages/it.json,frame/messages/ja.json,frame/messages/ko.json,frame/messages/pt-BR.json,frame/messages/ru.json,frame/messages/tr.json,frame/messages/uk.json,frame/messages/zh-CN.json,frame/messages/zh-TW.json
+- read: frame/messages/en.json
+- steps:
+  1. In en.json change free_copy_none to "No free copy found", free_copy_no_article to "No article number here", free_copy_failed to "Search failed, try again"; section_mail_mailboxes_description to "Name, colour, signature, order and sign-in of each mail account."
+  2. Add the key onb_import_sealed = "{browser} locks its bookmarks. Export them there and choose the file here." after onb_import_quit.
+  3. Translate these five in the other 12 files, each about as short as the English one (free copy texts at most 30 letters), {browser} unchanged.
+- accept: All 13 files have the five texts; no other text changed.
+- verify: node scripts/fork/frame-check.mjs
+- note (2026-12-29, reynan-claude): added
+
+### T-1555 · Accounts: the three tabs keep their place, and Accounts names a row like Mailboxes does
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: ux · area: modes
+- milestone: T-1482
+- why: Seen live on 2026-12-29 (DEC-022, DEC-147): switching to Mailboxes moves the tabs 20 px, and Accounts shows the address first while Mailboxes shows the name first.
+- summary: Switching between Accounts, Mailboxes and Calendars moves nothing, and a row reads the same in all three.
+- depends: T-1554
+- files: frame/src/features/settings/components/sections/AccountsPage.svelte,frame/src/features/settings/components/sections/MailSettings.svelte,frame/src/features/accounts/components/AccountsList.svelte,frame/src/features/accounts/tests/AccountsList.component.test.ts
+- read: docs/fork-ui-rules.md,frame/src/features/accounts/components/AccountRow.svelte,frame/src/features/accounts/components/AddAccountRow.svelte
+- steps:
+  1. Find where the tab buttons stand below the description. Let the place of the tabs not depend on the length of the description of the open tab, also in a narrow window.
+  2. AccountsList: first line the name of the account when it has one, second line the address, as in Mailboxes; without a name the address is the first line.
+  3. The text of the Add account row starts at the same left edge as the text of the account rows in all three tabs.
+  4. Test: a named account shows name then address; one without a name shows the address once.
+- accept: Switching the three tabs moves neither the tabs nor the card; rows show the name first in all three.
+- verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/accounts/tests/AccountsList.component.test.ts src/features/settings/tests/AccountsPage.component.test.ts
+- final: The place of the tabs has to be found in a narrow window too.
+- note (2026-12-29, reynan-claude): added
+
+### T-1556 · Site panel: Escape still closes it after 'Show in sidebar'
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: modes
+- milestone: T-1482
+- why: Seen live on 2026-12-29: the pressed row goes away, the focus is lost and Escape no longer closes the panel.
+- summary: After showing a hidden extension again the keyboard stays inside the panel.
+- files: frame/src/features/extensions/components/ExtensionActions.svelte,frame/src/features/extensions/tests/ExtensionActionsFocus.component.test.ts
+- read: docs/fork-ui-rules.md
+- steps:
+  1. When the button that shows an extension in the sidebar removes its own row, move the focus, after the row is gone, to the same button of the next row, else of the row before, else to the nearest focusable parent (the panel). Do nothing when the focus was elsewhere.
+  2. Test with two hidden extensions, then with one: document.activeElement is never the body.
+- accept: Escape closes the panel straight after 'Show in sidebar'.
+- verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/extensions/tests/ExtensionActionsFocus.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1557 · No red 'Not secure' for pages of this computer (localhost)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: bug · area: modes
+- milestone: T-1482
+- why: Seen live on 2026-12-29: http://localhost shows the red warning; other browsers do not, as nothing leaves the computer.
+- summary: Pages of this computer over http show the plain sign instead of the red warning.
+- files: frame/src/features/address/lib/address-model.ts,frame/src/features/address/tests/address-model.test.ts
+- read: frame/src/features/address/lib/address-model.ts
+- steps:
+  1. addressSecurity: for http: and ws: return "none" when the hostname is localhost, ends in .localhost, is [::1] or is an IPv4 address 127.x.x.x (four number parts); otherwise insecure as now. Never "secure".
+  2. Tests: localhost, a.localhost, 127.0.0.1, 127.1.2.3, [::1] give none; localhost.example.com, 127.0.0.1.example.com, notlocalhost, 192.168.0.1 and 10.0.0.1 stay insecure.
+- accept: http://localhost shows no warning, a http website still does.
+- verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run src/features/address/tests/address-model.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1558 · Own Anthropic key: the newest Claude models drop old thinking instead of refusing
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: bug · area: ai-apps
+- milestone: T-1482
+- why: The newest models refuse a request when something before their old thinking changed, such as the tools; the official version solved it in 3d5fa5a23.
+- summary: A long AI chat with an own Anthropic key goes on after tools or history changed.
+- files: crates/zephium-agentic/src/provider_transport/lead/anthropic.rs,crates/zephium-agentic/src/provider_transport/lead/mod.rs,crates/zephium-agentic/src/provider_transport/lead/wire_tests.rs
+- read: crates/zephium-agentic/src/provider_transport/lead/anthropic.rs
+- steps:
+  1. Read git show 3d5fa5a23 for these three files. Take over only: the constant BINDING and its request header, bound_thinking, block_binding drop_block in the thinking part of the body, and that thinking is not replayed through Cloud. The forced tool is solved already (forces_tools); no model list, name or price changes.
+  2. The header and the field are sent only to models bound_thinking names and only to Anthropic's own address.
+  3. Take over the wire tests; add one that an older model gets neither.
+- accept: Requests to the newest models carry the header and drop_block, older ones are unchanged.
+- verify: cargo test -p zephium-agentic --lib --locked lead && cargo clippy -p zephium-agentic --all-targets --locked -- -D warnings
+- final: Taken over by hand from a larger official change.
+- note (2026-12-29, reynan-claude): added
+
+### T-1559 · Import: say when a browser locks its bookmarks (Rust part)
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1482
+- why: Newer Chrome versions keep bookmarks sealed; Zephium says 'quit the browser', which does not help.
+- summary: Sealed bookmarks are their own reason of a failed import.
+- files: crates/zephium-import/src/lib.rs,crates/zephium-import/src/chromium.rs,desktop/src/browser_import.rs,frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-import/src/chromium.rs
+- steps:
+  1. lib.rs: ImportError::Sealed ("The browser keeps this file sealed for itself."). chromium.rs bookmarks(): return Sealed instead of Busy for a newer sealed file, and change the two tests that expect Busy there. browser_import.rs: ImportProblemView::Sealed and the line in problem().
+  2. Renew bindings.ts with cargo test -p zephium-desktop --locked export_typescript_bindings, never by hand.
+- accept: A newer EncryptedBookmarks2 gives Sealed; a locked file still gives Busy.
+- verify: cargo test -p zephium-import --locked && cargo clippy -p zephium-import --all-targets --locked -- -D warnings
+- note (2026-12-29, reynan-claude): added
+
+### T-1560 · Import: show the text for locked bookmarks
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: ux · area: modes
+- milestone: T-1482
+- why: The person needs to know that exporting the bookmarks helps.
+- summary: Settings and the first start say to export the bookmarks and choose the file.
+- depends: T-1554, T-1559
+- files: frame/src/features/settings/components/ImportBrowserData.svelte,frame/src/features/onboarding/components/steps/Import.svelte,frame/src/features/settings/tests/ImportBrowserData.component.test.ts
+- read: frame/src/domain/browser-import/browser-import.svelte.ts
+- steps:
+  1. For problem "sealed" show m.onb_import_sealed({ browser }) in both files, beside the case busy.
+  2. Test: a failed bookmarks import with problem sealed shows the text.
+- accept: Both places show the new text for sealed, the others are unchanged.
+- verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/settings/tests/ImportBrowserData.component.test.ts
+- note (2026-12-29, reynan-claude): added
+
+### T-1561 · Test for silent signs of life must not depend on a real 40 ms
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: testing
+- milestone: T-1482
+- why: It failed once on a busy PC on 2026-12-29 and passed on repeat.
+- summary: The test uses tokio's paused clock, so a slow PC cannot make it fail.
+- files: crates/zephium-work-composition/src/page_assist/tests.rs
+- read: crates/zephium-work-composition/src/page_assist/tests.rs
+- steps:
+  1. silent_signs_of_life_reset_the_idle_timeout and the neighbours that call model_call_with_timeouts with 40 ms: #[tokio::test(start_paused = true)]. Check that every wait inside uses tokio time, and that tokio's test-util is on for tests (it may not be added to the normal build). Keep every assertion.
+- accept: The tests pass and check the same; none waits in real time.
+- verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- note (2026-12-29, reynan-claude): added
+
+### T-1562 · The blocker fork check runs through cargo on Windows
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: build-release
+- milestone: T-1482
+- why: cargo xtask check-blocker-security-fork fails on Windows with 'access denied': it rebuilds the program that is running.
+- summary: The check works with one command, without a copy of the program.
+- files: xtask/src/main.rs
+- read: xtask/src/main.rs (check_blocker_security_fork)
+- steps:
+  1. Find the inner cargo calls of check_blocker_security_fork that build the xtask package with other features. Give just these calls an own --target-dir below target (target/xtask-check), or leave xtask out when it is not what is checked. Nothing that is checked may be dropped.
+- accept: cargo xtask check-blocker-security-fork passes on Windows started from cargo.
+- verify: cargo xtask check-blocker-security-fork
+- final: The right inner call has to be found first.
+- note (2026-12-29, reynan-claude): added
+
+### T-1563 · Live script of December: count icons right and use a stable article
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: chore · area: testing
+- milestone: T-1482
+- why: Two checks failed on 2026-12-29 through the script, not the app.
+- summary: Check 5 and check 11 of the script give a true verdict.
+- files: scripts/fork/live/checklists/december.mjs
+- read: scripts/fork/live/checklists/december.mjs
+- steps:
+  1. Check 5 (hide an extension): count [data-pinned-extension] in the sidebar before, after Hide and after Undo.
+  2. Check 11 (free copy): use a PubMed article page with a DOI that has a free copy instead of the publisher's page.
+- accept: Both checks use the new way.
+- verify: node --check scripts/fork/live/checklists/december.mjs
+- note (2026-12-29, reynan-claude): added
 
 ## Done
 
