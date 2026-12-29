@@ -30127,7 +30127,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan wants no cookies as the default and a place to change it.
 - summary: One choice with three values in Privacy & security instead of the switch "Block cookie notices".
 - depends: T-1485,T-1536
-- files: frame/src/features/settings/components/ProtectionControls.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/domain/preferences/preferences.svelte.ts,frame/src/features/settings/tests/CookieBanners.component.test.ts
+- files: frame/src/features/settings/components/ProtectionControls.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/domain/preferences/preferences.svelte.ts,frame/src/features/settings/tests/CookieBanners.component.test.ts,frame/src/features/settings/tests/ProtectionControls.component.test.ts,frame/src/features/settings/lib/search-words.ts
 - read: docs/fork-ui-rules.md,frame/src/features/settings/components/PreferenceSwitch.svelte
 - steps:
   1. Take "blocker.list.cookies" out of OPTIONAL_LISTS in ProtectionControls.svelte. Put a SettingsRow above the lists with the same select control other rows use: Refuse (default), Only hide, Off; key blocker.cookie_banners.
@@ -30138,6 +30138,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/CookieBanners.component.test.ts
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): Change of plan for T-1488, step 2: write only blocker.cookie_banners. Do not set blocker.list.cookies any more, in no case. Main now derives that list from the choice in Rust (on only for 'Only hide', because a banner the list has hidden can no longer be refused). Test: each choice sends exactly one value, blocker.cookie_banners. The rest of the task stays the same.
+- note (2026-12-29, reynan-claude): forced set (owner was phase-T-1488-claude)
 
 ### T-1489 · New tab page: "Cookie banners refused" with its own switch
 - status: open
