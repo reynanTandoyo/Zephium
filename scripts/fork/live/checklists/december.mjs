@@ -212,26 +212,35 @@ export const checks = [
         all.find((e) => e.enabled && !e.hidden);
       must(one, "no extension with an icon");
       st.extension = one.id;
-      const icon = () =>
-        ui.count({
-          role: "button",
-          name: new RegExp(one.name.slice(0, 12).replace(/[^\w ]/g, ".")),
-        });
-      const before = await icon();
+      // Counts the pinned icons of the sidebar that are on screen.
+      const icons = () =>
+        dom(
+          ui,
+          () =>
+            [...document.querySelectorAll("[data-pinned-extension]")].filter(
+              (e) => e.getClientRects().length,
+            ).length,
+        );
+      const before = await icons();
       await inv(ui, "web_extension_set_hidden", { id: one.id, hidden: true });
       await nap(1500);
-      const after = await icon();
+      const afterHide = await icons();
       const now = (await inv(ui, "web_extension_list")).find(
         (e) => e.id === one.id,
       );
-      note(`icons ${before} -> ${after}, still on: ${now?.enabled}`);
+      note(
+        `sidebar icons ${before} before Hide, ${afterHide} after Hide, still on: ${now?.enabled}`,
+      );
       await inv(ui, "web_extension_set_hidden", { id: one.id, hidden: false });
       await nap(1200);
+      const afterUndo = await icons();
+      note(`sidebar icons ${afterUndo} after Undo`);
+      must(before > 0, "no extension icon in the sidebar");
       must(
-        after < before && now?.enabled !== false,
+        afterHide === before - 1 && now?.enabled !== false,
         "the icon did not go, or the extension was switched off",
       );
-      must((await icon()) === before, "the icon did not come back");
+      must(afterUndo === before, "the icon did not come back after Undo");
     },
   },
   {
@@ -361,13 +370,14 @@ export const checks = [
     },
   },
   {
-    name: "11 free copy: found for a known article, a clear word for a normal page",
+    name: "11 free copy: found for a PubMed article with a free copy, a clear word for a normal page",
     timeoutMs: 90_000,
     async run({ ui, log, note }) {
       const since = log.mark();
+      // PubMed 16060722: PLoS Medicine 2005, DOI 10.1371/journal.pmed.0020124, free copy in PMC1182327.
       const article = await tab(
         ui,
-        "https://www.nature.com/articles/nature12373",
+        "https://pubmed.ncbi.nlm.nih.gov/16060722/",
       );
       await nap(3000);
       must(
