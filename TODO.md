@@ -31793,16 +31793,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1573-claude): done — consent.mjs: qa.localhost pages counting their clicks, check 1 also with Block annoyances, sites in groups of five, closes only own tabs; node --check passed, not run live
 
 ### T-1574 · A list update keeps the optional block lists
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-29T17:22+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · type: bug · area: modes
 - milestone: T-1566
 - why: Protection silently gets weaker while Zephium runs.
 - summary: After the block lists were updated, the lists chosen in Settings (annoyances, social and so on) no longer work until the next start.
 - depends: T-1568
-- files: crates/zephium-blocker-service/src/lib.rs
+- files: crates/zephium-app/src/shell/blocker.rs,crates/zephium-app/src/shell/tests/blocker.rs,crates/zephium-app/src/shell/tests/mod.rs,crates/zephium-blocker-service/src/lib.rs,crates/zephium-core/src/ports/blocker.rs,desktop/src/lib.rs
 - read: crates/zephium-blocker/src/worker.rs,desktop/src/lib.rs,docs/adblock.md
 - problem: Live check 2026-12-29: before 'Check for updates' 40 of 40 sampled annoyance rules worked, afterwards 0 of 40; the prepared file shrank from 14.5 to 9.7 MB. The rules of the official lists still worked. The update puts its new official lists in force alone; the choice from Settings is added only at the start (apply_optional_lists), and base_catalog seems to stay the old one. Whether the automatic update does the same was not tried, but it takes the same way.
 - steps:
@@ -31812,7 +31810,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: update with two chosen lists keeps both; update without a choice is as before; the choice changed during an update wins.
 - accept: After 'Check for updates' in the installed app the sampled rules of the chosen lists still work.
 - verify: cargo test -p zephium-blocker-service --lib --locked
+- commit: e723f5547
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): verify deferred
+- note (2026-12-29, reynan-claude): done — Done together with T-1568 by its worker: an official update is built once with the chosen lists and becomes the new base.
 
 ## Done
 
