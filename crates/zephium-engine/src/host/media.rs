@@ -49,6 +49,12 @@ const CHOOSE_JS: &str = r#"
         if (!el.currentSrc && !el.srcObject) continue;
         var playing = !el.paused && !el.ended;
         var resumable = el.paused && !el.ended && el.currentTime > 0;
+        if (el.localName === 'video' && !el.ended) {
+          try {
+            if (docs[i].pictureInPictureElement === el ||
+                el.webkitPresentationMode === 'picture-in-picture') return el;
+          } catch (_) {}
+        }
         if (!playing && !resumable && !el.ended) continue;
         var heard = !el.muted && el.volume > 0;
         var rank = playing ? (heard ? 5 : 3) : resumable ? (heard ? 4 : 2) : heard ? 1 : 0;
@@ -249,20 +255,30 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
         0, 0, 0, 0, item, media.b, media.f, memo.jumps || 0, art];
     return {k: hash(JSON.stringify(state)), m: media};
   }
-  function read() {
+  function read(roots) {
     var bar = spotifyBar();
-    return bar ? spotifyReport(bar) : report(documents());
+    return bar ? spotifyReport(bar) : report(roots);
   }
   return new Promise(function(resolve) {
     var settled = false, timer = 0, seeked = false, observer = null, docs = [];
     var barObserver = null;
-    function cleanup() {
-      settled = true;
-      for (var i = 0; i < docs.length; i++) {
+    function follow(roots) {
+      var previous = docs;
+      docs = roots;
+      for (var i = 0; i < previous.length; i++) {
+        if (docs.indexOf(previous[i]) !== -1) continue;
         for (var j = 0; j < EVENTS.length; j++) {
-          try { docs[i].removeEventListener(EVENTS[j], changed, true); } catch (_) {}
+          try { previous[i].removeEventListener(EVENTS[j], changed, true); } catch (_) {}
         }
       }
+      for (var i = 0; i < docs.length; i++) {
+        if (previous.indexOf(docs[i]) !== -1) continue;
+        for (var j = 0; j < EVENTS.length; j++) docs[i].addEventListener(EVENTS[j], changed, true);
+      }
+    }
+    function cleanup() {
+      settled = true;
+      follow([]);
       try { if (observer) observer.disconnect(); } catch (_) {}
       try { if (barObserver) barObserver.disconnect(); } catch (_) {}
       if (timer) { try { win.clearTimeout(timer); } catch (_) {} }
@@ -271,8 +287,11 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
     function stop() { if (!settled) { cleanup(); resolve(null); } }
     function answer(always) {
       if (settled) return;
-      var now = read();
-      if (!always && now.k === last) return;
+      var roots = documents();
+      if (settled) return;
+      if (!always) follow(roots);
+      var now = read(roots);
+      if (settled || (!always && now.k === last)) return;
       cleanup();
       resolve(JSON.stringify(now));
     }
@@ -280,7 +299,7 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
       timer = 0;
       var always = seeked;
       seeked = false;
-      answer(always);
+      try { answer(always); } catch (_) { stop(); }
     }
     function changed(event) {
       if (settled) return;
@@ -291,10 +310,6 @@ pub(super) const MEDIA_WATCH_JS: &str = r#"(function(last){
       var earlier = win[STOP];
       if (typeof earlier === 'function') earlier();
       win[STOP] = stop;
-      docs = documents();
-      for (var i = 0; i < docs.length; i++) {
-        for (var j = 0; j < EVENTS.length; j++) docs[i].addEventListener(EVENTS[j], changed, true);
-      }
       var title = document.querySelector('title');
       if (title) {
         observer = new MutationObserver(function() { changed(null); });

@@ -126,6 +126,109 @@ function mediaContext(doc) {
   return { document: doc, navigator: {}, window: { setTimeout, clearTimeout } };
 }
 
+const watchFrom = last => rustScript('MEDIA_WATCH_JS')
+  .replace('__CHOOSE__', choose).replace('__LAST__', JSON.stringify(last));
+
+function trackListeners(target) {
+  const listeners = new Map();
+  target.addEventListener = (name, fn) => listeners.set(name, fn);
+  target.removeEventListener = name => listeners.delete(name);
+  return listeners;
+}
+
+for (const kind of ['shadow', 'frame']) {
+  test(`an unchanged report follows a replacement ${kind} player and releases the old one`, async () => {
+    const { doc, root } = insideShadow();
+    const { doc: frame, video: player } = fixture();
+    const next = kind === 'shadow' ? shadow(doc, [player]) : frame;
+    player.ownerDocument = next.ownerDocument || next;
+    player.root = next;
+    const original = trackListeners(root), replacement = trackListeners(next);
+    let subscriptions = 0, flush;
+    doc.addEventListener = () => subscriptions++;
+    const context = mediaContext(doc);
+    context.window.setTimeout = fn => { flush = fn; return 1; };
+    const initial = JSON.parse(await runInNewContext(watch, context));
+    const waiting = runInNewContext(watchFrom(initial.k), context);
+    const count = subscriptions;
+    assert.ok(original.has('pause'));
+    original.get('pause')({ type: 'pause' });
+    doc.nodes = [kind === 'shadow'
+      ? { localName: 'div', shadowRoot: next }
+      : { localName: 'iframe', contentDocument: next }];
+    flush();
+
+    assert.equal(original.size, 0);
+    assert.equal(subscriptions, count);
+    assert.ok(replacement.has('seeked'));
+    player.currentTime = 42;
+    replacement.get('seeked')({ type: 'seeked' });
+    flush();
+    assert.equal(JSON.parse(await waiting).m.p, 42);
+    assert.equal(replacement.size, 0);
+    assert.equal(context.window.__zephium_media_stop__, undefined);
+  });
+}
+
+for (const failure of ['read', 'subscribe']) {
+  test(`a failed ${failure} during an event releases the media watch`, async () => {
+    const { doc } = fixture();
+    const context = mediaContext(doc);
+    const listeners = trackListeners(doc);
+    let flush;
+    context.window.setTimeout = fn => { flush = fn; return 1; };
+    const initial = JSON.parse(await runInNewContext(watch, context));
+    const waiting = runInNewContext(watchFrom(initial.k), context);
+    listeners.get('emptied')({ type: 'emptied' });
+    const extra = shadow(doc), partial = trackListeners(extra);
+    const lost = () => { throw new Error('document gone'); };
+    if (failure === 'read') doc.createTreeWalker = lost;
+    else {
+      doc.nodes.push({ localName: 'div', shadowRoot: extra });
+      extra.addEventListener = (name, fn) => partial.size ? lost() : partial.set(name, fn);
+    }
+    flush();
+    assert.equal(listeners.size, 0);
+    assert.equal(partial.size, 0);
+    assert.equal(await waiting, null);
+    assert.equal(context.window.__zephium_media_stop__, undefined);
+  });
+}
+
+test('a paused picture-in-picture video is still the watched player', async () => {
+  const { doc, video } = fixture();
+  const other = { ...video };
+  doc.nodes = [other, video];
+  doc.pictureInPictureElement = video;
+  video.paused = true;
+  video.currentTime = 0;
+  const report = JSON.parse(await runInNewContext(watch, mediaContext(doc)));
+  assert.equal(report.m.i, 1);
+  assert.equal(report.m.s, 0);
+  assert.equal(await runInNewContext(action, mediaContext(doc))('play', 0), true);
+  assert.equal(video.paused, false);
+});
+
+test('an idle video with unavailable PiP state does not interrupt playback reports', async () => {
+  const { doc, video } = fixture();
+  doc.nodes.unshift({
+    ...video, paused: true, currentTime: 0,
+    getRootNode() { throw new Error('unavailable'); },
+    get webkitPresentationMode() { throw new Error('unavailable'); },
+  });
+  assert.equal(JSON.parse(await runInNewContext(watch, mediaContext(doc))).m.s, 1);
+});
+
+test('a finished PiP video yields to playing media', async () => {
+  const { doc, video } = fixture();
+  const finished = { ...video, ended: true, paused: true };
+  doc.nodes.unshift(finished);
+  doc.pictureInPictureElement = finished;
+  const report = JSON.parse(await runInNewContext(watch, mediaContext(doc)));
+  assert.equal(report.m.s, 1);
+  assert.equal(report.m.i, 0);
+});
+
 test('media watch and actions find frames after the shadow node budget is exhausted', async () => {
   const parent = fixture();
   const child = fixture();
