@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
+  import ViewIcon from "@hugeicons/core-free-icons/ViewIcon";
   import { extensions } from "$domain/extensions";
   import { surface as browserPage } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
-  import type { ExtensionButtonChoice } from "$shared/ipc/bindings";
   import * as m from "$shared/i18n/messages";
   import { IS_MAC } from "$shared/platform";
   import Icon from "$shared/ui/Icon";
@@ -12,21 +11,22 @@
   import ContextMenu from "$shared/ui/Menu/LazyContextMenu.svelte";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { holdWhilePopupOpen } from "$session/popup-hold";
-  import { actOnButtonChoice, buttonMenu, openButtonMenu } from "../lib/button-menu";
+  import { actOnButtonChoice, buttonMenu, openButtonMenu, type Choice } from "../lib/button-menu";
 
   let profileId = $derived(tabs.profile()?.id ?? null);
   let tabId = $derived(tabs.activeId());
   let actions = $derived(extensions.activeActions(profileId, tabId));
   let shortcut = $derived(extensions.actionShortcut(profileId, tabId));
   let actionRoot = $state<HTMLDivElement>();
-  // Fork (T-978): pinned extensions already have their button in the sidebar,
-  // so the menu lists only the ones that are not pinned. No whitespace is left
-  // inside the group, so `.actions:empty` still hides it when no rows remain.
-  const isPinned = (installId: string) => webext.byInstall(installId)?.pinned ?? false;
-  let rows = $derived(actions.filter((action) => !isPinned(action.runtime.install_id)));
+  // Fork (T-978, T-1531): a visible extension already has its button in the
+  // sidebar, so the menu lists only the hidden ones, each with a button to show
+  // it there again. No whitespace is left inside the group, so `.actions:empty`
+  // still hides it when no rows remain.
+  const isHidden = (installId: string) => webext.byInstall(installId)?.hidden ?? false;
+  let rows = $derived(actions.filter((action) => isHidden(action.runtime.install_id)));
 
   // The menu holding the rows closes when one is chosen, so a popup hangs
-  // from the extension's pinned button when it has one, else from the
+  // from the extension's sidebar button when it has one, else from the
   // menu's own button, which stays, rather than from a vanished row.
   const anchor = (row: HTMLElement) =>
     (
@@ -70,7 +70,7 @@
 
   function handleMenuSelect(choice: string) {
     if (!menuInstall) return;
-    actOnButtonChoice(choice as ExtensionButtonChoice, menuInstall, () => {
+    actOnButtonChoice(choice as Choice, menuInstall, () => {
       void browserPage.open("extensions");
     });
   }
@@ -87,27 +87,31 @@
     );
     if (action === undefined || !action.enabled) return;
     const installId = request.runtime.install_id;
-    // Fork (T-978): a pinned extension has no row here; its sidebar button
-    // anchors the popup (the group itself when that button is not drawn), and
-    // the action's own state stands for the row's disabled check.
-    const pinned = isPinned(installId);
-    const button = pinned
+    // Fork (T-978, T-1531): a visible extension has no row here; its sidebar
+    // button anchors the popup (the group itself when that button is not drawn),
+    // and the action's own state stands for the row's disabled check. A hidden
+    // one has its row here, and the popup hangs from that row (see anchor).
+    const inSidebar = !isHidden(installId);
+    const button = inSidebar
       ? (document.querySelector<HTMLElement>(`[data-pinned-extension="${installId}"]`) ?? root)
       : [...root.querySelectorAll<HTMLButtonElement>("button[data-extension-install]")].find(
           (candidate) => candidate.dataset.extensionInstall === installId,
         );
     if (button === undefined) return;
-    if (pinned ? extensions.isInvoking(installId) : (button as HTMLButtonElement).disabled) return;
+    const busy = inSidebar
+      ? extensions.isInvoking(installId)
+      : (button as HTMLButtonElement).disabled;
+    if (busy) return;
     if (!extensions.consumeActionShortcut(request.projection_revision)) return;
     void extensions.invoke(profileId, tabId, action, anchor(button));
   });
 </script>
 
 <!--
-  The extensions' own buttons, as rows of the tray: the icon and its badge,
-  the name, and whether it is pinned to the address field. Choosing one
-  closes the panel around them. At rail width they are rows of the column's
-  native menu instead.
+  The hidden extensions' own buttons, as rows of the tray: the icon and its
+  badge, the name, and a button that shows the extension in the sidebar again.
+  Choosing one closes the panel around them. At rail width they are rows of
+  the column's native menu instead.
 -->
 <div
   bind:this={actionRoot}
@@ -119,8 +123,6 @@
   {#each rows as action (action.runtime.install_id)}
     {@const installed = webext.byInstall(action.runtime.install_id)}
     {@const name = action.label || installed?.name || m.webext_action()}
-    {@const pinned = installed?.pinned ?? false}
-    {@const full = !pinned && webext.pinnedCount() >= webext.MAX_PINNED}
     <div class="row">
       <button
         type="button"
@@ -147,13 +149,11 @@
         <button
           type="button"
           class="pin"
-          aria-pressed={pinned}
-          aria-label={pinned ? m.webext_unpin() : m.webext_pin()}
-          title={full ? m.webext_pin_full() : pinned ? m.webext_unpin() : m.webext_pin()}
-          disabled={full}
-          onclick={() => void webext.setPinned(installed.id, !pinned)}
+          aria-label={m.webext_show()}
+          title={m.webext_show()}
+          onclick={() => void webext.setHidden(installed.id, false)}
         >
-          <Icon icon={pinned ? PinOffIcon : PinIcon} size={14} />
+          <Icon icon={ViewIcon} size={14} />
         </button>
       {/if}
     </div>
@@ -230,7 +230,7 @@
     text-overflow: ellipsis;
   }
 
-  /* Shown with the pointer on its row, and always once it is pinned. */
+  /* Shown with the pointer on its row. */
   .pin {
     display: grid;
     flex: none;
@@ -256,21 +256,13 @@
     outline-offset: -2px;
   }
 
-  .pin[aria-pressed="true"] {
-    opacity: 1;
-  }
-
-  .pin:hover:not(:disabled) {
+  .pin:hover {
     background: var(--row-hover);
     color: var(--color-text);
   }
 
   .row:hover .pin {
     opacity: 1;
-  }
-
-  .row:hover .pin:disabled {
-    opacity: 0.35;
   }
 
   .glyph {

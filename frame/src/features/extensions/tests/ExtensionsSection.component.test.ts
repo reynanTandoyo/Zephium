@@ -26,8 +26,8 @@ const native = vi.hoisted(() => ({
   invoke: vi.fn(async (..._args: unknown[]) => {}),
   consume: vi.fn((_revision: string) => true),
   open: vi.fn(async (_page: string) => {}),
-  pinned: [] as string[],
-  setPinned: vi.fn(async (_id: string, _pinned: boolean) => {}),
+  hidden: [] as string[],
+  setHidden: vi.fn(async (_id: string, _hidden: boolean) => {}),
 }));
 vi.mock("$domain/webext", () => ({
   webext: {
@@ -35,11 +35,9 @@ vi.mock("$domain/webext", () => ({
     byInstall: (install: string) => ({
       id: `ext-${install}`,
       name: `Extension ${install}`,
-      pinned: native.pinned.includes(install),
+      hidden: native.hidden.includes(install),
     }),
-    pinnedCount: () => native.pinned.length,
-    MAX_PINNED: 3,
-    setPinned: native.setPinned,
+    setHidden: native.setHidden,
   },
 }));
 vi.mock("$domain/surface", () => ({ surface: { open: native.open } }));
@@ -75,7 +73,7 @@ beforeEach(() => {
   native.available = true;
   native.actions = [];
   native.shortcut = null;
-  native.pinned = [];
+  native.hidden = [];
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -88,8 +86,9 @@ test("without extensions there is nothing to draw, not even a hairline's worth",
     .not.toBeInTheDocument();
 });
 
-test("each extension's action is a button named for it, beside the way to manage them", async () => {
+test("each hidden extension's action is a button named for it, beside the way to manage them", async () => {
   native.actions = [action("a"), action("b", { enabled: false })];
+  native.hidden = ["a", "b"];
   const screen = await render(ExtensionsSection);
   await expect.element(screen.getByRole("button", { name: "Extension a" })).toBeEnabled();
   await expect.element(screen.getByRole("button", { name: "Extension b" })).toBeDisabled();
@@ -102,8 +101,9 @@ test("with no actions the way to manage them stays", async () => {
   await expect.element(screen.getByRole("button", { name: /^Extension / })).not.toBeInTheDocument();
 });
 
-test("pressing an action opens it from the page's tab, and leaves the panel", async () => {
+test("pressing a hidden extension's action opens it from the page's tab, and leaves the panel", async () => {
   native.actions = [action("a")];
+  native.hidden = ["a"];
   const screen = await render(ExtensionsSection);
   const tile = screen.getByRole("button", { name: "Extension a" });
   await expect.element(tile).toHaveAttribute("data-dismiss");
@@ -141,8 +141,9 @@ const panelWidth = "228px";
 
 const rect = (element: Element) => element.getBoundingClientRect();
 
-test("the way to manage them heads a row for each extension", async () => {
+test("the way to manage them heads a row for each hidden extension", async () => {
   native.actions = [action("a"), action("b"), action("c")];
+  native.hidden = ["a", "b", "c"];
   const screen = await render(ExtensionsSection);
   screen.container.style.inlineSize = panelWidth;
   const head = screen.container.querySelector<HTMLElement>(".row")!;
@@ -161,38 +162,28 @@ test("the way to manage them heads a row for each extension", async () => {
   }
 });
 
-test("a row pins its extension to the address field, up to three", async () => {
-  native.actions = [action("a"), action("b"), action("c"), action("d")];
-  native.pinned = ["b", "c", "d"];
-  const screen = await render(ExtensionsSection);
-  // The three pinned ones are in the sidebar, so only "a" is left to pin, and the sidebar is full.
-  await expect.element(screen.getByRole("button", { name: "Pin to sidebar" })).toBeDisabled();
-  expect(screen.container.querySelectorAll("button.pin")).toHaveLength(1);
-});
-
-test("with room in the sidebar, a row pins its extension", async () => {
-  native.actions = [action("a"), action("b"), action("c"), action("d")];
-  native.pinned = ["b", "c"];
-  const screen = await render(ExtensionsSection);
-  const pins = screen.getByRole("button", { name: "Pin to sidebar" });
-  // "a" and "d" are not pinned; both rows can pin.
-  expect(screen.container.querySelectorAll("button.pin")).toHaveLength(2);
-  await expect.element(pins.first()).toBeEnabled();
-  await pins.first().click();
-  expect(native.setPinned).toHaveBeenCalledExactlyOnceWith("ext-a", true);
-});
-
-test("pinned extensions have no row in the menu, the others do", async () => {
+test("only a hidden extension has a row, with a button to show it in the sidebar", async () => {
   native.actions = [action("a"), action("b"), action("c")];
-  native.pinned = ["b"];
+  native.hidden = ["b"];
   const screen = await render(ExtensionsSection);
   const rows = [...screen.container.querySelectorAll("button[data-extension-install]")];
-  expect(rows.map((row) => row.getAttribute("data-extension-install"))).toEqual(["a", "c"]);
+  expect(rows.map((row) => row.getAttribute("data-extension-install"))).toEqual(["b"]);
+  expect(screen.container.querySelectorAll("button.pin")).toHaveLength(1);
+  await expect.element(screen.getByRole("button", { name: "Show in sidebar" })).toBeEnabled();
 });
 
-test("with every extension pinned the group of rows is empty and hidden", async () => {
+test("the eye button of a hidden extension shows it in the sidebar again", async () => {
   native.actions = [action("a"), action("b")];
-  native.pinned = ["a", "b"];
+  native.hidden = ["a", "b"];
+  const screen = await render(ExtensionsSection);
+  const show = screen.getByRole("button", { name: "Show in sidebar" });
+  await expect.element(show.first()).toBeEnabled();
+  await show.first().click();
+  expect(native.setHidden).toHaveBeenCalledExactlyOnceWith("ext-a", false);
+});
+
+test("with no extension hidden the group of rows is empty and hidden", async () => {
+  native.actions = [action("a"), action("b")];
   const screen = await render(ExtensionsSection);
   const group = screen.container.querySelector<HTMLElement>("[data-zephium-extension-actions]")!;
   expect(group.matches(":empty")).toBe(true);
@@ -200,16 +191,19 @@ test("with every extension pinned the group of rows is empty and hidden", async 
   await expect.element(screen.getByRole("button", { name: "Manage extensions" })).toBeVisible();
 });
 
-test("a pinned extension's key still opens it, from its sidebar button", async () => {
+test("a visible extension's key opens it from its sidebar button", async () => {
   native.actions = [action("a")];
-  native.pinned = ["a"];
   native.shortcut = {
     runtime: { install_id: "a", generation: "g" },
     action_revision: "r1",
     projection_revision: "p1",
   };
+  // Placed away from the panel, so the popup's anchor shows which element it used.
   const sidebar = document.createElement("button");
   sidebar.dataset.pinnedExtension = "a";
+  sidebar.style.position = "fixed";
+  sidebar.style.left = "300px";
+  sidebar.style.top = "40px";
   document.body.append(sidebar);
   try {
     const screen = await render(ExtensionsSection);
@@ -222,14 +216,32 @@ test("a pinned extension's key still opens it, from its sidebar button", async (
       native.actions[0],
       expect.any(DOMRect),
     );
+    const [, , , anchor] = native.invoke.mock.calls[0]!;
+    expect((anchor as DOMRect).left).toBe(sidebar.getBoundingClientRect().left);
   } finally {
     sidebar.remove();
   }
 });
 
-test("a pinned extension whose action is disabled is not opened by its key", async () => {
+test("a hidden extension's key opens it from its row, the menu's own button", async () => {
+  native.actions = [action("a")];
+  native.hidden = ["a"];
+  native.shortcut = {
+    runtime: { install_id: "a", generation: "g" },
+    action_revision: "r1",
+    projection_revision: "p1",
+  };
+  const screen = await render(ExtensionsSection);
+  await expect.poll(() => native.invoke.mock.calls.length).toBe(1);
+  expect(native.consume).toHaveBeenCalledWith("p1");
+  const row = screen.container.querySelector("button[data-extension-install='a']")!;
+  const [, , , anchor] = native.invoke.mock.calls[0]!;
+  expect((anchor as DOMRect).left).toBe(rect(row).left);
+});
+
+test("a hidden extension whose action is disabled is not opened by its key", async () => {
   native.actions = [action("a", { enabled: false })];
-  native.pinned = ["a"];
+  native.hidden = ["a"];
   native.shortcut = {
     runtime: { install_id: "a", generation: "g" },
     action_revision: "r1",
@@ -242,7 +254,9 @@ test("a pinned extension whose action is disabled is not opened by its key", asy
 });
 
 test("many extensions stay inside the panel", async () => {
-  native.actions = Array.from({ length: 9 }, (_, index) => action(`x${index}`));
+  const ids = Array.from({ length: 9 }, (_, index) => `x${index}`);
+  native.actions = ids.map((id) => action(id));
+  native.hidden = ids;
   const screen = await render(ExtensionsSection);
   screen.container.style.inlineSize = panelWidth;
   await expect.element(screen.getByRole("button", { name: "Extension x8" })).toBeVisible();
@@ -255,6 +269,7 @@ test("many extensions stay inside the panel", async () => {
 
 test("each button has its own hover, and the others keep none", async () => {
   native.actions = [action("a"), action("b")];
+  native.hidden = ["a", "b"];
   const screen = await render(ExtensionsSection);
   screen.container.style.inlineSize = panelWidth;
   const a = screen.getByRole("button", { name: "Extension a" });
@@ -276,8 +291,9 @@ test("each button has its own hover, and the others keep none", async () => {
   expect(lit(b)).toBe(false);
 });
 
-test("the keyboard reaches the manager and then each extension, each with a ring", async () => {
+test("the keyboard reaches the manager and then each hidden extension, each with a ring", async () => {
   native.actions = [action("a")];
+  native.hidden = ["a"];
   const screen = await render(ExtensionsSection);
   const manage = screen.getByRole("button", { name: "Manage extensions" });
   manage.element().focus({ focusVisible: true } as FocusOptions);
