@@ -30157,8 +30157,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1491-claude): done — Ported upstream 71a8565c4 (staging folder held without delete access during transfers) and f31c1ae40 (retry a busy Windows rename after completion) into crates/zephium-engine/src/host/download_files_windows.rs with git apply --3way; both faults were present in this version, both patches applied cleanly, and their tests came with them. Only that one file changed, one copy of each change, rustfmt --check passes; the cargo tests (download_files) were not run in CODE and are left to phase run test.
 
 ### T-1492 · Downloads 3: folders of Google Drive or a backup program work
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1492-claude
+- claimed: 2026-12-29T01:40+01:00
+- session: 4ccf3b23-e94b-4488-be47-75aef8464d4c
 - priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1473
 - why: A backup program links the same file, and Zephium threw the download away.
