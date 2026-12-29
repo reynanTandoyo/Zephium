@@ -30513,16 +30513,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1477 · Official fixes 5: sleeping tabs, extension windows, media, safety checks
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
 - goal: Sleeping tabs stay asleep, password manager windows work as before.
 - why: Hidden tabs that stay awake cost memory and battery; an extension must not be able to close Zephium.
 - summary: Woken hidden tabs can sleep again, an extension that closes its window no longer closes Zephium, the player follows picture-in-picture.
 - accept: Sleeping tabs stay asleep, password manager windows work as before.
+- commit: f263b38aa
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1504, T-1505, T-1506, T-1507
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1504 · Woken hidden tabs sleep again, and two safety checks before a page loads
 - status: done
