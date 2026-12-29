@@ -30573,8 +30573,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1501, T-1502, T-1503
 
 ### T-1501 · Many more rules 1: rules against pop-ups and anti-adblock scripts
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1501-claude
+- claimed: 2026-12-29T09:48+01:00
+- session: 4b0c155b-6fb3-4429-aac6-ea7331910763
 - priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1476
 - why: The lists hold thousands of rules Zephium skips today.
@@ -31230,8 +31232,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1552 · Live checklist, second cycle: cookie banners and the new ad blocker rules
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2026-12-29T09:48+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · type: chore · area: testing
 - milestone: T-1482
 - why: One pass in the installed app after the build, instead of trying things one by one.
