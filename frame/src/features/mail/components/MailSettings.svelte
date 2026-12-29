@@ -209,9 +209,9 @@
   }
 
   /* Account rows with reorder arrows start their text one arrow column
-     (24px and the 12px gap) further in; the Add row follows (T-1555). */
+     (24px, plus the 8px gap) further in; the Add row follows (T-1555). */
   .add.ordered {
-    padding-inline-start: 36px;
+    padding-inline-start: 32px;
   }
 
   .bar {
