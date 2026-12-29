@@ -30271,10 +30271,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1498, T-1499, T-1500
 
 ### T-1498 · Five kinds of block rules work as meant, one for YouTube
-- status: claimed
+- status: done
 - owner: phase-T-1498-claude
-- claimed: 2026-12-29T00:44+01:00
-- session: 25397077-786d-412a-b99c-8b2ef1515480
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1475
 - why: Some rules did nothing or too much.
@@ -30288,7 +30286,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Leave docs/adblock.md of 288b35cfb out here; name its text in the note.
 - accept: The page script tests pass.
 - verify: node --test scripts/blocker-scriptlets/library.test.mjs && cargo test -p zephium-blocker --lib --locked scriptlets
+- commit: 89582b091c852d721b6e04682a0a9c8a8c155e4b
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1498-claude): verify deferred
+- note (2026-12-29, phase-T-1498-claude): done — Brought in upstream/next f9c2a7647 (fetch method match), e5d873b80 (lowercase XHR method), def5ce8fd (XHR async flag as boolean), a38015115 (negative set-constant value) and the scriptlet and test parts of 288b35cfb (player holds during media startup, zephium-player-marker.js). All five faults were still present in this version, so no commit was left out. docs/adblock.md of 288b35cfb was left out: its added paragraph describes a macOS direct load that signalled a hold at 599 ms before DOMContentLoaded at 664 ms, and says discovery now also runs on captured emptied, play and waiting media events. Commit 144aa0049. Verify (node --test library.test.mjs and cargo test zephium-blocker scriptlets) was not run in CODE; it is deferred to the land check.
 
 ### T-1499 · The ad blocker needs less memory for its patterns
 - status: open
