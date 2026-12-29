@@ -10,8 +10,13 @@ import http from "node:http";
 export const name = "Cookie banners and the new ad blocker rules";
 
 const PORT = 8934;
+// A name of its own, so the pages share nothing with other pages on localhost.
+const HOME = `http://qa.localhost:${PORT}`;
 const KEY = "blocker.cookie_banners";
-const st = { tabs: new Set(), first: null };
+const ANNOYANCES = "blocker.list.annoyances";
+// Marks the websites this script opens, so a tab of the person is never closed.
+const MARK = "#zephqa";
+const st = { opened: new Set(), first: null, annoyances: null };
 const nap = (ms) => new Promise((done) => setTimeout(done, ms));
 const must = (ok, text) => {
   if (!ok) throw new Error(text);
@@ -30,44 +35,46 @@ const tabs = async (ui) =>
       ]),
     ).values(),
   ]);
+const mine = async (ui, url) => (await tabs(ui)).filter((t) => t.url.startsWith(url));
 async function open(ui, url) {
-  const before = new Set((await tabs(ui)).map((t) => t.id));
+  st.opened.add(url);
   await inv(ui, "browser_open_url", { url, newTab: true });
-  for (let i = 0; i < 50; i += 1, await nap(200)) {
-    const made = (await tabs(ui)).find((t) => !before.has(t.id));
-    if (made) {
-      st.tabs.add(made.id);
-      return made.id;
-    }
+  for (let i = 0; i < 25; i += 1, await nap(200)) {
+    if ((await mine(ui, url)).length) return;
   }
-  throw new Error("no new tab");
 }
-async function shut(ui, id) {
-  await inv(ui, "tabs_close", { id }).catch(() => {});
-  st.tabs.delete(id);
+/** Closes only tabs whose address starts with an address this script opened. */
+async function shut(ui, url) {
+  for (const tab of await mine(ui, url)) await inv(ui, "tabs_close", { id: tab.id }).catch(() => {});
 }
 const outcomes = (log, since) =>
   log
     .lines(since)
     .map((l) => l.match(/cookie banner: (refused|essential|hidden|none|failed)/)?.[1])
     .filter(Boolean);
-const setting = (ui) => inv(ui, "setting_get", { key: KEY });
-const set = async (ui, value) => {
-  await inv(ui, "setting_set", { key: KEY, value });
+const setting = (ui, key = KEY) => inv(ui, "setting_get", { key });
+const set = async (ui, value, key = KEY) => {
+  await inv(ui, "setting_set", { key, value });
   await nap(800);
 };
 
-/** A page with the banner of a well-known maker; its title says which button was pressed. */
-const banner = (title) => `<!doctype html><title>${title}</title>
-<body style="height:3000px"><h1>${title}</h1>
+/** The page counts the clicks on its buttons and shows both counts in its title. */
+const counter = (name) => `
+const clicks = { accept: 0, reject: 0 };
+const show = () => { document.title = "${name} accept=" + clicks.accept + " reject=" + clicks.reject; };
+show();`;
+
+/** A page with the banner of a well-known maker. */
+const banner = (name) => `<!doctype html><title>${name}</title>
+<body style="height:3000px"><h1>${name}</h1>
 <div id="onetrust-consent-sdk"><div id="onetrust-banner-sdk" role="dialog" style="position:fixed;inset:auto 0 0;height:220px;background:#eee">
 <p>We use cookies.</p>
 <button id="onetrust-accept-btn-handler">Accept all</button>
 <button id="onetrust-reject-all-handler">Reject all</button></div></div>
-<script>
-const end = (word) => { document.title = "${title} " + word; document.querySelector("#onetrust-consent-sdk").remove(); };
-document.querySelector("#onetrust-accept-btn-handler").onclick = () => end("ACCEPTED");
-document.querySelector("#onetrust-reject-all-handler").onclick = () => end("REFUSED");
+<script>${counter(name)}
+const end = (word) => { clicks[word] += 1; show(); document.querySelector("#onetrust-consent-sdk").style.display = "none"; };
+document.querySelector("#onetrust-accept-btn-handler").onclick = () => end("accept");
+document.querySelector("#onetrust-reject-all-handler").onclick = () => end("reject");
 </script>`;
 /** The same banner with a password field in its own window: nothing may be pressed there. */
 const secret = banner("ZEPH-QA secret").replace(
@@ -77,15 +84,37 @@ const secret = banner("ZEPH-QA secret").replace(
 /** A notice with nothing but a button that agrees. */
 const only = `<!doctype html><title>ZEPH-QA only</title><body style="height:3000px">
 <div id="cookieChoiceInfo" style="position:fixed;inset:auto 0 0;height:120px;background:#eee">We use cookies.
-<a id="cookieChoiceDismiss" href="#" onclick="document.title='ZEPH-QA only ACCEPTED';return false">Got it</a></div>`;
+<a id="cookieChoiceDismiss" href="#">Got it</a></div>
+<script>${counter("ZEPH-QA only")}
+document.querySelector("#cookieChoiceDismiss").onclick = () => { clicks.accept += 1; show(); return false; };
+</script>`;
 
+/** Opens a test page and returns what it counted. */
 async function local(ui, path, wait = 6000) {
-  const id = await open(ui, `http://localhost:${PORT}/${path}`);
+  const url = `${HOME}/${path}`;
+  await open(ui, url);
   await nap(wait);
   const title = await ui.page(/ZEPH-QA/).raw().then((p) => p.title());
-  await shut(ui, id);
+  await shut(ui, url);
   await nap(500);
-  return title;
+  const found = title.match(/accept=(\d+) reject=(\d+)/);
+  must(found, `the test page did not count: ${title}`);
+  return { title, accept: Number(found[1]), reject: Number(found[2]) };
+}
+
+/** One visit of the banner page: the page's clicks must agree with the word in the log. */
+async function refused(ui, log, note, label) {
+  const since = log.mark();
+  const page = await local(ui, "page");
+  const words = outcomes(log, since);
+  note(`${label}: ${page.title}; log: ${words.join(",")}`);
+  must(page.accept === 0, `${label}: it agreed`);
+  must(page.reject > 0, `${label}: no button was pressed, the log says ${words.join(",") || "nothing"}`);
+  must(words.includes("refused"), `${label}: the log says otherwise`);
+  must(
+    !log.lines(since).some((l) => /cookie banner/.test(l) && l.includes("localhost")),
+    `${label}: the address is in the log`,
+  );
 }
 
 const SITES = [
@@ -113,8 +142,10 @@ const SITES = [
 export const checks = [
   {
     name: "1 a banner in the page is refused, never accepted",
+    timeoutMs: 60_000,
     async run({ ui, log, note }) {
       st.first = await setting(ui).catch(() => null);
+      st.annoyances = await setting(ui, ANNOYANCES).catch(() => null);
       st.server = http
         .createServer((q, r) => {
           r.setHeader("content-type", "text/html");
@@ -123,15 +154,12 @@ export const checks = [
           );
         })
         .listen(PORT, "127.0.0.1");
-      const since = log.mark();
-      const title = await local(ui, "page");
-      note(`${title}; log: ${outcomes(log, since).join(",")}`);
-      must(title.endsWith("REFUSED"), "it was not refused");
-      must(outcomes(log, since).includes("refused"), "the log says otherwise");
-      must(
-        !log.lines(since).some((l) => /cookie banner/.test(l) && l.includes("localhost")),
-        "the address is in the log",
-      );
+      await set(ui, "false", ANNOYANCES);
+      await refused(ui, log, note, "annoyances off");
+      await set(ui, "true", ANNOYANCES);
+      await nap(5000);
+      await refused(ui, log, note, "annoyances on");
+      await set(ui, st.annoyances ?? "false", ANNOYANCES);
     },
   },
   {
@@ -140,10 +168,12 @@ export const checks = [
       const next = await local(ui, "secret");
       const since = log.mark();
       const agree = await local(ui, "only");
-      note(`${next}; ${agree}; log: ${outcomes(log, since).join(",")}`);
-      must(!/REFUSED|ACCEPTED/.test(next), "a button was pressed beside a password field");
-      must(!agree.includes("ACCEPTED"), "it agreed");
-      must(outcomes(log, since).includes("hidden"), "the notice was not hidden");
+      const words = outcomes(log, since);
+      note(`${next.title}; ${agree.title}; log: ${words.join(",")}`);
+      must(next.accept + next.reject === 0, "a button was pressed beside a password field");
+      must(agree.accept === 0, "it agreed");
+      must(words.includes("hidden"), "the notice was not hidden");
+      must(!words.includes("refused") && !words.includes("essential"), "the log claims a press");
     },
   },
   {
@@ -153,9 +183,9 @@ export const checks = [
       const off = await local(ui, "page");
       await set(ui, "refuse");
       const on = await local(ui, "page");
-      note(`off: ${off}; refuse: ${on}`);
-      must(!/REFUSED|ACCEPTED/.test(off), "Off still presses a button");
-      must(on.endsWith("REFUSED"), "Refuse does not work again");
+      note(`off: ${off.title}; refuse: ${on.title}`);
+      must(off.accept + off.reject === 0, "Off still presses a button");
+      must(on.reject > 0 && on.accept === 0, "Refuse does not work again");
     },
   },
   {
@@ -175,35 +205,46 @@ export const checks = [
   },
   {
     name: "5 usual websites: they open, scroll and no page is empty",
+    // Four groups of 20 seconds each, plus reading and closing the pages.
+    timeoutMs: 180_000,
     async run({ ui, log, note }) {
       const bad = [];
-      for (const site of SITES) {
+      // Every website once: Google and YouTube ask whether it is a robot after more visits.
+      for (let at = 0; at < SITES.length; at += 5) {
+        const group = SITES.slice(at, at + 5).map((site) => ({
+          host: site.split("/")[0],
+          url: `https://www.${site}`.replace("www.github", "github").replace(/(\.[a-z]+)$/, "$1/") + MARK,
+        }));
         const since = log.mark();
-        const host = site.split("/")[0];
-        const id = await open(ui, `https://www.${site}`.replace("www.github", "github"));
-        await nap(9000);
-        const page = await ui
-          .page(new RegExp(host.replace(/\./g, "\\."), "i"))
-          .raw()
-          .catch(() => null);
-        const seen = await page
-          ?.evaluate(async () => {
-            const high = document.documentElement.scrollHeight > innerHeight + 50;
-            scrollTo({ top: 300, behavior: "instant" });
-            await new Promise((r) => setTimeout(r, 300));
-            return {
-              text: document.body.innerText.length,
-              scroll: !high || scrollY > 0 || document.body.scrollTop > 0,
-              adguard: performance.getEntriesByType("resource").some((e) => e.name.includes("adguard")),
-            };
-          })
-          .catch(() => null);
-        note(
-          `${host}: ${outcomes(log, since).join(",") || "-"} text ${seen?.text ?? "?"} scroll ${seen?.scroll ?? "?"}${seen?.adguard ? " adguard" : ""}`,
-        );
-        if (!seen || seen.text < 200) bad.push(host);
-        await shut(ui, id);
-        await nap(300);
+        for (const { url } of group) await open(ui, url);
+        await nap(20_000);
+        note(`group log: ${outcomes(log, since).join(",") || "-"}`);
+        for (const { host, url } of group) {
+          const page = await ui
+            .page(new RegExp(host.replace(/\./g, "\\."), "i"), { timeoutMs: 2000 })
+            .raw()
+            .catch(() => null);
+          const seen = await page
+            ?.evaluate(async () => {
+              const high = document.documentElement.scrollHeight > innerHeight + 50;
+              scrollTo({ top: 300, behavior: "instant" });
+              await new Promise((r) => setTimeout(r, 300));
+              return {
+                text: document.body.innerText.length,
+                scroll: !high || scrollY > 0 || document.body.scrollTop > 0,
+                adguard: performance.getEntriesByType("resource").some((e) => e.name.includes("adguard")),
+              };
+            })
+            .catch(() => null);
+          note(
+            `${host}: text ${seen?.text ?? "?"} scroll ${seen?.scroll ?? "?"}${seen?.adguard ? " adguard" : ""}`,
+          );
+          if (!seen || seen.text < 200) bad.push(host);
+          // A website that rewrote its address keeps its tab: close it by hand.
+          if (!(await mine(ui, url)).length) note(`${host}: tab not closed, its address changed`);
+          await shut(ui, url);
+          await nap(300);
+        }
       }
       must(bad.length === 0, `look at: ${bad.join(", ")}`);
     },
@@ -211,8 +252,9 @@ export const checks = [
   {
     name: "6 clean up",
     async run({ ui, note }) {
-      for (const id of [...st.tabs]) await shut(ui, id);
+      for (const url of st.opened) await shut(ui, url);
       if (st.first) await set(ui, st.first);
+      if (st.server) await set(ui, st.annoyances ?? "false", ANNOYANCES);
       st.server?.close();
       note(`tabs left: ${(await tabs(ui)).length}`);
     },
