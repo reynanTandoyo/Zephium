@@ -30518,8 +30518,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1504, T-1505, T-1506, T-1507
 
 ### T-1504 · Woken hidden tabs sleep again, and two safety checks before a page loads
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1504-claude
+- claimed: 2026-12-29T03:17+01:00
+- session: 952e83ef-73df-4da1-8d44-0a842892d12c
 - priority: P2 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1477
 - why: Hidden tabs that stay awake cost memory and battery.
