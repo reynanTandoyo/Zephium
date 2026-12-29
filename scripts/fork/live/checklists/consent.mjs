@@ -147,7 +147,7 @@ export const checks = [
     name: "4 the count of refused banners goes up",
     async run({ ui, note }) {
       const found = await inv(ui, "profiles_get").catch(() => null);
-      const profile = found?.active ?? found?.profiles?.find((p) => p.active)?.id;
+      const profile = found?.current;
       if (!profile) return note("read it on the new tab page by hand");
       const seen = async () =>
         (await inv(ui, "blocker_stats", { profile })).banners_today;
