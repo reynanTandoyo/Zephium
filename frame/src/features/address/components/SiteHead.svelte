@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { ShieldAlertIcon, ShieldCheckIcon } from "@hugeicons/core-free-icons";
+  import { SecurityIcon, ShieldAlertIcon, ShieldCheckIcon } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
   import type { SitePage } from "../lib/address-model";
@@ -8,13 +8,15 @@
   /** The first row of the panel: a shield that says whether the connection can
    *  be trusted, what the control at the row's end does, and the control. The
    *  words under the name say it too, secure or not (T-1226). With no `label`
-   *  the status itself takes the name's place. */
+   *  the status itself takes the name's place. A page of this computer has no
+   *  connection to judge (T-1570): a neutral mark, the name and no status. */
   let {
     page,
     label = null,
     children,
   }: { page: SitePage | null; label?: string | null; children?: Snippet } = $props();
 
+  let local = $derived(page?.security === "none");
   let secure = $derived(page?.security === "secure");
   let status = $derived(
     page?.security === "untrusted"
@@ -27,19 +29,28 @@
 
 {#if page}
   <div class="head">
-    <span
-      class="mark"
-      role="img"
-      aria-label={status}
-      title={status}
-      data-secure={secure || undefined}
-    >
-      <Icon icon={secure ? ShieldCheckIcon : ShieldAlertIcon} size={16} />
-    </span>
-    <span class="words">
-      <span class="name">{label ?? status}</span>
-      {#if label}<span class="status" data-secure={secure || undefined}>{status}</span>{/if}
-    </span>
+    {#if local}
+      <span class="mark" data-local aria-hidden="true">
+        <Icon icon={SecurityIcon} size={16} />
+      </span>
+      <span class="words">
+        <span class="name">{label ?? m.site_info_label()}</span>
+      </span>
+    {:else}
+      <span
+        class="mark"
+        role="img"
+        aria-label={status}
+        title={status}
+        data-secure={secure || undefined}
+      >
+        <Icon icon={secure ? ShieldCheckIcon : ShieldAlertIcon} size={16} />
+      </span>
+      <span class="words">
+        <span class="name">{label ?? status}</span>
+        {#if label}<span class="status" data-secure={secure || undefined}>{status}</span>{/if}
+      </span>
+    {/if}
     {@render children?.()}
   </div>
 {/if}
@@ -64,6 +75,10 @@
 
   .mark[data-secure] {
     color: var(--color-success);
+  }
+
+  .mark[data-local] {
+    color: var(--color-muted);
   }
 
   .words {

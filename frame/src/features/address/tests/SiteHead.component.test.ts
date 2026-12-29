@@ -80,6 +80,42 @@ test("without a name the status takes its place", async () => {
   expect(screen.container.querySelectorAll(".status")).toHaveLength(0);
 });
 
+test("a page of this computer has a neutral mark, its name, and no status words", async () => {
+  const screen = await render(SiteHead, {
+    page: pageOf({ url: "http://localhost:3000/", security: "none" }),
+    label: "Block on this site",
+    children: control,
+  });
+  await expect.element(screen.getByText("Block on this site")).toBeVisible();
+  expect(screen.container.querySelector('[role="img"]')).toBeNull();
+  expect(screen.container.querySelector(".status")).toBeNull();
+  expect(screen.container.textContent).not.toContain("Secure");
+  expect(screen.container.textContent).not.toContain("Not secure");
+  expect(screen.container.textContent).not.toContain("localhost");
+
+  const mark = screen.container.querySelector<HTMLElement>(".mark")!;
+  expect(mark.getAttribute("aria-hidden")).toBe("true");
+  expect(mark.hasAttribute("title")).toBe(false);
+  expect(mark.hasAttribute("aria-label")).toBe(false);
+  expect(mark.hasAttribute("data-secure")).toBe(false);
+  const probe = document.createElement("span");
+  probe.style.color = "var(--color-muted)";
+  document.body.append(probe);
+  expect(getComputedStyle(mark).color).toBe(getComputedStyle(probe).color);
+  probe.remove();
+});
+
+test("a page of this computer with no name is named Site information", async () => {
+  const screen = await render(SiteHead, {
+    page: pageOf({ url: "http://localhost:3000/", security: "none" }),
+  });
+  await expect.element(screen.getByText("Site information", { exact: true })).toBeVisible();
+  expect(screen.container.querySelector('[role="img"]')).toBeNull();
+  expect(screen.container.querySelector(".status")).toBeNull();
+  expect(screen.container.textContent).not.toContain("Secure");
+  expect(screen.container.textContent).not.toContain("Not secure");
+});
+
 test("a page with no site has no head", async () => {
   const screen = await render(SiteHead, { page: null, label: "Block on this site" });
   expect(screen.container.querySelector(".head")).toBeNull();

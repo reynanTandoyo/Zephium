@@ -35,6 +35,7 @@
   import {
     addressSecurity,
     editingAddress,
+    hasSite,
     restingAddress,
     type SitePage,
   } from "../lib/address-model";
@@ -155,7 +156,7 @@
   // A web page in front has a site to describe. A new tab, an internal page
   // and a page behind Settings have none.
   let sitePage = $derived<SitePage | null>(
-    activeContent === "web" && security !== "none" && surface.currentPage() === null
+    activeContent === "web" && hasSite(activeUrl) && surface.currentPage() === null
       ? {
           url: activeUrl,
           security,
