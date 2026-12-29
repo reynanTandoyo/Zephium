@@ -171,6 +171,7 @@ async fn update(
                 enabled: entry.enabled,
                 access: entry.access.clone(),
                 pinned: entry.pinned,
+                hidden: entry.hidden,
                 native_messaging_granted: fresh.publisher_verified
                     && entry.native_messaging_granted,
                 ..fresh.clone()

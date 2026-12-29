@@ -376,6 +376,7 @@ web_extension_retry | Browser: Install or remove extensions
 web_extension_review_update | Browser: Install or remove extensions
 web_extension_set_access | Browser: Install or remove extensions
 web_extension_set_enabled | Browser: Install or remove extensions
+web_extension_set_hidden | Browser: Install or remove extensions
 web_extension_set_manager_prefs | Browser: Install or remove extensions
 web_extension_set_pinned | Browser: Install or remove extensions
 web_extension_store_button | Browser: Install or remove extensions

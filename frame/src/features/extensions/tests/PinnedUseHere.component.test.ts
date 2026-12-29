@@ -82,6 +82,7 @@ function view(id: string, install: string, name: string) {
     has_options: true,
     held_update: null,
     sideloaded: false,
+    hidden: false,
     pinned: true,
   };
 }

@@ -583,6 +583,7 @@ mod manager_choice_tests {
             access: Access::All,
             sideloaded: false,
             pinned: false,
+            hidden: false,
         }
     }
 
@@ -1287,6 +1288,7 @@ pub(in crate::webext) async fn list(
                 held_update: entry.held_update,
                 sideloaded: entry.sideloaded,
                 pinned: entry.pinned,
+                hidden: entry.hidden,
             }
         })
         .collect())
@@ -1320,6 +1322,7 @@ fn extension_state(
 enum RegistryMutation {
     Enabled { id: String, enabled: bool },
     Pinned { id: String, pinned: bool },
+    Hidden { id: String, hidden: bool },
     Access { id: String, access: Access },
     Uninstall { id: String },
 }
@@ -1356,6 +1359,7 @@ fn execute_mutation(
     let id = match &mutation {
         RegistryMutation::Enabled { id, .. }
         | RegistryMutation::Pinned { id, .. }
+        | RegistryMutation::Hidden { id, .. }
         | RegistryMutation::Access { id, .. }
         | RegistryMutation::Uninstall { id } => id,
     };
@@ -1388,6 +1392,12 @@ fn execute_mutation(
             // Where its button sits is the frame's business; the runtime
             // has nothing to reload.
             registry.extensions[position].pinned = pinned;
+            return extensions.save_existing(profile, &registry).map(|()| false);
+        }
+        RegistryMutation::Hidden { hidden, .. } => {
+            // Whether the icon shows in the sidebar is the frame's business;
+            // the runtime has nothing to reload.
+            registry.extensions[position].hidden = hidden;
             return extensions.save_existing(profile, &registry).map(|()| false);
         }
         RegistryMutation::Uninstall { .. } => {
@@ -1475,6 +1485,25 @@ pub(in crate::webext) async fn set_pinned(
         RegistryMutation::Pinned {
             id: id.to_owned(),
             pinned,
+        },
+    )
+    .await
+}
+
+pub(in crate::webext) async fn set_hidden(
+    shell: &Handle,
+    extensions: &WebExtensions,
+    id: &str,
+    hidden: bool,
+) -> Result<(), String> {
+    let profile = target(shell, None).await?.profile;
+    mutate_profile(
+        shell,
+        extensions,
+        profile,
+        RegistryMutation::Hidden {
+            id: id.to_owned(),
+            hidden,
         },
     )
     .await

@@ -35,6 +35,7 @@ function extension(id: string): WebExtensionView {
     has_options: false,
     held_update: null,
     sideloaded: false,
+    hidden: false,
     pinned: false,
   };
 }

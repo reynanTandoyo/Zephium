@@ -37,6 +37,7 @@ const makeView = (overrides: Partial<WebExtensionView> = {}): WebExtensionView =
   has_options: false,
   held_update: null,
   sideloaded: false,
+  hidden: false,
   ...overrides,
 });
 

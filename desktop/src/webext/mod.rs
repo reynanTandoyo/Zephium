@@ -147,6 +147,9 @@ struct Entry {
     /// Its button sits in the address field rather than in the tray.
     #[serde(default)]
     pinned: bool,
+    /// Its icon is not shown in the sidebar.
+    #[serde(default)]
+    hidden: bool,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -190,6 +193,7 @@ pub(crate) struct WebExtensionView {
     held_update: Option<String>,
     sideloaded: bool,
     pinned: bool,
+    hidden: bool,
 }
 
 impl WebExtensions {
@@ -566,6 +570,28 @@ pub(crate) async fn web_extension_set_pinned(
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (shell, extensions, id, pinned);
+        Err(UNAVAILABLE.into())
+    }
+}
+
+/// Hides or shows the extension's icon in the sidebar; the extension stays on.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn web_extension_set_hidden(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    extensions: State<'_, WebExtensions>,
+    id: String,
+    hidden: bool,
+) -> Result<(), String> {
+    if !authorize(&caller, CallerPolicy::Main, "web_extension_set_hidden") {
+        return Err(UNAVAILABLE.into());
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    return imp::set_hidden(&shell, &extensions, &id, hidden).await;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (shell, extensions, id, hidden);
         Err(UNAVAILABLE.into())
     }
 }

@@ -862,6 +862,8 @@ export const commands = {
 	webExtensionSetEnabled: (id: string, enabled: boolean) => typedError<null, string>(__TAURI_INVOKE("web_extension_set_enabled", { id, enabled })),
 	/**  Puts the extension's button in the address field, or back in the tray. */
 	webExtensionSetPinned: (id: string, pinned: boolean) => typedError<null, string>(__TAURI_INVOKE("web_extension_set_pinned", { id, pinned })),
+	/**  Hides or shows the extension's icon in the sidebar; the extension stays on. */
+	webExtensionSetHidden: (id: string, hidden: boolean) => typedError<null, string>(__TAURI_INVOKE("web_extension_set_hidden", { id, hidden })),
 	/**  Retries only the exact installation displayed in the Extensions page. */
 	webExtensionRetry: (profileId: string, installId: string) => typedError<null, string>(__TAURI_INVOKE("web_extension_retry", { profileId, installId })),
 	webExtensionUninstall: (id: string) => typedError<null, string>(__TAURI_INVOKE("web_extension_uninstall", { id })),
@@ -6157,6 +6159,7 @@ export type WebExtensionView = {
 	held_update: string | null,
 	sideloaded: boolean,
 	pinned: boolean,
+	hidden: boolean,
 };
 
 /**

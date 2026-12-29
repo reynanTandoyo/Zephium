@@ -32,6 +32,7 @@ const extension: WebExtensionView = {
   has_options: false,
   held_update: null,
   sideloaded: false,
+  hidden: false,
   pinned: false,
 };
 

@@ -300,6 +300,7 @@ pub(super) fn stage(
             access,
             sideloaded: from_file,
             pinned: existing.is_some_and(|entry| entry.pinned),
+            hidden: existing.is_some_and(|entry| entry.hidden),
         };
         #[cfg(target_os = "windows")]
         zephium_webext::windows::path_budget(

@@ -46,6 +46,7 @@ function extension(overrides: Partial<WebExtensionView> = {}): WebExtensionView 
     has_options: true,
     held_update: null,
     sideloaded: false,
+    hidden: false,
     pinned: false,
     ...overrides,
   };
