@@ -29530,7 +29530,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - goal: Windows offers Zephium for mail links and calendar files.
 - why: Windows only offers an app as default for something the app has registered for.
 - summary: Tells Windows that Zephium can open mail links and calendar files and links, so it appears in the Windows list of default apps for them.
-- depends: T-1456
 - problem: Capabilities\URLAssociations holds only http and https; there is no FileAssociations key. Measured on 2026-12-28: mailto, webcal and webcals have no default here, .ics belongs to Outlook.
 - accept: Windows Settings, Default apps, Zephium Custom lists mailto, webcal, webcals and .ics; uninstalling leaves no key behind.
 - note (2026-12-28, reynan-claude): added
@@ -29757,7 +29756,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - goal: Settings, General shows Browsing, Email and Calendar with their true state.
 - why: reynan asked for the setting for 1 browsing, 2 email, 3 calendar.
 - summary: The card on the General page gets three lines, each with a tick when Zephium is the default or a button when not.
-- depends: T-1462
 - problem: Windows does not let an app make itself the default. The button opens the Windows page of Zephium, where the person chooses; one line should say so.
 - accept: The three rows always show what Windows really uses, also right after changing it in Windows.
 - note (2026-12-28, reynan-claude): added
@@ -29840,7 +29838,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - goal: On the ten sites of part 1 the banner is gone without a click and no site got 'accept'.
 - why: This is the feature itself.
 - summary: When a cookie banner shows up, Zephium presses 'reject all'. Is there none, it saves 'essential only'. Is there neither, it only hides the banner.
-- depends: T-1467
 - fix: Order: reject all, else only the essential ones, else hide with the existing cookie notice list. It never presses accept.
 - accept: On the ten sites of part 1 the banner is gone without a click and no site got 'accept'.
 - note (2026-12-28, reynan-claude): added
@@ -29954,7 +29951,6 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - goal: A new profile starts with Refuse; the number on the new tab page goes up after a refused banner and can be hidden.
 - why: reynan asked for it next to 'Ads & trackers blocked' and wants no cookies as the default.
 - summary: Settings, Privacy & security gets 'Cookie banners' with Refuse (default), Only hide and Off. The new tab page can show how many were refused, with its own switch under Figures.
-- depends: T-1468
 - accept: A new profile starts with Refuse; the number on the new tab page goes up after a refused banner and can be hidden.
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1488, T-1489
@@ -30228,8 +30224,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1496 · Pointing at a link shows where it leads; the browser engine is let go after cleaning up
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1496-claude
+- claimed: 2026-12-29T01:05+01:00
+- session: 285c865e-d055-4831-ad7a-bb1ef9c441b6
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1474
 - why: The address of a link was not visible before a click.
