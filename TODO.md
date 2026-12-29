@@ -30104,7 +30104,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: The new tab page is to show the number.
 - summary: The refused ones are counted next to the blocked ads, without any site name.
 - depends: T-1486,T-1541,T-1550,T-1559
-- files: crates/zephium-core/src/blocker/statistics.rs,crates/zephium-app/src/shell/blocker_statistics.rs,crates/zephium-ipc/src/lib.rs,crates/zephium-store/src/hub/blocker.rs,frame/src/shared/ipc/bindings.ts
+- files: crates/zephium-core/src/blocker/statistics.rs,crates/zephium-app/src/shell/blocker_statistics.rs,crates/zephium-ipc/src/lib.rs,crates/zephium-store/src/hub/blocker.rs,frame/src/shared/ipc/bindings.ts,crates/zephium-app/src/shell/consent.rs
 - read: crates/zephium-app/src/shell/consent.rs
 - steps:
   1. BlockerStatistics gets a second row of seven days "banners"; an old stored record without it must still be read (the struct refuses unknown fields but may default a missing one) and an old Zephium must not matter.
@@ -30115,6 +30115,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-core -p zephium-app -p zephium-store --lib --locked statistics
 - final: Spans several crates or needs a careful look at stored data.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): forced set (owner was phase-T-1487-claude)
 
 ### T-1469 · Cookie banners 3: setting, on by default, and the count on the new tab page
 - status: open
