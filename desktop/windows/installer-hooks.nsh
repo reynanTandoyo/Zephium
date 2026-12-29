@@ -15,6 +15,29 @@
       DeleteRegKey HKCU "Software\Classes\$R0"
     ${EndIf}
   ${EndIf}
+  ; The mail, calendar link and calendar file classes follow the same rule.
+  ReadRegStr $R0 HKCU "Software\Clients\StartMenuInternet\${PRODUCTNAME}\Capabilities\URLAssociations" "mailto"
+  ${If} $R0 != ""
+    ReadRegStr $R1 HKCU "Software\Classes\$R0" ""
+    ${If} $R1 == "${PRODUCTNAME} Mail Link"
+      DeleteRegKey HKCU "Software\Classes\$R0"
+    ${EndIf}
+  ${EndIf}
+  ReadRegStr $R0 HKCU "Software\Clients\StartMenuInternet\${PRODUCTNAME}\Capabilities\URLAssociations" "webcal"
+  ${If} $R0 != ""
+    ReadRegStr $R1 HKCU "Software\Classes\$R0" ""
+    ${If} $R1 == "${PRODUCTNAME} Calendar Link"
+      DeleteRegKey HKCU "Software\Classes\$R0"
+    ${EndIf}
+  ${EndIf}
+  ReadRegStr $R0 HKCU "Software\Clients\StartMenuInternet\${PRODUCTNAME}\Capabilities\FileAssociations" ".ics"
+  ${If} $R0 != ""
+    ReadRegStr $R1 HKCU "Software\Classes\$R0" ""
+    ${If} $R1 == "${PRODUCTNAME} Calendar File"
+      DeleteRegKey HKCU "Software\Classes\$R0"
+      DeleteRegValue HKCU "Software\Classes\.ics\OpenWithProgids" "$R0"
+    ${EndIf}
+  ${EndIf}
   DeleteRegKey HKCU "Software\Clients\StartMenuInternet\${PRODUCTNAME}"
   DeleteRegValue HKCU "Software\RegisteredApplications" "${PRODUCTNAME}"
   Pop $R1
