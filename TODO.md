@@ -31471,10 +31471,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1562-claude): done — Seed-compiler xtask builds in check-blocker-security-fork use <target>/xtask-check, so the running xtask.exe is not rebuilt; not built or run in CODE, verify check deferred to TEST
 
 ### T-1563 · Live script of December: count icons right and use a stable article
-- status: claimed
+- status: done
 - owner: phase-T-1563-claude
-- claimed: 2026-12-29T10:13+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 1 · type: chore · area: testing
 - milestone: T-1482
 - why: Two checks failed on 2026-12-29 through the script, not the app.
@@ -31487,9 +31485,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Both checks use the new way.
 - verify: node --check scripts/fork/live/checklists/december.mjs
 - attempts: 1
+- commit: dd53d54e9dd5cd3a91a2122d8837dbcdee18f51c
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1563-claude): stuck — phase land failed in the land check (cargo check --all-targets), nothing merged. My commit 3cf598930 (december.mjs only) is on reynanTandoyo/t-1563, not pushed. The failure is outside my files: desktop/build.rs (tauri_build::try_build) panics reading plugin permissions from C:\Users\reyna\orca\workspaces\Zephium\t-1485\vendor\tauri-plugin-updater, a worktree that no longer exists. Likely stale build output in the shared target C:\Project\Zephium\target\phase-land-check from when t-1485 existed. Not fixed: the shared target is in use by other land checks. Needs a fix there, then phase land T-1563 again.
 - note (2026-12-29, reynan-claude): unblocked
+- note (2026-12-29, phase-T-1563-claude): verify deferred
+- note (2026-12-29, phase-T-1563-claude): done — Check 5 counts the sidebar icons on screen before, after Hide and after Undo; check 11 uses a PubMed article. The first land failed on phase issue 81 (stale shared check cache).
 
 ### T-1564 · Refuse banners: never press a plain accept or OK button, hide the banner instead
 - status: claimed
