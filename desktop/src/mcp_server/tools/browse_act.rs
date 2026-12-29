@@ -814,9 +814,7 @@ async fn act(
     let start = Instant::now();
     let outcome = page.act(tab, weighed.pinned.epoch, &weighed.step).await;
     let refused = match &outcome {
-        Ok(()) | Err(StepFailure::Failed) => {
-            new_window_since(tab, weighed.step.verb, start).await
-        }
+        Ok(()) | Err(StepFailure::Failed) => new_window_since(tab, weighed.step.verb, start).await,
         Err(_) => None,
     };
     if let Some(url) = refused {
