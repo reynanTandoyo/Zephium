@@ -130,7 +130,8 @@ describe("General settings: default apps card (T-1537)", () => {
       ),
     );
     const after = titles().map((title) => rect(rowTitled(host, title)));
-    before.forEach((box, i) => expectSameRect(box, after[i]));
+    expect(after).toHaveLength(before.length);
+    before.forEach((box, i) => expectSameRect(box, after[i] as Box));
     await answer(false, false, false);
     await vi.waitFor(() =>
       expect(
@@ -138,6 +139,7 @@ describe("General settings: default apps card (T-1537)", () => {
       ).not.toBeNull(),
     );
     const again = titles().map((title) => rect(rowTitled(host, title)));
-    before.forEach((box, i) => expectSameRect(box, again[i]));
+    expect(again).toHaveLength(before.length);
+    before.forEach((box, i) => expectSameRect(box, again[i] as Box));
   });
 });

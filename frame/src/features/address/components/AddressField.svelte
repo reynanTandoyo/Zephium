@@ -568,7 +568,6 @@
           size="compact"
           class="w-full"
           title={m.webext_edge_hint()}
-          aria-description={m.webext_edge_hint()}
           onclick={() => {
             const id = tabs.activeId();
             if (id !== null) tabs.navigate(id, edgeSearch);
