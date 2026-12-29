@@ -447,6 +447,9 @@ impl Hub {
                 eprintln!("store: media orphan reconciliation deferred");
             }
         }
+        if fresh {
+            filesystem::opened(conn);
+        }
         Ok(conn)
     }
 
