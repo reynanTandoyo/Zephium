@@ -7,10 +7,32 @@
   // Buttons that keep the essential cookies, or close a notice without a choice.
   const KEEPS = /accept|agree|allow|\bok\b|essential|necess|need|requir|mandatory|functional|strict|select|choice|custom|partial|save/i;
 
+  // Rules that can answer without a click that is counted here: these page
+  // snippets call the page's own consent function (or press inside it), and
+  // these rules of the library's own code do that or press the element itself.
+  const PAGE_ANSWERS = new Set(
+    [
+      "BOBSWATCHES_DENY", "BING_NOTICE_CLOSE", "CLARIP_OPT_OUT", "CONSENTMANAGER_3",
+      "CONSENTMANAGER_NCMP_REJECT", "COOKIEINFORMATION_0", "COOKIE_LAW_INFO_0",
+      "COOKIE_POPUP_CLOSE", "COOKIEREPORTS_OPT_OUT", "DIDOMI_OPT_OUT", "EFILLI_REJECT",
+      "ETSY_1", "FAPHOUSE_STICKY_CLOSE", "LETHPOLYTECH_DECLINE", "MICROSOFT_0",
+      "NFL_ONETRUST_REJECT_ALL", "SINEMALAR_0", "SS_COM_OPT_OUT", "TEALIUM_1",
+      "TEALIUM_DONOTSELL", "TRUSTCOMMANDER_OPTOUT", "USERCENTRICS_API_2",
+    ].map((name) => `EVAL_${name}`),
+  );
+  const PAGE_ANSWERING_RULES = new Set([
+    "Cybotcookiebot",
+    "consentmanager.net",
+    "Klaro",
+    "tiktok.com",
+    "Uniconsent",
+  ]);
+
   const schedule = window.setTimeout.bind(window);
   const observers = new Set();
   let consent;
   let popupSeen = false;
+  let pressed = 0;
   let bannerHidden = false;
   let stopped = false;
   let settle;
@@ -45,17 +67,48 @@
   };
   const quiet = { log() {}, warn() {}, error() {} };
 
-  const clicked = (steps) =>
+  const flat = (steps) =>
     (steps ?? []).flatMap((step) => [
-      ...[step.click, step.waitForThenClick].filter(Boolean).map(String),
-      ...clicked(step.then),
-      ...clicked(step.else),
-      ...clicked(step.any),
+      step,
+      ...flat(step.then),
+      ...flat(step.else),
+      ...flat(step.any),
     ]);
+  const clicked = (steps) =>
+    flat(steps).flatMap((step) => [step.click, step.waitForThenClick].filter(Boolean).map(String));
+  const pageAnswers = (cmp) =>
+    PAGE_ANSWERING_RULES.has(cmp.name) ||
+    flat(cmp.rule?.optOut).some((step) => PAGE_ANSWERS.has(step.eval));
+
+  const shows = (element) => {
+    const style = getComputedStyle(element);
+    return (
+      element.getClientRects().length > 0 && style.visibility !== "hidden" && style.opacity !== "0"
+    );
+  };
+  // The banner is still in the page, but the person does not see it.
+  const unseen = (cmp) => {
+    // The library's own early hiding is taken back first; it is not an answer.
+    consent.domActions.undoPrehide();
+    const selectors = [
+      ...(cmp.prehideSelectors ?? []),
+      ...flat(cmp.rule?.detectPopup).flatMap((step) => [step.visible, step.exists].filter(Boolean)),
+    ];
+    const banner = selectors.flatMap((selector) => {
+      try {
+        return [...consent.domActions.elementSelector(selector)];
+      } catch {
+        return [];
+      }
+    });
+    return banner.length > 0 && !banner.some(shows);
+  };
   const wordFor = (cmp) => {
     if (cmp.isCosmetic || bannerHidden) return "hidden";
     // The banner lives in a frame or on a next page, which reports for itself.
     if (cmp.isIntermediate) return "none";
+    // Without a press or a call of the page's own function, nothing was refused.
+    if (!pressed && !pageAnswers(cmp)) return unseen(cmp) ? "hidden" : "none";
     const buttons = clicked(cmp.rule?.optOut);
     if (buttons.some((button) => REFUSES.test(button))) return "refused";
     return KEEPS.test(buttons.at(-1) ?? "") ? "essential" : "refused";
@@ -113,7 +166,9 @@
           stop("none");
           return false;
         }
-        return act(...args);
+        const done = await act(...args);
+        if (done) pressed += 1;
+        return done;
       };
     }
     // The last step of a rule that hides the banner instead of agreeing.
