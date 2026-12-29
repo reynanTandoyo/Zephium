@@ -31421,7 +31421,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: The person needs to know that exporting the bookmarks helps.
 - summary: Settings and the first start say to export the bookmarks and choose the file.
 - depends: T-1554, T-1559
-- files: frame/src/features/settings/components/ImportBrowserData.svelte,frame/src/features/onboarding/components/steps/Import.svelte,frame/src/features/settings/tests/ImportBrowserData.component.test.ts
+- files: frame/src/features/settings/components/ImportBrowserData.svelte,frame/src/features/onboarding/components/steps/Import.svelte,frame/src/features/settings/tests/ImportBrowserData.component.test.ts,frame/src/domain/browser-import/browser-import.svelte.ts
 - read: frame/src/domain/browser-import/browser-import.svelte.ts
 - steps:
   1. For problem "sealed" show m.onb_import_sealed({ browser }) in both files, beside the case busy.
@@ -31429,6 +31429,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Both places show the new text for sealed, the others are unchanged.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/settings/tests/ImportBrowserData.component.test.ts
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): forced set (owner was phase-T-1560-claude)
 
 ### T-1561 · Test for silent signs of life must not depend on a real 40 ms
 - status: claimed
