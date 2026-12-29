@@ -499,8 +499,10 @@ field; agent, extension, bootstrap and privileged views keep cancelling every
 challenge, and client-certificate selection stays cancelled everywhere. Only a
 challenge whose protection-space scheme, host and port match the tab's in-flight
 or committed main-frame address asks; subresource and cross-origin challenges are
-cancelled. A proxy challenge asks and is labelled as the proxy (macOS only;
-WebView2 does not distinguish one). The prompt carries a per-view request id,
+cancelled. A proxy challenge asks and is labelled as the proxy; WebView2 names
+only the address that asked, so it is one only when that plain-http address is
+the http proxy set in Zephium (a proxy set only in Windows is not recognised).
+The prompt carries a per-view request id,
 the host, whether the connection is plain http and whether an earlier attempt
 failed; the server's realm text is never read. The native completion (WebKit's
 completion block, WebView2's deferral with Cancel set first) stays with the
