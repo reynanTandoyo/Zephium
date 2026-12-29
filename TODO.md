@@ -30568,8 +30568,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — verify passed again after give-back
 
 ### T-1500 · New block lists are prepared in a helper process that gives its memory back
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1500-claude
+- claimed: 2026-12-29T12:04+01:00
+- session: def666ec-aa02-48a8-bc7a-0d47cefec639
 - priority: P3 · difficulty: 4 · type: chore · area: upstream-sync
 - milestone: T-1475
 - why: Preparing the lists leaves a few hundred MB in the browser process.
