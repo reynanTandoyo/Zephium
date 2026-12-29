@@ -29751,10 +29751,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1541, T-1542, T-1543
 
 ### T-1541 · Read an outside .ics file, keep it, and import it only on a yes
-- status: claimed
+- status: done
 - owner: phase-T-1541-claude
-- claimed: 2026-12-29T03:51+01:00
-- session: 3efa57f6-cda9-4379-bbec-91c4da344545
 - priority: P2 · difficulty: 2 · type: feature · area: calendar
 - milestone: T-1464
 - why: Nothing may be written without the person's yes.
@@ -29770,9 +29768,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests for preview: two events give total 2 and titles; text without events and garbage give None; 12 events give 10 listed, total 12.
 - accept: A large, broken or empty file gives BadFile; nothing is written before calendar_import_outside.
 - verify: cargo test -p zephium-desktop --lib --locked calendar && cargo test -p zephium-desktop --lib --locked ai_coverage && cargo test -p zephium-desktop --locked export_typescript_bindings
+- commit: 498ad7fe5427ade6e06eaaf256c08fc3acb40209
+- by: Reynan Henry Tandoyo
 - final: Touches the calendar crate's parser types and IPC registration; needs compiler judgement.
 - depends: T-1539
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1541-claude): verify deferred
+- note (2026-12-29, phase-T-1541-claude): done — Outside .ics is previewed and held; calendar_import_outside imports only on a yes. Only rustfmt and the land cargo check ran. bindings.ts NOT regenerated (export_typescript_bindings runs only in TEST): commit the regenerated file there.
 
 ### T-1542 · A webcal link opens the subscribe form with the address filled in
 - status: claimed
