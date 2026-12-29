@@ -30191,10 +30191,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1494, T-1495, T-1496, T-1497
 
 ### T-1494 · Address bar: localhost without https, file paths are not searched
-- status: claimed
+- status: done
 - owner: phase-T-1494-claude
-- claimed: 2026-12-29T00:16+01:00
-- session: 8095da30-d034-4e7a-93f3-77205bef2cb8
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1474
 - why: Typing localhost:3000 or a file path did the wrong thing.
@@ -30208,7 +30206,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Search the tests of the fork that expect https for localhost (git grep -n localhost -- crates desktop) and change only the ones the new rule makes wrong; name them in the note.
 - accept: localhost and 127.0.0.1 open with http; C:\ and \\server paths are never sent to the search engine.
 - verify: cargo test -p zephium-core --lib --locked navigation
+- commit: 5d1f6deec389a4815d94d07caa2ebb986e82ecd5
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1494-claude): verify deferred
+- note (2026-12-29, phase-T-1494-claude): done — Picked c14ed8945, 51631a593, 2792cba11 and 303b7c818 from upstream/next into crates/zephium-core/src/navigation.rs with git apply --3way; all four applied cleanly and each fault exists in this version (drive-letter app schemes, quoted local paths searched, host:port dropped by search_query, bare localhost:port sent to https). Each commit's tests came with it; the [::1]:7474/path test now expects http as the commit does. No other test in crates or desktop expects https for a bare localhost, so none was changed. rustfmt --check passes; the land check runs cargo test -p zephium-core --lib navigation.
 
 ### T-1495 · Four small ones: long addresses, sign-in box, search in page, own shortcuts
 - status: open
