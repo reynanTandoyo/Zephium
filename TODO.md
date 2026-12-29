@@ -30159,10 +30159,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1491-claude): done — Ported upstream 71a8565c4 (staging folder held without delete access during transfers) and f31c1ae40 (retry a busy Windows rename after completion) into crates/zephium-engine/src/host/download_files_windows.rs with git apply --3way; both faults were present in this version, both patches applied cleanly, and their tests came with them. Only that one file changed, one copy of each change, rustfmt --check passes; the cargo tests (download_files) were not run in CODE and are left to phase run test.
 
 ### T-1492 · Downloads 3: folders of Google Drive or a backup program work
-- status: claimed
+- status: done
 - owner: phase-T-1492-claude
-- claimed: 2026-12-29T01:40+01:00
-- session: 4ccf3b23-e94b-4488-be47-75aef8464d4c
 - priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1473
 - why: A backup program links the same file, and Zephium threw the download away.
@@ -30177,8 +30175,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. This commit was made between 71a8565c4 and f31c1ae40, so one place conflicts: put it in by hand and keep all checks against foreign files.
 - accept: The tests of the commit pass; a file with a second link made before the download is still refused.
 - verify: cargo test -p zephium-engine --lib --locked download_files
+- commit: 8d95b0986d1fae6bad5bd5de7206d6411873c5e7
+- by: Reynan Henry Tandoyo
 - final: File safety checks in one place with a conflict.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1492-claude): verify deferred
+- note (2026-12-29, phase-T-1492-claude): done — Ported upstream 8076cd4a8 into download_files_windows.rs: a payload that a backup client (Google Drive) also hard-links is accepted, and staging folders or payloads marked read-only are still removed. The fault was present here. One conflict, in the tests only: kept the fork's boost reopen tests and all four upstream tests. Identity, private-folder and reparse checks are unchanged. rustfmt passes; cargo tests not run in CODE, left to phase run test.
 
 ### T-1493 · Downloads 4: a download that only starts again comes to an end
 - status: open
