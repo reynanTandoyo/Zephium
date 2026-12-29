@@ -1345,3 +1345,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod coverage;
