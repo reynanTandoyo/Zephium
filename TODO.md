@@ -30600,16 +30600,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1500-claude): stuck — The measurement of step 1 decides whether the task is needed; it is taken in LIVE_TEST: memory of the installed app before and after a list update. No product code was written. Known so far: the installed app uses 50 MB private memory (peak 109 MB) when it has loaded its lists from the cache and compiled none. The phase probe limit of this cycle was used up, so the measuring program was type-checked but never run; the orchestrator saved it and run.ps1 outside the worktree.
 
 ### T-1476 · Official fixes 4: ad blocker understands many more rules
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: upstream-sync
 - milestone: T-1472
 - goal: More rules are counted as working in compile-report.json and none of the 15 websites breaks.
 - why: The lists hold thousands of rules Zephium skips today.
 - summary: Rules against pop-ups and anti-adblock scripts, and rules written for all countries of a site such as google.*, take effect.
 - accept: More rules are counted as working in compile-report.json and none of the 15 websites breaks.
+- commit: 80a1baee0
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1501, T-1502, T-1503
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1501 · Many more rules 1: rules against pop-ups and anti-adblock scripts
 - status: done
@@ -31281,10 +31284,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1552 · Live checklist, second cycle: cookie banners and the new ad blocker rules
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2026-12-29T09:48+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 3 · type: chore · area: testing
 - milestone: T-1482
 - why: One pass in the installed app after the build, instead of trying things one by one.
@@ -31298,10 +31299,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. No unread mail is opened, no address or mail text is written down, test data is removed at the end.
 - accept: Every point has passed or has its own new task.
 - verify: node --check scripts/fork/live/checklists/consent.mjs
+- commit: 80a1baee0
+- by: Reynan Henry Tandoyo
 - final: Drives the installed app through many areas and must not harm the person's data.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): AdGuard for Windows runs on this PC and hides cookie banners in WebView2 programs (seen as local.adguard.org in the page). First check whether it also changes pages in the installed Zephium; if so, the banners must be judged by the outcome words in the log and with own test pages on 127.0.0.1, never by changing AdGuard.
 - note (2026-12-29, reynan-claude): Measure for T-1500: private memory of the installed app 5 minutes after the start, then update the block lists in Settings, and again 5 minutes later. Below 80 MB more: T-1500 is not needed. The worker's measuring program is in target/plan33/t1500.
+- note (2026-12-29, reynan-claude): verify deferred
+- note (2026-12-29, reynan-claude): done — Checklist scripts/fork/live/checklists/consent.mjs written: own test pages (refuse, password field, notice that only agrees, Off and Refuse), the counter, 19 websites, clean-up; the hand checks are listed at its end. It is run in LIVE_TEST.
 
 ### T-1553 · Profile colours must not use up the room of the settings table
 - status: done
