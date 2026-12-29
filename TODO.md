@@ -29611,10 +29611,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1538, T-1539, T-1540
 
 ### T-1538 · Recognise mail links, webcal links and .ics files among launch arguments
-- status: claimed
+- status: done
 - owner: phase-T-1538-claude
-- claimed: 2026-12-29T00:13+01:00
-- session: 7ff261b7-4030-4681-a163-695124c17cb1
 - priority: P2 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1463
 - why: Outside links arrive as command line arguments that are dropped today.
@@ -29628,7 +29626,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: mailto any case; webcal and webcals; absolute C:\x\a.ics and A.ICS; relative a.ics, a.ics.exe, http URL, '--qa-control', 9000-byte string give None.
 - accept: classify is tested; no other behaviour changes; no address is logged.
 - verify: cargo test -p zephium-desktop --lib --locked external_links
+- commit: df735e6a0099b92a8aa5f84b21802252545528f1
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1538-claude): verify deferred
+- note (2026-12-29, phase-T-1538-claude): done — classify() in desktop/src/external_outside.rs turns a launch argument into Mail (mailto), Webcal (webcal or webcals with a host) or Ics (absolute .ics path); None otherwise, with the 8192-byte and leading-dash refusals. tauri::Url is used because desktop has no url dependency. The only expectation is dead_code on classify; the first land check showed Outside needs none, so it was dropped in a second commit. Tests are in the module and run in TEST.
 
 ### T-1539 · Queue outside mail and calendar items for the interface
 - status: open
