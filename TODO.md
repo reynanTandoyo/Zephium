@@ -30482,10 +30482,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1505 · Extension packages: two stricter checks
-- status: claimed
+- status: done
 - owner: phase-T-1505-claude
-- claimed: 2026-12-29T01:40+01:00
-- session: 53eabcd8-3b57-4cac-b1f0-52f46a9e04f9
 - priority: P3 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1477
 - why: A broken extension package must be refused early.
@@ -30498,7 +30496,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Keep every change of the fork in the same place; take over the tests of the commit. Write the hashes into the note.
 - accept: The tests of both commits pass.
 - verify: cargo test -p zephium-webext --lib --locked
+- commit: c1673f7180b9c123f9ff824e7d2cbd4fcf095001
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1505-claude): verify deferred
+- note (2026-12-29, phase-T-1505-claude): done — Ported upstream/next commits 913566731 (refuse Windows device names such as 'CON .txt' and superscript COM/LPT names, with tests) and 224fb851c (host patterns with a mixed-case scheme keep their access warning, with a test) into crates/zephium-webext/src (archive.rs, manifest.rs, permissions.rs). Both faults were present in this version, so no commit was left out; the 3-way apply was clean and cargo fmt --check passed. Verify (cargo test -p zephium-webext --lib --locked) runs in TEST.
 
 ### T-1506 · An extension that closes its window no longer closes Zephium
 - status: open
