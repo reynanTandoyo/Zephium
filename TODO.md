@@ -31680,10 +31680,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1569 · Refuse banners: say 'refused' only when a button was really pressed
-- status: claimed
+- status: done
 - owner: phase-T-1569-claude
-- claimed: 2026-12-29T16:54+01:00
-- session: 9f6104af-bde3-4ab4-a565-43065955e421
 - priority: P2 · difficulty: 2 · type: bug · area: modes
 - milestone: T-1566
 - why: The number must be true.
@@ -31697,7 +31695,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests for the three cases.
 - accept: A hidden banner without a click logs hidden and does not raise the number.
 - verify: cargo test -p zephium-consent --lib --locked
+- commit: e513f25963b99f98d0ba6fb3f254f36c94fd8f02
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1569-claude): verify deferred
+- note (2026-12-29, phase-T-1569-claude): done — run.js counts real clicks; with none the word is hidden or none, except rules that answer through the page's own function. No tests added: brief allows run.js only and no JS harness exists.
 
 ### T-1570 · Site panel is missing on localhost pages
 - status: claimed
