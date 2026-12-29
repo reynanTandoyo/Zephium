@@ -31531,6 +31531,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1564-claude): verify deferred
 - note (2026-12-29, phase-T-1564-claude): done — 148 library rules that only agree (assets/accept-only.txt, picked by hand) now hide the banner and report hidden; 16 rules that refuse first lose only their later accept click (LATER_ACCEPT in rules.rs). Hidden is the library's prehideSelectors, because detectPopup often names only the button; else the detectPopup element, else a hand-made entry (BANNERS). airasia and kaggle are left out: no element to hide by CSS. Scrolling is given back only when the page is locked. Plain close/x buttons and save-after-unticking stay. fmt, clippy and a JS syntax check clean, rule data checked with a separate script; cargo test not run (CODE), and one headless browser probe gave no output, so hiding is not yet seen in a real page.
 
+### T-1565 · Take the fixed versions of the mail and D-Bus libraries (six security notices)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: security
+- milestone: T-1482
+- why: cargo deny check fails since December: RUSTSEC-2026-0665 to 0669 in lettre 0.11.24 and RUSTSEC-2026-0724 in zbus 5.17.0. Zephium hands lettre only finished bytes and a server name, and zbus is only built on Linux, so neither can be used against it today.
+- summary: Two libraries move to their fixed versions and the security check is green again.
+- files: Cargo.lock,desktop/Cargo.toml,crates/zephium-mail/Cargo.toml
+- read: deny.toml
+- steps:
+  1. crates/zephium-mail/Cargo.toml: lettre 0.11.26 as the lowest version. desktop/Cargo.toml: both pins of zbus from =5.17.0 to =5.19.1.
+  2. cargo update -p lettre --precise 0.11.26 and cargo update -p zbus@5.17.0 --precise 5.19.1. Nothing else in Cargo.lock may change except what these two need.
+  3. cargo deny check, then cargo check of zephium-mail.
+- accept: cargo deny check passes without a new exception.
+- verify: cargo deny check && cargo test -p zephium-mail --lib --locked smtp
+- note (2026-12-29, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
