@@ -30743,10 +30743,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1528, T-1529, T-1530, T-1531, T-1532
 
 ### T-1528 · Extensions: save a 'hidden' mark for each extension
-- status: claimed
+- status: done
 - owner: phase-T-1528-claude
-- claimed: 2026-12-29T01:39+01:00
-- session: e3c3fa5b-e417-4bf8-883b-0b10b662901d
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
@@ -30763,8 +30761,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. In the listed frame test files add `hidden: false` to each full extension object (search for `sideloaded`).
 - accept: web_extension_set_hidden exists, the list carries `hidden`; removal drops it because the whole entry goes.
 - verify: cargo test -p zephium-desktop --lib --locked webext && pnpm --dir frame exec vitest run --project component src/features/webext/tests/ExtensionRow.component.test.ts src/features/extensions/tests/PinnedUseHere.component.test.ts
+- commit: 52b7157fd16154e1bdb47832264d380dce39a4c6
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1528-claude): files added: desktop/src/ai_coverage_commands.txt — the new command must be sorted
+- note (2026-12-29, phase-T-1528-claude): verify deferred
+- note (2026-12-29, phase-T-1528-claude): done — Hidden mark saved per extension: Entry and WebExtensionView carry hidden, command web_extension_set_hidden, bindings regenerated, ai_coverage list updated. Checked: cargo fmt clean, clippy zephium-desktop -D warnings clean, frame typecheck only the pre-existing ToolShelf tint error, eslint and prettier clean on the 5 frame test files. Tests run in TEST.
 
 ### T-1529 · A short notice can offer Undo
 - status: done
