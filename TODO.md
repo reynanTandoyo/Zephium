@@ -29777,10 +29777,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1541-claude): done — Outside .ics is previewed and held; calendar_import_outside imports only on a yes. Only rustfmt and the land cargo check ran. bindings.ts NOT regenerated (export_typescript_bindings runs only in TEST): commit the regenerated file there.
 
 ### T-1542 · A webcal link opens the subscribe form with the address filled in
-- status: claimed
+- status: done
 - owner: phase-T-1542-claude
-- claimed: 2026-12-29T03:58+01:00
-- session: 2f18a0c2-138c-4b98-aa2b-5ca9ca588874
 - priority: P2 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1464
 - why: A webcal link should offer the subscription and ask first.
@@ -29795,7 +29793,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. New component test: before setup() call calendarIncoming.request({kind:"subscribe", url:"webcal://example.com/a.ics"}); the address field (label m.calendar_field_feed()) holds it and native saw no calendarAddSubscription call.
 - accept: The subscribe form opens filled in; nothing is added by itself.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarIncomingLink.component.test.ts src/features/calendar/tests/CalendarPageAccounts.component.test.ts
+- commit: e82c66f8cda85d335fdf7f80c1a562f314e24ff8
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1542-claude): verify deferred
+- note (2026-12-29, phase-T-1542-claude): done — Webcal link opens the accounts panel on the subscribe step with its address filled in: CalendarPage takes a pending subscribe item into a feed prop, AccountsPanel opens the subscribe step; store cleared on leave; new component test checks the field value and that calendarAddSubscription is not called. Only prettier run; tests deferred to TEST.
 
 ### T-1543 · Calendar shows an outside .ics file and asks which calendar
 - status: open
