@@ -173,6 +173,7 @@ test("the Calendars page holds the accounts only", async () => {
   const screen = await render(SettingsLookStage);
   await shows("Accounts", "Calendars");
   await expect.element(screen.getByText("Family")).toBeVisible();
+  await screen.getByRole("button", { name: "Add account" }).click();
   await expect.element(screen.getByRole("button", { name: "Add CalDAV account" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Close" })).not.toBeInTheDocument();
   await expect

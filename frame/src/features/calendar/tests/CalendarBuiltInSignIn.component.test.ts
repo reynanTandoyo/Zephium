@@ -37,6 +37,7 @@ afterEach(() => {
 // calendar half, so the mailbox switch goes off first.
 async function openForm() {
   render(AccountsPanel, {});
+  await page.getByRole("button", { name: "Add account" }).click();
   await page.getByRole("button", { name: "Add Google or Microsoft account" }).click();
   await page.getByRole("switch", { name: "Also add my mail" }).click();
 }
@@ -136,6 +137,7 @@ test("by default one sign-in asks for mail and calendar and needs the address", 
   native.builtIn.mockResolvedValue(["google"]);
   native.signIn.mockResolvedValue({ status: "error", error: "cancelled" });
   render(AccountsPanel, {});
+  await page.getByRole("button", { name: "Add account" }).click();
   await page.getByRole("button", { name: "Add Google or Microsoft account" }).click();
   // Google is chosen, there is no password sign-in in Calendar, and the mailbox is on.
   await expect.element(page.getByRole("button", { name: "Password" })).not.toBeInTheDocument();

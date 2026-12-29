@@ -16,12 +16,12 @@
   import IconButton from "$shared/ui/IconButton";
   import { calendar, calendarPasswordRequest } from "$domain/calendar";
   import type { CalendarFault } from "$domain/calendar";
-  import { AddAccountForm } from "$features/accounts";
+  import { AccountRow, AddAccountForm, AddAccountRow } from "$features/accounts";
   import { faultText } from "../lib/format";
 
   let { onclose, embedded = false }: { onclose?: () => void; embedded?: boolean } = $props();
 
-  type Step = "list" | "address" | "sign-in" | "subscribe" | "provider";
+  type Step = "list" | "choose" | "address" | "sign-in" | "subscribe" | "provider";
   let step = $state<Step>("list");
   let address = $state("");
   let serverUrl = $state("");
@@ -82,6 +82,17 @@
           ? m.calendar_account_microsoft()
           : m.calendar_account_subscription();
 
+  // One account row is open at a time; its actions live inside it (T-1527).
+  let openId = $state<string | null>(null);
+  const bodyId = (id: string) => `calendar-account-${id}`;
+
+  function toggle(id: string) {
+    // Closing or switching rows drops a typed password and a pending removal.
+    closePassword();
+    removing = null;
+    openId = openId === id ? null : id;
+  }
+
   async function subscribe(event: SubmitEvent) {
     event.preventDefault();
     if (adding) return;
@@ -107,6 +118,7 @@
 
   function openPassword(id: string) {
     step = "list";
+    openId = id;
     removing = null;
     changing = id;
     newPassword = "";
@@ -175,17 +187,19 @@
   {#if step === "list"}
     {#if calendar.accounts().length === 0}
       <p class="note">{m.calendar_no_accounts()}</p>
-    {:else}
-      <ul class="list">
-        {#each calendar.accounts() as account (account.id)}
-          <li>
-            <div class="who">
-              <strong>{account.name}</strong>
-              <span class="kind">
-                {kindLabel(account.kind)}
-                {#if account.username}· {account.username}{/if}
-              </span>
-            </div>
+    {/if}
+    <ul class="list">
+      {#each calendar.accounts() as account (account.id)}
+        <li>
+          <AccountRow
+            kind={account.kind === "subscription" ? "feed" : account.kind}
+            title={account.name}
+            meta={kindLabel(account.kind) + (account.username ? ` · ${account.username}` : "")}
+            expanded={openId === account.id}
+            controls={bodyId(account.id)}
+            onselect={() => toggle(account.id)}
+          />
+          <div class="body" id={bodyId(account.id)} hidden={openId !== account.id}>
             {#if removing === account.id}
               <p class="note" role="alert">{m.calendar_remove_confirm({ name: account.name })}</p>
               <div class="actions">
@@ -244,15 +258,20 @@
             {:else if saved === account.id}
               <p class="note saved" role="status">{m.calendar_password_saved()}</p>
             {/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
+          </div>
+        </li>
+      {/each}
+      <li>
+        <AddAccountRow label={m.accounts_add()} onclick={() => go("choose")} />
+      </li>
+    </ul>
     {#if fault}<p class="error" role="alert">{faultText(fault)}</p>{/if}
-    <div class="actions">
+  {:else if step === "choose"}
+    <div class="choices">
       <Button variant="primary" onclick={() => go("address")}>{m.calendar_add_caldav()}</Button>
       <Button onclick={() => go("subscribe")}>{m.calendar_add_subscription()}</Button>
       <Button onclick={() => go("provider")}>{m.accounts_add_provider()}</Button>
+      <Button variant="ghost" onclick={() => go("list")}>{m.calendar_cancel()}</Button>
     </div>
   {:else if step === "address"}
     <form onsubmit={find} aria-label={m.calendar_add_caldav()}>
@@ -360,43 +379,35 @@
 
   .list {
     display: grid;
-    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .list > li {
+  .list > li + li {
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .body:not([hidden]) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
-    border-radius: var(--radius-row);
-    background: var(--color-fill);
+    padding: 0 12px 12px;
   }
 
   /* The password field and its answer take the row's full width. */
   .password,
-  .saved {
+  .saved,
+  .body > .note {
     flex-basis: 100%;
   }
 
-  .who {
+  .choices {
     display: grid;
-    flex: 1;
-    min-inline-size: 0;
+    gap: 8px;
   }
 
-  strong {
-    overflow: hidden;
-    font-size: var(--text-body);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .kind,
   .note {
     margin: 0;
     color: var(--color-muted);

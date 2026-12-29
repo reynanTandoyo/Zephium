@@ -35,6 +35,7 @@ test("the password is never shown back and is cleared when submitted", async () 
   native.server.calendars = [];
   const screen = await setup();
   await screen.getByRole("button", { name: "Accounts" }).first().click();
+  await screen.getByRole("button", { name: "Add account" }).click();
   await screen.getByRole("button", { name: "Add CalDAV account" }).click();
   await screen.getByLabelText("Email address or server address").fill("me@example.com");
   await screen.getByRole("button", { name: "Continue" }).click();
@@ -79,6 +80,7 @@ async function openAccounts(screen: Awaited<ReturnType<typeof setup>>) {
 // half, so the mailbox switch goes off.
 async function openProviderForm(screen: Awaited<ReturnType<typeof setup>>) {
   await openAccounts(screen);
+  await screen.getByRole("button", { name: "Add account" }).click();
   await screen.getByRole("button", { name: "Add Google or Microsoft account" }).click();
   await screen.getByRole("switch", { name: "Also add my mail" }).click();
 }

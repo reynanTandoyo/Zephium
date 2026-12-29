@@ -54,16 +54,20 @@ afterEach(() => {
 });
 
 const changeButton = () => page.getByRole("button", { name: "Change password for Office" });
+// A row's actions are inside it (T-1527).
+const openRow = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}`, "u") });
 const field = () => page.getByLabelText("New password", { exact: true });
 const saveButton = () => page.getByRole("button", { name: "Save password" });
 
 test("only a CalDAV account offers a new password, and it is saved through native code", async () => {
   store.update.mockResolvedValue({ ok: true, value: caldav });
   render(AccountsPanel, {});
-  await expect.element(changeButton()).toBeVisible();
+  await openRow("Holidays").click();
+  await expect.element(page.getByRole("button", { name: "Remove" })).toBeVisible();
   expect(
     page.getByRole("button", { name: "Change password for Holidays" }).elements(),
   ).toHaveLength(0);
+  await openRow("Office").click();
   await changeButton().click();
   await expect.element(field()).toHaveFocus();
   await expect.element(saveButton()).toBeDisabled();
@@ -77,6 +81,7 @@ test("only a CalDAV account offers a new password, and it is saved through nativ
 test("a refused password says why, stays unsaved and leaves the field empty", async () => {
   store.update.mockResolvedValue({ ok: false, error: "unauthorized" });
   render(AccountsPanel, {});
+  await openRow("Office").click();
   await changeButton().click();
   await field().fill("wrong");
   await userEvent.keyboard("{Enter}");
@@ -88,6 +93,7 @@ test("a refused password says why, stays unsaved and leaves the field empty", as
 
 test("Escape closes the field without saving", async () => {
   render(AccountsPanel, {});
+  await openRow("Office").click();
   await changeButton().click();
   await field().fill("typed");
   await userEvent.keyboard("{Escape}");
