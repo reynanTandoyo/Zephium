@@ -30584,8 +30584,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1508, T-1509
 
 ### T-1508 · Import: current bookmarks, never old or half-written ones
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1508-claude
+- claimed: 2026-12-29T02:44+01:00
+- session: 551b1278-e1a8-469a-b95d-84d9ad285b00
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1478
 - why: Import must not silently bring old data.
