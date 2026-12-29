@@ -30083,6 +30083,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-engine -p zephium-app --lib --locked consent && cargo clippy -p zephium-engine -p zephium-app --all-targets --locked -- -D warnings
 - final: Runs code in every website; the hardest part of the milestone.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): In mode refuse the list that hides banners (blocker.list.cookies) is off since 2026-12-29: preferences::cookie_list_on, used in desktop/src/lib.rs optional_list_on. Reason: with a list that hides the banner first the probe found none or could not refuse it. Nothing to do for the lists in this task. Hiding as last step comes only from the script of zephium-consent.
 
 ### T-1487 · Refuse banners 5: count the refused banners per day
 - status: open
@@ -30136,6 +30137,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A new profile shows Refuse; the three values work and the search finds it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/CookieBanners.component.test.ts
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): Change of plan for T-1488, step 2: write only blocker.cookie_banners. Do not set blocker.list.cookies any more, in no case. Main now derives that list from the choice in Rust (on only for 'Only hide', because a banner the list has hidden can no longer be refused). Test: each choice sends exactly one value, blocker.cookie_banners. The rest of the task stays the same.
 
 ### T-1489 · New tab page: "Cookie banners refused" with its own switch
 - status: open
@@ -31443,10 +31445,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1563 · Live script of December: count icons right and use a stable article
-- status: claimed
-- owner: phase-T-1563-claude
-- claimed: 2026-12-29T09:48+01:00
-- session: 841ba29f-9c84-4042-a7c0-cd563589e039
+- status: blocked
+- owner: —
 - priority: P3 · difficulty: 1 · type: chore · area: testing
 - milestone: T-1482
 - why: Two checks failed on 2026-12-29 through the script, not the app.
@@ -31458,7 +31458,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Check 11 (free copy): use a PubMed article page with a DOI that has a free copy instead of the publisher's page.
 - accept: Both checks use the new way.
 - verify: node --check scripts/fork/live/checklists/december.mjs
+- attempts: 1
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1563-claude): stuck — phase land failed in the land check (cargo check --all-targets), nothing merged. My commit 3cf598930 (december.mjs only) is on reynanTandoyo/t-1563, not pushed. The failure is outside my files: desktop/build.rs (tauri_build::try_build) panics reading plugin permissions from C:\Users\reyna\orca\workspaces\Zephium\t-1485\vendor\tauri-plugin-updater, a worktree that no longer exists. Likely stale build output in the shared target C:\Project\Zephium\target\phase-land-check from when t-1485 existed. Not fixed: the shared target is in use by other land checks. Needs a fix there, then phase land T-1563 again.
 
 ## Done
 
