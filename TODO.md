@@ -31449,8 +31449,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1560-claude): done — Import: a failed bookmarks import with problem sealed shows the locked-bookmarks text in Settings and onboarding; the sealed problem added to the ImportProblem union (approved by the coordinator); component test added. Checks run in TEST.
 
 ### T-1561 · Test for silent signs of life must not depend on a real 40 ms
-- status: blocked
-- owner: —
+- status: claimed
+- owner: phase-T-1561-claude
+- claimed: 2026-12-29T11:52+01:00
 - priority: P3 · difficulty: 1 · type: chore · area: testing
 - milestone: T-1482
 - why: It failed once on a busy PC on 2026-12-29 and passed on repeat.
@@ -31465,6 +31466,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1561-claude)
 - note (2026-12-29, phase-T-1561-claude): stuck — phase land: commit 475294a09 is rebased onto main and nothing is merged. The land check cargo check --all-targets fails in zephium-desktop build.rs (desktop/build.rs:52): it reads a tauri-plugin-updater permission file under the t-1558 worktree, which no longer exists. The shared target C:\Project\Zephium\target\phase-land-check holds a stale build-script output from it. Not in T-1561 files; needs the shared land-check cache cleared or rebuilt, then phase land T-1561 again.
+- note (2026-12-29, reynan-claude): unblocked
 
 ### T-1562 · The blocker fork check runs through cargo on Windows
 - status: done
