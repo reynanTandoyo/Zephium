@@ -29980,8 +29980,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — DuckDuckGo autoconsent 19.6.0 (MPL-2.0, no network use found, 2104 rules, about 1 MB) in a separate Edge with an empty profile, 27 websites. Banner gone without a click on 16: bbc, booking, chip, google, heise, mediamarkt, otto, spiegel, stackoverflow, theguardian, youtube, t-online, dhl, lidl, zalando, aldi-sued. It stayed on ikea and wetter.com. Odd: web.de showed a grey page with the rules, dhl did not scroll. No banner or test browser blocked: amazon, bahn, idealo, zeit, tagesschau, dm, kicker, reddit. Not tried: sign-in, shop basket, stored choice. The second candidate (own list of button names) was not measured. Accept-or-pay walls (spiegel, heise, chip, theguardian, t-online) are hidden by the rules without a consent. Chosen: autoconsent, only the rules a page needs; T-1468 begins with a probe in Zephium's own engine.
 
 ### T-1468 · Cookie banners 2: refuse the banner on every website
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: blocker
 - milestone: T-1466
 - goal: On the ten sites of part 1 the banner is gone without a click and no site got 'accept'.
@@ -29989,8 +29989,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: When a cookie banner shows up, Zephium presses 'reject all'. Is there none, it saves 'essential only'. Is there neither, it only hides the banner.
 - fix: Order: reject all, else only the essential ones, else hide with the existing cookie notice list. It never presses accept.
 - accept: On the ten sites of part 1 the banner is gone without a click and no site got 'accept'.
+- commit: 70ddc3910
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1483, T-1484, T-1485, T-1486, T-1487
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1483 · Refuse banners 1: probe in the real browser engine, also inside frames
 - status: done
@@ -30621,10 +30624,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1501-claude): done — Brought in upstream/next bb54d3a37: ten new scriptlets (listener, setTimeout, setInterval, window.open, fetch, remove/replace node text, abort on property read/write, abort current script) and their tests; library.test.mjs merged without conflict, all fork tests kept. Every new script read: no network, no storage, no channel to Zephium. Changed against upstream: coverage.rs/coverage.txt count scriptlet rules only, because the rest needs psl, scripts/blocker-lab/sites.txt and procedural cosmetics, which are not here. Left out as outside the file list: docs/adblock.md and the engine blocker_lab example. POLICY_FORMAT_VERSION is not raised here, so stored compiled lists stay old until T-1502 raises it; compile-report.json is stale until T-1503. Rust and node tests not run in CODE.
 
 ### T-1502 · Many more rules 2: rules for all countries of a website, such as google.*
-- status: claimed
+- status: done
 - owner: phase-T-1502-claude
-- claimed: 2026-12-29T11:19+01:00
-- session: fabb8c5b-dafb-43ab-9c02-977f7a66584d
 - priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
 - milestone: T-1476
 - why: Rules with .* at the end did nothing.
@@ -30641,8 +30642,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Raise the version numbers of the stored lists as the commit does, so old files are made anew.
 - accept: google.* matches google.de and google.co.uk, not google.evil.com; cargo deny passes.
 - verify: cargo test -p zephium-blocker --locked && cargo deny check
+- commit: 74bc59b8cd7266eec016edf9cdd908fba00f62c0
+- by: Reynan Henry Tandoyo
 - final: Matching rules, a new dependency and stored data in one.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1502-claude): verify deferred
+- note (2026-12-29, phase-T-1502-claude): done — Brought in upstream/next 4fbcae569, whose fault was in this version too: hiding rules with a site ending in .* were refused (about 1,350 rules in the bundled lists). They now match the name before every known public suffix (google.de, google.co.uk), not google.evil.com. psl =2.1.220 added; Cargo.lock and the fuzz lockfile change only the zephium-blocker entry. Stored lists are made anew: CACHE_FORMAT_VERSION 5 to 6, cosmetic DATA_VERSION 3 to 4. By hand: the Cow import is back in cosmetics.rs (the fork had dropped it, the clean merge would not compile), and the new test also checks www.google.de. All fork limits kept. POLICY_FORMAT_VERSION in lib.rs is not raised, as in the commit and outside the file list, so a list package refused before is not retried because of this. compile-report.json stays stale until T-1503. Checked: fmt, clippy -p zephium-blocker --all-targets, fuzz lockfile --locked. Tests not run (CODE). KNOWN: cargo deny check in the verify command fails, on main without this change as well: RUSTSEC-2026-0665 to 0669 (lettre 0.11.24, fixed from 0.11.26) and RUSTSEC-2026-0724 (zbus 5.17.0); bans, licenses and sources pass. The coordinator agreed to land and handles the advisories as an own task before TEST.
 
 ### T-1503 · Many more rules 3: renew the report of the built-in lists
 - status: open
