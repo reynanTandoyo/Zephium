@@ -29710,10 +29710,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1539-claude): done — Outside mail/webcal/.ics launch items are queued (max 4), announced with zephium:outside-open and taken by outside_take. Only rustfmt run in CODE. bindings.ts NOT regenerated (export_typescript_bindings runs only in TEST): commit the regenerated file there.
 
 ### T-1540 · The interface takes outside items: compose window, calendar request or notice
-- status: claimed
+- status: done
 - owner: phase-T-1540-claude
-- claimed: 2026-12-29T03:51+01:00
-- session: 84df7ccf-d460-4d1c-aa11-259fe3534478
 - priority: P2 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1463
 - why: Without this the default would open an empty tab.
@@ -29730,7 +29728,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Unit test outside-open.test.ts (mockBindings, mock $domain/surface, $domain/mail, $session/notice.svelte): a mail item reaches mailtoInbox and opens mail; a refused item shows its notice; an item waiting before start is taken.
 - accept: With Zephium open and closed a mailto link opens one new message; refusals show a notice.
 - verify: pnpm --dir frame exec vitest run --project unit src/app/browser/tests/outside-open.test.ts
+- commit: 298db1286adf47a8c63103e1ec9883bf3514a98d
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1540-claude): verify deferred
+- note (2026-12-29, phase-T-1540-claude): done — Outside items reach the interface: outsideOpenRequested event, calendar incoming store, startOutsideOpen drain (mail to Mail, calendar file and webcal to Calendar, refusals as notices), wired into BrowserApp, with unit test. Only prettier run in CODE; vitest run deferred to TEST.
 
 ### T-1464 · Default apps 3: a calendar file or calendar link from another program opens in Zephium Calendar
 - status: open
