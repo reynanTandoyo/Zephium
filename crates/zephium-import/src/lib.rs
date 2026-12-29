@@ -253,6 +253,8 @@ pub enum ImportError {
     Permission,
     /// The browser holds the file locked (Windows, while it runs).
     Busy,
+    /// The browser keeps this file sealed for itself.
+    Sealed,
     /// The file is not in the shape this browser writes.
     Unreadable,
 }

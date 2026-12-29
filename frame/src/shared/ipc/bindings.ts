@@ -2884,7 +2884,9 @@ export type ImportKindView =
 /**  Why a kind failed, when chrome can say something useful about it. */
 export type ImportProblemView =
 /**  The browser holds its files locked; quitting it lets the import run. */
-"busy" | "permission" | "unreadable" | "missing" |
+"busy" |
+/**  The browser keeps this file sealed for itself. */
+"sealed" | "permission" | "unreadable" | "missing" |
 /**  Zephium could not keep what was read. */
 "storage";
 

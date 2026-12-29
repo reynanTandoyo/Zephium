@@ -233,8 +233,8 @@ pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> 
         if let Some(sealed) = written(&profile.join(sealed)) {
             let open = written(&path).and_then(|open| open.checked_add(TOGETHER));
             if open.is_none_or(|open| sealed > open) {
-                // Reported as locked: the sealed file is not ours to open.
-                return Err(ImportError::Busy);
+                // Reported as sealed: the sealed file is not ours to open.
+                return Err(ImportError::Sealed);
             }
         }
         match std::fs::metadata(&path) {
@@ -375,12 +375,12 @@ mod tests {
         file.set_modified(old).unwrap();
         assert!(matches!(
             super::bookmarks(profile.path()),
-            Err(crate::ImportError::Busy)
+            Err(crate::ImportError::Sealed)
         ));
         std::fs::remove_file(&open).unwrap();
         assert!(matches!(
             super::bookmarks(profile.path()),
-            Err(crate::ImportError::Busy)
+            Err(crate::ImportError::Sealed)
         ));
     }
 

@@ -61,6 +61,8 @@ pub(crate) enum ImportStateView {
 pub(crate) enum ImportProblemView {
     /// The browser holds its files locked; quitting it lets the import run.
     Busy,
+    /// The browser keeps this file sealed for itself.
+    Sealed,
     Permission,
     Unreadable,
     Missing,
@@ -115,6 +117,7 @@ pub(crate) struct ImportJobs {
 fn problem(error: &ImportError) -> ImportProblemView {
     match error {
         ImportError::Busy => ImportProblemView::Busy,
+        ImportError::Sealed => ImportProblemView::Sealed,
         ImportError::Permission => ImportProblemView::Permission,
         ImportError::Unreadable => ImportProblemView::Unreadable,
         ImportError::Missing => ImportProblemView::Missing,
