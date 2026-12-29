@@ -49,6 +49,34 @@ impl MediaCaptureState {
     }
 }
 
+/// Fork (T-1486): what became of the cookie banner of one loaded page. Page
+/// script can forge it, so it is only ever shown or counted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CookieBannerOutcome {
+    /// Every cookie was refused.
+    Refused,
+    /// Only the essential cookies were kept.
+    Essential,
+    /// The banner was hidden without an answer.
+    Hidden,
+    /// The page showed no banner.
+    None,
+    /// A banner could not be answered.
+    Failed,
+}
+
+impl CookieBannerOutcome {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Refused => "refused",
+            Self::Essential => "essential",
+            Self::Hidden => "hidden",
+            Self::None => "none",
+            Self::Failed => "failed",
+        }
+    }
+}
+
 /// A prepared extension package the user has consented to run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WebExtensionLoad {
@@ -834,6 +862,10 @@ pub trait Engine {
     fn set_media_suspended(&self, _id: ItemId, _suspended: bool) {}
     /// Fork (T-987): the Save video button's text in the interface language.
     fn set_video_save_label(&self, _label: String) {}
+    /// Fork (T-1486): refuses the cookie banner of the document `navigation`
+    /// committed in `id`, once; [`EngineEvent::CookieBanner`] reports the
+    /// outcome. Asking again for the same document changes nothing.
+    fn refuse_cookie_banner(&self, _id: ItemId, _navigation: NavigationPresentationId) {}
     fn set_blocker_statistics(
         &self,
         _profile: ProfileId,
@@ -1923,6 +1955,13 @@ pub enum EngineEvent {
         id: ItemId,
         navigation: NavigationPresentationId,
         state: MediaCaptureState,
+    },
+    /// Fork (T-1486): what became of the cookie banner of the document
+    /// `navigation` committed. Sent at most once per document.
+    CookieBanner {
+        id: ItemId,
+        navigation: NavigationPresentationId,
+        outcome: CookieBannerOutcome,
     },
     /// The page's renderer stopped responding (`responding: false`, repeated
     /// every few seconds while it stays hung) or ran again.

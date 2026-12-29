@@ -27,6 +27,8 @@ pub(crate) mod browsing_data;
 #[allow(dead_code)]
 mod cdp;
 mod certificates;
+// Fork (T-1486): the frames a cookie banner may be drawn in.
+pub(crate) mod consent_frames;
 mod content_filter;
 mod find;
 mod leftover_processes;

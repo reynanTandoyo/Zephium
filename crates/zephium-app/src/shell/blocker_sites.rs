@@ -286,6 +286,21 @@ impl Shell {
 }
 
 impl Shell {
+    /// Fork (T-1486): whether protection is on for the site of `url` in
+    /// `profile`. Choices that are not loaded yet count as off.
+    pub(super) fn protection_on(&self, profile: ProfileId, url: &url::Url) -> bool {
+        self.blocker
+            .status(profile)
+            .is_some_and(|status| status.desired_config.enabled)
+            && self
+                .blocker
+                .profiles
+                .get(&profile)
+                .and_then(|entry| entry.sites.value.as_ref())
+                .zip(BlockerSite::from_url(url.as_str()))
+                .is_some_and(|(sites, site)| !sites.paused(&site))
+    }
+
     pub(super) fn focused_blocker_site_view(&self) -> Option<BlockerSiteView> {
         let window = self.windows.focused()?;
         let id = window.active?;

@@ -457,6 +457,8 @@ impl EngineHost {
             .is_some_and(|view| view.navigation.current_committed() == Some(epoch))
         {
             self.watch_capture(id);
+            // Fork (T-1486): the page's frames are known from here on.
+            self.watch_consent_frames(id);
         }
         // Fork (T-1145): a video file opened directly is a media document;
         // its finished signal did not start the Save video watch in live

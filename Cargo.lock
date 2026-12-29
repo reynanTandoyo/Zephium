@@ -8055,6 +8055,7 @@ dependencies = [
  "wry",
  "zephium-agentic",
  "zephium-blocker",
+ "zephium-consent",
  "zephium-core",
  "zephium-download-booster",
  "zephium-engine",

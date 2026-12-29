@@ -571,7 +571,16 @@ impl Shell {
                 id,
                 navigation,
                 url,
-            } => self.on_presentation_fact(id, navigation, url),
+            } => {
+                self.on_presentation_fact(id, navigation, url.clone());
+                // Fork (T-1486).
+                self.refuse_cookie_banner(id, navigation, &url);
+            }
+            EngineEvent::CookieBanner {
+                id,
+                navigation,
+                outcome,
+            } => self.on_cookie_banner(id, navigation, outcome),
             EngineEvent::NavigationFailed { id, request } => {
                 // Only the matching latest intent is affected. The displayed
                 // URL was never changed optimistically, so a stale native
@@ -955,6 +964,7 @@ impl Shell {
             | EngineEvent::FindResult { id, .. }
             | EngineEvent::StoreButtonClicked { id, .. } => self.profile_of_item(*id),
             EngineEvent::MediaCaptureChanged { id, .. }
+            | EngineEvent::CookieBanner { id, .. }
             | EngineEvent::AudioChanged { id, .. }
             | EngineEvent::MediaChanged { id, .. }
             | EngineEvent::PageResponsiveness { id, .. }

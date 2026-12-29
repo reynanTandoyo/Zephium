@@ -19,6 +19,9 @@ mod capture_watch;
 mod certificates;
 #[cfg(target_os = "macos")]
 mod closing;
+// Fork (T-1486): refuses cookie banners, on Windows only.
+#[cfg(target_os = "windows")]
+mod consent;
 mod construction;
 mod content_rules;
 mod content_styles;
@@ -250,6 +253,9 @@ struct ObservedView {
     // Fork (T-781): the camera and microphone watch of the committed document.
     #[cfg(target_os = "windows")]
     capture_watch: capture_watch::ViewCaptureWatch,
+    // Fork (T-1486): the frames of the page and the run of its cookie banner.
+    #[cfg(target_os = "windows")]
+    consent: consent::ViewConsent,
     // Fork (T-787): the document the site's device choice was handed to.
     #[cfg(target_os = "windows")]
     media_devices: media_devices::ViewMediaDevices,

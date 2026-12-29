@@ -12,6 +12,8 @@ mod bootstrap;
 mod browsing_data;
 mod certificates;
 mod clear_on_quit;
+// Fork (T-1486): when a page's cookie banner is refused.
+mod consent;
 mod effects;
 mod engine_events;
 mod essential_pages;
@@ -339,6 +341,9 @@ pub struct Shell {
     continued_certificates:
         std::collections::HashSet<(ProfileId, zephium_core::http_auth::AuthOrigin)>,
     https_first: https_first::HttpsFirst,
+    /// Fork (T-1486): each tab's document and whether its cookie banner is
+    /// refused.
+    consent: consent::ConsentState,
     residency: ResidencyState,
     /// Fork: the start page and own name of each Essential.
     essential_pages: essential_pages::EssentialPages,
@@ -635,6 +640,7 @@ impl Shell {
             media_device_sites: std::collections::HashMap::new(),
             continued_certificates: std::collections::HashSet::new(),
             https_first: https_first::HttpsFirst::default(),
+            consent: consent::ConsentState::default(),
             residency: ResidencyState::load(&*store),
             essential_pages: essential_pages::EssentialPages::default(),
             last_visits: std::collections::HashMap::new(),

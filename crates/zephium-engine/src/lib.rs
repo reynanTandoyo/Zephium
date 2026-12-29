@@ -1218,6 +1218,7 @@ impl RetirementGate {
             | event @ EngineEvent::LoadingChanged { id, .. }
             | event @ EngineEvent::ContentProtectionChanged { id, .. }
             | event @ EngineEvent::MediaCaptureChanged { id, .. }
+            | event @ EngineEvent::CookieBanner { id, .. }
             | event @ EngineEvent::AudioChanged { id, .. }
             | event @ EngineEvent::MediaChanged { id, .. }
             | event @ EngineEvent::PageResponsiveness { id, .. }
@@ -2593,6 +2594,13 @@ impl Engine for WebviewEngine {
     fn set_media_suspended(&self, id: ItemId, suspended: bool) {
         let _ = self.run(move || {
             let _ = host::try_with(move |host| host.set_media_suspended(id, suspended));
+        });
+    }
+    // Fork (T-1486): only the Windows host refuses cookie banners.
+    #[cfg(target_os = "windows")]
+    fn refuse_cookie_banner(&self, id: ItemId, navigation: NavigationPresentationId) {
+        let _ = self.run(move || {
+            let _ = host::try_with(move |host| host.refuse_cookie_banner(id, navigation));
         });
     }
     fn set_blocker_statistics(
