@@ -31431,8 +31431,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1563 · Live script of December: count icons right and use a stable article
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1563-claude
+- claimed: 2026-12-29T09:48+01:00
+- session: 841ba29f-9c84-4042-a7c0-cd563589e039
 - priority: P3 · difficulty: 1 · type: chore · area: testing
 - milestone: T-1482
 - why: Two checks failed on 2026-12-29 through the script, not the app.
