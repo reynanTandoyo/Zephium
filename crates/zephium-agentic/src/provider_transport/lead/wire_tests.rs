@@ -265,7 +265,7 @@ fn anthropic_streams_thinking_search_and_parallel_tool_use() {
     );
     assert!(body["system"][1].get("cache_control").is_none());
     assert_eq!(body["messages"][0]["content"][1]["source"]["data"], "AQID");
-    assert_eq!(body["thinking"], json!({"type": "adaptive"}));
+    assert_eq!(body["thinking"]["type"], "adaptive");
     assert_eq!(body["output_config"]["effort"], "medium");
     assert_eq!(body["tools"][1]["type"], "web_search_20250305");
     assert_eq!(body["tool_choice"]["disable_parallel_tool_use"], false);
@@ -283,6 +283,36 @@ fn anthropic_streams_thinking_search_and_parallel_tool_use() {
         json!({"type": "enabled", "budget_tokens": 3_072})
     );
     assert_eq!(haiku["tools"][1]["type"], "web_search_20250305");
+
+    // Thinking of the newer models belongs to its exact conversation, and a
+    // run changes its tools: what no longer fits is dropped, not an error.
+    // Older models and other addresses get neither the field nor the header.
+    let elsewhere = LeadTarget {
+        base: Url::parse("http://127.0.0.1:9/v1").unwrap(),
+        ..target.clone()
+    };
+    for (model, bound) in [
+        ("claude-opus-5-5", true),
+        ("claude-haiku-5-5", true),
+        ("claude-fable-5-1", true),
+        ("claude-3-7-sonnet-20250219", false),
+        ("claude-opus-5", false),
+        ("claude-opus-5-20260301", false),
+        ("claude-haiku-4-5-20251001", false),
+    ] {
+        for (target, sent) in [(&target, bound), (&elsewhere, false)] {
+            let body =
+                anthropic::body(&request(WorkModelWire::AnthropicMessages, model), target).unwrap();
+            assert_eq!(
+                body["thinking"]["block_binding"]["prefix_mismatch_behavior"] == "drop_block",
+                sent,
+                "{model}"
+            );
+            let mut headers = HeaderMap::new();
+            target.model_headers(&mut headers, model);
+            assert_eq!(headers.contains_key("anthropic-beta"), sent, "{model}");
+        }
+    }
 
     // Listed 4.5 models refuse adaptive thinking; 4.6 and later refuse a budget.
     for (model, budget) in [
@@ -950,7 +980,7 @@ fn every_offered_effort_reaches_its_wire_request() {
             "claude-opus-5-5",
             effort,
         );
-        assert_eq!(body["thinking"], json!({"type": "adaptive"}));
+        assert_eq!(body["thinking"]["type"], "adaptive");
         assert_eq!(body["output_config"]["effort"], words[effort as usize]);
     }
     // T-775: Haiku 5.5 refuses a token budget; every level goes as effort.
@@ -963,7 +993,7 @@ fn every_offered_effort_reaches_its_wire_request() {
             "claude-haiku-5-5",
             effort,
         );
-        assert_eq!(body["thinking"], json!({"type": "adaptive"}));
+        assert_eq!(body["thinking"]["type"], "adaptive");
         assert!(body["thinking"].get("budget_tokens").is_none());
         assert_eq!(body["output_config"]["effort"], words[effort as usize]);
     }

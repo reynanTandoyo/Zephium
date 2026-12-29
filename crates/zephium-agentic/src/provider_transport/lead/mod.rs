@@ -185,6 +185,22 @@ impl LeadTarget {
         models::provider_slug(self.upstream).to_owned()
     }
 
+    /// Whether requests for this model say what happens to thinking that no
+    /// longer fits. Only Anthropic's own address takes that.
+    pub(super) fn binds_thinking(&self, model: &str) -> bool {
+        self.base.as_str() == ANTHROPIC_BASE && anthropic::bound_thinking(model)
+    }
+
+    /// The headers one model needs beyond the authorization.
+    fn model_headers(&self, headers: &mut HeaderMap, model: &str) {
+        if self.binds_thinking(model) {
+            headers.insert(
+                "anthropic-beta",
+                HeaderValue::from_static(anthropic::BINDING),
+            );
+        }
+    }
+
     /// Whether this request carries the provider's own search tool.
     pub(super) fn native_search(&self, request: &WorkModelRequest) -> bool {
         request.native_search
@@ -479,6 +495,7 @@ impl LeadClient {
             headers.insert("accept-encoding", HeaderValue::from_static("identity"));
             self.target.authorize(&mut headers, &secret)?;
             drop(secret);
+            self.target.model_headers(&mut headers, model);
             let post = client.post(url.clone()).headers(headers);
             let send = post.body(body.to_vec()).send();
             let sent = image_fence::fenced(image_fence, send)

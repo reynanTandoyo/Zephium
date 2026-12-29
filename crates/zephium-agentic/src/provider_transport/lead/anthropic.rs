@@ -27,16 +27,31 @@ pub(super) fn budget_thinking(model: &str) -> bool {
     .any(|prefix| model.starts_with(prefix))
 }
 
-/// Every family after version 5.0 except Haiku refuses a forced tool. Names
-/// read `claude-<family>-<major>[-<minor>][-<date>]`; any other name keeps it.
+/// Names the header that lets a request say what happens to thinking whose
+/// conversation changed.
+pub(super) const BINDING: &str = "thinking-binding-controls-2026-08-01";
+
+/// Models whose thinking belongs to the exact conversation it came from. They
+/// refuse a request that changed anything before it.
+pub(super) fn bound_thinking(model: &str) -> bool {
+    newer_family(model).is_some()
+}
+
+/// Every family after version 5.0 except Haiku refuses a forced tool.
 fn forces_tools(model: &str) -> bool {
+    newer_family(model).is_none_or(|family| family == "haiku")
+}
+
+/// The family of a model after version 5.0. Names read
+/// `claude-<family>-<major>[-<minor>][-<date>]`; any other name is none.
+fn newer_family(model: &str) -> Option<&str> {
     let mut parts = model.split('-');
     if parts.next() != Some("claude") {
-        return true;
+        return None;
     }
     let family = parts.next().unwrap_or_default();
-    if family == "haiku" || family.parse::<u32>().is_ok() {
-        return true;
+    if family.parse::<u32>().is_ok() {
+        return None;
     }
     // A date is no version number.
     let mut number = || {
@@ -45,10 +60,8 @@ fn forces_tools(model: &str) -> bool {
             .filter(|part| part.len() < 3)
             .and_then(|part| part.parse::<u8>().ok())
     };
-    let Some(major) = number() else {
-        return true;
-    };
-    (major, number().unwrap_or(0)) <= (5, 0)
+    let major = number()?;
+    ((major, number().unwrap_or(0)) > (5, 0)).then_some(family)
 }
 
 /// Direct search without dynamic filtering. The filtering versions run search
@@ -219,6 +232,15 @@ pub(super) fn body(
             body.insert("thinking".into(), json!({"type": "adaptive"}));
             body.insert("output_config".into(), json!({"effort": effort}));
         }
+    }
+    // A run offers other tools as it goes and shortens old pages, so thinking
+    // that no longer fits is dropped and the request goes through. A forced
+    // tool goes without thinking.
+    if !forced && target.binds_thinking(model) {
+        let thinking = body
+            .entry("thinking")
+            .or_insert_with(|| json!({"type": "adaptive"}));
+        thinking["block_binding"] = json!({"prefix_mismatch_behavior": "drop_block"});
     }
     Ok(Value::Object(body))
 }
