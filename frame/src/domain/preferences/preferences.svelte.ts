@@ -26,6 +26,7 @@ const defaults = {
   "ui.newtab-dim": "false",
   "ui.newtab-wordmark": "true",
   "ui.newtab-trackers": "true",
+  "ui.newtab-banners": "true",
   "ui.newtab-focus": "true",
   "ui.tab-layout": "vertical",
   "ai.enabled": "true",

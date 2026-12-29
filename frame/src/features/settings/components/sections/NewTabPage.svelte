@@ -197,6 +197,15 @@
       onchange={(v) => set("ui.newtab-trackers", String(v))}
     />
   </SettingsRow>
+  <SettingsRow settingId="ntp.banners" title={m.ntp_banners_refused()}>
+    <Switch
+      label={m.ntp_banners_refused()}
+      labelHidden
+      checked={preferences.value("ui.newtab-banners") !== "false"}
+      disabled={busy}
+      onchange={(v) => set("ui.newtab-banners", String(v))}
+    />
+  </SettingsRow>
   {#if preferences.enabled("time")}
     <SettingsRow settingId="ntp.focus" title={m.ntp_focused()}>
       <Switch

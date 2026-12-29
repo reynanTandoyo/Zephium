@@ -4,6 +4,7 @@
     Calendar01Icon,
     CheckListIcon,
     Clock01Icon,
+    CookieIcon,
     Settings01Icon,
     Shield01Icon,
   } from "@hugeicons/core-free-icons";
@@ -60,6 +61,7 @@
   let now = $state(new Date());
   let due = $state({ today: 0, overdue: 0 });
   let blocked = $state<number | null>(null);
+  let refused = $state<number | null>(null);
   let focusedBefore = $state(0);
 
   let incognito = $derived(tabs.profile()?.kind === "incognito");
@@ -77,6 +79,9 @@
   });
   let showWordmark = $derived(preferences.value("ui.newtab-wordmark") !== "false");
   let showTrackers = $derived(preferences.value("ui.newtab-trackers") !== "false");
+  let showBanners = $derived(preferences.value("ui.newtab-banners") !== "false");
+  // One read of the blocker serves both counts; it is made while either shows.
+  let showCounts = $derived(showTrackers || showBanners);
   let showGreeting = $derived(preferences.value("ui.newtab-greeting") === "true");
   let showClock = $derived(preferences.value("ui.newtab-clock") === "true");
   let showDue = $derived(
@@ -150,6 +155,7 @@
       ? []
       : [
           ...(showTrackers ? ["trackers"] : []),
+          ...(showBanners ? ["banners"] : []),
           ...(showFocus ? ["focus"] : []),
           ...(showEvents && agenda.available() ? ["events"] : []),
           ...(showDue ? ["due"] : []),
@@ -161,14 +167,17 @@
   $effect(() => {
     const owner = profile;
     void now;
-    if (!owner || incognito || !showTrackers) {
+    if (!owner || incognito || !showCounts) {
       blocked = null;
+      refused = null;
       return;
     }
     let live = true;
     void commands.blockerStats(owner).then(
       (result) => {
-        if (live) blocked = result.status === "ok" ? result.data.today : null;
+        if (!live) return;
+        blocked = result.status === "ok" ? result.data.today : null;
+        refused = result.status === "ok" ? result.data.bannersToday : null;
       },
       () => {},
     );
@@ -504,7 +513,12 @@
           <div class="figure">
             <Icon icon={Shield01Icon} size={14} /><span class="name"
               >{m.ntp_trackers_blocked()}</span
-            ><span class="value">{number.format(blocked ?? 0)}</span>
+            ><span class="value count">{number.format(blocked ?? 0)}</span>
+          </div>
+        {:else if figure === "banners"}
+          <div class="figure">
+            <Icon icon={CookieIcon} size={14} /><span class="name">{m.ntp_banners_refused()}</span
+            ><span class="value count">{number.format(refused ?? 0)}</span>
           </div>
         {:else if figure === "focus"}
           <button type="button" class="figure" onclick={ontime}>
@@ -882,6 +896,14 @@
     color: var(--color-text);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* A count keeps room for three digits from its first frame, so the number
+     arriving from the blocker does not widen the figure and push its
+     neighbours. */
+  .count {
+    min-inline-size: 3ch;
+    text-align: end;
   }
 
   .foot {

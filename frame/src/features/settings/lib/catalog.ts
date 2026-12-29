@@ -300,6 +300,12 @@ export const fields = {
     description: m.ntp_figures,
     initial: true,
   },
+  "ntp.banners": {
+    section: "newtab",
+    label: m.ntp_banners_refused,
+    description: m.ntp_figures,
+    initial: true,
+  },
   "ntp.focus": {
     section: "newtab",
     label: m.ntp_focused,

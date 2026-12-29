@@ -22,6 +22,7 @@ const native = vi.hoisted(() => ({
   settings: {} as Record<string, string>,
   newTabSave: null as Promise<void> | null,
   profile: "00000000000000000000000901",
+  kind: "default" as "default" | "incognito",
   import: vi.fn(),
   media: vi.fn(),
   decode: vi.fn(),
@@ -32,7 +33,7 @@ const native = vi.hoisted(() => ({
 // The new tab is drawn here as on macOS; NewTabMaterial covers Windows' caption band.
 vi.mock("$shared/platform", () => ({ IS_MAC: true, IS_WINDOWS: false }));
 vi.mock("$domain/tabs", () => ({
-  tabs: { profile: () => ({ id: native.profile, kind: "default", name: "Alex" }) },
+  tabs: { profile: () => ({ id: native.profile, kind: native.kind, name: "Alex" }) },
 }));
 vi.mock("$shared/sky", async (original) => {
   const real = await original<typeof import("$shared/sky")>();
@@ -101,12 +102,14 @@ beforeEach(async () => {
   native.settings = {};
   native.newTabSave = null;
   native.profile = "00000000000000000000000901";
+  native.kind = "default";
   native.import.mockReset().mockResolvedValue({ status: "ok", data: imported() });
   native.media.mockReset().mockReturnValue("/src/shared/sky/assets/sky-day.avif");
   native.decode.mockClear();
-  native.blocked
-    .mockReset()
-    .mockResolvedValue({ status: "ok", data: { today: 0, last7Days: 0, days: [] } });
+  native.blocked.mockReset().mockResolvedValue({
+    status: "ok",
+    data: { today: 0, last7Days: 0, days: [], bannersToday: 0, bannersWeek: 0 },
+  });
   native.time.mockReset().mockResolvedValue({ kind: "focus_days", days: [] });
   retryImage();
   await page.viewport(1280, 1000);
@@ -136,7 +139,7 @@ test("defaults do no image work, and every figure and wordmark updates live and 
   await preferences.init();
   const ntp = await tab();
   const settings = await settingsScreen();
-  await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(3);
+  await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(4);
   expect(ntp.container.querySelector(".mark")).not.toBeNull();
   expect(native.media).not.toHaveBeenCalled();
   expect(ntp.container.querySelector("img")).toBeNull();
@@ -145,11 +148,12 @@ test("defaults do no image work, and every figure and wordmark updates live and 
   await expect.poll(() => ntp.container.querySelector(".mark")).toBeNull();
   for (const [index, label] of [
     "Ads & trackers blocked",
+    "Cookie banners refused",
     "Focused",
     "Show what's due on Tasks",
   ].entries()) {
     await settingsSwitch(label).click();
-    await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(2 - index);
+    await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(3 - index);
   }
   await expect.poll(() => ntp.container.querySelector(".figures")).toBeNull();
   await preferences.set("ui.newtab-greeting", "true");
@@ -158,7 +162,7 @@ test("defaults do no image work, and every figure and wordmark updates live and 
   await preferences.set("ui.newtab-clock", "false");
   await preferences.set("search.engine", "google");
   await settings.getByRole("button", { name: "Reset to default", exact: true }).click();
-  await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(3);
+  await expect.poll(() => ntp.container.querySelectorAll(".figure").length).toBe(4);
   expect(ntp.container.querySelector(".mark")).not.toBeNull();
   expect(preferences.value("ui.newtab-greeting")).toBe("false");
   expect(preferences.value("ui.newtab-name")).toBe("false");
@@ -167,6 +171,60 @@ test("defaults do no image work, and every figure and wordmark updates live and 
   // leaves it as chosen.
   expect(preferences.value("ui.time-format")).toBe("24h");
   expect(preferences.value("search.engine")).toBe("google");
+});
+
+test("the cookie banners figure shows its count, keeps its place as the count arrives, and hides with its switch", async () => {
+  let answer!: (value: unknown) => void;
+  const gate = new Promise((resolve) => (answer = resolve));
+  native.blocked.mockImplementation(() => gate);
+  await preferences.init();
+  const ntp = await tab();
+  const settings = await settingsScreen();
+  const figure = (name: string) =>
+    [...ntp.container.querySelectorAll<HTMLElement>(".figure")].find(
+      (el) => el.querySelector(".name")?.textContent === name,
+    );
+  const value = (name: string) => figure(name)?.querySelector(".value")?.textContent;
+  const rect = (name: string) => {
+    const { x, y, width, height } = figure(name)!.getBoundingClientRect();
+    return { x, y, width, height };
+  };
+  const banners = settings.getByRole("switch", { name: "Cookie banners refused", exact: true });
+  // Until the blocker answers, the count reads zero in its final place.
+  await expect.poll(() => value("Cookie banners refused")).toBe("0");
+  const bannersBefore = rect("Cookie banners refused");
+  const trackersBefore = rect("Ads & trackers blocked");
+  answer({
+    status: "ok",
+    data: { today: 4, last7Days: 0, days: [], bannersToday: 12, bannersWeek: 12 },
+  });
+  await expect.poll(() => value("Cookie banners refused")).toBe("12");
+  expect(value("Ads & trackers blocked")).toBe("4");
+  for (const [before, after] of [
+    [bannersBefore, rect("Cookie banners refused")],
+    [trackersBefore, rect("Ads & trackers blocked")],
+  ] as const) {
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(0.5);
+  }
+
+  await banners.click();
+  await expect.poll(() => figure("Cookie banners refused")).toBeUndefined();
+  expect(preferences.value("ui.newtab-banners")).toBe("false");
+  expect(figure("Ads & trackers blocked")).toBeDefined();
+  await banners.click();
+  await expect.poll(() => value("Cookie banners refused")).toBe("12");
+  expect(preferences.value("ui.newtab-banners")).toBe("true");
+});
+
+test("a private window shows no cookie banners count and reads no blocker stats", async () => {
+  native.kind = "incognito";
+  await preferences.init();
+  const ntp = await tab();
+  await expect.poll(() => ntp.container.querySelector(".note")).not.toBeNull();
+  expect(ntp.container.querySelector(".figure")).toBeNull();
+  expect(native.blocked).not.toHaveBeenCalled();
 });
 
 test("the clock follows the shared 12 or 24 hour setting without moving", async () => {
@@ -247,7 +305,7 @@ test.each(["light", "dark"])(
       .poll(() => ntp.container.querySelector("img")?.naturalWidth ?? 0)
       .toBeGreaterThan(0);
     const figures = [...ntp.container.querySelectorAll<HTMLElement>(".figure")];
-    expect(figures).toHaveLength(3);
+    expect(figures).toHaveLength(4);
     const paint = document.createElement("canvas").getContext("2d")!;
     for (const material of [
       null,
@@ -329,7 +387,7 @@ test.each(["light", "dark"])(
       return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
     };
     const figures = [...ntp.container.querySelectorAll<HTMLElement>(".figure")];
-    expect(figures).toHaveLength(3);
+    expect(figures).toHaveLength(4);
     for (const figure of figures) {
       for (const text of figure.querySelectorAll<HTMLElement>(".name, .value, .foot")) {
         await expect
