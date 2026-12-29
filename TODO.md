@@ -30713,8 +30713,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1528, T-1529, T-1530, T-1531, T-1532
 
 ### T-1528 · Extensions: save a 'hidden' mark for each extension
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1528-claude
+- claimed: 2026-12-29T01:39+01:00
+- session: e3c3fa5b-e417-4bf8-883b-0b10b662901d
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
