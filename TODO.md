@@ -31036,8 +31036,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): reopened — reynan wants the search for free copies of research articles after all (2026-12-29).
 
 ### T-1550 · Free copy 1: read the article number of the page and ask OpenAlex
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1550-claude
+- claimed: 2026-12-29T04:02+01:00
+- session: fe79c6d2-7577-4314-9b5e-141c7fed15d6
 - priority: P2 · difficulty: 3 · type: feature · area: modes
 - milestone: T-1549
 - why: The core of the feature.
