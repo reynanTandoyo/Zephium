@@ -30015,8 +30015,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — Yes for page and frame. Real WebView2, script run with ExecuteScript after DOMContentLoaded in the page (0.6 to 1.4 s after the start) and in every frame of FrameCreated (ICoreWebView2Frame2). Site | banner | how | time. bbc.com | gone | page rule | 1 ms. otto.de | gone | OneTrust, refused | 512 ms. dhl.de | gone, page scrolls | OneTrust, refused | 506 ms. heise.de | gone | hidden in the page, refused in its frame | 515 ms. spiegel.de | gone | hidden in the page | 3 ms. theguardian.com | gone | hidden in the page | 2 ms. web.de | stays | see below. A strict page (github.com, content policy) does not stop the script. Also gone: t-online, chip, zeit, welt, sueddeutsche, faz, focus, idealo, mediamarkt. Not solved by the rules: wetter.com and kicker.de (two small own rules work, see T-1484), ikea.com (the refuse button is not found, probably a shadow root), web.de and gmx.net (the wall is a page of its own over a blurred picture, there is nothing behind it to show), golem.de (own page), bild.de (its own wall against blockers). On this PC AdGuard for Windows changes pages inside WebView2 programs and hides banners itself; the probe went through a local relay to see the real pages, no setting was changed.
 
 ### T-1484 · Refuse banners 2: the rules as an own crate, only the ones a page needs
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1484-claude
+- claimed: 2026-12-29T09:47+01:00
+- session: 70b53d38-fdd4-4818-8c38-a31139f591b7
 - priority: P2 · difficulty: 3 · type: feature · area: blocker
 - milestone: T-1468
 - why: The full set is 1 MB; no page may get all of it.
