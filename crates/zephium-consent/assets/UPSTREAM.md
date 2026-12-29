@@ -50,5 +50,9 @@ else the entry in `BANNERS`. A listed rule without any of these is left out.
    `lib/cmps/sourcepoint-frame.ts`, with `src/rules.rs`.
 4. Make `accept-only.txt`, `LATER_ACCEPT` and `BANNERS` again as told above.
    The tests fail for a name that is gone, not for a new rule that agrees.
-5. Run `cargo test -p zephium-consent --locked`. It fails when a site pattern
+5. Compare the two lists in `run.js` with the library: `PAGE_ANSWERS` names the
+   page snippets that refuse without a click of the library, and
+   `PAGE_ANSWERING_RULES` its own rules that do so. Only these count as refused
+   without a click.
+6. Run `cargo test -p zephium-consent --locked`. It fails when a site pattern
    uses a lookahead that `split_lookahead` cannot take apart.

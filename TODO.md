@@ -31703,10 +31703,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1569-claude): done — run.js counts real clicks; with none the word is hidden or none, except rules that answer through the page's own function. No tests added: brief allows run.js only and no JS harness exists.
 
 ### T-1570 · Site panel is missing on localhost pages
-- status: claimed
+- status: done
 - owner: phase-T-1570-claude
-- claimed: 2026-12-29T16:56+01:00
-- session: 183d9205-5f3d-4fb7-9e6f-59af7f955e00
 - priority: P2 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1566
 - why: A side effect of T-1557.
@@ -31722,9 +31720,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: On http://localhost the button is called Site information and opens the panel, without a red warning.
 - verify: cd frame && pnpm exec vitest run --project component src/features/address/tests/SiteHead.component.test.ts
 - attempts: 1
+- commit: 445be29128d31396505290afcfdc721ee6a1a9eb
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1570-claude): stuck — Step 3 fails: SiteHead.svelte, given page with security none (from Shell.svelte via BlockerShield head), draws ShieldAlertIcon in danger colour, aria-label and text from site_info_secure (Secure). Step 2 (AddressField sitePage uses hasSite) would therefore show a warning shield on localhost pages, so it is held. Done and committed as 353dc4b94 (hasSite export plus tests, not landed); needs a decision on SiteHead (render nothing for security none?) and an amended brief allowing SiteHead.svelte.
 - note (2026-12-29, reynan-claude): unblocked
+- note (2026-12-29, phase-T-1570-claude): verify deferred
+- note (2026-12-29, phase-T-1570-claude): done — SiteHead: localhost pages (security none) show a neutral SecurityIcon mark, the name, and no status words; AddressField shows the site panel via hasSite(activeUrl); two component tests added. Tests not run in CODE; the verify check runs in TEST.
 
 ### T-1571 · Mailboxes: 'Add account' starts 4 px too far right
 - status: done
@@ -31748,10 +31750,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1571-claude): done — Add account row padding changed from 36px to 32px (arrow column 24px + 8px gap); comment corrected. One file changed: MailSettings.svelte.
 
 ### T-1572 · Reopen closed tab does nothing while the Extensions page is in front
-- status: claimed
+- status: done
 - owner: phase-T-1572-claude
-- claimed: 2026-12-29T16:54+01:00
-- session: d8d06b2f-1581-453d-8633-2975f04e2cac
 - priority: P3 · difficulty: 3 · type: bug · area: modes
 - milestone: T-1566
 - why: The tab seems lost.
@@ -31761,7 +31761,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: Live check 2026-12-29: history_call reopen_closed answered 'reopened' while the Extensions page was in front; no tab came, also not after browser.return or after going to another tab. With a normal tab in front the same call worked. operation_reopen_closed_tab puts the command into browser_after_return, which seems never to run when the page has its own tab (not confirmed).
 - accept: The tab comes back at once, also with the Extensions page in front.
 - verify: cargo test -p zephium-app --lib --locked reopen
+- commit: 48ce2a8c5522b8bdec18abc51827e4d78b3dd7be
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1572-claude): verify deferred
+- note (2026-12-29, phase-T-1572-claude): done — operation_reopen_closed_tab now honours browser_return_ready, so the replay after leaving an Extensions tab reopens the tab instead of requesting another return. No new regression test: the brief allows only operations.rs.
 
 ### T-1573 · Live checklist for banners: qa.localhost, groups of websites, close only own tabs
 - status: done

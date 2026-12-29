@@ -312,6 +312,31 @@ fn reopening_restores_the_tab_that_was_closed_last() {
 }
 
 #[test]
+fn reopening_from_the_extensions_tab_waits_for_the_page_and_then_restores() {
+    let (mut shell, _, chrome, screen) = setup_with_async_chrome();
+    shell.handle(Command::Bootstrap);
+    let site = visit(&mut shell, &screen, "closed.example");
+    shell.handle(Command::ShowBrowserPage(Some(
+        crate::BrowserPage::Extensions,
+    )));
+    let extensions = active_id(&screen);
+    shell.handle(Command::Close(site));
+    assert_eq!(
+        shell.active_browser_page(),
+        Some(crate::BrowserPage::Extensions)
+    );
+
+    shell.handle(Command::Run("tab.reopen".into()));
+    let (revision, _) = chrome.complete_browser_return(true);
+    shell.browser_chrome_restored(revision, true);
+
+    let restored = active_id(&screen);
+    assert_ne!(restored, extensions);
+    assert_eq!(url_of(&shell, restored), "https://closed.example/");
+    assert_eq!(shell.active_browser_page(), None);
+}
+
+#[test]
 fn reopening_with_nothing_closed_is_a_no_op_rather_than_a_failure() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, screen, _queue) = browsed(store);
