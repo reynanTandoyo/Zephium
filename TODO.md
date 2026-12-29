@@ -30015,10 +30015,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — Yes for page and frame. Real WebView2, script run with ExecuteScript after DOMContentLoaded in the page (0.6 to 1.4 s after the start) and in every frame of FrameCreated (ICoreWebView2Frame2). Site | banner | how | time. bbc.com | gone | page rule | 1 ms. otto.de | gone | OneTrust, refused | 512 ms. dhl.de | gone, page scrolls | OneTrust, refused | 506 ms. heise.de | gone | hidden in the page, refused in its frame | 515 ms. spiegel.de | gone | hidden in the page | 3 ms. theguardian.com | gone | hidden in the page | 2 ms. web.de | stays | see below. A strict page (github.com, content policy) does not stop the script. Also gone: t-online, chip, zeit, welt, sueddeutsche, faz, focus, idealo, mediamarkt. Not solved by the rules: wetter.com and kicker.de (two small own rules work, see T-1484), ikea.com (the refuse button is not found, probably a shadow root), web.de and gmx.net (the wall is a page of its own over a blurred picture, there is nothing behind it to show), golem.de (own page), bild.de (its own wall against blockers). On this PC AdGuard for Windows changes pages inside WebView2 programs and hides banners itself; the probe went through a local relay to see the real pages, no setting was changed.
 
 ### T-1484 · Refuse banners 2: the rules as an own crate, only the ones a page needs
-- status: claimed
+- status: done
 - owner: phase-T-1484-claude
-- claimed: 2026-12-29T09:47+01:00
-- session: 70b53d38-fdd4-4818-8c38-a31139f591b7
 - priority: P2 · difficulty: 3 · type: feature · area: blocker
 - milestone: T-1468
 - why: The full set is 1 MB; no page may get all of it.
@@ -30035,8 +30033,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: hash of the files; a site rule is only in the script of its site; a frame rule only in frames; a broken address gives None; the script holds no accept action and no network call; size limit 700 KB.
 - accept: The script for any address is built in under 5 ms after the first time, and the tests pass.
 - verify: cargo test -p zephium-consent --locked && cargo clippy -p zephium-consent --all-targets --locked -- -D warnings
+- commit: 3be0f88b9ecd0cebe5d527007da4010f1c8c21b4
+- by: Reynan Henry Tandoyo
 - final: Foreign code that runs in pages: selection and limits need care.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1484-claude): verify deferred
+- note (2026-12-29, phase-T-1484-claude): done — New crate zephium-consent: script_for(address, Frame, Mode) -> Option<String>; Outcome::parse reads the word. The script is one JS expression, a promise of one word, so the host must await it (like capture_watch) and not use plain ExecuteScript. Size about 632 KB for a page, 228 KB for a frame; first call 105 ms (unpacks once, better not on the UI thread), then 2 ms. Child frames get None unless a rule names their address or it is a Sourcepoint frame, so the library's one rule for any frame (consentmanager-ncmp) does not run in unnamed frames. Word search level is reject; opt-in methods and unused snippets are cut out. About 130 reviewed library rules press an accept, OK or save-selection style button as their refusal (notices without a choice, or saving only essential); they mostly count as essential. ikea.com solved: open shadow root, refuse rule in own.json. Probe in headless Chromium: live wetter.com hidden, live ikea.com refused, a banner with only Accept is left alone (none); kicker.de works on a copy of its wall, the live site showed no wall there (it answers 403 to plain requests). Not run in WebView2. cargo test not run (CODE); fmt and clippy clean.
 
 ### T-1485 · Refuse banners 3: the setting values in Rust
 - status: done
@@ -30118,10 +30120,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1488, T-1489
 
 ### T-1488 · Cookie banners in Settings: Refuse, Only hide, Off
-- status: claimed
+- status: done
 - owner: phase-T-1488-claude
-- claimed: 2026-12-29T10:07+01:00
-- session: 76a7e58d-4db6-4566-ac05-40ed7fc82692
 - priority: P2 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1469
 - why: reynan wants no cookies as the default and a place to change it.
@@ -30136,9 +30136,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: default shows Refuse; each choice sends both values; the old switch is gone.
 - accept: A new profile shows Refuse; the three values work and the search finds it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/CookieBanners.component.test.ts
+- commit: f63b85b0ffea8d9522ffc4a6c5adf5918971a21f
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): Change of plan for T-1488, step 2: write only blocker.cookie_banners. Do not set blocker.list.cookies any more, in no case. Main now derives that list from the choice in Rust (on only for 'Only hide', because a banner the list has hidden can no longer be refused). Test: each choice sends exactly one value, blocker.cookie_banners. The rest of the task stays the same.
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1488-claude)
+- note (2026-12-29, phase-T-1488-claude): verify deferred
+- note (2026-12-29, phase-T-1488-claude): done — Cookie banners select (Refuse default, Only hide, Off) above the protection lists; writes only blocker.cookie_banners; old cookie list switch and its catalog entry removed; search words for consent, cookie, banner added; T-1235 test moved to blocker.list.social; new CookieBanners.component.test.ts (default, switch gone, one write per choice, search)
 
 ### T-1489 · New tab page: "Cookie banners refused" with its own switch
 - status: open
@@ -31281,10 +31285,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 560a0b8490dbd6503cba93148706606a06132320
 
 ### T-1554 · Shorter texts for the free copy line and the Mailboxes tab, and one for locked bookmarks
-- status: claimed
+- status: done
 - owner: phase-T-1554-claude
-- claimed: 2026-12-29T09:48+01:00
-- session: 40e60d3d-26cf-4650-afad-1b77ec0a624c
 - priority: P2 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1482
 - why: Seen live on 2026-12-29: the free copy line keeps room for its longest text (63 to 66 px high), and the longer Mailboxes text pushes the tabs 20 px down.
@@ -31297,7 +31299,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Translate these five in the other 12 files, each about as short as the English one (free copy texts at most 30 letters), {browser} unchanged.
 - accept: All 13 files have the five texts; no other text changed.
 - verify: node scripts/fork/frame-check.mjs
+- commit: ea433f8957d73c4ebe878a58e8549cfb31d4db5e
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1554-claude): verify deferred
+- note (2026-12-29, phase-T-1554-claude): done — Free copy texts shortened (3 keys), Mailboxes description shortened, onb_import_sealed added in all 13 locales; JSON parses; frame-check to run in TEST
 
 ### T-1555 · Accounts: the three tabs keep their place, and Accounts names a row like Mailboxes does
 - status: open
@@ -31448,8 +31454,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1563 · Live script of December: count icons right and use a stable article
-- status: blocked
-- owner: —
+- status: claimed
+- owner: phase-T-1563-claude
+- claimed: 2026-12-29T10:13+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P3 · difficulty: 1 · type: chore · area: testing
 - milestone: T-1482
 - why: Two checks failed on 2026-12-29 through the script, not the app.
@@ -31464,6 +31472,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - attempts: 1
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1563-claude): stuck — phase land failed in the land check (cargo check --all-targets), nothing merged. My commit 3cf598930 (december.mjs only) is on reynanTandoyo/t-1563, not pushed. The failure is outside my files: desktop/build.rs (tauri_build::try_build) panics reading plugin permissions from C:\Users\reyna\orca\workspaces\Zephium\t-1485\vendor\tauri-plugin-updater, a worktree that no longer exists. Likely stale build output in the shared target C:\Project\Zephium\target\phase-land-check from when t-1485 existed. Not fixed: the shared target is in use by other land checks. Needs a fix there, then phase land T-1563 again.
+- note (2026-12-29, reynan-claude): unblocked
 
 ## Done
 
