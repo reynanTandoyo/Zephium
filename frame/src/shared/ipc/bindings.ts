@@ -191,6 +191,11 @@ export const commands = {
 	 *  Only a path of the latest native drop, at most a minute old, is read.
 	 */
 	calendarImportDropped: (calendar: string, path: string) => typedError<CalendarImportV1, CalendarError>(__TAURI_INVOKE("calendar_import_dropped", { calendar, path })),
+	/**
+	 *  Imports the outside `.ics` file the person was shown into a writable
+	 *  calendar. The text is kept when the import fails.
+	 */
+	calendarImportOutside: (calendar: string) => typedError<CalendarImportV1, CalendarError>(__TAURI_INVOKE("calendar_import_outside", { calendar })),
 	/**  The oldest waiting item, opened or refused; `None` when nothing waits. */
 	outsideTake: () => __TAURI_INVOKE<{ kind: "mail"; mailto: MailtoV1 } | { kind: "calendar_file"; name: string; total: number; events: OutsideEventV1[] } | { kind: "subscribe"; url: string } | { kind: "refused"; reason: OutsideRefusalV1 } | null>("outside_take"),
 	/**  Creates an event in a writable calendar. */
