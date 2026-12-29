@@ -29355,8 +29355,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1459 · Settings, Accounts: the tabs Accounts, Mailboxes and Calendars use one and the same style
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: modes
 - milestone: T-1482
 - goal: The tabs Accounts, Mailboxes and Calendars look the same.
@@ -29365,8 +29365,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: Seen in reynan's three screenshots. Rows: no border / 1 px outline / own grey box. First line: address / name / name, second line in three patterns. Icon: provider logo / colour dot / none. Add: last row with a plus / white button on top / three buttons below, one white. Action: arrow / arrow / Remove. Notes: one in the card and one under it / none / none.
 - fix: The Accounts tab is the pattern: one card, plain rows with a thin line between, provider logo, name, below it address and kind, arrow at the end; the add row with a plus is always last. Mailboxes adds the colour dot and the order arrows, its two other settings become normal settings groups below. Calendars gets the arrow and has Remove inside; its three add choices move behind the one add row.
 - accept: Side by side, the three tabs have the same card, rows, text sizes, icons and add row; every action of today still works.
+- commit: 524f86809
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1523, T-1524, T-1525, T-1526, T-1527
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1523 · Accounts: one shared account row and add row
 - status: done
