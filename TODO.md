@@ -29350,8 +29350,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1521-claude): done — Profile picture draws the person's own colour: tint.ts (hex/number convert, validity, ink), ProfileAvatar uses it when valid, drawn() carries tint. Checked by hand: prettier, eslint on the 5 files, svelte-check (only the empty generated i18n declarations in this worktree fail, not these files). Vitest verify runs in TEST.
 
 ### T-1522 · Edit Profile: choose the colour from Zephium's colour list
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1522-claude
+- claimed: 2026-12-29T02:19+01:00
+- session: 22a9fa25-d6b3-4734-97f0-be1c01feaec5
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
@@ -30803,10 +30805,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1529-claude): done — Notice kinds gain extension (hide icon); a notice may carry one Undo action, lingers 6 s and wraps; new component test SidebarNoticeUndo; tests run in TEST via phase run test
 
 ### T-1530 · Extensions: 'Hide' in the icon menu and the sidebar row honours it
-- status: claimed
+- status: done
 - owner: phase-T-1530-claude
-- claimed: 2026-12-29T02:07+01:00
-- session: e766d1cb-e042-43fe-861b-6aa6bd9a3b9c
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1481
 - why: reynan, 2026-12-28: add 'hide' to hide the extension without disabling it.
@@ -30823,7 +30823,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: ExtensionButtonMenu: on Windows the first action is 'Hide from sidebar' (no pin), a hidden extension offers 'Show in sidebar', choosing hide calls setHidden(id, true) and shows a notice whose Undo calls setHidden(id, false); remove the pin-limit test. PinnedExtensions: a hidden extension has no button, a visible one does. Add setHidden and hidden to the mocks.
 - accept: Hide removes only the icon; Undo brings it back; the Mac menu is as before.
 - verify: pnpm --dir frame exec vitest run --project component src/features/extensions/tests/ExtensionButtonMenu.component.test.ts src/features/extensions/tests/PinnedExtensions.component.test.ts src/features/extensions/tests/PinnedUseHere.component.test.ts src/features/extensions/tests/MacExtensionButtonMenu.component.test.ts
+- commit: dbee7117574ef6b44ab6b83dab64281af87b0956
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1530-claude): verify deferred
+- note (2026-12-29, phase-T-1530-claude): done — Windows icon menu offers Hide from sidebar or Show in sidebar in place of Pin; sidebar row skips hidden extensions; hide shows a notice with Undo. Mac menu unchanged. Tests updated in ExtensionButtonMenu and PinnedExtensions component tests; verify check deferred to TEST.
 
 ### T-1531 · Extensions: the site menu lists the hidden ones
 - status: open
