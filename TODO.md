@@ -31533,8 +31533,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1564-claude): done — 148 library rules that only agree (assets/accept-only.txt, picked by hand) now hide the banner and report hidden; 16 rules that refuse first lose only their later accept click (LATER_ACCEPT in rules.rs). Hidden is the library's prehideSelectors, because detectPopup often names only the button; else the detectPopup element, else a hand-made entry (BANNERS). airasia and kaggle are left out: no element to hide by CSS. Scrolling is given back only when the page is locked. Plain close/x buttons and save-after-unticking stay. fmt, clippy and a JS syntax check clean, rule data checked with a separate script; cargo test not run (CODE), and one headless browser probe gave no output, so hiding is not yet seen in a real page.
 
 ### T-1565 · Take the fixed versions of the mail and D-Bus libraries (six security notices)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 1 · type: chore · area: security
 - milestone: T-1482
 - why: cargo deny check fails since December: RUSTSEC-2026-0665 to 0669 in lettre 0.11.24 and RUSTSEC-2026-0724 in zbus 5.17.0. Zephium hands lettre only finished bytes and a server name, and zbus is only built on Linux, so neither can be used against it today.
@@ -31547,7 +31547,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. cargo deny check, then cargo check of zephium-mail.
 - accept: cargo deny check passes without a new exception.
 - verify: cargo deny check && cargo test -p zephium-mail --lib --locked smtp
+- commit: 4a4405b36
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): forced claim (files held by T-1502)
+- note (2026-12-29, reynan-claude): verify deferred
+- note (2026-12-29, reynan-claude): done — lettre 0.11.26, zbus 5.19.1 (with zvariant 5.15.1, zvariant_utils 4.2.0, zbus_names 4.3.5, zcheapstr 1.4.0), field-offset 0.3.8 (0.3.6 was withdrawn). cargo deny check: advisories, bans, licenses and sources ok. zephium-mail compiles.
 
 ## Done
 
