@@ -268,6 +268,13 @@ export async function importDropped(
   return result;
 }
 
+/** Imports the outside `.ics` file the person said yes to into `calendar`. */
+export async function importIncoming(calendar: string): Promise<CalendarResult<CalendarImportV1>> {
+  const result = await call(() => commands.calendarImportOutside(calendar));
+  if (result.ok && result.value.added > 0) await refresh();
+  return result;
+}
+
 /** Saves `calendar` as an `.ics` file where the person chooses; `false` when
  *  they cancelled. */
 export const exportFile = (calendar: string, name: string): Promise<CalendarResult<boolean>> =>

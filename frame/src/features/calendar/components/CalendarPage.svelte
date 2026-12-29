@@ -81,6 +81,11 @@
 
   let { onopenaccounts: _onopenaccounts }: { onopenaccounts?: () => void } = $props();
 
+  type IncomingFileItem = Extract<
+    NonNullable<ReturnType<typeof calendarIncoming.pending>>,
+    { kind: "file" }
+  >;
+
   type SlotUpdate = { seq: number; start: Date; end: Date; allDay: boolean };
 
   type Panel =
@@ -94,6 +99,7 @@
       }
     | { kind: "scope"; action: "edit" | "move" | "delete"; event: PlacedEvent; start: Date | null }
     | { kind: "accounts"; feed?: string }
+    | { kind: "incoming"; file: IncomingFileItem }
     | { kind: "keys" }
     | { kind: "look"; id: string }
     | { kind: "tasks" };
@@ -671,15 +677,29 @@
     }
   });
 
-  // An outside webcal link (T-1542): the accounts panel opens on its subscribe
-  // step with the address filled in; the item is taken so it opens only once.
+  // An outside webcal link (T-1542) opens the accounts panel on its subscribe
+  // step with the address filled in; an outside file (T-1543) asks which
+  // calendar takes it. The item is taken so it opens only once.
   $effect(() => {
     const item = calendarIncoming.pending();
     if (item?.kind === "subscribe") {
       panel = { kind: "accounts", feed: item.url };
       calendarIncoming.clear();
+    } else if (item?.kind === "file") {
+      panel = { kind: "incoming", file: item };
+      calendarIncoming.clear();
     }
   });
+
+  /** Writes the outside file only now, on the person's yes. */
+  async function importIncoming(target: string): Promise<CalendarFault | null> {
+    const current = panel;
+    const result = await calendar.importIncoming(target);
+    if (!result.ok) return result.error;
+    if (panel === current) close();
+    showNote(m.calendar_imported({ added: result.value.added, skipped: result.value.skipped }));
+    return null;
+  }
 
   async function join(url: string) {
     panelFault = (await calendar.openLink(url)) ? null : "unavailable";
@@ -1107,6 +1127,22 @@
                 />{/snippet}
             </LazyView>
           {/if}
+        {:else if panel.kind === "incoming"}
+          {@const incoming = panel}
+          {#key incoming.file}<LazyView
+              loader={() => import("./IncomingFile.svelte")}
+              loadingLabel={m.calendar_loading()}
+              failureLabel={m.calendar_load_failed()}
+              retryLabel={m.calendar_retry()}
+            >
+              {#snippet children(IncomingFile)}<IncomingFile
+                  file={incoming.file}
+                  calendars={writable}
+                  initial={defaultCalendar() ?? ""}
+                  onimport={importIncoming}
+                  onclose={close}
+                />{/snippet}
+            </LazyView>{/key}
         {:else if panel.kind === "accounts"}
           {@const accounts = panel}
           <!-- Account setup and its words load when it is opened. -->
