@@ -11,11 +11,14 @@
     symbol: number;
     initials: string;
     src: string | null;
+    /** 0xRRGGBB the person chose; null or absent draws the numbered hue. */
+    tint?: number | null;
   };
 </script>
 
 <script lang="ts">
   import ProfileIcon from "./ProfileIcon.svelte";
+  import { tintInk, tintToHex, validTint } from "./tint";
 
   let {
     view,
@@ -23,6 +26,8 @@
     label,
   }: { view: ProfileAvatarView; size?: number; label?: string } = $props();
   let broken = $state<string | null>(null);
+  /** The person's own colour, when it is a valid one; it replaces the numbered hue. */
+  const own = $derived(validTint(view.tint) ? view.tint : null);
   const photo = $derived(
     view.style === "photo" && view.src && broken !== view.src ? view.src : null,
   );
@@ -39,6 +44,11 @@
   data-color={color}
   data-photo={photo ? "" : undefined}
   style:--avatar-size={`${size}px`}
+  style:--avatar-top={own === null
+    ? undefined
+    : `color-mix(in oklab, ${tintToHex(own)} 82%, white)`}
+  style:--avatar-bottom={own === null ? undefined : tintToHex(own)}
+  style:color={own === null ? undefined : tintInk(own)}
   role={label ? "img" : undefined}
   aria-label={label}
   aria-hidden={label ? undefined : "true"}

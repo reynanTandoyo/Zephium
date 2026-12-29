@@ -34,16 +34,18 @@ export type DrawnAvatar = {
   symbol: number;
   initials: string;
   src: string | null;
+  tint: number | null;
 };
 
 /** What a profile's avatar draws; display-only, for `ProfileAvatar`. */
 export function drawn(profile: Pick<ProfileEntryView, "id" | "name" | "avatar">): DrawnAvatar {
-  const { style, color, symbol, revision } = profile.avatar;
+  const { style, color, symbol, revision, tint } = profile.avatar;
   return {
     style,
     color,
     symbol,
     initials: initialsOf(profile.name),
     src: style === "photo" ? photoUrl(profile.id, revision) : null,
+    tint,
   };
 }
