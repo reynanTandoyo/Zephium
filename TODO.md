@@ -30536,8 +30536,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1505-claude): done — Ported upstream/next commits 913566731 (refuse Windows device names such as 'CON .txt' and superscript COM/LPT names, with tests) and 224fb851c (host patterns with a mixed-case scheme keep their access warning, with a test) into crates/zephium-webext/src (archive.rs, manifest.rs, permissions.rs). Both faults were present in this version, so no commit was left out; the 3-way apply was clean and cargo fmt --check passed. Verify (cargo test -p zephium-webext --lib --locked) runs in TEST.
 
 ### T-1506 · An extension that closes its window no longer closes Zephium
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1506-claude
+- claimed: 2026-12-29T02:54+01:00
+- session: a345b097-0df7-4752-addb-0d9de497e22c
 - priority: P2 · difficulty: 4 · type: chore · area: upstream-sync
 - milestone: T-1477
 - why: chrome.windows.remove could end the whole browser.
