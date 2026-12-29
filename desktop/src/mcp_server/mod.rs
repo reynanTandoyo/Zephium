@@ -16,6 +16,7 @@ mod catalog;
 pub(crate) mod commands;
 mod credentials;
 pub(crate) mod handler;
+pub(crate) mod refused_window;
 mod sessions;
 mod setup_apps;
 mod snippets;

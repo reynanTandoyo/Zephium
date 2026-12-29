@@ -8334,6 +8334,7 @@ fn finish_browser_setup(
             }
             // Fork (T-0036): a clicked `mailto:` link opens Mail's compose when an
             // account exists; otherwise the event goes on to the shell unchanged.
+            mcp_server::refused_window::note(&event);
             if mail::is_mailto_request(&event) {
                 let fallback_slot = sink_slot.clone();
                 mail::route_mailto(sink_app.clone(), event, move |event| {
