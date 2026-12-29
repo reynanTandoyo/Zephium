@@ -17,7 +17,7 @@ mod safari;
 mod snapshot;
 mod zen;
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 pub use icons::{https_origin, SourceIcon, MAX_ICONS};
 pub use zephium_core::bookmarks::ImportNode;
@@ -323,9 +323,14 @@ pub fn bookmarks(
     profile: &str,
 ) -> Result<(Vec<ImportNode>, bool), ImportError> {
     let mut budget = MAX_NODES;
+    let mut partial = false;
     let nodes = match browser {
         Browser::Safari => safari::bookmarks(locations)?,
-        Browser::Arc => arc::bookmarks(locations, profile)?,
+        Browser::Arc => {
+            let (nodes, truncated) = arc::bookmarks(locations, profile)?;
+            partial = truncated;
+            nodes
+        }
         Browser::Zen => {
             let dir = profile_dir(locations, browser, profile)?;
             // The library first, then what each space keeps pinned.
@@ -340,7 +345,6 @@ pub fn bookmarks(
         }
         browser => chromium::bookmarks(&profile_dir(locations, browser, profile)?)?,
     };
-    let mut partial = false;
     let nodes = bound(nodes, 0, &mut budget, &mut partial);
     Ok((nodes, partial))
 }
@@ -389,7 +393,8 @@ pub fn essentials(
     profile: &str,
 ) -> Result<Vec<Essential>, ImportError> {
     match browser {
-        Browser::Arc => arc::essentials(locations, profile),
+        // The row is capped here; the caller does not report a cut list.
+        Browser::Arc => arc::essentials(locations, profile).map(|(sites, _)| sites),
         Browser::Zen => zen::essentials(&profile_dir(locations, browser, profile)?),
         _ => Ok(Vec::new()),
     }
@@ -433,12 +438,12 @@ fn bound(
 
 /// A child path that stays inside `root`: no separators, no parent steps.
 fn child(root: &Path, name: &str) -> Option<PathBuf> {
-    let plain = !name.is_empty()
-        && name != "."
-        && name != ".."
-        && !name.contains(['/', '\\'])
-        && !name.contains('\0');
-    plain.then(|| root.join(name))
+    let mut parts = Path::new(name).components();
+    let plain = matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(part)), None) if part == name
+    );
+    (plain && !name.contains(['/', '\\', '\0'])).then(|| root.join(name))
 }
 
 #[cfg(test)]
@@ -586,7 +591,11 @@ mod tests {
     fn profile_names_cannot_leave_their_directory() {
         let root = Path::new("/data");
         assert_eq!(child(root, "Default"), Some(PathBuf::from("/data/Default")));
-        for name in ["", ".", "..", "a/b", "a\\b", "../x"] {
+        for name in ["", ".", "..", "a/b", "a\\b", "../x", "Default/"] {
+            assert_eq!(child(root, name), None, "{name}");
+        }
+        #[cfg(windows)]
+        for name in ["C:", "C:profile"] {
             assert_eq!(child(root, name), None, "{name}");
         }
     }
