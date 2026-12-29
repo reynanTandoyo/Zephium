@@ -29166,8 +29166,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1456-claude): done — Windows default-browser check now asks Windows (IApplicationAssociationRegistration) per http/https; rustfmt clean, query tests added but not run in CODE
 
 ### T-1457 · Profiles page: with one profile it looks useless, and 'This window' says nothing
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · type: milestone · area: modes
 - milestone: T-1482
 - goal: The Profiles page says in plain words what a profile is for.
@@ -29175,8 +29175,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The page does not explain what a profile is good for. 'This window' only means 'the profile you are using now', which is pointless with a single profile.
 - fix: Proposal, reynan has not chosen yet: with one profile show no such label; with several say 'In use'. Say in one plain sentence what a profile is for (for example work and private apart, or a second person), what is separate, and that Mail and Calendar accounts are shared by all profiles.
 - accept: With one profile there is no 'This window'; a person who does not know profiles understands from the page what they are for.
+- commit: 56ec934cb
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1515, T-1516, T-1517
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1515 · Add all new interface texts for the settings, account and extension changes
 - status: done
