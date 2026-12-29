@@ -29468,10 +29468,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1526-claude): done — Mailboxes tab: one card with the add row last; default account and stored mail are normal settings groups; loading/failed/setup states use the same card. Test added for the add row order. Verified in CODE by prettier only; vitest runs in TEST.
 
 ### T-1527 · Calendars tab: shared rows, Remove inside, one add row
-- status: claimed
+- status: done
 - owner: phase-T-1527-claude
-- claimed: 2026-12-29T01:03+01:00
-- session: 1c3b776b-b308-4132-a0be-54d69a2e2047
 - priority: P2 · difficulty: 2 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
@@ -29487,8 +29485,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Update the four tests: click 'Add account' before the three choices; open a row before Change password or Remove.
 - accept: Same rows and add row as the other two tabs; add, subscribe, Google/Microsoft, change password and remove all work.
 - verify: pnpm --dir frame exec vitest run --project component src/features/calendar/tests/CalendarBuiltInSignIn.component.test.ts src/features/calendar/tests/CalendarCaldavPassword.component.test.ts src/features/calendar/tests/CalendarPageAccounts.component.test.ts src/features/settings/tests/MailCalendarPages.component.test.ts
+- commit: 231a4a2d0eef682e57777ef23012d40971287835
+- by: Reynan Henry Tandoyo
 - final: Turning a flat list into collapsible rows with a new step needs care with focus and four test files.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1527-claude): verify deferred
+- note (2026-12-29, phase-T-1527-claude): done — Calendars tab uses the shared account rows; actions inside the open row; one add row leading to a choose step. Four tests updated; tests run in TEST. typecheck and eslint clean.
 
 ### T-1460 · Mail accounts: put the up and down arrows below each other
 - status: done
