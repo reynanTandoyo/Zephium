@@ -29443,10 +29443,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1525-claude): done — Mailboxes header is the shared AccountRow (T-1523): the order arrows go in its leading snippet (only with two or more accounts) and the sign-in badge in its badge snippet; the account card has no border or radius, and an open header keeps a divider. Test: the colour dot check now uses the shared mark, and a new test checks the shared row and the divider. Verified in CODE by prettier only; vitest runs in TEST via phase land.
 
 ### T-1526 · Mailboxes tab: one card, add row last, two settings as normal groups
-- status: claimed
+- status: done
 - owner: phase-T-1526-claude
-- claimed: 2026-12-29T00:49+01:00
-- session: 49638346-f94a-41b5-8daa-576da2075c4b
 - priority: P2 · difficulty: 2 · type: ux · area: modes
 - milestone: T-1459
 - why: reynan, 2026-12-28: the three tabs look very different, use one style.
@@ -29462,8 +29460,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Update the tests: the add control is now the last row named 'Add account'; add an assertion that it comes after the last account.
 - accept: Same card, title place and add row as the Accounts tab; switching tabs does not move the card; nothing is lost.
 - verify: pnpm --dir frame exec vitest run --project component src/features/mail/tests/MailSettings.component.test.ts src/features/mail/tests/MailSettingsSections.component.test.ts src/features/settings/tests/MailCalendarPages.component.test.ts
+- commit: d383f7273486799d7bcea006debbc0426b39d0d8
+- by: Reynan Henry Tandoyo
 - final: Card layout across three files and a test must be adjusted by eye so nothing nests or jumps.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1526-claude): verify deferred
+- note (2026-12-29, phase-T-1526-claude): done — Mailboxes tab: one card with the add row last; default account and stored mail are normal settings groups; loading/failed/setup states use the same card. Test added for the add row order. Verified in CODE by prettier only; vitest runs in TEST.
 
 ### T-1527 · Calendars tab: shared rows, Remove inside, one add row
 - status: open
