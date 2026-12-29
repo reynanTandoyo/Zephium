@@ -18,6 +18,12 @@ pub(crate) struct DefaultBrowserStatus {
     /// Whether asking can do anything here. False for a development build,
     /// which the system cannot register.
     pub(crate) can_request: bool,
+    /// Whether Zephium is the default for `mailto:` links. None where Windows
+    /// does not offer that choice, which is every platform but Windows.
+    pub(crate) mail_default: Option<bool>,
+    /// Whether Zephium is the default for calendar files and webcal links.
+    /// None where Windows does not offer that choice.
+    pub(crate) calendar_default: Option<bool>,
 }
 
 fn status() -> DefaultBrowserStatus {
@@ -25,21 +31,29 @@ fn status() -> DefaultBrowserStatus {
     return DefaultBrowserStatus {
         is_default: macos::is_default(),
         can_request: macos::can_request(),
+        mail_default: None,
+        calendar_default: None,
     };
     #[cfg(target_os = "windows")]
     return DefaultBrowserStatus {
         is_default: windows::is_default(),
         can_request: true,
+        mail_default: Some(windows::mail_is_default()),
+        calendar_default: Some(windows::calendar_is_default()),
     };
     #[cfg(target_os = "linux")]
     return DefaultBrowserStatus {
         is_default: linux::is_default(),
         can_request: linux::can_request(),
+        mail_default: None,
+        calendar_default: None,
     };
     #[allow(unreachable_code)]
     DefaultBrowserStatus {
         is_default: false,
         can_request: false,
+        mail_default: None,
+        calendar_default: None,
     }
 }
 
@@ -57,6 +71,8 @@ async fn read_status() -> DefaultBrowserStatus {
         .unwrap_or(DefaultBrowserStatus {
             is_default: false,
             can_request: false,
+            mail_default: None,
+            calendar_default: None,
         })
 }
 

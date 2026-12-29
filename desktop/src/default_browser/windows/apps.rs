@@ -17,6 +17,39 @@ fn ids(prog_id: &str) -> (String, String, String) {
     )
 }
 
+/// Whether Windows' effective default for `mailto:` links is Zephium's mail
+/// handler.
+pub(crate) fn mail_is_default() -> bool {
+    let (mail, _, _) = ids(&super::registration().prog_id);
+    super::query::all_ours(&super::query::current_defaults(&["mailto"]), &mail)
+}
+
+/// Whether Windows' effective defaults for `.ics` files and for `webcal:` and
+/// `webcals:` links are Zephium's calendar handlers.
+pub(crate) fn calendar_is_default() -> bool {
+    let (_, calendar, ics) = ids(&super::registration().prog_id);
+    calendar_ours(
+        &super::query::current_defaults(&[".ics", "webcal", "webcals"]),
+        &calendar,
+        &ics,
+    )
+}
+
+/// The calendar comparison on its own. The answers come in the order `.ics`,
+/// `webcal`, `webcals`: the first must be the file handler and the other two
+/// the calendar link handler. Any other number of answers, or any missing
+/// answer, is not ours.
+fn calendar_ours(answers: &[Option<String>], calendar: &str, ics: &str) -> bool {
+    match answers {
+        [file, webcal, webcals] => {
+            file.as_deref() == Some(ics)
+                && webcal.as_deref() == Some(calendar)
+                && webcals.as_deref() == Some(calendar)
+        }
+        _ => false,
+    }
+}
+
 /// Writes the handler classes and the associations that point at them, under
 /// the browser's capabilities key. Returns true only when every write succeeded.
 pub(super) fn register(client: &str, prog_id: &str, capabilities: &str, exe: &str) -> bool {
@@ -84,6 +117,50 @@ mod tests {
                 "ZephiumICS".to_owned()
             )
         );
+    }
+
+    fn answers(values: &[Option<&str>]) -> Vec<Option<String>> {
+        values
+            .iter()
+            .copied()
+            .map(|value| value.map(str::to_owned))
+            .collect()
+    }
+
+    #[test]
+    fn calendar_is_default_when_every_answer_is_ours() {
+        let (_, calendar, ics) = ids("ZephiumURL");
+        assert!(calendar_ours(
+            &answers(&[Some("ZephiumICS"), Some("ZephiumCAL"), Some("ZephiumCAL")]),
+            &calendar,
+            &ics
+        ));
+    }
+
+    #[test]
+    fn calendar_is_not_default_when_one_answer_is_missing_or_too_few() {
+        let (_, calendar, ics) = ids("ZephiumURL");
+        assert!(!calendar_ours(
+            &answers(&[Some("ZephiumICS"), None, Some("ZephiumCAL")]),
+            &calendar,
+            &ics
+        ));
+        assert!(!calendar_ours(
+            &answers(&[Some("ZephiumICS"), Some("ZephiumCAL")]),
+            &calendar,
+            &ics
+        ));
+        assert!(!calendar_ours(&[], &calendar, &ics));
+    }
+
+    #[test]
+    fn calendar_is_not_default_when_webcal_belongs_to_another_app() {
+        let (_, calendar, ics) = ids("ZephiumURL");
+        assert!(!calendar_ours(
+            &answers(&[Some("ZephiumICS"), Some("ChromeHTML"), Some("ZephiumCAL")]),
+            &calendar,
+            &ics
+        ));
     }
 
     #[test]

@@ -16,6 +16,8 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 mod apps;
 mod query;
 
+pub(crate) use apps::{calendar_is_default, mail_is_default};
+
 const SCHEMES: [&str; 2] = ["http", "https"];
 
 /// The names one installed identity registers under, so uninstalling Dev or
