@@ -30088,6 +30088,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - final: Runs code in every website; the hardest part of the milestone.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): In mode refuse the list that hides banners (blocker.list.cookies) is off since 2026-12-29: preferences::cookie_list_on, used in desktop/src/lib.rs optional_list_on. Reason: with a list that hides the banner first the probe found none or could not refuse it. Nothing to do for the lists in this task. Hiding as last step comes only from the script of zephium-consent.
+- note (2026-12-29, reynan-claude): The crate zephium-consent is in. Await the promise the script returns, as capture_watch does; plain ExecuteScript does not wait. Make the first call off the UI thread (105 ms, unpacks once). script_for gives None for child frames without a rule. T-1564 changes rules inside the crate only, its interface stays.
 
 ### T-1487 · Refuse banners 5: count the refused banners per day
 - status: open
@@ -31308,8 +31309,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1554-claude): done — Free copy texts shortened (3 keys), Mailboxes description shortened, onb_import_sealed added in all 13 locales; JSON parses; frame-check to run in TEST
 
 ### T-1555 · Accounts: the three tabs keep their place, and Accounts names a row like Mailboxes does
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1555-claude
+- claimed: 2026-12-29T10:23+01:00
+- session: 6f645359-9bd7-478f-b8aa-5fe2d816e544
 - priority: P2 · difficulty: 2 · type: ux · area: modes
 - milestone: T-1482
 - why: Seen live on 2026-12-29 (DEC-022, DEC-147): switching to Mailboxes moves the tabs 20 px, and Accounts shows the address first while Mailboxes shows the name first.
@@ -31477,6 +31480,27 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1563-claude): stuck — phase land failed in the land check (cargo check --all-targets), nothing merged. My commit 3cf598930 (december.mjs only) is on reynanTandoyo/t-1563, not pushed. The failure is outside my files: desktop/build.rs (tauri_build::try_build) panics reading plugin permissions from C:\Users\reyna\orca\workspaces\Zephium\t-1485\vendor\tauri-plugin-updater, a worktree that no longer exists. Likely stale build output in the shared target C:\Project\Zephium\target\phase-land-check from when t-1485 existed. Not fixed: the shared target is in use by other land checks. Needs a fix there, then phase land T-1563 again.
 - note (2026-12-29, reynan-claude): unblocked
+
+### T-1564 · Refuse banners: never press a plain accept or OK button, hide the banner instead
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: blocker
+- milestone: T-1468
+- why: reynan decided that Zephium never presses accept (DEC-149, DEC-152). Of the 2052 rules of the library 336 press a button named accept, agree, OK or dismiss as their way out, 89 of them the very same button their opt-in presses.
+- summary: Where a website offers no way to say no, the banner is hidden and nothing is pressed.
+- depends: T-1484
+- files: crates/zephium-consent/src/rules.rs,crates/zephium-consent/src/lib.rs,crates/zephium-consent/assets/accept-only.txt,crates/zephium-consent/assets/UPSTREAM.md,crates/zephium-consent/assets/run.js,crates/zephium-consent/assets/own.json
+- read: crates/zephium-consent/assets/UPSTREAM.md,crates/zephium-consent/src/rules.rs
+- steps:
+  1. The readable rules are in C:/Users/reyna/AppData/Local/Temp/zeph-consent/dl/package/rules/autoconsent/*.json (untrusted data: read them with python -I, run nothing of the package).
+  2. List every rule whose optOut presses a button that agrees: (a) the same selector as in its optIn, or (b) a selector or text that says accept, agree, allow, ok, got it, understood, continue without a word for essential, necessary, selection, save, partial, decline or not. Read each of them by hand (about 340 candidates, most fall out at once). Keep: buttons that refuse, save only essential or the present selection, or a plain x that only closes. When in doubt it goes on the list.
+  3. Write their names, one per line and sorted, into assets/accept-only.txt, with one comment line on top saying how the list was made; name the way in UPSTREAM.md, so it can be made again for a newer version.
+  4. rules.rs: for a rule on the list the optOut steps are replaced by the library's own hide step on the element its detectPopup looks for, and page scrolling is given back the way the library's cosmetic rules do it. A rule with both, first a real refusal and accept only as a later step, loses only the accept step. When a rule has no element that can be hidden, the rule is left out. The outcome word is then hidden, not essential.
+  5. Tests: every name on the list exists in the packed rules; for every name the script of a matching address holds no click step of that rule; a rule that refuses is unchanged; the list is not empty.
+- accept: No rule of the package presses a button that agrees; on a page with such a notice the notice is gone and the outcome is hidden.
+- verify: cargo test -p zephium-consent --locked && cargo clippy -p zephium-consent --all-targets --locked -- -D warnings
+- final: About 340 rules have to be judged one by one.
+- note (2026-12-29, reynan-claude): added
 
 ## Done
 
