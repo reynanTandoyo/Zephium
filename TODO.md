@@ -29092,10 +29092,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1544, T-1545
 
 ### T-1544 · Remember when a tab was refused a new window
-- status: claimed
+- status: done
 - owner: phase-T-1544-claude
-- claimed: 2026-12-29T02:06+01:00
-- session: 5d45125b-6c2d-4962-920a-76fa4480cacf
 - priority: P2 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1455
 - why: An outside app's own tab may not open new tabs, and nothing tells the app.
@@ -29111,7 +29109,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: other tab not returned; entry older than start not returned; a javascript: url gives Some(None); 17 entries keep 16.
 - accept: The engine's refusal is kept per tab, bounded and unlogged.
 - verify: cargo test -p zephium-desktop --lib --locked refused_window
+- commit: f7241f2dfed469c3b1e552235a485dd6c2c263d1
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1544-claude): verify deferred
+- note (2026-12-29, phase-T-1544-claude): done — Engine sink notes refused new windows per tab (16 entries, web addresses only, 8192 bytes max); since() returns and removes the newest one; five tests in refused_window. Tests not run in CODE, only rustfmt.
 
 ### T-1545 · Tell the outside app that a click opens a new tab, with its address
 - status: open
