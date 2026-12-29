@@ -2,18 +2,21 @@
   import {
     Add01Icon,
     CookieIcon,
+    FileSearchIcon,
     MinusSignIcon,
     QrCodeIcon,
     ZoomInAreaIcon,
   } from "@hugeicons/core-free-icons";
   import * as m from "$shared/i18n/messages";
   import { clearRequest, pageSite } from "$domain/site-data";
+  import { tabs } from "$domain/tabs";
   import { commands } from "$shared/ipc/bindings";
   import Button from "$shared/ui/Button";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
   import type { Component } from "svelte";
   import type { SitePage } from "../lib/address-model";
+  import { findFreeCopy, type FreeCopyOutcome } from "../lib/free-copy";
   import { qrRequest } from "../lib/qr-request.svelte";
   import SiteBoost from "./SiteBoost.svelte";
   import SiteMediaDevices from "./SiteMediaDevices.svelte";
@@ -46,6 +49,30 @@
   });
 
   const step = (command: string) => void commands.runCommand(command);
+
+  const tab = $derived(tabs.activeId());
+  const here = () => `${tabs.activeId()}\n${page.url}`;
+  // The last search, and the tab and page it was for: on any other it says
+  // nothing and holds no click back.
+  let search = $state.raw<{ at: string; outcome: FreeCopyOutcome | "searching" } | null>(null);
+  const outcome = $derived(search?.at === `${tab}\n${page.url}` ? search.outcome : null);
+  const freeCopyTexts = $derived([
+    { shown: outcome === null || outcome === "found", text: m.free_copy_find() },
+    { shown: outcome === "searching", text: m.free_copy_searching() },
+    { shown: outcome === "none", text: m.free_copy_none() },
+    { shown: outcome === "no_article", text: m.free_copy_no_article() },
+    { shown: outcome === "failed", text: m.free_copy_failed() },
+  ]);
+
+  async function findCopy(id: string) {
+    if (outcome === "searching") return;
+    const at = here();
+    const asked = { at, outcome: "searching" as const };
+    search = asked;
+    const ended = await findFreeCopy(id, () => here() === at);
+    if (search !== asked) return;
+    search = ended === null ? null : { at, outcome: ended };
+  }
 </script>
 
 <div class="details">
@@ -113,6 +140,25 @@
     >
       <span class="ui-menu-icon" aria-hidden="true"><Icon icon={QrCodeIcon} size={16} /></span>
       <span class="label">{m.native_show_qr_code()}</span>
+    </button>
+  {/if}
+
+  {#if site && !page.privateWindow && tab}
+    <button
+      type="button"
+      class="ui-menu-item row"
+      title={m.free_copy_help()}
+      aria-disabled={outcome === "searching"}
+      onclick={() => void findCopy(tab)}
+    >
+      <span class="ui-menu-icon" aria-hidden="true"><Icon icon={FileSearchIcon} size={16} /></span>
+      <!-- Every text takes the same cell, so the line is as tall as the longest
+           and nothing below it moves when the answer comes. -->
+      <span class="label texts" aria-live="polite">
+        {#each freeCopyTexts as { shown, text } (text)}
+          <span class:unshown={!shown}>{text}</span>
+        {/each}
+      </span>
     </button>
   {/if}
 
@@ -194,5 +240,18 @@
     flex: 1;
     min-inline-size: 0;
     text-wrap: balance;
+  }
+
+  .texts {
+    display: grid;
+    align-items: center;
+  }
+
+  .texts > span {
+    grid-area: 1 / 1;
+  }
+
+  .unshown {
+    visibility: hidden;
   }
 </style>
