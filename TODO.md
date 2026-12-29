@@ -29537,8 +29537,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1533, T-1534, T-1535
 
 ### T-1533 · Register Zephium in Windows for mailto, webcal, webcals and .ics
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1533-claude
+- claimed: 2026-12-29T01:04+01:00
+- session: 8d617671-96e6-4696-8f83-eaf1cf668959
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1462
 - why: Windows only offers an app as default for something the app has registered for.
