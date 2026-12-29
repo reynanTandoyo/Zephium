@@ -94,13 +94,13 @@
     transition: background-color var(--motion-fast) var(--ease-out);
   }
 
-  .account-row:has(.row-button:hover:not(:disabled)) {
-    background: var(--color-fill);
-  }
-
   .account-row:has(.row-button:focus-visible) {
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
+  }
+
+  .account-row:has(.row-button:hover:not(:disabled)) {
+    background: var(--color-fill);
   }
 
   .title {

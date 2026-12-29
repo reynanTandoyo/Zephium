@@ -44,10 +44,6 @@
     transition: background-color var(--motion-fast) var(--ease-out);
   }
 
-  .row-button:hover:not(:disabled) {
-    background: var(--color-fill);
-  }
-
   .row-button:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
@@ -56,6 +52,10 @@
   .row-button:disabled {
     opacity: 0.6;
     cursor: default;
+  }
+
+  .row-button:hover:not(:disabled) {
+    background: var(--color-fill);
   }
 
   .mark {

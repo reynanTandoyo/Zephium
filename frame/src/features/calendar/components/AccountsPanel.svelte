@@ -396,6 +396,12 @@
     padding: 0 12px 12px;
   }
 
+  .note {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-label);
+  }
+
   /* The password field and its answer take the row's full width. */
   .password,
   .saved,
@@ -406,12 +412,6 @@
   .choices {
     display: grid;
     gap: 8px;
-  }
-
-  .note {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: var(--text-label);
   }
 
   .error {
