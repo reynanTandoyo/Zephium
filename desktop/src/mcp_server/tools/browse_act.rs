@@ -37,7 +37,7 @@ use zephium_work_composition::page_assist::port::{
 
 use super::browse::{one_line, passage_line, private_now, render_with};
 use super::browse_classify::{classify, ActClass, Embedded, Reason};
-use crate::mcp_server::{agent_tab, line, lock};
+use crate::mcp_server::{agent_tab, line, lock, refused_window};
 
 const OPEN: &str = "browse_open";
 const READ: &str = "browse_read";
@@ -65,6 +65,10 @@ const LOAD_POLL: Duration = Duration::from_millis(100);
 const READ_RETRY: Duration = Duration::from_millis(200);
 /// Pause between two looks for a text a read waits for.
 const WAIT_POLL: Duration = Duration::from_millis(500);
+/// Looks for a refused new window after a click, press or submit.
+const NEW_WINDOW_LOOKS: u32 = 10;
+/// Pause between two looks for a refused new window.
+const NEW_WINDOW_WAIT: Duration = Duration::from_millis(50);
 
 /// The browsing tools of the agent tab. It needs no app handle.
 pub(crate) struct McpBrowseActTools;
@@ -762,6 +766,41 @@ async fn scroll(
     })
 }
 
+/// What the app gets when the engine refused the step a new window: the address
+/// to open with browse_open, when the refusal kept one.
+fn refused_answer(url: Option<String>) -> String {
+    match url {
+        Some(url) => format!(
+            "Nothing changed in your tab: this opens a new tab, which your tab cannot do. Open \
+the address with browse_open: {url}"
+        ),
+        None => "Nothing changed in your tab: the page tried to open a new window, which your \
+tab cannot do."
+            .to_owned(),
+    }
+}
+
+/// The refusal of a new window that `tab` left since `start`, when the step was
+/// one that can open a window: a click, a press or a submit. The engine's note
+/// may land a moment after the step returns, so it is looked for a few times.
+/// The outer `None` means no refusal; the inner one means the refusal kept no
+/// ordinary web address.
+async fn new_window_since(tab: &str, verb: Verb, start: Instant) -> Option<Option<String>> {
+    if !matches!(verb, Verb::Click | Verb::Press | Verb::Submit) {
+        return None;
+    }
+    let item = ItemId::parse(tab)?;
+    for look in 0..NEW_WINDOW_LOOKS {
+        if look > 0 {
+            tokio::time::sleep(NEW_WINDOW_WAIT).await;
+        }
+        if let Some(url) = refused_window::since(item, start) {
+            return Some(url);
+        }
+    }
+    None
+}
+
 async fn act(
     page: &dyn PagePort,
     app_id: &str,
@@ -772,7 +811,19 @@ async fn act(
     let weighed = weigh(page, app_id, tab, profile, act)?;
     let yes = APPROVED.try_with(Pinned::clone).ok();
     allowed(weighed.class, &weighed.pinned, yes.as_ref())?;
-    match page.act(tab, weighed.pinned.epoch, &weighed.step).await {
+    let start = Instant::now();
+    let outcome = page.act(tab, weighed.pinned.epoch, &weighed.step).await;
+    let refused = match &outcome {
+        Ok(()) | Err(StepFailure::Failed) => {
+            new_window_since(tab, weighed.step.verb, start).await
+        }
+        Err(_) => None,
+    };
+    if let Some(url) = refused {
+        line(format_args!("mcp: browse_act result=new_window"));
+        return Ok(refused_answer(url));
+    }
+    match outcome {
         Ok(()) => Ok("Done. Use browse_read to see the page now.".to_owned()),
         // The step may have run: saying it did not would invite a repeat.
         Err(StepFailure::Failed) => {
@@ -1623,5 +1674,15 @@ e12 [slider: Volume]"
             assert_eq!(tool.def.schema["additionalProperties"], json!(false));
             assert!(tool.def.schema["properties"].get("tab").is_none());
         }
+    }
+
+    #[test]
+    fn a_refused_new_window_is_never_reported_as_done() {
+        let with = refused_answer(Some("https://other.example/next".to_owned()));
+        assert!(with.contains("browse_open") && with.contains("https://other.example/next"));
+        assert!(!with.contains("Done"));
+        let without = refused_answer(None);
+        assert!(without.contains("new window"));
+        assert!(!without.contains("Done"));
     }
 }

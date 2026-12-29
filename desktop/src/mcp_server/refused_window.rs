@@ -40,7 +40,7 @@ pub(crate) fn note(event: &EngineEvent) {
 /// The newest refusal of `tab` noted at or after `start`, removed when it is
 /// returned. The outer `None` means there was none; the inner one means the
 /// refusal had no ordinary web address to keep.
-#[cfg_attr(not(test), expect(dead_code))]
+#[cfg(any(feature = "work-product", test))]
 pub(crate) fn since(tab: ItemId, start: Instant) -> Option<Option<String>> {
     let mut queue = lock(&SEEN);
     let index = queue
