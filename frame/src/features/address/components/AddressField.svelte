@@ -153,10 +153,13 @@
       ? addressSecurity(activeUrl, tabs.activeTab()?.certificate_exception === true)
       : "none",
   );
-  // A web page in front has a site to describe. A new tab, an internal page
-  // and a page behind Settings have none.
+  // A web page in front has a site to describe. A new tab, an internal page,
+  // a page that failed and a page behind Settings have none.
   let sitePage = $derived<SitePage | null>(
-    activeContent === "web" && hasSite(activeUrl) && surface.currentPage() === null
+    activeContent === "web" &&
+      failedUrl === null &&
+      hasSite(activeUrl) &&
+      surface.currentPage() === null
       ? {
           url: activeUrl,
           security,
