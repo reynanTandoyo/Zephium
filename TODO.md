@@ -30071,8 +30071,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1546-claude): done — Added edgeStoreSearchUrl in store-listing.ts, re-exported from extensions.svelte.ts, and added tests for the Keepa title, slug fallback, lookalike host, http, wrong path, long title and empty name. Tests were not run in CODE; phase run test covers them at the end of the cycle.
 
 ### T-1547 · On an Edge add-on page show 'Find in Chrome Web Store' in the store button's place
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1547-claude
+- claimed: 2026-12-29T01:39+01:00
+- session: 323a995a-864a-4ff1-b9dc-274ccbe91260
 - priority: P3 · difficulty: 2 · type: ux · area: modes
 - milestone: T-1471
 - why: Nothing tells the person that the same extension works from the Chrome Web Store.
