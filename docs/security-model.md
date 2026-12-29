@@ -1352,6 +1352,24 @@ exception must be removed. The allowlist is accepted debt tied to the GTK4/WebKi
 and upstream-dependency release gates, not a declaration that those dependencies are
 safe.
 
+### Refusing cookie banners (fork, Windows)
+
+With the default choice Refuse, Zephium runs one script in the main world of each
+loaded http or https page of an ordinary or private tab whose site has protection
+on, and in a child frame only when a packaged rule names its address or it is a
+banner frame of Sourcepoint. The script and its rules are compiled in from the reviewed package named in
+`crates/zephium-consent/assets/UPSTREAM.md`; nothing is loaded at run time and the
+script makes no network request. It never runs in Zephium's own pages, extension
+pages, pages Work drives or a page the assistant is filling in.
+
+It presses only buttons that refuse, keep the essential cookies or close; rules
+that can only agree hide the banner instead. No button is pressed in a window that
+shows a password or payment field. The page gets no channel to Zephium: the host
+reads one word (`refused`, `essential`, `hidden`, `none`, `failed`) for the exact
+navigation it asked about and drops anything else. A page can forge that word, so
+it is only logged and counted and grants nothing. Logs hold the word, never the
+address.
+
 ## Inherited engine properties and non-guarantees
 
 Same-Origin Policy, CORS, CSP enforcement, cookie semantics, certificate validation,

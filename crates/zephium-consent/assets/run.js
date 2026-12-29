@@ -75,6 +75,16 @@
     );
   };
 
+  // A button in a window that asks for a password or a card is never pressed.
+  const asksForSecret = (element) => {
+    const box = element?.closest?.(
+      'dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]',
+    );
+    return [
+      ...(box?.querySelectorAll('input[type="password"], input[autocomplete*="cc-"]') ?? []),
+    ].some((field) => field.getClientRects().length > 0);
+  };
+
   const receive = async (message) => {
     if (stopped) return;
     if (message.type === "popupFound") {
@@ -92,9 +102,19 @@
     load(module, timeout, Observer, idle, quiet);
     const AutoConsent = module.exports.default;
     consent = new AutoConsent(receive);
-    for (const name of ["click", "clickElement"]) {
-      const act = consent.domActions[name].bind(consent.domActions);
-      consent.domActions[name] = async (...args) => !stopped && act(...args);
+    const actions = consent.domActions;
+    const targets = { click: (selector) => actions.elementSelector(selector), clickElement: (element) => [element] };
+    for (const [name, found] of Object.entries(targets)) {
+      const act = actions[name].bind(actions);
+      actions[name] = async (...args) => {
+        if (stopped) return false;
+        // Looked at before every click: the window may have come up meanwhile.
+        if ([...found(args[0])].some(asksForSecret)) {
+          stop("none");
+          return false;
+        }
+        return act(...args);
+      };
     }
     // The last step of a rule that hides the banner instead of agreeing.
     const addStyle = consent.domActions.stylesheet.bind(consent.domActions);

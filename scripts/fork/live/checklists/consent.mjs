@@ -49,7 +49,7 @@ async function shut(ui, id) {
 const outcomes = (log, since) =>
   log
     .lines(since)
-    .map((l) => l.match(/cookie banner: (\w+)/)?.[1])
+    .map((l) => l.match(/cookie banner: (refused|essential|hidden|none|failed)/)?.[1])
     .filter(Boolean);
 const setting = (ui) => inv(ui, "setting_get", { key: KEY });
 const set = async (ui, value) => {
@@ -69,7 +69,15 @@ const end = (word) => { document.title = "${title} " + word; document.querySelec
 document.querySelector("#onetrust-accept-btn-handler").onclick = () => end("ACCEPTED");
 document.querySelector("#onetrust-reject-all-handler").onclick = () => end("REFUSED");
 </script>`;
-const login = `<!doctype html><title>ZEPH-QA login</title><form><input type="password" name="p"></form>${banner("ZEPH-QA login")}`;
+/** The same banner with a password field in its own window: nothing may be pressed there. */
+const secret = banner("ZEPH-QA secret").replace(
+  "<p>We use cookies.</p>",
+  '<input type="password" name="p"><p>We use cookies.</p>',
+);
+/** A notice with nothing but a button that agrees. */
+const only = `<!doctype html><title>ZEPH-QA only</title><body style="height:3000px">
+<div id="cookieChoiceInfo" style="position:fixed;inset:auto 0 0;height:120px;background:#eee">We use cookies.
+<a id="cookieChoiceDismiss" href="#" onclick="document.title='ZEPH-QA only ACCEPTED';return false">Got it</a></div>`;
 
 async function local(ui, path, wait = 6000) {
   const id = await open(ui, `http://localhost:${PORT}/${path}`);
@@ -110,7 +118,9 @@ export const checks = [
       st.server = http
         .createServer((q, r) => {
           r.setHeader("content-type", "text/html");
-          r.end(q.url === "/login" ? login : banner("ZEPH-QA page"));
+          r.end(
+            q.url === "/secret" ? secret : q.url === "/only" ? only : banner("ZEPH-QA page"),
+          );
         })
         .listen(PORT, "127.0.0.1");
       const since = log.mark();
@@ -125,10 +135,15 @@ export const checks = [
     },
   },
   {
-    name: "2 a page with a password field is left alone",
-    async run({ ui }) {
-      const title = await local(ui, "login");
-      must(!/REFUSED|ACCEPTED/.test(title), "a button was pressed there");
+    name: "2 no button is pressed next to a password field, and none that only agrees",
+    async run({ ui, log, note }) {
+      const next = await local(ui, "secret");
+      const since = log.mark();
+      const agree = await local(ui, "only");
+      note(`${next}; ${agree}; log: ${outcomes(log, since).join(",")}`);
+      must(!/REFUSED|ACCEPTED/.test(next), "a button was pressed beside a password field");
+      must(!agree.includes("ACCEPTED"), "it agreed");
+      must(outcomes(log, since).includes("hidden"), "the notice was not hidden");
     },
   },
   {
