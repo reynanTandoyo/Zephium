@@ -31413,10 +31413,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1559-claude): done — Import: a newer sealed bookmarks file now gives ImportError::Sealed, shown as ImportProblemView::Sealed; bindings.ts renewed by the allowed export test; cargo fmt and clippy -D warnings for zephium-import pass; the chromium test expects Sealed.
 
 ### T-1560 · Import: show the text for locked bookmarks
-- status: claimed
+- status: done
 - owner: phase-T-1560-claude
-- claimed: 2026-12-29T10:23+01:00
-- session: 867d9bf0-8d85-45f4-b0ab-3af86d163bb8
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1482
 - why: The person needs to know that exporting the bookmarks helps.
@@ -31429,8 +31427,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Test: a failed bookmarks import with problem sealed shows the text.
 - accept: Both places show the new text for sealed, the others are unchanged.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run --project component src/features/settings/tests/ImportBrowserData.component.test.ts
+- commit: 586dfc01d08e9e34a2eeb75adf3fb8b45056705f
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1560-claude)
+- note (2026-12-29, phase-T-1560-claude): verify deferred
+- note (2026-12-29, phase-T-1560-claude): done — Import: a failed bookmarks import with problem sealed shows the locked-bookmarks text in Settings and onboarding; the sealed problem added to the ImportProblem union (approved by the coordinator); component test added. Checks run in TEST.
 
 ### T-1561 · Test for silent signs of life must not depend on a real 40 ms
 - status: claimed
