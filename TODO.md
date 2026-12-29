@@ -29683,10 +29683,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1538-claude): done — classify() in desktop/src/external_outside.rs turns a launch argument into Mail (mailto), Webcal (webcal or webcals with a host) or Ics (absolute .ics path); None otherwise, with the 8192-byte and leading-dash refusals. tauri::Url is used because desktop has no url dependency. The only expectation is dead_code on classify; the first land check showed Outside needs none, so it was dropped in a second commit. Tests are in the module and run in TEST.
 
 ### T-1539 · Queue outside mail and calendar items for the interface
-- status: claimed
+- status: done
 - owner: phase-T-1539-claude
-- claimed: 2026-12-29T03:04+01:00
-- session: 3e230609-c8cd-4231-8bdc-e3197bdfb2c1
 - priority: P2 · difficulty: 2 · type: feature · area: mail
 - milestone: T-1463
 - why: Without this the default would open an empty tab.
@@ -29704,8 +29702,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Unit tests for a pure queue function (order, limit 4). Run the bindings export.
 - accept: outside_take and OutsideOpenV1 are in bindings.ts; a mailto argument is queued also before the shell exists; refusals name their reason.
 - verify: cargo test -p zephium-desktop --lib --locked external_links && cargo test -p zephium-desktop --lib --locked ai_coverage && cargo test -p zephium-desktop --locked export_typescript_bindings
+- commit: c087cb25a10310048c0f44a8f02552c965ce5b25
+- by: Reynan Henry Tandoyo
 - final: Rust across several files with private helpers and IPC types; compile errors need judgement.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1539-claude): verify deferred
+- note (2026-12-29, phase-T-1539-claude): done — Outside mail/webcal/.ics launch items are queued (max 4), announced with zephium:outside-open and taken by outside_take. Only rustfmt run in CODE. bindings.ts NOT regenerated (export_typescript_bindings runs only in TEST): commit the regenerated file there.
 
 ### T-1540 · The interface takes outside items: compose window, calendar request or notice
 - status: open
