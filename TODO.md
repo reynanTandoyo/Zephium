@@ -31421,8 +31421,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1561 · Test for silent signs of life must not depend on a real 40 ms
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1561-claude
+- claimed: 2026-12-29T10:22+01:00
+- session: 338d13fe-7bfe-4f5a-a3df-29698c92a7d9
 - priority: P3 · difficulty: 1 · type: chore · area: testing
 - milestone: T-1482
 - why: It failed once on a busy PC on 2026-12-29 and passed on repeat.
