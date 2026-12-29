@@ -31440,13 +31440,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - milestone: T-1482
 - why: It failed once on a busy PC on 2026-12-29 and passed on repeat.
 - summary: The test uses tokio's paused clock, so a slow PC cannot make it fail.
-- files: crates/zephium-work-composition/src/page_assist/tests.rs
+- files: crates/zephium-work-composition/src/page_assist/tests.rs,crates/zephium-work-composition/Cargo.toml
 - read: crates/zephium-work-composition/src/page_assist/tests.rs
 - steps:
   1. silent_signs_of_life_reset_the_idle_timeout and the neighbours that call model_call_with_timeouts with 40 ms: #[tokio::test(start_paused = true)]. Check that every wait inside uses tokio time, and that tokio's test-util is on for tests (it may not be added to the normal build). Keep every assertion.
 - accept: The tests pass and check the same; none waits in real time.
-- verify: cargo test -p zephium-work-composition --lib --locked page_assist
+- verify: cargo test -p zephium-work-composition --lib --locked --features durable-runtime page_assist
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): forced set (owner was phase-T-1561-claude)
 
 ### T-1562 · The blocker fork check runs through cargo on Windows
 - status: claimed
