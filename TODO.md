@@ -29764,8 +29764,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): split into T-1536, T-1537
 
 ### T-1536 · New messages for default apps, outside links, the Edge store hint and cookie banners
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1536-claude
+- claimed: 2026-12-29T01:16+01:00
+- session: 516f4dad-18e7-44df-aa4b-d13913edc57e
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1465
 - why: All new texts must exist in the 13 languages.
