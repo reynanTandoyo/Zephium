@@ -30169,7 +30169,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - why: reynan asked for it next to "Ads & trackers blocked".
 - summary: A new figure on the new tab page that can be switched off.
 - depends: T-1487,T-1488
-- files: frame/src/features/newtab/components/NewTab.svelte,frame/src/features/settings/components/sections/NewTabPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/domain/preferences/preferences.svelte.ts
+- files: frame/src/features/newtab/components/NewTab.svelte,frame/src/features/settings/components/sections/NewTabPage.svelte,frame/src/features/settings/lib/catalog.ts,frame/src/domain/preferences/preferences.svelte.ts,frame/src/app/browser/tests/NewTabCustomization.component.test.ts
 - read: frame/src/features/settings/lib/catalog.ts,docs/fork-ui-rules.md
 - steps:
   1. Follow "trackers" everywhere: in NewTab.svelte showTrackers, the list of figures and the block of the figure; in preferences.svelte.ts "ui.newtab-trackers"; in NewTabPage.svelte and catalog.ts "ntp.trackers". Add "banners" with the preference "ui.newtab-banners" (default true), the settings entry "ntp.banners", the text m.ntp_banners_refused() and the value banners_today of blockerStats.
@@ -30179,6 +30179,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The figure shows the number and its switch hides it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/newtab
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, reynan-claude): forced set (owner was phase-T-1489-claude)
 
 ### T-1470 · About page: remove the buttons Website, Help, GitHub, Discord and YouTube
 - status: done
