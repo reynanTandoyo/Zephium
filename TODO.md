@@ -29824,10 +29824,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1536-claude): done — Added 33 new keys and changed the two default-apps keys in all 13 message files; pnpm --dir frame run i18n compiled cleanly; vitest-messages check deferred to TEST.
 
 ### T-1537 · Settings, General: rows Browsing, Email and Calendar with their own button
-- status: claimed
+- status: done
 - owner: phase-T-1537-claude
-- claimed: 2026-12-29T02:44+01:00
-- session: 3b60fecc-ea35-4fc9-bdbf-07a83a3aacb8
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1465
 - why: reynan asked for the setting for 1 browsing, 2 email, 3 calendar.
@@ -29843,7 +29841,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Component test (mock $shared/ipc/bindings with mockBindings as in default-browser.svelte.test.ts; call defaultBrowser.refresh): three rows with buttons; a true value shows 'Default' and no button; preferences mail off hides Email (mock $domain/preferences enabled); the row rectangles are equal for true and false states.
 - accept: Three rows show the true state; a switched-off feature has no row; no layout jump; searching 'email' or 'calendar' finds the setting.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/DefaultAppsCard.component.test.ts src/features/settings/tests/TimeFormatSetting.component.test.ts
+- commit: a32d311f3ca8ceee37c2ba5e77fb3409aaaae829
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1537-claude): verify deferred
+- note (2026-12-29, phase-T-1537-claude): done — Added DefaultAppsCard with Browsing, Email and Calendar rows (fixed-size choice box, Email and Calendar hidden when the feature is off); GeneralPage shows it when mail default state is known, otherwise the old callout; search words extended; component test added. Tests not run in CODE; verify deferred to TEST.
 
 ### T-1466 · Milestone: Zephium refuses cookie banners by itself
 - status: open
@@ -30212,8 +30214,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): Reviewed by the orchestrator: the official way is accepted. A second link cannot be told apart from that of a backup program; the private staging folder (user and SYSTEM only), the reparse check and the file identity checks stay. The accept line about older links is dropped.
 
 ### T-1493 · Downloads 4: a download that only starts again comes to an end
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1493-claude
+- claimed: 2026-12-29T02:58+01:00
+- session: 9329ca28-ee85-4987-b48e-832360a3b81b
 - priority: P2 · difficulty: 3 · type: chore · area: upstream-sync
 - milestone: T-1473
 - why: Some servers restart a download forever.
