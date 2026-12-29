@@ -30063,6 +30063,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Add also "ui.newtab-banners" (true or false) in the three places where "ui.newtab-trackers" is.
 - accept: The tests pass.
 - verify: cargo test -p zephium-core --lib --locked preferences
+- verified: 2026-12-29
 - commit: 38bf110dcee21abd6bd33a715a80145edc92da18
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -30144,8 +30145,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1488 · Cookie banners in Settings: Refuse, Only hide, Off
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P2 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1469
 - why: reynan wants no cookies as the default and a place to change it.
@@ -30161,6 +30162,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: A new profile shows Refuse; the three values work and the search finds it.
 - verify: pnpm --dir frame exec vitest run --project component src/features/settings/tests/CookieBanners.component.test.ts
 - attempts: 1
+- verified: 2026-12-29
 - commit: f63b85b0ffea8d9522ffc4a6c5adf5918971a21f
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): Change of plan for T-1488, step 2: write only blocker.cookie_banners. Do not set blocker.list.cookies any more, in no case. Main now derives that list from the choice in Rust (on only for 'Only hide', because a banner the list has hidden can no longer be refused). Test: each choice sends exactly one value, blocker.cookie_banners. The rest of the task stays the same.
@@ -30168,6 +30170,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1488-claude): verify deferred
 - note (2026-12-29, phase-T-1488-claude): done — Cookie banners select (Refuse default, Only hide, Off) above the protection lists; writes only blocker.cookie_banners; old cookie list switch and its catalog entry removed; search words for consent, cookie, banner added; T-1235 test moved to blocker.list.social; new CookieBanners.component.test.ts (default, switch gone, one write per choice, search)
 - note (2026-12-29, phase): stuck — verify failed after done: Tests  1 failed | 3 passed (4) | Start at  14:18:07 | Duration  8.46s (transform 0ms, setup 8ms, import 4.51s, tests 1.34s, environment 0ms)
+- note (2026-12-29, phase): done — verify passed again after give-back
 
 ### T-1489 · New tab page: "Cookie banners refused" with its own switch
 - status: blocked
@@ -30185,7 +30188,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Same icon size and style; no layout jump when the number arrives.
   4. Tests in the test file of the new tab page: shown with a number, hidden with the switch off.
 - accept: The figure shows the number and its switch hides it.
-- verify: pnpm --dir frame exec vitest run --project component src/features/newtab
+- verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/NewTabCustomization.component.test.ts src/app/browser/tests/NewTabLook.component.test.ts
 - attempts: 1
 - commit: 618fb2615f9c9f3744a55fca1c12740f31f14d67
 - note (2026-12-29, reynan-claude): added
@@ -31533,6 +31536,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. Find the inner cargo calls of check_blocker_security_fork that build the xtask package with other features. Give just these calls an own --target-dir below target (target/xtask-check), or leave xtask out when it is not what is checked. Nothing that is checked may be dropped.
 - accept: cargo xtask check-blocker-security-fork passes on Windows started from cargo.
 - verify: cargo xtask check-blocker-security-fork
+- verified: 2026-12-29
 - commit: 5dfb509abe760a98127965673bb35bb0c9cafae7
 - by: Reynan Henry Tandoyo
 - final: The right inner call has to be found first.
@@ -31555,6 +31559,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Both checks use the new way.
 - verify: node --check scripts/fork/live/checklists/december.mjs
 - attempts: 1
+- verified: 2026-12-29
 - commit: dd53d54e9dd5cd3a91a2122d8837dbcdee18f51c
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
@@ -31604,6 +31609,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. cargo deny check, then cargo check of zephium-mail.
 - accept: cargo deny check passes without a new exception.
 - verify: cargo deny check && cargo test -p zephium-mail --lib --locked smtp
+- verified: 2026-12-29
 - commit: 4a4405b36
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
