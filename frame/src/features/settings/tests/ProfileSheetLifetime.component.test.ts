@@ -37,7 +37,8 @@ test("a save applies the submitted avatar to the original profile after reopenin
   vi.mocked(profiles.setAvatar).mockResolvedValueOnce(true);
   const screen = await render(ProfileSheet, { open: true, profile: work });
   await screen.getByLabelText("Name").fill("Projects");
-  await screen.getByRole("button", { name: "Colour 3", exact: true }).click();
+  await screen.getByRole("button", { name: "Colour", exact: true }).click();
+  await screen.getByRole("button", { name: "Cobalt", exact: true }).click();
   await screen.getByRole("button", { name: "Save", exact: true }).click();
   expect(profiles.rename).toHaveBeenCalledWith(work.id, "Projects");
 
@@ -45,12 +46,13 @@ test("a save applies the submitted avatar to the original profile after reopenin
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
   await screen.rerender({ open: true, profile: school });
   await expect.element(screen.getByLabelText("Name")).toHaveValue("School");
-  await screen.getByRole("button", { name: "Colour 4", exact: true }).click();
+  await screen.getByRole("button", { name: "Colour", exact: true }).click();
+  await screen.getByRole("button", { name: "Tomato", exact: true }).click();
   rename.resolve(true);
 
   await expect
     .poll(() => vi.mocked(profiles.setAvatar).mock.calls[0])
-    .toEqual([work.id, { style: "initials", color: 2, symbol: 0, photo: null, tint: null }]);
+    .toEqual([work.id, { style: "initials", color: 1, symbol: 0, photo: null, tint: 0x3b6fd4 }]);
   await expect.element(screen.getByRole("dialog")).toHaveAttribute("data-state", "open");
 });
 

@@ -1,5 +1,5 @@
 import "$styles/global.css";
-import { afterEach, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import type { ProfileEntryView, ProfilesView } from "$shared/ipc/bindings";
@@ -135,7 +135,15 @@ test("Profiles: three profiles, then the create and edit sheets", async () => {
   await settle();
   await screen.getByLabelText("Name").fill("School");
   await screen.getByRole("button", { name: "Symbol 10" }).click();
-  await screen.getByRole("button", { name: "Colour 4" }).click();
+  // No own colour yet: the colour control reads "Original colour".
+  const colour = screen.getByRole("button", { name: "Colour", exact: true });
+  await expect.element(colour).toHaveTextContent("Original colour");
+  await colour.click();
+  await screen.getByRole("button", { name: "Cobalt", exact: true }).click();
+  // The large preview draws the picked colour in place of the numbered hue.
+  await expect
+    .poll(() => document.querySelector(".profile-sheet .profile-avatar")?.getAttribute("style"))
+    .toContain("#3b6fd4");
   await look("create-sheet", async () => {});
   await screen.getByRole("button", { name: "Cancel" }).click();
   await settle();

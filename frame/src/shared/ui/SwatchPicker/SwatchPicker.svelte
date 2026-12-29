@@ -9,28 +9,44 @@
     colours,
     value,
     label,
+    placeholder,
     onpick,
     onadd,
   }: {
     colours: { hex: string; name: string }[];
     value: string;
     label: string;
+    /** Shown while `value` is "": its name and fill stand for "no colour of
+     *  the list", and it is offered in the grid as the first choice, which
+     *  picks back "". */
+    placeholder?: { name: string; fill: string };
     onpick: (hex: string) => void;
     onadd?: (hex: string, name: string) => Promise<Refusal | null>;
   } = $props();
 
+  const waiting = $derived(placeholder !== undefined && value === "");
   const named = $derived(
-    colours.find((entry) => entry.hex.toLowerCase() === value.toLowerCase())?.name ??
-      m.swatch_custom_current({ hex: value }),
+    waiting && placeholder
+      ? placeholder.name
+      : (colours.find((entry) => entry.hex.toLowerCase() === value.toLowerCase())?.name ??
+          m.swatch_custom_current({ hex: value })),
   );
+  const shown = $derived(waiting && placeholder ? placeholder.fill : value);
+  const grid = $derived(
+    placeholder ? [{ hex: placeholder.fill, name: placeholder.name }, ...colours] : colours,
+  );
+
+  function pick(hex: string) {
+    onpick(placeholder && hex === placeholder.fill ? "" : hex);
+  }
 </script>
 
 <Disclosure {label} triggerClass="swatch-trigger" panelClass="swatch-panel">
   {#snippet trigger()}
-    <span class="dot" style:background={value}></span>
+    <span class="dot" style:background={shown}></span>
     <span class="current">{named}</span>
   {/snippet}
-  <SwatchGrid {colours} {value} {label} {onpick} {onadd} />
+  <SwatchGrid colours={grid} value={shown} {label} onpick={pick} {onadd} />
 </Disclosure>
 
 <style>

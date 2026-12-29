@@ -6,16 +6,25 @@
     color: number;
     symbol: number;
     photo: string | null;
+    /** 0xRRGGBB picked from Zephium's colours; null draws the numbered hue. */
+    tint: number | null;
   };
 </script>
 
 <script lang="ts">
   import { Camera01Icon } from "@hugeicons/core-free-icons";
+  import { colours } from "$domain/colours";
   import { initialsOf, profiles, stagedUrl } from "$domain/profiles";
   import * as m from "$shared/i18n/messages";
   import Icon from "$shared/ui/Icon";
-  import ProfileAvatar, { AVATAR_COLORS, AVATAR_SYMBOLS } from "$shared/ui/ProfileAvatar";
+  import ProfileAvatar, {
+    AVATAR_SYMBOLS,
+    hexToTint,
+    tintToHex,
+    validTint,
+  } from "$shared/ui/ProfileAvatar";
   import ProfileIcon from "$shared/ui/ProfileAvatar/ProfileIcon.svelte";
+  import SwatchPicker from "$shared/ui/SwatchPicker";
 
   let {
     value = $bindable(),
@@ -38,7 +47,14 @@
     symbol: value.symbol,
     initials,
     src: photoSrc,
+    tint: value.tint,
   });
+  // The pressed tile shows the picked colour the way ProfileAvatar draws it.
+  const own = $derived(validTint(value.tint) ? value.tint : null);
+  const tileTop = $derived(
+    own === null ? undefined : `color-mix(in oklab, ${tintToHex(own)} 82%, white)`,
+  );
+  const tileBottom = $derived(own === null ? undefined : tintToHex(own));
 
   async function choosePhoto() {
     if (picking) return;
@@ -54,6 +70,10 @@
     refused = false;
     value = { ...value, ...patch };
   };
+
+  // "" is the original colour: the numbered hue, with no own colour.
+  const pickColour = (hex: string) =>
+    choose({ tint: hexToTint(hex), style: value.style === "photo" ? "initials" : value.style });
 </script>
 
 <div class="picker">
@@ -89,6 +109,8 @@
         type="button"
         class="tile"
         data-color={value.color}
+        style:--tile-top={tileTop}
+        style:--tile-bottom={tileBottom}
         aria-pressed={value.style === "initials" || (value.style === "symbol" && value.symbol < 16)}
         aria-label={m.profiles_avatar_initials()}
         onclick={() => choose({ style: "initials" })}
@@ -98,6 +120,8 @@
           type="button"
           class="tile"
           data-color={value.color}
+          style:--tile-top={tileTop}
+          style:--tile-bottom={tileBottom}
           aria-pressed={value.style === "symbol" && value.symbol === stored}
           aria-label={m.profiles_avatar_symbol({ index: index + 1 })}
           onclick={() => choose({ style: "symbol", symbol: stored })}
@@ -108,20 +132,17 @@
 
   <fieldset class="colors" disabled={value.style === "photo" && !!photoSrc}>
     <legend>{m.profiles_avatar_colors()}</legend>
-    <div class="swatches">
-      {#each { length: AVATAR_COLORS } as _, index (index)}<button
-          type="button"
-          class="swatch"
-          aria-pressed={value.color === index}
-          aria-label={m.profiles_avatar_color({ index: index + 1 })}
-          onclick={() =>
-            choose({ color: index, style: value.style === "photo" ? "initials" : value.style })}
-          ><ProfileAvatar
-            view={{ style: "initials", color: index, symbol: 0, initials: "", src: null }}
-            size={22}
-          /></button
-        >{/each}
-    </div>
+    <SwatchPicker
+      label={m.profiles_avatar_colors()}
+      colours={colours.all()}
+      value={value.tint === null ? "" : tintToHex(value.tint)}
+      placeholder={{
+        name: m.profiles_avatar_original(),
+        fill: `var(--avatar-${value.color}-bottom)`,
+      }}
+      onpick={pickColour}
+      onadd={(hex, name) => colours.addCustom(hex, name)}
+    />
   </fieldset>
 </div>
 
@@ -243,27 +264,8 @@
     letter-spacing: 0.02em;
   }
 
-  .swatches {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .colors:disabled .swatches {
+  .colors:disabled :global(.swatch-trigger) {
     opacity: 0.4;
-  }
-
-  .swatch {
-    display: grid;
-    padding: 3px;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    place-items: center;
-  }
-
-  .swatch[aria-pressed="true"] {
-    box-shadow: inset 0 0 0 1.5px var(--color-text);
   }
 
   .tile[data-color="0"] {

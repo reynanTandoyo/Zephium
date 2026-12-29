@@ -27,7 +27,13 @@
   } = $props();
 
   let name = $state("");
-  let choice = $state<AvatarChoice>({ style: "initials", color: 1, symbol: 0, photo: null });
+  let choice = $state<AvatarChoice>({
+    style: "initials",
+    color: 1,
+    symbol: 0,
+    photo: null,
+    tint: null,
+  });
   let step = $state<"edit" | "delete">("edit");
   let busy = $state(false);
   let failed = $state(false);
@@ -54,8 +60,9 @@
             color: profile.avatar.color,
             symbol: profile.avatar.symbol,
             photo: null,
+            tint: profile.avatar.tint,
           }
-        : { style: "initials", color, symbol: 0, photo: null };
+        : { style: "initials", color, symbol: 0, photo: null, tint: null };
     });
     return () => {
       opening += 1;
@@ -67,7 +74,7 @@
     color: choice.color,
     symbol: choice.symbol,
     photo: choice.style === "photo" ? choice.photo : null,
-    tint: null,
+    tint: choice.tint,
   });
 
   /** A kept photo has no token; it is saved already and needs no write. */
@@ -77,7 +84,8 @@
     (choice.style !== "photo" &&
       (choice.style !== profile.avatar.style ||
         choice.color !== profile.avatar.color ||
-        (choice.style === "symbol" && choice.symbol !== profile.avatar.symbol)));
+        (choice.style === "symbol" && choice.symbol !== profile.avatar.symbol) ||
+        choice.tint !== profile.avatar.tint));
 
   async function submit() {
     if (busy || !valid) return;
