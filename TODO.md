@@ -30232,8 +30232,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1494-claude): done — Picked c14ed8945, 51631a593, 2792cba11 and 303b7c818 from upstream/next into crates/zephium-core/src/navigation.rs with git apply --3way; all four applied cleanly and each fault exists in this version (drive-letter app schemes, quoted local paths searched, host:port dropped by search_query, bare localhost:port sent to https). Each commit's tests came with it; the [::1]:7474/path test now expects http as the commit does. No other test in crates or desktop expects https for a bare localhost, so none was changed. rustfmt --check passes; the land check runs cargo test -p zephium-core --lib navigation.
 
 ### T-1495 · Four small ones: long addresses, sign-in box, search in page, own shortcuts
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1495-claude
+- claimed: 2026-12-29T01:42+01:00
+- session: 78eb768e-7090-43af-a9f3-41c8901c1e0b
 - priority: P2 · difficulty: 1 · type: chore · area: upstream-sync
 - milestone: T-1474
 - why: Small faults of everyday browsing.
