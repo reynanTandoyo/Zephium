@@ -128,7 +128,19 @@
             <h1 tabindex="-1">
               {state.query() ? m.settings_search_results() : page.title()}
             </h1>
-            {#if !state.query() && current.description()}<p>{current.description()}</p>{/if}
+            {#if !state.query() && page.parts.length > 1}
+              <!-- Every tab's description shares one cell, so it is as tall as
+                   the longest and the tabs below keep their place (DEC-022). -->
+              <p class="settings-descriptions">
+                {#each page.parts as part (part.id)}
+                  <span
+                    class:unshown={part.id !== current.id}
+                    aria-hidden={part.id !== current.id ? "true" : undefined}
+                    >{part.description()}</span
+                  >
+                {/each}
+              </p>
+            {:else if !state.query() && current.description()}<p>{current.description()}</p>{/if}
           </header>
           {#if !state.query() && page.parts.length > 1}<div class="settings-tabs">
               <SegmentedControl
@@ -178,6 +190,18 @@
 </section>
 
 <style>
+  .settings-descriptions {
+    display: grid;
+  }
+
+  .settings-descriptions > span {
+    grid-area: 1 / 1;
+  }
+
+  .unshown {
+    visibility: hidden;
+  }
+
   /* One line of tabs under the title; a narrow window or long words scroll it
      sideways, so the page below never moves. */
   .settings-tabs {

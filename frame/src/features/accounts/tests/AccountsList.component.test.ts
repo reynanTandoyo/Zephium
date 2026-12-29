@@ -143,6 +143,25 @@ test("shows an Android-style plain list with Add account at the end; switches li
   await expect.element(page.getByRole("switch", { name: "Calendar" })).toBeDisabled();
 });
 
+test("a named account shows name then address; one without a name shows the address once", async () => {
+  native.mailAccounts.mockResolvedValue(
+    ok([
+      mail("m2", "me@company.example", { display_name: "Work mail" }),
+      mail("m3", "bare@company.example", { display_name: "" }),
+    ]),
+  );
+  native.calendarAccounts.mockResolvedValue(ok([]));
+  render(AccountsList);
+  await vi.waitFor(() => expect(accountRows()).toHaveLength(2));
+  const lines = (row: HTMLElement) =>
+    [...row.querySelectorAll(".who > *")].map((line) => line.textContent!.trim());
+  const [named, bare] = accountRows().map(lines);
+  expect(named![0]).toBe("Work mail");
+  expect(named![1]).toContain("me@company.example");
+  expect(bare![0]).toBe("bare@company.example");
+  expect(bare![1]).not.toContain("bare@company.example");
+});
+
 test("the rows are separated by a thin line, not a gap: the second row has a 1px top border", async () => {
   everything();
   render(AccountsList);

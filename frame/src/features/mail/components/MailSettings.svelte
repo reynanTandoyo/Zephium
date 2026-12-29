@@ -93,7 +93,7 @@
         {/each}
       </ul>
 
-      <div class="add">
+      <div class="add" class:ordered={store.accounts.length > 1}>
         <AddAccountRow label={m.accounts_add()} onclick={onadd} />
       </div>
     </div>
@@ -206,6 +206,12 @@
   .accounts > :global(li + li),
   .add {
     border-block-start: 1px solid var(--color-border);
+  }
+
+  /* Account rows with reorder arrows start their text one arrow column
+     (24px and the 12px gap) further in; the Add row follows (T-1555). */
+  .add.ordered {
+    padding-inline-start: 36px;
   }
 
   .bar {

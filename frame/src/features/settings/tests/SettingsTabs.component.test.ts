@@ -61,3 +61,17 @@ test("a search result names its page and tab and opens it", async () => {
   await expect.element(page.getByRole("heading", { level: 1 })).toHaveTextContent("Mail");
   await expect.element(tab("Encryption")).toBeChecked();
 });
+
+test("the Accounts tabs keep their place in a narrow window (T-1555)", async () => {
+  await page.viewport(640, 800);
+  state.select("accounts");
+  const screen = await render(Settings);
+  await expect.element(tab("Accounts")).toBeChecked();
+  const top = () => screen.container.querySelector(".settings-tabs")!.getBoundingClientRect().top;
+  const before = top();
+  for (const name of ["Mailboxes", "Calendars", "Accounts"]) {
+    await tab(name).click();
+    await expect.element(tab(name)).toBeChecked();
+    expect(top(), name).toBe(before);
+  }
+});

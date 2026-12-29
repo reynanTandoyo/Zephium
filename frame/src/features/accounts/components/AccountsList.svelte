@@ -72,12 +72,15 @@
             ? m.accounts_kind_caldav()
             : m.accounts_kind_feed();
 
-  const rowTitle = (entry: AccountEntry) => entry.address || entry.name;
+  const rowTitle = (entry: AccountEntry) => entry.name || entry.address;
 
-  /** The line under the address, in the list row and in the detail head alike. */
+  /** What a control's label calls the account: the address tells two alike names apart. */
+  const rowAddress = (entry: AccountEntry) => entry.address || entry.name;
+
+  /** The line under the title, in the list row and in the detail head alike. */
   const rowMeta = (entry: AccountEntry) =>
-    entry.address && entry.name !== entry.address
-      ? `${entry.name} · ${kindLabel(entry.kind)}`
+    entry.address && entry.address !== rowTitle(entry)
+      ? `${entry.address} · ${kindLabel(entry.kind)}`
       : kindLabel(entry.kind);
 
   /** A subscription has no sign-in; every other account does. */
@@ -242,7 +245,7 @@
             <SignInAgain
               mail={selectedEntry.mail}
               calendar={selectedEntry.calendar}
-              name={rowTitle(selectedEntry)}
+              name={rowAddress(selectedEntry)}
               failed={directory.signInFailed(selectedEntry)}
               message={m.accounts_sign_in_failed()}
               partner={false}
@@ -293,7 +296,7 @@
           <button
             type="button"
             class="sign-in-mark"
-            aria-label={`${rowTitle(entry)}: ${m.accounts_sign_in_failed()}`}
+            aria-label={`${rowAddress(entry)}: ${m.accounts_sign_in_failed()}`}
             use:tooltip={{ label: m.accounts_sign_in_failed() }}
             disabled={directory.changing}
             onclick={() => void openSignIn(entry)}
