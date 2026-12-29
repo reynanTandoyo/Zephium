@@ -29294,8 +29294,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1519-claude): done — Profile colour carried to the interface: ProfileAvatarView and ProfileAvatarInputV1 carry an optional tint (0xRRGGBB); roster and draft pass it through; bindings regenerated; the 14 listed files updated with tint null. Checked: cargo fmt --check clean, clippy -D warnings clean for zephium-ipc, zephium-app, zephium-desktop, eslint and prettier clean on changed frame files, svelte-check shows only the expected ToolShelf.component.test.ts error plus SpacesLook.component.test.ts:202 (not in brief). Vitest verify runs in TEST.
 
 ### T-1520 · Profile icons: replace the 16 old icons by the 12 abstract ones
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1520-claude
+- claimed: 2026-12-29T01:39+01:00
+- session: 69edce2f-23ff-4c06-9e5e-049bc4565b99
 - priority: P3 · difficulty: 1 · type: ux · area: modes
 - milestone: T-1458
 - why: reynan, 2026-12-28: use our own colours, and the old icons look like a cartoon.
