@@ -29116,8 +29116,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1544-claude): done — Engine sink notes refused new windows per tab (16 entries, web addresses only, 8192 bytes max); since() returns and removes the newest one; five tests in refused_window. Tests not run in CODE, only rustfmt.
 
 ### T-1545 · Tell the outside app that a click opens a new tab, with its address
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1545-claude
+- claimed: 2026-12-29T03:13+01:00
+- session: 92d308fa-1381-4f47-a84e-182c28b7c2f8
 - priority: P2 · difficulty: 1 · type: bug · area: ai-apps
 - milestone: T-1455
 - why: Never report Done when nothing happened.
