@@ -30039,8 +30039,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1485 · Refuse banners 3: the setting values in Rust
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1485-claude
+- claimed: 2026-12-29T09:47+01:00
+- session: d4a1dcc7-a454-49e9-823f-a9018b5fa333
 - priority: P2 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1468
 - why: The engine must know what the person chose.
