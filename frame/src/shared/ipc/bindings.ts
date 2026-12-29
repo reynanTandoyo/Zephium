@@ -191,6 +191,8 @@ export const commands = {
 	 *  Only a path of the latest native drop, at most a minute old, is read.
 	 */
 	calendarImportDropped: (calendar: string, path: string) => typedError<CalendarImportV1, CalendarError>(__TAURI_INVOKE("calendar_import_dropped", { calendar, path })),
+	/**  The oldest waiting item, opened or refused; `None` when nothing waits. */
+	outsideTake: () => __TAURI_INVOKE<{ kind: "mail"; mailto: MailtoV1 } | { kind: "calendar_file"; name: string; total: number; events: OutsideEventV1[] } | { kind: "subscribe"; url: string } | { kind: "refused"; reason: OutsideRefusalV1 } | null>("outside_take"),
 	/**  Creates an event in a writable calendar. */
 	calendarCreateEvent: (calendar: string, draft: CalendarEventDraftV1) => typedError<CalendarEventRefV1, CalendarError>(__TAURI_INVOKE("calendar_create_event", { calendar, draft })),
 	/**
@@ -1506,6 +1508,7 @@ export const events = {
 	zephiumMcpServerAgentTabs: makeEvent<McpServerAgentTabs>("zephium:mcp-server-agent-tabs"),
 	zephiumMcpServerApprovals: makeEvent<McpServerApprovals>("zephium:mcp-server-approvals"),
 	zephiumMcpServerChanged: makeEvent<McpServerChanged>("zephium:mcp-server-changed"),
+	zephiumOutsideOpen: makeEvent<OutsideOpenRequested>("zephium:outside-open"),
 	zephiumPageAssistChanged: makeEvent<PageAssistChanged>("zephium:page-assist-changed"),
 	zephiumSwipe: makeEvent<SwipeScroll>("zephium:swipe"),
 	zephiumVoiceChanged: makeEvent<VoiceChanged>("zephium:voice-changed"),
@@ -4073,6 +4076,23 @@ export type OperationReason = "mutation_applied" |
  *  acknowledged, or belongs to a previous process lifetime.
  */
 export type OperationStatus = { state: "unknown" } | { state: "pending" } | { state: "processed"; disposition: OperationDisposition };
+
+/**  One event of an outside calendar file. */
+export type OutsideEventV1 = {
+	title: string,
+	date: string,
+};
+
+/**  Something from outside waits and the interface should take it. */
+export type OutsideOpenRequested = {
+	version: number,
+};
+
+/**  One item from outside, as the interface gets it. */
+export type OutsideOpenV1 = { kind: "mail"; mailto: MailtoV1 } | { kind: "calendar_file"; name: string; total: number; events: OutsideEventV1[] } | { kind: "subscribe"; url: string } | { kind: "refused"; reason: OutsideRefusalV1 };
+
+/**  Why an outside item was not opened. */
+export type OutsideRefusalV1 = "private" | "mail_off" | "no_account" | "calendar_off" | "bad_file" | "bad_link";
 
 /**  Admission only: the reply arrives as events. */
 export type PageAssistAskResponseV1 = {
