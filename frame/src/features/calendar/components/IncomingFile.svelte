@@ -25,7 +25,11 @@
   } = $props();
 
   let picked = $state("");
-  const target = $derived(picked || initial);
+  // The default calendar may be one that takes no new events.
+  const target = $derived(
+    picked ||
+      (calendars.some((entry) => entry.id === initial) ? initial : (calendars[0]?.id ?? "")),
+  );
   let saving = $state(false);
   let fault = $state<CalendarFault | null>(null);
 

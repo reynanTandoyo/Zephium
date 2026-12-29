@@ -1145,15 +1145,19 @@
             </LazyView>{/key}
         {:else if panel.kind === "accounts"}
           {@const accounts = panel}
-          <!-- Account setup and its words load when it is opened. -->
-          <LazyView
-            loader={() => import("./AccountsPanel.svelte")}
-            loadingLabel={m.calendar_loading()}
-            failureLabel={m.calendar_load_failed()}
-            retryLabel={m.calendar_retry()}
-          >
-            {#snippet children(Accounts)}<Accounts onclose={close} feed={accounts.feed} />{/snippet}
-          </LazyView>
+          <!-- Account setup and its words load when it is opened. A new
+               request starts it afresh, also for the same link again (T-1542). -->
+          {#key accounts}<LazyView
+              loader={() => import("./AccountsPanel.svelte")}
+              loadingLabel={m.calendar_loading()}
+              failureLabel={m.calendar_load_failed()}
+              retryLabel={m.calendar_retry()}
+            >
+              {#snippet children(Accounts)}<Accounts
+                  onclose={close}
+                  feed={accounts.feed}
+                />{/snippet}
+            </LazyView>{/key}
         {/if}
       </aside>
     </div>

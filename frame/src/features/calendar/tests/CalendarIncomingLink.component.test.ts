@@ -37,3 +37,17 @@ test("a webcal link opens the subscribe form with its address filled in, and not
   expect(calendarIncoming.pending()).toBeNull();
   expect(subscribe).not.toHaveBeenCalled();
 });
+
+test("the same webcal link opens the form again after it was closed", async () => {
+  const link = { kind: "subscribe", url: "webcal://example.com/a.ics" } as const;
+  calendarIncoming.request(link);
+  const screen = await setup();
+  const field = screen.getByLabelText(m.calendar_field_feed());
+  await expect.element(field).toHaveValue(link.url);
+  await screen.getByRole("button", { name: m.calendar_cancel(), exact: true }).click();
+  await expect.element(field).not.toBeInTheDocument();
+
+  calendarIncoming.request(link);
+  await expect.element(field).toHaveValue(link.url);
+  expect(subscribe).not.toHaveBeenCalled();
+});
