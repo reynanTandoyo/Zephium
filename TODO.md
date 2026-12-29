@@ -29590,10 +29590,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1533-claude): done — Registers mailto, webcal, webcals and .ics handlers beside the browser keys (new windows/apps.rs, two-line hook in windows.rs); ids tests written, rustfmt clean, tests not run in CODE
 
 ### T-1534 · The uninstaller removes the mail and calendar registration
-- status: claimed
+- status: done
 - owner: phase-T-1534-claude
-- claimed: 2026-12-29T02:50+01:00
-- session: 32858b60-098e-42d0-928a-59cb080fb0a9
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1462
 - why: Uninstalling must leave no key behind.
@@ -29608,7 +29606,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Block calendar file: read value ".ics" of ...\Capabilities\FileAssociations; when the class name is "${PRODUCTNAME} Calendar File": DeleteRegKey HKCU "Software\Classes\$R0" and DeleteRegValue HKCU "Software\Classes\.ics\OpenWithProgids" "$R0".
 - accept: Every key and value written by apps.rs is removed by the hook; other apps' values under .ics stay.
 - verify: grep -c "Calendar File\|Calendar Link\|Mail Link" desktop/windows/installer-hooks.nsh
+- commit: 4013a6e452bf4edf64a3946f563fcc4be07d1f22
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1534-claude): verify deferred
+- note (2026-12-29, phase-T-1534-claude): done — Adds three uninstall blocks to installer-hooks.nsh before the StartMenuInternet key delete: mail (mailto), calendar link (webcal) and calendar file (.ics) with its OpenWithProgids value. Class names checked against apps.rs. Grep verify gives 3; If/EndIf balanced 8/8. Tests not run in CODE.
 
 ### T-1535 · Report mail and calendar default state to Settings
 - status: done
