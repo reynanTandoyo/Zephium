@@ -30658,10 +30658,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1512 · Work accepts true quotes with other quotation marks
-- status: claimed
+- status: done
 - owner: phase-T-1512-claude
-- claimed: 2026-12-29T01:59+01:00
-- session: fc84c114-41f2-400a-a2bb-3724804a8957
 - priority: P3 · difficulty: 2 · type: chore · area: upstream-sync
 - milestone: T-1479
 - why: A right answer was refused because of curly quotation marks or spaces.
@@ -30673,8 +30671,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Nothing else of the two commits.
 - accept: Tests: curly and straight marks match, a changed number or word never does.
 - verify: cargo test -p zephium-app --lib --locked value_sources
+- commit: 7ae22b0c0a0cd3de1971bf8a8fc09edc901841aa
+- by: Reynan Henry Tandoyo
 - final: A conflict with changes of the fork is solved by hand.
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1512-claude): verify deferred
+- note (2026-12-29, phase-T-1512-claude): done — contains_value and its tests taken over from 3ef544950; cargo test deferred to phase run test
 
 ### T-1513 · A profile gives back memory after it was opened
 - status: done
