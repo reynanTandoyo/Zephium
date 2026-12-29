@@ -4,7 +4,7 @@
 //! frame never reads or names a file on its own.
 
 use super::*;
-use crate::external_outside::OutsideEventV1;
+use crate::external_links::outside::OutsideEventV1;
 use std::sync::{Mutex, PoisonError};
 use zephium_calendar::api::CalendarImportV1;
 use zephium_calendar::service::MAX_IMPORT_BYTES;
