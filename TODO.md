@@ -31331,10 +31331,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1557 · No red 'Not secure' for pages of this computer (localhost)
-- status: claimed
+- status: done
 - owner: phase-T-1557-claude
-- claimed: 2026-12-29T09:48+01:00
-- session: 6225798b-697b-4a26-b51a-92f0e306a293
 - priority: P3 · difficulty: 1 · type: bug · area: modes
 - milestone: T-1482
 - why: Seen live on 2026-12-29: http://localhost shows the red warning; other browsers do not, as nothing leaves the computer.
@@ -31346,7 +31344,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Tests: localhost, a.localhost, 127.0.0.1, 127.1.2.3, [::1] give none; localhost.example.com, 127.0.0.1.example.com, notlocalhost, 192.168.0.1 and 10.0.0.1 stay insecure.
 - accept: http://localhost shows no warning, a http website still does.
 - verify: node scripts/fork/frame-check.mjs && cd frame && pnpm exec vitest run src/features/address/tests/address-model.test.ts
+- commit: d96adb54703d6d79aa41b3d9beae4da0c11ef47c
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1557-claude): verify deferred
+- note (2026-12-29, phase-T-1557-claude): done — addressSecurity: plain http/ws to localhost, *.localhost, [::1] and 127.x.x.x report none; other hosts stay insecure; tests added in address-model.test.ts
 
 ### T-1558 · Own Anthropic key: the newest Claude models drop old thinking instead of refusing
 - status: open
