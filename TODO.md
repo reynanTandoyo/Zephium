@@ -30181,6 +30181,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, phase-T-1492-claude): verify deferred
 - note (2026-12-29, phase-T-1492-claude): done — Ported upstream 8076cd4a8 into download_files_windows.rs: a payload that a backup client (Google Drive) also hard-links is accepted, and staging folders or payloads marked read-only are still removed. The fault was present here. One conflict, in the tests only: kept the fork's boost reopen tests and all four upstream tests. Identity, private-folder and reparse checks are unchanged. rustfmt passes; cargo tests not run in CODE, left to phase run test.
+- note (2026-12-29, reynan-claude): Reviewed by the orchestrator: the official way is accepted. A second link cannot be told apart from that of a backup program; the private staging folder (user and SYSTEM only), the reparse check and the file identity checks stay. The accept line about older links is dropped.
 
 ### T-1493 · Downloads 4: a download that only starts again comes to an end
 - status: open
