@@ -29225,10 +29225,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1516-claude): done — Profiles page: 'In use' only when there are several profiles, and the note under the list now says what a profile is for (profiles_about). Two component tests added: one profile shows neither 'In use' nor 'This window' and shows the new sentence; two profiles show 'In use' exactly once. Checked by hand in CODE: prettier clean for both files (the test file got one line re-wrapped); eslint reports only the boundaries error on the unchanged i18n import, because the gitignored generated i18n folder is absent in this worktree. Vitest verify runs in TEST.
 
 ### T-1517 · Remove interface texts nobody uses any more
-- status: claimed
+- status: done
 - owner: phase-T-1517-claude
-- claimed: 2026-12-29T04:19+01:00
-- session: 922a6d65-46eb-43f6-a75a-aece6946fa91
 - priority: P3 · difficulty: 1 · type: chore · area: modes
 - milestone: T-1457
 - why: The changes leave old texts behind.
@@ -29242,7 +29240,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run: pnpm --dir frame run i18n.
 - accept: No file in frame/messages has an unused one of these keys and i18n runs.
 - verify: pnpm --dir frame run i18n
+- commit: 56efccacb84e2147fb3739de0625a40d799ae90e
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2026-12-29, phase-T-1517-claude): verify deferred
+- note (2026-12-29, phase-T-1517-claude): done — Removed the five unused keys (profiles_this_window, profiles_list_note, about_link_website, about_link_docs, about_links) from all 13 frame/messages files: 65 lines, each file parses as JSON. A grep of tracked code found no use outside messages and TODO.md. pnpm --dir frame run i18n is left to the TEST verify step, not run in CODE.
 
 ### T-1458 · Edit Profile: use Zephium's own colours and 12 new abstract icons
 - status: done
