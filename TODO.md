@@ -29822,8 +29822,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1536-claude): done — Added 33 new keys and changed the two default-apps keys in all 13 message files; pnpm --dir frame run i18n compiled cleanly; vitest-messages check deferred to TEST.
 
 ### T-1537 · Settings, General: rows Browsing, Email and Calendar with their own button
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1537-claude
+- claimed: 2026-12-29T02:44+01:00
+- session: 3b60fecc-ea35-4fc9-bdbf-07a83a3aacb8
 - priority: P2 · difficulty: 1 · type: feature · area: modes
 - milestone: T-1465
 - why: reynan asked for the setting for 1 browsing, 2 email, 3 calendar.
