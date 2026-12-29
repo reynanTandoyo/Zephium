@@ -30752,8 +30752,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1480-claude): done — Claude Opus, Sonnet and Fable after 5.0 get tool_choice auto and are asked for the tool in words; older models and Haiku keep the forced tool. Tests for old and new models written, not run yet (CODE).
 
 ### T-1481 · Extensions: 'Hide' in the icon menu, without switching the extension off
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: modes
 - milestone: T-1482
 - goal: An extension icon can be hidden without switching the extension off.
@@ -30762,8 +30762,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - problem: Since DEC-044 PinnedExtensions.svelte lists every enabled extension and ignores 'pinned'. The menu still offers Pin/Unpin (at most 3), which only changes the list in the site menu (DEC-099), so it looks broken in this row.
 - fix: A saved 'hidden' mark for each extension, off by default, instead of the pin. Row: enabled and not hidden. Site menu: the hidden ones, so they stay one click away.
 - accept: Hide removes the Keepa icon, its price graph still shows on Amazon, after a restart it is still hidden, and it can be shown again in two places.
+- commit: a668aaae1
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1528, T-1529, T-1530, T-1531, T-1532
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1528 · Extensions: save a 'hidden' mark for each extension
 - status: done
