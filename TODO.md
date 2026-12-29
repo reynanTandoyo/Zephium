@@ -29787,8 +29787,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, reynan-claude): added
 
 ### T-1465 · Default apps 4: Settings, General shows Browsing, Email and Calendar with their own button
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: modes
 - milestone: T-1461
 - goal: Settings, General shows Browsing, Email and Calendar with their true state.
@@ -29796,8 +29796,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: The card on the General page gets three lines, each with a tick when Zephium is the default or a button when not.
 - problem: Windows does not let an app make itself the default. The button opens the Windows page of Zephium, where the person chooses; one line should say so.
 - accept: The three rows always show what Windows really uses, also right after changing it in Windows.
+- commit: 66d7c8ad0
+- by: Reynan Henry Tandoyo
 - note (2026-12-28, reynan-claude): added
 - note (2026-12-29, reynan-claude): split into T-1536, T-1537
+- note (2026-12-29, reynan-claude): done — All tasks below it are in.
 
 ### T-1536 · New messages for default apps, outside links, the Edge store hint and cookie banners
 - status: done
