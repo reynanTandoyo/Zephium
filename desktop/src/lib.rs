@@ -2114,6 +2114,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             calendar::files::calendar_export_ics,
             calendar::files::calendar_import_ics,
             calendar::files::calendar_import_dropped,
+            calendar::files::calendar_import_outside,
             external_links::outside::outside_take,
             calendar::calendar_create_event,
             calendar::calendar_update_event,

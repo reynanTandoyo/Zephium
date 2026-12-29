@@ -154,12 +154,18 @@ async fn resolve(item: Outside) -> OutsideOpenV1 {
             }
             OutsideOpenV1::Subscribe { url }
         }
-        // Reading the file comes with T-1464.
-        Outside::Ics(_) => {
+        Outside::Ics(path) => {
             if !crate::calendar::files::calendar_on() {
                 return refused(OutsideRefusalV1::CalendarOff);
             }
-            refused(OutsideRefusalV1::BadFile)
+            match crate::calendar::files::incoming(path).await {
+                Some((name, total, events)) => OutsideOpenV1::CalendarFile {
+                    name,
+                    total,
+                    events,
+                },
+                None => refused(OutsideRefusalV1::BadFile),
+            }
         }
     }
 }

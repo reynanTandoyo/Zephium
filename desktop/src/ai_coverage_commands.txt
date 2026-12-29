@@ -38,6 +38,7 @@ calendar_events | Calendar: Show and search events
 calendar_export_ics | Calendar: Import / export .ics
 calendar_import_dropped | Calendar: Import / export .ics
 calendar_import_ics | Calendar: Import / export .ics
+calendar_import_outside | Calendar: Import / export .ics
 calendar_invitation_apply_cancel | Calendar: Answer invitations (asks first)
 calendar_invitation_apply_reply | Calendar: Answer invitations (asks first)
 calendar_invitation_parse | Calendar: Answer invitations (asks first)

@@ -4,11 +4,72 @@
 //! frame never reads or names a file on its own.
 
 use super::*;
+use crate::external_outside::OutsideEventV1;
+use std::sync::{Mutex, PoisonError};
 use zephium_calendar::api::CalendarImportV1;
 use zephium_calendar::service::MAX_IMPORT_BYTES;
 
 /// Longest file name offered in the save dialog.
 const MAX_FILE_NAME_CHARS: usize = 80;
+/// Events of an outside file shown before the yes, and the length of a title.
+const MAX_PREVIEW_EVENTS: usize = 10;
+const MAX_PREVIEW_TITLE_CHARS: usize = 200;
+
+/// Fork (T-1541): the text of the latest outside `.ics` file, kept until the
+/// person says yes. Nothing is written before that.
+static HELD: Mutex<Option<String>> = Mutex::new(None);
+
+/// The number of events in `text` and the first few as title and date;
+/// `None` when the text cannot be read or holds no event.
+pub(crate) fn preview(text: &str) -> Option<(u32, Vec<(String, String)>)> {
+    let events = zephium_calendar::ical::parse_calendar(text).ok()?;
+    if events.is_empty() {
+        return None;
+    }
+    let total = u32::try_from(events.len()).unwrap_or(u32::MAX);
+    let first = events
+        .iter()
+        .take(MAX_PREVIEW_EVENTS)
+        .map(|event| {
+            (
+                event
+                    .summary
+                    .chars()
+                    .take(MAX_PREVIEW_TITLE_CHARS)
+                    .collect(),
+                event.start.local.date().to_string(),
+            )
+        })
+        .collect();
+    Some((total, first))
+}
+
+/// Reads an outside `.ics` file and keeps its text for
+/// [`calendar_import_outside`], replacing an older one. Gives the file name,
+/// the event count and the first events.
+pub(crate) async fn incoming(
+    path: std::path::PathBuf,
+) -> Option<(String, u32, Vec<OutsideEventV1>)> {
+    let name: String = path
+        .file_name()?
+        .to_string_lossy()
+        .chars()
+        .take(MAX_FILE_NAME_CHARS)
+        .collect();
+    let (text, total, events) = tokio::task::spawn_blocking(move || {
+        let text = read_ics(&path).ok()?;
+        let (total, events) = preview(&text)?;
+        Some((text, total, events))
+    })
+    .await
+    .ok()??;
+    *HELD.lock().unwrap_or_else(PoisonError::into_inner) = Some(text);
+    let events = events
+        .into_iter()
+        .map(|(title, date)| OutsideEventV1 { title, date })
+        .collect();
+    Some((name, total, events))
+}
 
 /// A file name for an export: the calendar's name without characters a file
 /// system refuses, `calendar` when nothing is left.
@@ -223,6 +284,36 @@ pub(crate) async fn calendar_import_dropped(
     outcome
 }
 
+/// Imports the outside `.ics` file the person was shown into a writable
+/// calendar. The text is kept when the import fails.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_import_outside(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    calendar: String,
+) -> Result<CalendarImportV1, CalendarError> {
+    let svc = service(&app, &caller, "calendar_import_outside")?;
+    let text = HELD
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+        .ok_or(CalendarError::NotFound)?;
+    let outcome = import_text(&app, &svc, &calendar, &text).await;
+    if outcome.is_ok() {
+        let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+        // A newer file may have arrived while this one was imported.
+        if held.as_deref() == Some(text.as_str()) {
+            *held = None;
+        }
+    }
+    write_diagnostic(format_args!(
+        "calendar: command=import_outside ok={}",
+        outcome.is_ok()
+    ));
+    outcome
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,6 +339,44 @@ mod tests {
             std::fs::read_to_string(dir.path().join(first)).expect("read"),
             "a"
         );
+    }
+
+    fn document(events: usize) -> String {
+        let mut text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n".to_owned();
+        for index in 1..=events {
+            text.push_str(&format!(
+                "BEGIN:VEVENT\r\nUID:{index}@example.com\r\nSUMMARY:Event {index}\r\n\
+                 DTSTART:20261231T100000Z\r\nEND:VEVENT\r\n"
+            ));
+        }
+        text.push_str("END:VCALENDAR\r\n");
+        text
+    }
+
+    #[test]
+    fn a_preview_counts_events_and_lists_their_titles() {
+        let (total, events) = preview(&document(2)).expect("preview");
+        assert_eq!(total, 2);
+        assert_eq!(
+            events,
+            [
+                ("Event 1".to_owned(), "2026-12-31".to_owned()),
+                ("Event 2".to_owned(), "2026-12-31".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_preview_of_no_events_or_garbage_is_none() {
+        assert_eq!(preview(&document(0)), None);
+        assert_eq!(preview("not a calendar"), None);
+    }
+
+    #[test]
+    fn a_preview_lists_only_the_first_ten_events() {
+        let (total, events) = preview(&document(12)).expect("preview");
+        assert_eq!(total, 12);
+        assert_eq!(events.len(), 10);
     }
 
     #[test]
