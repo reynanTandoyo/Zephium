@@ -30173,8 +30173,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): done — verify passed again after give-back
 
 ### T-1489 · New tab page: "Cookie banners refused" with its own switch
-- status: blocked
-- owner: —
+- status: done
+- owner: phase
 - priority: P3 · difficulty: 1 · type: feature · area: blocker
 - milestone: T-1469
 - why: reynan asked for it next to "Ads & trackers blocked".
@@ -30190,12 +30190,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: The figure shows the number and its switch hides it.
 - verify: pnpm --dir frame exec vitest run --project component src/app/browser/tests/NewTabCustomization.component.test.ts src/app/browser/tests/NewTabLook.component.test.ts
 - attempts: 1
+- verified: 2026-12-29
 - commit: 618fb2615f9c9f3744a55fca1c12740f31f14d67
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1489-claude)
 - note (2026-12-29, phase-T-1489-claude): verify deferred
 - note (2026-12-29, phase-T-1489-claude): done — Banners figure on the new tab page with its own switch (ui.newtab-banners, default on); one blockerStats read serves both counts; private window shows none; count keeps a 3ch slot so arrival does not move neighbours; NewTabCustomization test counts 3->4 plus banners cases (shown, no layout jump, switch off, private). Not run in CODE; land check runs the tests.
 - note (2026-12-29, phase): stuck — verify failed after done: |component (chromium)| | include: src/**/*.component.test.ts | exclude:  **/node_modules/**, **/.git/**
+- note (2026-12-29, phase): done — verify passed again after give-back
 
 ### T-1470 · About page: remove the buttons Website, Help, GitHub, Discord and YouTube
 - status: done
