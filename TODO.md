@@ -31659,10 +31659,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase-T-1567-claude): done — Annoyances list loads without its easylist_cookie parts unless Only hide is chosen; stored file unchanged; one log line when no such part exists. Tests written, not run yet (CODE phase).
 
 ### T-1568 · Block list switches and Only hide work at once, not only after a restart
-- status: claimed
+- status: done
 - owner: phase-T-1568-claude
-- claimed: 2026-12-29T17:01+01:00
-- session: 57e5d2d4-4fba-4df8-bde2-737439755719
 - priority: P1 · difficulty: 3 · type: bug · area: modes
 - milestone: T-1566
 - why: A switch in Settings that does nothing until a restart looks broken.
@@ -31677,8 +31675,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: a changed choice builds new rules once; two quick changes end with the last one.
 - accept: In the installed app a page loaded a few seconds after switching a list follows the new choice without a restart.
 - verify: cargo test -p zephium-blocker-service -p zephium-app --lib --locked blocker
+- commit: e723f5547a5face8c89bd310c340e6341411c0bb
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2026-12-29, reynan-claude): forced set (owner was phase-T-1568-claude)
+- note (2026-12-29, phase-T-1568-claude): verify deferred
+- note (2026-12-29, phase-T-1568-claude): done — A changed block list choice is compiled and installed at once (optional_rules_epoch, same path as a list update); last quick change wins, refused replacement retried; list updates are built with the chosen lists and no longer lost or broken by a switch (covers T-1574). Clippy and fmt clean for the changed crates; tests written, not run yet (CODE phase).
 
 ### T-1569 · Refuse banners: say 'refused' only when a button was really pressed
 - status: done
