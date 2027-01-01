@@ -1515,6 +1515,18 @@ fn merge_contacts(
 // Runtime
 // ---------------------------------------------------------------------------
 
+/// The last preview read of each (account, folder) that found text: the UIDs
+/// it asked for, sorted, and when it ended (T-1609).
+type LastFills = HashMap<(String, String), (Vec<u32>, std::time::Instant)>;
+
+/// Within this long after a fill that found text, the same UIDs asked again
+/// for the folder send no second `NewMail` event (T-1609).
+const REPEAT_WINDOW: Duration = Duration::from_secs(60);
+
+/// Folders whose last fill is remembered; the one read longest ago goes first
+/// (T-1609).
+const LAST_FILLS_MAX: usize = 32;
+
 struct Runtime {
     engine: MailEngine,
     watchers: Mutex<HashMap<String, std::sync::Arc<Notify>>>,
@@ -1525,6 +1537,8 @@ struct Runtime {
     pending_counts: PendingCounts,
     /// Folders whose previews are being read in the background (T-1206).
     pending_previews: Mutex<std::collections::HashSet<(String, String)>>,
+    /// The last preview read of each folder that found text (T-1609).
+    last_fills: Mutex<LastFills>,
     /// The folder each account has open, when it is not the Inbox (T-408). The
     /// account's extra watcher follows it while Mail may watch.
     open_folders: Mutex<HashMap<String, String>>,
@@ -1599,6 +1613,7 @@ fn runtime() -> std::sync::Arc<Runtime> {
                 sign_in_failed: Mutex::new(load_sign_in_failed()),
                 pending_counts: PendingCounts::default(),
                 pending_previews: Mutex::default(),
+                last_fills: Mutex::default(),
                 open_folders: Mutex::new(HashMap::new()),
                 folder_watchers: Mutex::new(HashMap::new()),
             })
@@ -1718,6 +1733,45 @@ fn previews_line(
         fill.with_text,
         fill.bytes
     )
+}
+
+/// A preview read that repeated the last one: the count of UIDs only.
+fn previews_repeated_line(asked: usize) -> String {
+    format!("mail: previews repeated asked={asked}")
+}
+
+/// True when `key` asks for exactly the UIDs of its last fill that found text,
+/// within `REPEAT_WINDOW` of that fill. `asked` is sorted. The clock is passed
+/// in, so the decision is a plain function (T-1609).
+fn previews_repeat(
+    last: &LastFills,
+    key: &(String, String),
+    asked: &[u32],
+    now: std::time::Instant,
+) -> bool {
+    last.get(key).is_some_and(|(uids, at)| {
+        uids == asked && now.saturating_duration_since(*at) < REPEAT_WINDOW
+    })
+}
+
+/// Remembers the fill of `key` that found text. When the map is full and the
+/// folder is new, the folder read longest ago is dropped (T-1609).
+fn remember_fill(
+    last: &mut LastFills,
+    key: (String, String),
+    asked: Vec<u32>,
+    at: std::time::Instant,
+) {
+    if !last.contains_key(&key) && last.len() >= LAST_FILLS_MAX {
+        let oldest = last
+            .iter()
+            .min_by_key(|(_, (_, at))| *at)
+            .map(|(known, _)| known.clone());
+        if let Some(oldest) = oldest {
+            last.remove(&oldest);
+        }
+    }
+    last.insert(key, (asked, at));
 }
 
 fn log_ms(command: &str, ok: bool, started: std::time::Instant) {
@@ -3372,6 +3426,16 @@ fn spawn_previews(
     {
         return;
     }
+    // The same UIDs asked again soon after a fill that found text are read
+    // as usual, but send no second event (T-1609).
+    let mut asked = read.bare.clone();
+    asked.sort_unstable();
+    let repeat = previews_repeat(
+        &runtime.last_fills.lock().unwrap_or_else(|e| e.into_inner()),
+        &key,
+        &asked,
+        std::time::Instant::now(),
+    );
     let (app, account, uids) = (app.clone(), account.clone(), read.bare.clone());
     tauri::async_runtime::spawn(async move {
         let started = std::time::Instant::now();
@@ -3384,6 +3448,16 @@ fn spawn_previews(
             .engine
             .fill_previews(&account, folder, validity, &uids, admit)
             .await;
+        // Recorded before the folder leaves `pending_previews`, so a read that
+        // comes next sees this fill.
+        if fill.with_text > 0 {
+            remember_fill(
+                &mut runtime.last_fills.lock().unwrap_or_else(|e| e.into_inner()),
+                key.clone(),
+                asked,
+                std::time::Instant::now(),
+            );
+        }
         runtime
             .pending_previews
             .lock()
@@ -3401,6 +3475,12 @@ fn spawn_previews(
         // Without a text there is nothing new to show, and no event means a
         // list can never go round in circles over a preview that stays empty.
         if fill.with_text == 0 {
+            return;
+        }
+        // The same UIDs again within the window: the previews are loaded, but
+        // the list is not read again (T-1609).
+        if repeat {
+            write_diagnostic(format_args!("{}", previews_repeated_line(uids.len())));
             return;
         }
         let (id, path) = (account.id.clone(), key.1.clone());
@@ -8972,6 +9052,74 @@ Bcc: x"
         let rows = with_known_snippets(vec![row(3), row(2)], &known);
         assert_eq!(rows[0].snippet, "");
         assert_eq!(rows[1].snippet, "Hello");
+    }
+
+    #[test]
+    fn a_preview_read_asking_the_same_uids_again_is_a_repeat() {
+        use std::time::Instant;
+        let t0 = Instant::now();
+        let inbox = ("acc".to_owned(), "INBOX".to_owned());
+        let sent = ("acc".to_owned(), "Sent".to_owned());
+        let asked = [1, 2, 3];
+        let mut last = LastFills::new();
+        // First time: nothing remembered, so nothing is a repeat.
+        assert!(!previews_repeat(&last, &inbox, &asked, t0));
+        remember_fill(&mut last, inbox.clone(), asked.to_vec(), t0);
+        // Same again, within the window.
+        assert!(previews_repeat(&last, &inbox, &asked, t0));
+        assert!(previews_repeat(
+            &last,
+            &inbox,
+            &asked,
+            t0 + Duration::from_secs(59)
+        ));
+        // One UID more.
+        assert!(!previews_repeat(
+            &last,
+            &inbox,
+            &[1, 2, 3, 4],
+            t0 + Duration::from_secs(1)
+        ));
+        // After 60 seconds.
+        assert!(!previews_repeat(
+            &last,
+            &inbox,
+            &asked,
+            t0 + Duration::from_secs(60)
+        ));
+        // Another folder of the same account.
+        assert!(!previews_repeat(
+            &last,
+            &sent,
+            &asked,
+            t0 + Duration::from_secs(1)
+        ));
+    }
+
+    #[test]
+    fn the_last_fills_keep_32_folders_and_drop_the_oldest() {
+        use std::time::Instant;
+        let t0 = Instant::now();
+        let key = |n: usize| ("acc".to_owned(), format!("folder {n}"));
+        let mut last = LastFills::new();
+        for n in 0..=LAST_FILLS_MAX {
+            let at = t0 + Duration::from_secs(n as u64);
+            remember_fill(&mut last, key(n), vec![1], at);
+        }
+        assert_eq!(last.len(), LAST_FILLS_MAX);
+        assert!(!last.contains_key(&key(0)), "the oldest folder goes");
+        assert!(last.contains_key(&key(1)));
+        assert!(last.contains_key(&key(LAST_FILLS_MAX)));
+        // A folder already known is updated in place, nothing else goes.
+        remember_fill(&mut last, key(5), vec![1, 2], t0 + Duration::from_secs(100));
+        assert_eq!(last.len(), LAST_FILLS_MAX);
+        assert!(last.contains_key(&key(1)));
+        assert_eq!(last[&key(5)].0, vec![1, 2]);
+    }
+
+    #[test]
+    fn a_repeated_preview_read_logs_only_the_count() {
+        assert_eq!(previews_repeated_line(3), "mail: previews repeated asked=3");
     }
 
     #[test]
