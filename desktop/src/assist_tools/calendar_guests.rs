@@ -324,7 +324,6 @@ fn sends_text(kind: CalendarAccountKindV1) -> &'static str {
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    let local = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM"});
     let day_or_time = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM, or YYYY-MM-DD for all day"});
     let guests = json!({
         "type": "array",
@@ -343,7 +342,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             json!({
                 "title": title.clone(),
                 "start": day_or_time.clone(),
-                "end": day_or_time,
+                "end": day_or_time.clone(),
                 "date": date.clone(),
                 "guests": guests.clone(),
                 "online": {"type": "boolean"},
@@ -359,13 +358,13 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             CHANGE,
-            "Change a meeting the person organises; guests are told. guests replaces the list. A repeating one needs scope, and date for one or for new times.",
+            "Change a meeting the person organises; guests are told. Give start and end as times, or as YYYY-MM-DD days for an all-day meeting (end day included). guests replaces the list. A repeating one needs scope, and date for one or for new times.",
             json!({
                 "uid": {"type": "string", "maxLength": MAX_UID},
                 "calendar": calendar,
                 "title": title,
-                "start": local.clone(),
-                "end": local,
+                "start": day_or_time.clone(),
+                "end": day_or_time,
                 "location": location,
                 "notes": notes,
                 "guests": guests,
@@ -890,6 +889,40 @@ mod tests {
         assert_eq!(
             plan.draft.attendees,
             Some(vec!["bob@example.com".to_owned()])
+        );
+    }
+
+    #[test]
+    fn an_all_day_meeting_can_be_moved_and_lengthened() {
+        let mut all_day = meeting(OWN);
+        all_day.start = EventTime::date("2027-06-01".parse().unwrap());
+        all_day.end = EventTime::date("2027-06-02".parse().unwrap());
+        let moved = parse_change(&change(json!({"start": "2027-06-05"}))).unwrap();
+        let plan = plan_change(vec![all_day.clone()], &moved, OWN, &TimeZone::UTC).unwrap();
+        assert!(plan.draft.all_day);
+        assert_eq!(
+            (plan.draft.start.as_str(), plan.draft.end.as_str()),
+            ("2027-06-05", "2027-06-06")
+        );
+        let longer = parse_change(&change(json!({"end": "2027-06-03"}))).unwrap();
+        let plan = plan_change(vec![all_day], &longer, OWN, &TimeZone::UTC).unwrap();
+        assert!(plan.draft.all_day);
+        assert_eq!(
+            (plan.draft.start.as_str(), plan.draft.end.as_str()),
+            ("2027-06-01", "2027-06-04")
+        );
+        assert_eq!(
+            check(
+                CHANGE,
+                &change(json!({"start": "2027-06-01", "end": "2027-06-02T10:00"})),
+                &TimeZone::UTC
+            ),
+            Err(ToolRefusal::Invalid)
+        );
+        let day_on_timed = parse_change(&change(json!({"start": "2026-12-09"}))).unwrap();
+        assert_eq!(
+            plan_change(vec![meeting(OWN)], &day_on_timed, OWN, &TimeZone::UTC).err(),
+            Some(ToolRefusal::Invalid)
         );
     }
 }

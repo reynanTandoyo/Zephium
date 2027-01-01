@@ -489,26 +489,63 @@ fn series_draft(
         return Err(ToolRefusal::Invalid);
     }
     let moved = updated_draft(shown, update, viewer)?;
-    let (new_start, new_end) = draft_wall(&moved.start)
-        .zip(draft_wall(&moved.end))
-        .ok_or(ToolRefusal::Invalid)?;
-    let start = shifted_start(master.start.local, shown.start.local, new_start)
-        .ok_or(ToolRefusal::Invalid)?;
-    let end = start
-        .checked_add(new_end - new_start)
-        .map_err(|_| ToolRefusal::Invalid)?;
-    let write = |dt: DateTime, like: &EventTime| {
-        // The draft's own times are already anchored: UTC stays UTC.
-        match like.kind {
-            TimeKind::Utc => Some(dt.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()),
-            _ => moved_text(dt, like, viewer),
+    let start_day = if master.start.is_date() {
+        let (new_first, new_after) = parse_day(&moved.start)
+            .zip(parse_day(&moved.end))
+            .ok_or(ToolRefusal::Invalid)?;
+        let shift = i64::from(
+            shown
+                .start
+                .local
+                .date()
+                .until(new_first)
+                .map_err(|_| ToolRefusal::Invalid)?
+                .get_days(),
+        );
+        let length = i64::from(
+            new_first
+                .until(new_after)
+                .map_err(|_| ToolRefusal::Invalid)?
+                .get_days(),
+        );
+        if length < 1 {
+            return Err(ToolRefusal::Invalid);
         }
+        let start = master
+            .start
+            .local
+            .date()
+            .checked_add(Span::new().days(shift))
+            .map_err(|_| ToolRefusal::Invalid)?;
+        let end = start
+            .checked_add(Span::new().days(length))
+            .map_err(|_| ToolRefusal::Invalid)?;
+        draft.start = start.strftime("%Y-%m-%d").to_string();
+        draft.end = end.strftime("%Y-%m-%d").to_string();
+        start
+    } else {
+        let (new_start, new_end) = draft_wall(&moved.start)
+            .zip(draft_wall(&moved.end))
+            .ok_or(ToolRefusal::Invalid)?;
+        let start = shifted_start(master.start.local, shown.start.local, new_start)
+            .ok_or(ToolRefusal::Invalid)?;
+        let end = start
+            .checked_add(new_end - new_start)
+            .map_err(|_| ToolRefusal::Invalid)?;
+        let write = |dt: DateTime, like: &EventTime| {
+            // The draft's own times are already anchored: UTC stays UTC.
+            match like.kind {
+                TimeKind::Utc => Some(dt.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()),
+                _ => moved_text(dt, like, viewer),
+            }
+        };
+        draft.start = write(start, &master.start).ok_or(ToolRefusal::Invalid)?;
+        draft.end = write(end, &master.end).ok_or(ToolRefusal::Invalid)?;
+        start.date()
     };
-    draft.start = write(start, &master.start).ok_or(ToolRefusal::Invalid)?;
-    draft.end = write(end, &master.end).ok_or(ToolRefusal::Invalid)?;
     if let Some(rule) = &master.rrule {
         draft.rrule = Some(
-            shifted_rule(rule, master.start.local.date(), start.date())
+            shifted_rule(rule, master.start.local.date(), start_day)
                 .ok_or(ToolRefusal::Invalid)?,
         );
     }
@@ -524,14 +561,28 @@ pub(super) fn dates_text(target: &Target) -> Option<String> {
     }
 }
 
+/// One end of an update: a local time for a timed event, or a plain day for an
+/// all-day event.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Bound {
+    Timed(DateTime),
+    Day(Date),
+}
+
+fn parse_bound(text: &str) -> Option<Bound> {
+    parse_day(text)
+        .map(Bound::Day)
+        .or_else(|| parse_local(text).map(Bound::Timed))
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct UpdateArgs {
     pub(super) asked: Asked,
     pub(super) uid: String,
     pub(super) calendar: String,
     pub(super) title: Option<String>,
-    pub(super) start: Option<DateTime>,
-    pub(super) end: Option<DateTime>,
+    pub(super) start: Option<Bound>,
+    pub(super) end: Option<Bound>,
     pub(super) location: Option<String>,
     pub(super) notes: Option<String>,
 }
@@ -573,16 +624,25 @@ pub(super) fn parse_changes(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
         return Err(ToolRefusal::Invalid);
     }
     let (uid, calendar) = parse_target(args)?;
-    let local = |key: &'static str| -> Result<Option<DateTime>, ToolRefusal> {
+    let bound = |key: &'static str| -> Result<Option<Bound>, ToolRefusal> {
         match args.get(key) {
             None | Some(Value::Null) => Ok(None),
             Some(value) => value
                 .as_str()
-                .and_then(parse_local)
+                .and_then(parse_bound)
                 .map(Some)
                 .ok_or(ToolRefusal::Argument(key)),
         }
     };
+    let start = bound("start")?;
+    let end = bound("end")?;
+    if matches!(
+        (start, end),
+        (Some(Bound::Day(_)), Some(Bound::Timed(_)))
+            | (Some(Bound::Timed(_)), Some(Bound::Day(_)))
+    ) {
+        return Err(ToolRefusal::Invalid);
+    }
     let title = match args.get("title") {
         None | Some(Value::Null) => None,
         Some(_) => {
@@ -600,8 +660,8 @@ pub(super) fn parse_changes(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
         uid,
         calendar,
         title,
-        start: local("start")?,
-        end: local("end")?,
+        start,
+        end,
         location: text_arg(args, "location", MAX_LOCATION)?.map(|t| one_line(&t, MAX_LOCATION)),
         notes: text_arg(args, "notes", MAX_NOTES)?,
     };
@@ -722,8 +782,10 @@ pub(super) fn moved_text(dt: DateTime, like: &EventTime, viewer: &TimeZone) -> O
 }
 
 /// `event` with the changes of `update` applied to its draft. An all-day event
-/// keeps its days; a new start without an end keeps the event's length; the
-/// result must end after it starts and within 14 days.
+/// takes plain days (end day included) and keeps its days when neither is
+/// given; a timed event takes local times. A new start without an end keeps the
+/// event's length; a new end without a start keeps its start. The result must
+/// obey the same span limits as creating.
 fn updated_draft(
     event: &Event,
     update: &UpdateArgs,
@@ -740,31 +802,76 @@ fn updated_draft(
     if let Some(notes) = &update.notes {
         draft.description.clone_from(notes);
     }
-    if update.start.is_some() || update.end.is_some() {
-        if event.start.is_date() {
-            return Err(ToolRefusal::Invalid);
-        }
-        let length = event.end.local - event.start.local;
-        let start = update.start.unwrap_or(event.start.local);
-        let end = match (update.end, update.start) {
-            (Some(end), _) => end,
-            (None, Some(start)) => start
-                .checked_add(length)
-                .map_err(|_| ToolRefusal::Invalid)?,
-            (None, None) => event.end.local,
-        };
-        let zone = stored_zone(&event.start).unwrap_or_else(|| viewer.clone());
-        if !span_ok(start, end, &zone) {
-            return Err(ToolRefusal::Invalid);
-        }
-        draft.start = moved_text(start, &event.start, viewer).ok_or(ToolRefusal::Invalid)?;
-        draft.end = moved_text(end, &event.end, viewer).ok_or(ToolRefusal::Invalid)?;
+    if update.start.is_none() && update.end.is_none() {
+        return Ok(draft);
     }
+    if event.start.is_date() {
+        if !event.end.is_date() {
+            return Err(ToolRefusal::Invalid);
+        }
+        let day = |bound: Option<Bound>| match bound {
+            Some(Bound::Day(day)) => Ok(Some(day)),
+            Some(Bound::Timed(_)) => Err(ToolRefusal::Invalid),
+            None => Ok(None),
+        };
+        let (start, end) = (day(update.start)?, day(update.end)?);
+        let old_first = event.start.local.date();
+        let old_after = event.end.local.date();
+        let (first, last) = match (start, end) {
+            (Some(first), Some(last)) => (first, last),
+            (Some(first), None) => {
+                let length = i64::from(
+                    old_first
+                        .until(old_after)
+                        .map_err(|_| ToolRefusal::Invalid)?
+                        .get_days(),
+                );
+                if length < 1 {
+                    return Err(ToolRefusal::Invalid);
+                }
+                let last = first
+                    .checked_add(Span::new().days(length - 1))
+                    .map_err(|_| ToolRefusal::Invalid)?;
+                (first, last)
+            }
+            (None, Some(last)) => (old_first, last),
+            (None, None) => return Ok(draft),
+        };
+        if !all_day_ok(first, last) {
+            return Err(ToolRefusal::Invalid);
+        }
+        let next = last
+            .checked_add(Span::new().days(1))
+            .map_err(|_| ToolRefusal::Invalid)?;
+        draft.start = first.strftime("%Y-%m-%d").to_string();
+        draft.end = next.strftime("%Y-%m-%d").to_string();
+        return Ok(draft);
+    }
+    let timed = |bound: Option<Bound>| match bound {
+        Some(Bound::Timed(dt)) => Ok(Some(dt)),
+        Some(Bound::Day(_)) => Err(ToolRefusal::Invalid),
+        None => Ok(None),
+    };
+    let (new_start, new_end) = (timed(update.start)?, timed(update.end)?);
+    let length = event.end.local - event.start.local;
+    let start = new_start.unwrap_or(event.start.local);
+    let end = match (new_end, new_start) {
+        (Some(end), _) => end,
+        (None, Some(start)) => start
+            .checked_add(length)
+            .map_err(|_| ToolRefusal::Invalid)?,
+        (None, None) => event.end.local,
+    };
+    let zone = stored_zone(&event.start).unwrap_or_else(|| viewer.clone());
+    if !span_ok(start, end, &zone) {
+        return Err(ToolRefusal::Invalid);
+    }
+    draft.start = moved_text(start, &event.start, viewer).ok_or(ToolRefusal::Invalid)?;
+    draft.end = moved_text(end, &event.end, viewer).ok_or(ToolRefusal::Invalid)?;
     Ok(draft)
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    let local = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM"});
     let day_or_time = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM, or YYYY-MM-DD for all day"});
     let target = json!({
         "uid": {"type": "string", "maxLength": MAX_UID, "description": "From calendar_find."},
@@ -784,8 +891,8 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         "title".into(),
         json!({"type": "string", "maxLength": MAX_TITLE}),
     );
-    update.insert("start".into(), local.clone());
-    update.insert("end".into(), local.clone());
+    update.insert("start".into(), day_or_time.clone());
+    update.insert("end".into(), day_or_time.clone());
     update.insert(
         "location".into(),
         json!({"type": "string", "maxLength": MAX_LOCATION}),
@@ -815,7 +922,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             UPDATE,
-            "Change one event without guests. Use the uid and calendar from calendar_list. A repeating event needs scope; with all, start and end are the new times of the occurrence on date and the series moves with it.",
+            "Change one event without guests. Use the uid and calendar from calendar_list. Give start and end as local times, or as YYYY-MM-DD days for an all-day event (end day included). A repeating event needs scope; with all, start and end are the new times or days of the occurrence on date and the series moves with it.",
             Value::Object(update),
             &["uid", "calendar"],
             Source::Calendar,
@@ -2207,6 +2314,181 @@ mod tests {
         assert_eq!(
             (draft.start.as_str(), draft.end.as_str()),
             ("2026-12-24", "2026-12-25")
+        );
+    }
+
+    fn all_day_event(first: &str, after: &str) -> Event {
+        let mut ev = event();
+        ev.start = EventTime::date(day_of(first));
+        ev.end = EventTime::date(day_of(after));
+        ev
+    }
+
+    #[test]
+    fn an_all_day_event_can_be_moved_lengthened_and_shortened() {
+        let three_days = all_day_event("2027-06-01", "2027-06-04");
+        // Only start: the 3-day length stays.
+        let moved =
+            parse_update(&json!({"uid": "u", "calendar": "c", "start": "2027-06-10"})).unwrap();
+        let draft = updated_draft(&three_days, &moved, &utc()).unwrap();
+        assert!(draft.all_day && draft.tzid.is_none());
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2027-06-10", "2027-06-13")
+        );
+        // Only end: the first day stays (lengthen).
+        let longer =
+            parse_update(&json!({"uid": "u", "calendar": "c", "end": "2027-06-05"})).unwrap();
+        let draft = updated_draft(&three_days, &longer, &utc()).unwrap();
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2027-06-01", "2027-06-06")
+        );
+        // Only end: shorten to 2 days, or to 1 day.
+        let shorter =
+            parse_update(&json!({"uid": "u", "calendar": "c", "end": "2027-06-02"})).unwrap();
+        assert_eq!(
+            updated_draft(&three_days, &shorter, &utc()).unwrap().end,
+            "2027-06-03"
+        );
+        let one_day =
+            parse_update(&json!({"uid": "u", "calendar": "c", "end": "2027-06-01"})).unwrap();
+        let draft = updated_draft(&three_days, &one_day, &utc()).unwrap();
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2027-06-01", "2027-06-02")
+        );
+        // Both start and end.
+        let both = parse_update(
+            &json!({"uid": "u", "calendar": "c", "start": "2027-06-10", "end": "2027-06-11"}),
+        )
+        .unwrap();
+        let draft = updated_draft(&three_days, &both, &utc()).unwrap();
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2027-06-10", "2027-06-12")
+        );
+        // 60 days is the most; 61 or reversed is refused.
+        let sixty =
+            parse_update(&json!({"uid": "u", "calendar": "c", "end": "2027-07-30"})).unwrap();
+        assert_eq!(
+            updated_draft(&three_days, &sixty, &utc()).unwrap().end,
+            "2027-07-31"
+        );
+        for bad in [
+            json!({"uid": "u", "calendar": "c", "end": "2027-07-31"}),
+            json!({"uid": "u", "calendar": "c", "end": "2027-05-31"}),
+            json!({"uid": "u", "calendar": "c", "start": "2027-06-05", "end": "2027-06-04"}),
+        ] {
+            let update = parse_update(&bad).unwrap();
+            assert_eq!(
+                updated_draft(&three_days, &update, &utc()).err(),
+                Some(ToolRefusal::Invalid),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_all_day_series_moves_one_date_or_the_whole_series() {
+        let mut series = all_day_event("2026-12-08", "2026-12-10");
+        series.rrule = Some("FREQ=WEEKLY;BYDAY=TU".to_owned());
+        // One date of the series.
+        let one = parse_update(&json!({
+            "uid": "u", "calendar": "c", "scope": "one", "date": "2026-12-15",
+            "start": "2026-12-16", "end": "2026-12-18"
+        }))
+        .unwrap();
+        let target = target_of(vec![series.clone()], one.asked, true, &berlin()).unwrap();
+        assert!(matches!(
+            &target,
+            Target::One { recurrence_id, .. } if recurrence_id == "2026-12-15"
+        ));
+        let draft = target_draft(&target, &one, &berlin()).unwrap();
+        assert!(draft.all_day && draft.tzid.is_none());
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-16", "2026-12-19")
+        );
+        // Whole series: move and lengthen.
+        let all = parse_update(&json!({
+            "uid": "u", "calendar": "c", "scope": "all", "date": "2026-12-15",
+            "start": "2026-12-16", "end": "2026-12-18"
+        }))
+        .unwrap();
+        let target = target_of(vec![series.clone()], all.asked, true, &berlin()).unwrap();
+        let draft = target_draft(&target, &all, &berlin()).unwrap();
+        assert!(draft.all_day && draft.tzid.is_none());
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-09", "2026-12-12")
+        );
+        assert_eq!(draft.rrule.as_deref(), Some("FREQ=WEEKLY;BYDAY=WE"));
+        // Whole series: lengthen only keeps the first day and rule.
+        let longer = parse_update(&json!({
+            "uid": "u", "calendar": "c", "scope": "all", "date": "2026-12-15",
+            "end": "2026-12-18"
+        }))
+        .unwrap();
+        let target = target_of(vec![series.clone()], longer.asked, true, &berlin()).unwrap();
+        let draft = target_draft(&target, &longer, &berlin()).unwrap();
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2026-12-08", "2026-12-12")
+        );
+        assert_eq!(draft.rrule.as_deref(), Some("FREQ=WEEKLY;BYDAY=TU"));
+        // Whole series move without date is refused.
+        let no_date = parse_update(&json!({
+            "uid": "u", "calendar": "c", "scope": "all", "start": "2026-12-16"
+        }))
+        .unwrap();
+        assert_eq!(
+            target_of(vec![series], no_date.asked, true, &berlin()).err(),
+            Some(ToolRefusal::Argument("date"))
+        );
+    }
+
+    #[test]
+    fn days_and_times_cannot_be_mixed_in_an_update() {
+        for mixed in [
+            json!({"uid": "u", "calendar": "c", "start": "2027-06-01", "end": "2027-06-03T10:00"}),
+            json!({"uid": "u", "calendar": "c", "start": "2027-06-01T09:00", "end": "2027-06-03"}),
+        ] {
+            assert_eq!(parse_update(&mixed), Err(ToolRefusal::Invalid), "{mixed}");
+        }
+        // Days for a timed event are refused.
+        for day_change in [
+            json!({"uid": "u", "calendar": "c", "start": "2026-12-09"}),
+            json!({"uid": "u", "calendar": "c", "end": "2026-12-09"}),
+        ] {
+            let update = parse_update(&day_change).unwrap();
+            assert_eq!(
+                updated_draft(&event(), &update, &utc()).err(),
+                Some(ToolRefusal::Invalid),
+                "{day_change}"
+            );
+        }
+        // Times for an all-day event are refused.
+        let all_day = all_day_event("2027-06-01", "2027-06-02");
+        for time_change in [
+            json!({"uid": "u", "calendar": "c", "start": "2027-06-01T09:00"}),
+            json!({"uid": "u", "calendar": "c", "end": "2027-06-01T10:00"}),
+        ] {
+            let update = parse_update(&time_change).unwrap();
+            assert_eq!(
+                updated_draft(&all_day, &update, &utc()).err(),
+                Some(ToolRefusal::Invalid),
+                "{time_change}"
+            );
+        }
+        // date without scope stays refused for a non-repeating event.
+        let with_date = parse_update(
+            &json!({"uid": "u", "calendar": "c", "date": "2027-06-01", "start": "2027-06-02"}),
+        )
+        .unwrap();
+        assert_eq!(
+            target_of(vec![all_day], with_date.asked, true, &utc()).err(),
+            Some(ToolRefusal::Argument("date"))
         );
     }
 
