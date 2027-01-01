@@ -63,6 +63,8 @@ export function oauthReasonText(error: OAuthFailure): string {
       return m.mail_oauth_error_invalid_input();
     case "denied":
       return m.mail_oauth_error_denied();
+    case "missing_permission":
+      return m.oauth_error_missing_permission();
     case "rejected":
       return m.mail_oauth_error_rejected();
     case "timeout":
