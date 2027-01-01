@@ -32179,8 +32179,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): added
 
 ### T-1591 · Probe: how websites print, and which way works in WebView2
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 2 · type: chore · area: zephium-engine
 - milestone: T-1585
 - why: LES-019: prove the core idea before code is written; the answer decides the steps of T-1582.
@@ -32194,7 +32194,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Done by the orchestrator, not by a worker. Write the result into T-1582 and correct its steps.
 - accept: For every test page it is written down what works, and T-1582 names one way.
 - verify: node -e "require('fs').accessSync('scripts/fork/live/pages/print.html')"
+- commit: 0a1b88c60
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, reynan-claude): verify deferred
+- note (2027-01-02, reynan-claude): done — Measured in a WebView2 window of its own: the original print function opens the print window for the page, for a hidden frame (only the frame is printed) and for execCommand. ExecuteScript counts as a click, so the rule needs own listeners for trusted input. history.length is stale at document start. One way named in T-1582.
 
 ### T-1592 · Live checklist for this round: small window, outside links, printing, event location
 - status: open
