@@ -31837,11 +31837,322 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P3 · difficulty: 2 · type: bug · area: testing
+- milestone: T-1585
 - why: One such failure cost 47 minutes of waiting on 2026-12-29.
 - summary: NewTabMaterial.component.test.ts failed beside other tests and passed alone.
+- final: The cause has to be found first
 - files: frame/src/app/browser/tests/NewTabMaterial.component.test.ts
+- steps:
+  1. Find in the log of the run of 2026-12-29 (T-1566) which test of the file failed and on what it waited.
+  2. Replace waiting for a fixed time by waiting for the state itself (expect.poll on what the test checks), or load what the test waits for before it starts, as beforeAll already does. What the test checks stays the same; no longer time limit, no skipped test (phase help tests).
+  3. Run the file five times beside other component tests.
+- accept: The file passes five times in a row beside other component tests and still fails when the material is wrong.
 - verify: cd frame && pnpm exec vitest run --project component src/app/browser/tests/NewTabMaterial.component.test.ts
 - note (2026-12-29, reynan-claude): added
+
+### T-1576 · Google sign-in with the calendar box unticked counts as success: calendar reads and writes fail with 403 (FND-393)
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- milestone: T-1585
+- goal: A Google sign-in without every needed permission is noticed at once and explained, and an account that lacks it asks for a new sign-in.
+- why: Filed by another session on 2027-01-01, checked against code and log the same day.
+- summary: Google sign-in counted as successful without calendar permission.
+- note (2027-01-01, reynan-claude): added
+- note (2027-01-01, reynan-claude): 2027-01-01: a second Sign in again (22:16) fixed it: Google calendars synced at once and three event writes succeeded. The first one the same day (21:32) left the token without calendar write access.
+
+### T-1577 · Small pop-up window: its buttons (close, minimize, back, Open in Zephium) are hidden behind the page on Windows
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: mini
+- milestone: T-1585
+- why: reynan, 2027-01-01: a new window that pops up has no X and no minimize, so it looks as if it cannot be closed.
+- summary: The bar at the top of the small window is empty; its buttons must be visible again.
+- files: frame/src/features/mini/components/MiniToolbar.svelte, frame/src/features/mini/tests/MiniToolbar.component.test.ts
+- read: frame/src/styles/mini.css, frame/src/app/mini/MiniApp.svelte, desktop/src/mini.rs, crates/zephium-app/src/shell/mini.rs
+- problem: The toolbar is as high as the whole window (.mini-toolbar height: 100%) and centres its buttons, so they sit in the middle of the window, behind the page. Only macOS limits the toolbar to 40 px (fit_toolbar, called in desktop/src/mini.rs under cfg macos); on Windows nothing does. reynan's picture shows it: the tooltip Close appears in the empty bar and the red hover runs down the right and bottom edge. Found by reading the code, not yet measured in the running app. Upstream main (187420b5c) has the same rule.
+- steps:
+  1. In MiniToolbar.svelte give .mini-toolbar[data-frame="controls"] a height of 40px, the same number as MINI_TOOLBAR_HEIGHT in crates/zephium-app/src/shell/mini.rs, with a comment that names it. Leave the macOS rule (height: 100%) as it is.
+  2. In MiniToolbar.component.test.ts add a test: in a parent 640px high with frame controls, the toolbar is 40px high and the Close and Minimize buttons lie fully inside the top 40px.
+- accept: In the installed app a link that opens a small window shows back, forward, reload, the page title, Keep on top, Open in Zephium, minimize and X in the top bar; X closes it, minimize minimizes it, and the bar drags the window.
+- verify: cd frame && pnpm exec vitest run --project component src/features/mini/tests/MiniToolbar.component.test.ts
+- note (2027-01-01, reynan-claude): added
+- note (2027-01-01, reynan-claude): reynan, 2027-01-01, asked for a way to turn the small window into a full tab: that is the existing button Open in Zephium, hidden by this fault. Live check must include it: the page moves to the main window as a tab without reloading, and the small window closes.
+
+### T-1578 · Small pop-up window: add a maximize button (Windows)
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: feature · area: mini
+- milestone: T-1585
+- why: reynan, 2027-01-01: the small window needs minimize, maximize and X like every other window.
+- summary: Between minimize and X comes a maximize button that turns into restore while the window is maximized.
+- final: Native window, shell, generated bindings and interface belong together
+- depends: T-1577, T-1581, T-1586
+- files: desktop/src/mini.rs, crates/zephium-app/src/shell/mini.rs, crates/zephium-app/src/shell/tests/mini.rs, frame/src/features/mini/components/MiniToolbar.svelte, frame/src/app/mini/MiniApp.svelte, frame/src/shared/ipc/bindings.ts, frame/src/features/mini/tests/MiniToolbar.component.test.ts
+- problem: The small window is built with maximizable(false) and its toolbar has only minimize and close, so maximize is missing by design.
+- steps:
+  1. desktop/src/mini.rs: on Windows build the window maximizable; add a Maximize intent beside Minimize in MiniIntent that maximizes or restores the calling window; regenerate the IPC bindings, never by hand.
+  2. MiniToolbar.svelte: a button between minimize and close, only with frame controls, with the icon and name for maximize or restore; it follows the real window state, also after Win+Up, snapping or a double click on the bar.
+  3. crates/zephium-app/src/shell/mini.rs: mini_resized must not remember the maximized size, or the next small window opens at full-screen size.
+  4. Maximized: the page fills the window below the bar, the corners are square and the taskbar stays visible.
+  5. Names in all languages: reuse existing messages where they exist.
+  6. Tests: the button sends the intent, macOS shows none, the remembered size stays the normal one.
+- accept: In the installed app the small window maximizes and restores by button and by double click on the bar, the icon follows, and the next small window opens at the normal size.
+- note (2027-01-01, reynan-claude): added
+- note (2027-01-01, reynan-claude): Depends on T-1581 (same test file shell/tests/mini.rs) and T-1586 (same bindings.ts). The texts window_maximize and window_restore exist already.
+
+### T-1579 · AI tools cannot create a multi-day all-day event: calendar create takes one date only (desktop/src/assist_tools/calendar_write.rs, When::AllDay)
+- status: open
+- owner: —
+- priority: P2 · type: milestone
+- milestone: T-1585
+- goal: AI apps can create and change all-day events over several days.
+- why: Asked by reynan in another session on 2027-01-01, checked against the code the same day.
+- summary: The AI can only write all-day events of one day.
+- note (2027-01-01, reynan-claude): added
+- note (2027-01-01, reynan-claude): Asked by reynan 2026-01-01 session (date now 2027-01-01), to fix next. Wanted: calendar_change create and update accept an all-day event over several days (for example date plus a last day), like the Holiday day blocks. Today: When::AllDay(Date) holds one date and create_draft sets end = date+1 (desktop/src/assist_tools/calendar_write.rs, parse_create and create_draft). Check calendar_invite create too. Case: a trip of three days as one all-day block.
+
+### T-1580 · Narrow sidebar: the connected-apps sign (plug and number) stands off centre
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: sidebar
+- milestone: T-1585
+- why: reynan, 2027-01-01: the connection sign should be centred like the icons under it.
+- summary: In the narrow sidebar the small plug sign stands too far right; it must stand in the middle, in line with the icons above and below.
+- files: frame/src/features/ai-access/components/AiAccessSign.svelte, frame/src/features/mcp-approval/components/ApprovalWaiting.svelte, frame/src/features/sidebar/components/Sidebar.svelte, frame/src/app/browser/Shell.svelte, frame/src/features/ai-access/tests/AiAccessSign.component.test.ts, frame/src/features/mcp-approval/tests/ApprovalWaiting.component.test.ts
+- read: docs/fork-ui-rules.md, frame/src/features/dock/components/Dock.svelte
+- problem: AiAccessSign.svelte places the sign at the right edge (inset-inline-end: var(--sidebar-inset)), which is meant for the full-width sidebar. In the narrow one the dock icons are centred, so the wider sign sticks out to the right. ApprovalWaiting.svelte (the sign for a waiting permission, just above it) has the same rule.
+- steps:
+  1. Sidebar.svelte: make sign a Snippet<[boolean]> and render it with compact beside the dock, and with false in Settings. Shell.svelte: take the value in the sign snippet and pass it as compact to ApprovalWaiting and AiAccessSign.
+  2. AiAccessSign.svelte and ApprovalWaiting.svelte: new prop compact (default false), set as data-compact on the slot. With it the sign is centred in the slot: inset-inline: 0, margin-inline: auto, width: max-content. Without it nothing changes, and the slot keeps height 0 (DEC-022).
+  3. Tests: in both components, in a parent as wide as the narrow sidebar, the middle of the sign is within 0.5px of the middle of the parent, with a one-digit and a two-digit number; without compact it stays at the right edge.
+- accept: In the installed app, with the narrow sidebar and one connected app, the sign stands exactly in line with the icons below it; in the full-width sidebar it stands where it did; nothing else moves when it appears.
+- verify: cd frame && pnpm exec vitest run --project component src/features/ai-access/tests/AiAccessSign.component.test.ts
+- note (2027-01-01, reynan-claude): added
+- note (2027-01-01, reynan-claude): reynan, 2027-01-01, with a picture of the wide sidebar: the sign stays where it is there (right edge, above the dock); only in the narrow sidebar it is centred. Matches the steps as written.
+
+### T-1581 · Links from other apps open as a new tab by default, and Settings shows what really happens
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: tabs
+- milestone: T-1585
+- why: reynan, 2027-01-01: clicking a link outside Zephium always opens a pop-up window and not a new tab.
+- summary: A link clicked in another app opens as a new tab; the small window only when chosen in Settings. Today Settings says tab while the small window opens.
+- files: crates/zephium-app/src/shell/tabs.rs, crates/zephium-app/src/shell/tests/mini.rs, crates/zephium-app/src/shell/tests/operations.rs, frame/src/features/settings/lib/catalog.ts, frame/src/features/settings/tests/settings-model.test.ts
+- read: crates/zephium-app/src/shell/operations.rs, frame/src/domain/preferences/preferences.svelte.ts
+- problem: Nothing is saved for tabs.external-position in reynan's profile, so each side uses its own default: Rust opens the small window (TabPreferences::default external_mini: true in tabs.rs), the interface shows 'Same as new tabs' (preferences.svelte.ts default new-tab), and catalog.ts says initial mini. Picking 'Same as new tabs' saves nothing, because preferences.set returns early when the value looks unchanged. So the setting shows the wrong choice and cannot be set to it directly. Upstream has the same mismatch; its default is the small window on purpose.
+- steps:
+  1. crates/zephium-app/src/shell/tabs.rs: external_mini defaults to false; change the doc comment (the small window is a choice, no longer the default).
+  2. frame/src/features/settings/lib/catalog.ts: initial of tabs.external becomes new-tab.
+  3. Tests: with nothing saved OpenExternal opens a tab in front and no small window; with mini saved it opens the small window (tests in shell/tests/mini.rs that relied on the default now set mini first); the catalog's initial equals the default in preferences.svelte.ts.
+  4. Leave alone: New mini window from the launcher, links opened inside a small window, sign-in pop-ups of websites.
+- accept: In the installed app with nothing saved, a link clicked in another app opens as a new tab and Zephium comes to the front; Settings > Tabs > Links from other apps shows Same as new tabs; after choosing Mini window the next link opens the small window, after choosing Same as new tabs a tab again.
+- verify: cargo test -p zephium-app --locked external
+- note (2027-01-01, reynan-claude): added
+
+### T-1582 · Print buttons on websites do nothing (Booking.com: the confirmation cannot be saved as PDF)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: bug · area: zephium-engine
+- milestone: T-1585
+- why: reynan, 2027-01-01: on Booking.com, Print PDF > English version does nothing, so the confirmation cannot be saved.
+- summary: A print button on a website opens the print window, where Save as PDF can be chosen.
+- final: Engine lock, click rule and frame printing belong together and touch a security rule
+- depends: T-1591
+- files: crates/zephium-engine/src/lib.rs, crates/zephium-engine/src/host/scripts.rs, crates/zephium-engine/src/host/page_ops.rs, docs/security-model.md
+- read: desktop/src/frame_print.rs, vendor/wry/src/webview2/mod.rs
+- problem: PAGE_PRINT_DENY_SCRIPT (crates/zephium-engine/src/lib.rs, script id 3 in host/scripts.rs) replaces window.print and execCommand('print') on every web page with a function that does nothing, without a message or a log line. It comes from upstream: WebView2 has no event to cancel printing started by a page (docs/security-model.md, page-initiated print limitations). Confirmed by reading the code. Not confirmed: that Booking's button uses window.print; the log of 2027-01-01 has no line for a PDF, a download or an error after the click, which fits. Zephium's own Print (Ctrl+P, ShowPrintUI) does not go through this lock.
+- steps:
+  1. Probe first, at most 10 minutes, on local test pages: a button that prints the page; a button that prints a hidden frame of the same site; a link that opens a new tab which prints itself on loading; a link that downloads a PDF. Note which of them Booking uses, as far as it can be seen without opening a booking of reynan.
+  2. Web pages only: when a page asks to print, allow it only right after a real click or key press of the person, or once in a tab that such a click has just opened. At most one print window at a time; a page that prints without a click, or again and again, stays refused. Privileged views (Zephium's own windows) keep the full lock.
+  3. A frame that prints must print the frame and not the page around it; ShowPrintUI prints the whole page, so the original print function of the frame is needed there.
+  4. One log line per outcome (opened, refused no click, refused already open), never an address.
+  5. Update docs/security-model.md, the guard tests in host/scripts.rs and add tests for the refusals; record the Fork change finding.
+- accept: In the installed app the print button of the local test pages opens the print window with the right content (page, frame and self-printing new tab), Save as PDF writes the file, and a page that prints without a click is refused with a log line. reynan's Booking.com confirmation opens the print window.
+- note (2027-01-01, reynan-claude): added
+
+### T-1583 · Calendar: click an event's location to open it in Google Maps
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: calendar
+- milestone: T-1585
+- why: reynan, 2027-01-01: the location of an event (a hotel address) should be clickable and open in Google Maps.
+- summary: In the event panel the location is a link; a click opens the place in Google Maps in a new tab.
+- depends: T-1584
+- files: frame/src/features/calendar/lib/place.ts, frame/src/features/calendar/components/EventDetails.svelte, frame/src/features/calendar/tests/place.test.ts, frame/src/features/calendar/tests/EventPlace.component.test.ts
+- read: frame/src/features/calendar/components/CalendarPage.svelte, frame/src/domain/calendar-agenda/meeting.ts, docs/fork-ui-rules.md
+- problem: EventDetails.svelte shows the location as plain text. OpenStreetMap (Photon, calendar.rs) is used only for the suggestions while typing in the editor; the saved location is plain text, so any map service can be opened with it.
+- steps:
+  1. New frame/src/features/calendar/lib/place.ts with placeLink(location): null for an empty text and for a text that only names an online meeting (Microsoft Teams Meeting, Zoom, Google Meet and the like); the address itself when the whole text is one https address; otherwise https://www.google.com/maps/search/?api=1&query= with the text trimmed, line breaks turned into spaces, encoded with encodeURIComponent and cut so that the address stays within MAX_MEETING_URL_BYTES (desktop/src/lib.rs) without splitting a character.
+  2. EventDetails.svelte: with a link the location is a button that looks like a text link (underline on hover, visible focus, pointer), wraps like today and keeps the same font, size and height, so nothing moves (DEC-022); tooltip calendar_open_in_maps, or calendar_open_place_link for an address (both from T-1584). It calls onjoin, which opens a new tab and shows the existing message when that fails. Without a link the text stays as it is. The text can still be selected and copied.
+  3. Tests: place.test.ts (address, umlauts, line breaks, & and #, https address, online meeting, very long text) and a component test that a click hands over the right address.
+- accept: In the installed app a click on a hotel address in the event panel opens Google Maps in a new tab at that place; an event whose location is only Microsoft Teams Meeting shows plain text; the address is sent to Google only on the click.
+- verify: cd frame && pnpm exec vitest run --project component src/features/calendar/tests/EventPlace.component.test.ts
+- note (2027-01-01, reynan-claude): added
+- note (2027-01-01, reynan-claude): The step about the messages is done in T-1584 (calendar_open_in_maps, calendar_open_place_link); only use them here.
+
+### T-1584 · Texts for this round, in all 13 languages: event location and missing Google permission
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: calendar
+- milestone: T-1585
+- why: T-1583 and the sign-in message need texts in every language; one task writes the message files, so nobody else touches them.
+- summary: Three short texts: Open in Google Maps, Open link, and what to do when Google gave no permission.
+- files: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
+- steps:
+  1. Add to en.json and, translated, to the other 12 files: calendar_open_in_maps (Open in Google Maps) and calendar_open_place_link (Open link) after calendar_field_location; oauth_error_missing_permission after mail_oauth_error_denied: Google did not give Zephium every permission it needs. Sign in again and tick all boxes on Google's page.
+  2. Google Maps and Google stay untranslated. Window button texts (window_minimize, window_maximize, window_restore, window_close) exist already.
+  3. Regenerate the message files with pnpm --dir frame run i18n; never edit generated files by hand.
+- accept: The three keys exist in all 13 files and the typecheck passes.
+- verify: pnpm --dir frame run i18n
+- note (2027-01-01, reynan-claude): added
+
+### T-1585 · Milestone: small window, outside links, website printing, Google calendar sign-in and the clickable event location
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: modes
+- goal: Everything reynan reported on 1 January 2027 works in the installed app: the small window has its buttons, links from other apps open as tabs, websites can print, a Google sign-in without calendar permission is noticed, the AI can write events over several days, and an event's location opens in Google Maps.
+- why: reynan, 2027-01-01: plan all open items as one single milestone, do not start yet.
+- summary: All open requests and faults of 1 January 2027 in one round.
+- note (2027-01-01, reynan-claude): added
+
+### T-1586 · Google sign-in: notice when a permission was not given
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: oauth
+- milestone: T-1576
+- why: On 2027-01-01 a sign-in counted as successful, but every calendar write then failed with 403 insufficientPermissions.
+- summary: Zephium reads which permissions Google really gave and refuses the sign-in when one is missing.
+- final: One check through one crate and the three places that match its errors; split parts would not compile alone
+- files: crates/zephium-oauth/src/token.rs, crates/zephium-oauth/src/flow.rs, crates/zephium-oauth/src/error.rs, crates/zephium-mail/src/auth.rs, crates/zephium-calendar/src/provider/mod.rs, desktop/src/oauth.rs, frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-oauth/src/provider.rs, frame/src/domain/accounts/sign-in-again.svelte.ts
+- problem: parse_response in crates/zephium-oauth/src/token.rs does not read the field scope of Google's answer, and sign_in in flow.rs copies the requested purposes into the Grant. The log of 2027-01-01 shows sign_in_again ok at 21:32, 403 insufficientPermissions six times, and success after the next sign-in at 22:16. That the calendar box was left unticked is likely, not seen.
+- steps:
+  1. token.rs: TokenSet gets the granted scopes (Option, bounded, only from the answer's scope field; text never logged).
+  2. flow.rs, only Google: after the exchange compare the scopes of every requested purpose (provider.rs) with the granted ones; openid and email do not count, because Google names them differently. One missing: OAuthError::MissingPermission, nothing is stored. No scope field: accept as today (the standard allows leaving it out). Microsoft stays as it is, its answer names one resource only.
+  3. Map the new error everywhere it is matched: crates/zephium-mail/src/auth.rs (AuthFailed), crates/zephium-calendar/src/provider/mod.rs (Unauthorized), desktop/src/oauth.rs (OAuthErrorV1::MissingPermission, category missing_permission; the log line names the missing purpose, mail or calendar, nothing else).
+  4. Regenerate bindings.ts with the export test, exactly the command allowed in phase.toml.
+  5. Tests: both given, calendar missing, mail missing, no scope field, other order, unknown extra scopes, Microsoft unchanged, log line without secrets.
+- accept: A Google answer without the calendar scope ends the sign-in with missing_permission and leaves the stored sign-in as it was; with all scopes nothing changes.
+- verify: cargo test -p zephium-oauth --locked
+- note (2027-01-01, reynan-claude): added
+
+### T-1587 · Say plainly that Google's permission box was not ticked
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: accounts
+- milestone: T-1576
+- why: The person must know what to do: sign in again and tick all boxes.
+- summary: Adding an account and Sign in again show the new message.
+- depends: T-1584, T-1586
+- files: frame/src/features/accounts/lib/text.ts, frame/src/features/accounts/tests/text.test.ts
+- read: frame/src/domain/accounts/sign-in-again.svelte.ts, frame/src/shared/lib/native-call.ts
+- steps:
+  1. oauthReasonText in accounts/lib/text.ts: case missing_permission returns oauth_error_missing_permission. Adding an account and Sign in again both use this function, for mailboxes and calendars.
+  2. text.test.ts: the new case, and every other error keeps its text.
+- accept: missing_permission shows the new text when an account is added and when it signs in again; every other error keeps its text.
+- verify: cd frame && pnpm exec vitest run src/features/accounts/tests/text.test.ts
+- note (2027-01-01, reynan-claude): added
+
+### T-1588 · A stored Google sign-in without calendar permission asks for a new sign-in
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: calendar
+- milestone: T-1576
+- why: Settings showed the calendar as writable while nothing could be read or written, and the AI only heard that the tool is not available.
+- summary: 403 insufficientPermissions from Google counts as not signed in, so the account shows Sign in again.
+- files: crates/zephium-calendar/src/provider/google.rs, crates/zephium-calendar/src/tests/oauth.rs
+- read: crates/zephium-calendar/src/service.rs, crates/zephium-calendar/src/diagnostics.rs
+- problem: checked() in provider/google.rs turns every 403 into Forbidden; only Unauthorized puts an account on the list sign_in_failed (service.rs), which shows Sign in again.
+- steps:
+  1. google.rs checked(): status 403 with the reason insufficientPermissions returns CalendarError::Unauthorized; every other 403 stays Forbidden. The log line stays as it is.
+  2. service.rs already puts an account on the sign_in_failed list for Unauthorized; change nothing there.
+  3. Tests in tests/oauth.rs: a write and a sync answered with this 403 put the account on sign_in_failed; a 403 with another reason does not; a successful sync takes it off again.
+- accept: After such a 403 the account shows Sign in again in Calendar and Settings.
+- verify: cargo test -p zephium-calendar --locked oauth
+- note (2027-01-01, reynan-claude): added
+
+### T-1589 · AI calendar: create an all-day event over several days
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: ai-apps
+- milestone: T-1579
+- why: reynan, 2027-01-01: a trip over several days should be one all-day block.
+- summary: calendar_create and calendar_invite accept a first and a last day.
+- files: desktop/src/assist_tools/calendar_write.rs, desktop/src/assist_tools/calendar_guests.rs
+- read: desktop/src/assist_tools/calendar_more.rs, crates/zephium-ipc/src, desktop/src/mcp_server/catalog.rs
+- problem: When::AllDay holds one date and create_draft always sets the end to the next day (desktop/src/assist_tools/calendar_write.rs).
+- steps:
+  1. start and end may both be plain days YYYY-MM-DD: an all-day event, end is the last day, included. date stays for a single day. One day and one time mixed is refused. calendar_more.rs already reads plain days this way.
+  2. When::AllDay gets first and last; the draft's end is the day after last. last before first or more than 60 days is refused.
+  3. when_text on the approval card shows both days, for example 2027-06-01 to 2027-06-03 (all day).
+  4. Descriptions in both tool lists (calendar_write.rs, calendar_guests.rs) say it in few words.
+  5. Tests: 1 to 3 June gives start 1 and end 4, one day as before, across a month and a year, mixed, reversed, too long, with guests, with repeat.
+- accept: An AI app creates a test event from 1 to 3 June 2027 as one all-day block that ends on the 3rd in Zephium and in Google Calendar.
+- verify: cargo test -p zephium-desktop --lib --locked calendar_
+- note (2027-01-01, reynan-claude): added
+
+### T-1590 · AI calendar: move or lengthen an all-day event
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1579
+- why: Today an all-day event cannot be moved by the AI at all; it has to be deleted and made again.
+- summary: calendar_update and calendar_invite change accept new days for an all-day event.
+- final: Single events, one date and whole series share one function; the cases must be thought through together
+- depends: T-1589
+- files: desktop/src/assist_tools/calendar_write.rs, desktop/src/assist_tools/calendar_guests.rs
+- problem: updated_draft refuses start and end for an all-day event.
+- steps:
+  1. For an all-day event start and end may be plain days, end included. Only start: the length stays. Only end: the first day stays. Times for an all-day event and days for a timed event stay refused.
+  2. The same limits as for creating. One date of a series and the whole series work as for timed events (series_draft); date keeps its meaning with scope.
+  3. Descriptions in both tool lists say it in few words.
+  4. Tests: move, lengthen, shorten, one date, whole series, refused mixtures; an update of the title alone keeps the days (existing test).
+- accept: An AI app lengthens an all-day event by one day, and Undo brings the old days back.
+- verify: cargo test -p zephium-desktop --lib --locked calendar_
+- note (2027-01-01, reynan-claude): added
+
+### T-1591 · Probe: how websites print, and which way works in WebView2
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: zephium-engine
+- milestone: T-1585
+- why: LES-019: prove the core idea before code is written; the answer decides the steps of T-1582.
+- summary: A test of at most 10 minutes with local pages.
+- final: A measurement done by the orchestrator, no worker
+- files: scripts/fork/live/pages/print.html
+- read: crates/zephium-engine/src/lib.rs, crates/zephium-engine/src/host/scripts.rs, vendor/wry/src/webview2/mod.rs
+- steps:
+  1. Local test pages in scripts/fork/live/pages/print.html: a button that prints the page, a button that prints a hidden frame of the same site, a link to a new tab that prints itself on loading, a page that prints without a click, a page that prints again and again.
+  2. Measure in WebView2 with the lock off for these pages: does the original print function open the print window for the page and for the frame, is navigator.userActivation usable for the click rule, does it hold in a tab just opened by a click, what happens with a second call while the window is open.
+  3. Done by the orchestrator, not by a worker. Write the result into T-1582 and correct its steps.
+- accept: For every test page it is written down what works, and T-1582 names one way.
+- verify: node -e "require('fs').accessSync('scripts/fork/live/pages/print.html')"
+- note (2027-01-01, reynan-claude): added
+
+### T-1592 · Live checklist for this round: small window, outside links, printing, event location
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: testing
+- milestone: T-1585
+- why: LES-019: one written checklist, one pass.
+- summary: A script checks the round in the installed app on local test pages.
+- final: One script; its checks share pages and helpers
+- depends: T-1591
+- files: scripts/fork/live/checklists/january.mjs
+- read: scripts/fork/live/checklists/consent.mjs, scripts/fork/live/lib/checklist.mjs, scripts/fork/live/lib/ui.mjs
+- steps:
+  1. New scripts/fork/live/checklists/january.mjs in the form of the other checklists, groups that run on their own, finished in under 3 minutes.
+  2. Small window: open one with a local address; all buttons lie in the top 40 px and are not covered by the page; minimize, maximize, restore, Open in Zephium (same page, no reload), X.
+  3. Links from other apps: hand a local address to the running app as Windows does; nothing saved gives a tab, Mini window gives the small window; put the setting back as it was.
+  4. Printing: the pages of print.html; close every print window, print nothing.
+  5. Event location: a test event in a local calendar, deleted afterwards; the opened address is right (read from the tab, not loaded more than once).
+  6. Narrow and wide sidebar: middle of the connection sign against the middle of the icons.
+  7. Close only tabs the script opened (LES-035), log no addresses.
+  8. By hand, in the notes: Google sign-in with an unticked box needs reynan, so it is only checked with tests; creating and lengthening an all-day event through Claude Code in a local test calendar, then deleting it.
+- accept: Every request of 1 January 2027 that can be checked without reynan has a check.
+- verify: node --check scripts/fork/live/checklists/january.mjs
+- note (2027-01-01, reynan-claude): added
 
 ## Done
 

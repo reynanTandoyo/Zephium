@@ -2,7 +2,7 @@
 # DEC-002 · No fork releases or automatic updates; installers are handed out by hand
 
 - kind: decision
-- status: approved
+- status: superseded
 - created: 2026-11-26T23:34:13+01:00
 - author: reynan
 - via: reynan-claude
@@ -14,10 +14,13 @@
 - code: desktop/tauri.custom.conf.json
 - tags: updater,installer,releases
 - related: DEC-001
+- valid-until: 2026-12-30T19:31:33+01:00
+- superseded-by: DEC-155
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: created
 - history: 2026-11-26T23:34:13+01:00 reynan via reynan-claude: approved
 - history: 2026-12-01T21:03:44+01:00 reynan via reynan-claude: changed — field tags
 - history: 2026-12-01T21:04:00+01:00 reynan via reynan-claude: changed — related DEC-001
+- history: 2026-12-30T19:31:33+01:00 reynan via reynan-claude: superseded — by DEC-155
 
 ## Decision
 
