@@ -31993,8 +31993,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1582-claude): files added: crates/zephium-engine/src/host/navigation.rs — one call beside watch_capture, so that the print outcome can reach the log
 
 ### T-1583 · Calendar: click an event's location to open it in Google Maps
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1583-antigravity
+- claimed: 2027-01-02T00:53+01:00
 - priority: P2 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1585
 - why: reynan, 2027-01-01: the location of an event (a hotel address) should be clickable and open in Google Maps.
@@ -32154,10 +32155,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1588-antigravity): done — Mapped 403 insufficientPermissions to Unauthorized in google.rs checked(), routed calendars/sync/delete through checked(), and added sign_in_failed tests in tests/oauth.rs.
 
 ### T-1589 · AI calendar: create an all-day event over several days
-- status: claimed
+- status: done
 - owner: phase-T-1589-claude
-- claimed: 2027-01-02T00:22+01:00
-- session: 58217986-00eb-4162-afa0-3976e9b5f6c1
 - priority: P2 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1579
 - why: reynan, 2027-01-01: a trip over several days should be one all-day block.
@@ -32173,7 +32172,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: 1 to 3 June gives start 1 and end 4, one day as before, across a month and a year, mixed, reversed, too long, with guests, with repeat.
 - accept: An AI app creates a test event from 1 to 3 June 2027 as one all-day block that ends on the 3rd in Zephium and in Google Calendar.
 - verify: cargo test -p zephium-desktop --lib --locked calendar_
+- commit: 303d481a316195ef059d641f9c5657705d3e9184
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, phase-T-1589-claude): verify deferred
+- note (2027-01-02, phase-T-1589-claude): done — Calendar create takes start and end as days for an all-day event, end day included, up to 60 days; date stays for one day; reversed, mixed or too long is refused; card shows the days; tool descriptions updated; tests added in calendar_write.rs and calendar_guests.rs (not run in CODE; verify runs in TEST)
 
 ### T-1590 · AI calendar: move or lengthen an all-day event
 - status: open
