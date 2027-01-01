@@ -32600,10 +32600,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1603 · Measure: why so little of each AI step is reused
-- status: claimed
+- status: done
 - owner: phase-T-1603-claude
-- claimed: 2027-01-02T00:23+01:00
-- session: 6ee86d90-16ec-4624-8f13-70b0af989d89
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
 - milestone: T-1597
 - why: Each step sends about 25,600 tokens, of which only 8,000 come from the cache; that costs time and the AI subscription's limit.
@@ -32616,7 +32614,39 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Write the numbers and the cause into the dossier. A small, certain fix may be made in the same task; anything else becomes a new task.
 - accept: It is written down which part is not reused and why.
 - verify: cargo test -p zephium-cli-models --locked
+- commit: 87e1e98de19e601ca3b7ea97318e29bdd817001c
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1603-claude): verify deferred
+- note (2027-01-02, phase-T-1603-claude): done — Measured, no code change. Cause: Claude Code reuses only the answer schema and Zephium instructions (about 3,300 tokens); the tool list and history are one prompt block that changes every step, so about 25,000 tokens are written to the cache again. Temp folder, time line and tool order are not the cause. Log (836 steps): average in 25,662, cached 8,043; 679 single calls (19,538 in, 3,188 cached); 148 count two real calls as one (54,627 in, 30,138 cached). Probe: tool list in the system text gave 30,218 of 31,157 tokens from cache, against 2,901 before. Dossier finding still to be recorded by the planner (workers write none). Follow-up tasks added under T-1597.
+
+### T-1618 · Claude Code: send the tool list with the instructions, so each AI step reuses it
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: ai-apps
+- milestone: T-1597
+- why: Measured in T-1603: about 25,000 tokens of tool list and history are sent fresh on every step; only about 3,300 are reused.
+- summary: The AI sends far less new text on each step, which saves time and subscription limit.
+- files: crates/zephium-cli-models/src/prompt.rs, crates/zephium-cli-models/src/client.rs
+- steps:
+  1. For Claude Code only, write the <zephium_tools> block into the system prompt file (claude_system), not into the stdin prompt (render). Antigravity stays as it is.
+  2. Test: the tool list is in the system text and not in the Claude prompt; Antigravity's prompt still holds it; the system text is identical for two requests that differ only in messages.
+- verify: cargo test -p zephium-cli-models --locked
+- note (2027-01-02, phase-T-1603-claude): added
+
+### T-1619 · Claude Code: find out why some AI steps make a second model call, and stop it
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1597
+- why: Measured in T-1603: 148 of 836 logged steps hold two model calls in one (about twice the tokens, half from the cache).
+- summary: Some AI steps ask the model twice; one call would be enough.
+- files: crates/zephium-cli-models/src/client.rs
+- read: crates/zephium-cli-models/src/native.rs, crates/zephium-cli-models/src/stream.rs
+- steps:
+  1. Probe with claude -p and --json-schema when a call follows the StructuredOutput answer (suspect: longer answers). If certain, end the app once the answer is complete, and keep the token numbers correct.
+- verify: cargo test -p zephium-cli-models --locked
+- note (2027-01-02, phase-T-1603-claude): added
 
 ## Done
 
