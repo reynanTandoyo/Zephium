@@ -14,32 +14,30 @@ vi.mock("$shared/ipc/bindings", async () => {
   return mockBindings({ mcpServerStopAll: native.stopAll });
 });
 
-const state = (live: boolean, enabled = true): McpServerStateV1 => ({
+const state = (live: boolean, enabled = true, count = 1): McpServerStateV1 => ({
   enabled,
   running: enabled,
-  live_sessions: live ? 1 : 0,
+  live_sessions: live ? count : 0,
   pending_approvals: 0,
-  apps: [
-    {
-      id: "a1",
-      kind: "claude_code",
-      label: "Claude Code",
-      mail: "read",
-      calendar: "off",
-      browse: "read",
-      past: "ask",
-      created_at: "0",
-      last_used_at: null,
-      live,
-    },
-  ],
+  apps: Array.from({ length: count }, (_, index) => ({
+    id: `a${index + 1}`,
+    kind: "claude_code" as const,
+    label: index === 0 ? "Claude Code" : `App ${index + 1}`,
+    mail: "read" as const,
+    calendar: "off" as const,
+    browse: "read" as const,
+    past: "ask" as const,
+    created_at: "0",
+    last_used_at: null,
+    live,
+  })),
 });
 
-async function mount(initial: McpServerStateV1) {
+async function mount(initial: McpServerStateV1, compact?: boolean) {
   const session = new McpServerSession();
   session.state = initial;
   const onsettings = vi.fn();
-  const screen = await render(AiAccessSign, { session, onsettings });
+  const screen = await render(AiAccessSign, { session, onsettings, compact });
   return { session, screen, onsettings };
 }
 
@@ -84,4 +82,29 @@ test("nothing around it moves when the sign appears", async () => {
   session.state = state(true);
   await expect.poll(sign).not.toBeNull();
   expect(footer.getBoundingClientRect().toJSON()).toEqual(before);
+});
+
+test("compact centres the sign in the narrow sidebar; default stays at the right edge", async () => {
+  for (const count of [1, 12]) {
+    const { screen } = await mount(state(true, true, count), true);
+    screen.container.style.width = "56px";
+    await expect.poll(sign).not.toBeNull();
+    const button = sign()!;
+    const parent = screen.container.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    expect(button.parentElement!.getBoundingClientRect().height).toBe(0);
+    expect(Math.abs(box.left + box.width / 2 - (parent.left + parent.width / 2))).toBeLessThanOrEqual(
+      0.5,
+    );
+    screen.unmount();
+  }
+
+  const { screen } = await mount(state(true, true, 1));
+  screen.container.style.width = "220px";
+  await expect.poll(sign).not.toBeNull();
+  const button = sign()!;
+  const parent = screen.container.getBoundingClientRect();
+  const box = button.getBoundingClientRect();
+  expect(button.parentElement!.getBoundingClientRect().height).toBe(0);
+  expect(parent.right - box.right).toBeLessThan(box.left - parent.left);
 });

@@ -910,13 +910,15 @@
                 {m.essential_move_failed()}
               </p>{/if}
           {/snippet}
-        </Dock>{/if}{/snippet}{#snippet sign()}{#if approvals.current && !approvalNoticeShown}{@const waiting =
+        </Dock>{/if}{/snippet}{#snippet sign(compact)}{#if approvals.current && !approvalNoticeShown}{@const waiting =
           approvals.current}{#await loadApprovalWaiting() then { default: ApprovalWaiting }}<ApprovalWaiting
             approval={waiting}
             count={approvals.waiting}
+            {compact}
             onreview={reviewApproval}
           />{/await}{/if}<AiAccessSign
         session={aiAccess}
+        {compact}
         onsettings={openAiAccessSettings}
       />{/snippet}{#snippet settingsNavigation()}{#await loadSettingsNavigation() then { default: SettingsNavigation }}<SettingsNavigation
         />{/await}{/snippet}{#snippet toolPanel(kind)}<LazyView

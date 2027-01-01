@@ -28,3 +28,31 @@ test("it says who asks, how many wait, and opens the card", async () => {
   (sign.element() as HTMLButtonElement).click();
   expect(onreview).toHaveBeenCalledOnce();
 });
+
+test("compact centres the sign in the narrow sidebar; default stays at the right edge", async () => {
+  for (const count of [2, 12]) {
+    const screen = await render(ApprovalWaiting, {
+      approval,
+      count,
+      compact: true,
+      onreview: vi.fn(),
+    });
+    screen.container.style.width = "56px";
+    const button = screen.getByRole("button").element();
+    const parent = screen.container.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    expect(button.parentElement!.getBoundingClientRect().height).toBe(0);
+    expect(Math.abs(box.left + box.width / 2 - (parent.left + parent.width / 2))).toBeLessThanOrEqual(
+      0.5,
+    );
+    screen.unmount();
+  }
+
+  const screen = await render(ApprovalWaiting, { approval, count: 2, onreview: vi.fn() });
+  screen.container.style.width = "220px";
+  const button = screen.getByRole("button").element();
+  const parent = screen.container.getBoundingClientRect();
+  const box = button.getBoundingClientRect();
+  expect(button.parentElement!.getBoundingClientRect().height).toBe(0);
+  expect(parent.right - box.right).toBeLessThan(box.left - parent.left);
+});

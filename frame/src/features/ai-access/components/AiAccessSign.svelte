@@ -14,7 +14,11 @@
   import type { MenuEntry } from "$shared/ui/Menu";
   import ContextMenu from "$shared/ui/Menu/LazyContextMenu.svelte";
 
-  let { session, onsettings }: { session: McpServerSession; onsettings: () => void } = $props();
+  let {
+    session,
+    onsettings,
+    compact = false,
+  }: { session: McpServerSession; onsettings: () => void; compact?: boolean } = $props();
 
   const live = $derived(session.state?.enabled ? session.state.apps.filter((app) => app.live) : []);
   const summary = $derived(m.settings_mcp_server_live({ count: live.length }));
@@ -50,7 +54,7 @@
 
 <!-- A slot with no height, always there: the sign is drawn in a layer above
      what stands over the dock, so nothing moves when it appears (DEC-022). -->
-<div class="ai-sign-slot">
+<div class="ai-sign-slot" data-compact={compact || undefined}>
   {#if live.length > 0}
     <button
       type="button"
@@ -75,6 +79,12 @@
     z-index: 15;
     flex: none;
     height: 0;
+  }
+
+  .ai-sign-slot[data-compact] .ai-sign {
+    inset-inline: 0;
+    margin-inline: auto;
+    width: max-content;
   }
 
   .ai-sign {

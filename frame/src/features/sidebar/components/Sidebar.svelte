@@ -39,7 +39,7 @@
     browserBody: Snippet<[boolean]>;
     dock: Snippet<[boolean]>;
     /** Drawn over the foot of the column; it takes no room of its own. */
-    sign?: Snippet;
+    sign?: Snippet<[boolean]>;
   } = $props();
   let settings = $derived(browserPage.currentPage() === "settings");
   // Work, Mail and Calendar give the window to their page: the column is always
@@ -623,14 +623,14 @@
         <div class="sidebar-tool-host sidebar-sheet" data-sheet="settings">
           {@render settingsNavigation()}
         </div>
-        {@render sign?.()}
+        {@render sign?.(false)}
       </div>
     {:else}{#key compact}<div
           class="sidebar-browser-column"
           class:sidebar-tool-rail={tool !== null && !fullColumnShown()}
         >
           {@render browserBody(compact)}
-          {@render sign?.()}
+          {@render sign?.(compact)}
           {@render dock(compact)}
         </div>{/key}
       {#if tool !== null}{#key tool}<div

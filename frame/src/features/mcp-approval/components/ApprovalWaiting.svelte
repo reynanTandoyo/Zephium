@@ -12,6 +12,7 @@
     approval,
     count,
     onreview,
+    compact = false,
   }: {
     /** The first request waiting. */
     approval: McpServerApprovalV1;
@@ -19,6 +20,7 @@
     count: number;
     /** Opens the card again. */
     onreview: () => void;
+    compact?: boolean;
   } = $props();
 
   let text = $derived(
@@ -27,7 +29,7 @@
 </script>
 
 <!-- A slot with no height, above the sign of the connected apps (DEC-022). -->
-<div class="approval-waiting-slot">
+<div class="approval-waiting-slot" data-compact={compact || undefined}>
   <button
     type="button"
     class="approval-waiting"
@@ -47,6 +49,12 @@
     z-index: 15;
     flex: none;
     height: 0;
+  }
+
+  .approval-waiting-slot[data-compact] .approval-waiting {
+    inset-inline: 0;
+    margin-inline: auto;
+    width: max-content;
   }
 
   .approval-waiting {
