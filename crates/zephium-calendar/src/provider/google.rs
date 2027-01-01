@@ -395,7 +395,7 @@ pub async fn calendars(api: &Api<'_>) -> Result<Vec<RemoteCalendar>> {
         let response = api
             .call(HttpRequest::new(Method::Get, url).header("accept", "application/json"))
             .await?;
-        check_status(response.status)?;
+        checked("calendars", &response)?;
         let page: CalendarListPage = parse_json(&response)?;
         for value in &page.items {
             let Ok(entry) = serde_json::from_value::<CalendarEntry>(value.clone()) else {
@@ -473,7 +473,7 @@ async fn pages(
         if response.status == 410 && token.is_some() {
             return Ok(Err(Expired));
         }
-        check_status(response.status)?;
+        checked("sync", &response)?;
         let page: EventsPage = parse_json(&response)?;
         delta.items.extend(page_items(&page));
         if delta.items.len() > ical::MAX_EVENTS {
@@ -746,7 +746,7 @@ async fn delete_at(api: &Api<'_>, url: Url, etag: Option<&str>) -> Result<()> {
     // Already gone is the state the person asked for.
     match response.status {
         404 | 410 => Ok(()),
-        _ => check_status(response.status),
+        _ => checked("delete", &response),
     }
 }
 
@@ -828,6 +828,9 @@ fn checked(op: &'static str, response: &HttpResponse) -> Result<()> {
     ));
     if response.status == 400 {
         return Err(CalendarError::InvalidInput);
+    }
+    if response.status == 403 && reason == "insufficientPermissions" {
+        return Err(CalendarError::Unauthorized);
     }
     check_status(response.status)
 }

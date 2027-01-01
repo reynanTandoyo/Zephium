@@ -2808,3 +2808,77 @@ async fn google_and_microsoft_send_the_guest_list() {
         json!([{"emailAddress": {"address": "bob@example.com", "name": "Bob"}, "type": "required"}])
     );
 }
+
+#[tokio::test]
+async fn google_insufficient_permissions_403_marks_sign_in_failed() {
+    let rig = google_rig().await;
+    let account_id = rig.service.accounts()[0].id.clone();
+    let calendar_id = rig.service.calendars()[0].id.clone();
+    let insufficient = json!({
+        "error": {
+            "code": 403,
+            "errors": [{"reason": "insufficientPermissions"}]
+        }
+    });
+    let other_forbidden = json!({
+        "error": {
+            "code": 403,
+            "errors": [{"reason": "forbiddenForNonOrganizer"}]
+        }
+    });
+
+    // A 403 with another reason stays Forbidden and does not mark sign_in_failed.
+    rig.http.push(403, &other_forbidden);
+    let err = rig
+        .service
+        .create_event(&calendar_id, &draft("Blocked", None))
+        .await
+        .unwrap_err();
+    assert_eq!(err, CalendarError::Forbidden);
+    assert!(rig.service.sign_in_failed().is_empty());
+
+    rig.http.push(403, &other_forbidden);
+    rig.http.push(403, &other_forbidden);
+    let report = rig.service.sync_all().await;
+    assert_eq!(report.outcomes[0].error, Some(CalendarError::Forbidden));
+    assert!(rig.service.sign_in_failed().is_empty());
+
+    // A write answered with 403 insufficientPermissions returns Unauthorized and marks sign_in_failed.
+    rig.http.push(403, &insufficient);
+    let err = rig
+        .service
+        .create_event(&calendar_id, &draft("No scope", None))
+        .await
+        .unwrap_err();
+    assert_eq!(err, CalendarError::Unauthorized);
+    assert_eq!(rig.service.sign_in_failed(), vec![account_id.clone()]);
+
+    // A successful sync takes the account off sign_in_failed again.
+    rig.http
+        .push(200, &json!({"items": [], "nextSyncToken": "S1"}));
+    rig.http.push(200, &json!({"items": []}));
+    let report = rig.service.sync_all().await;
+    assert!(
+        report.outcomes.iter().all(|o| o.error.is_none()),
+        "{report:?}"
+    );
+    assert!(rig.service.sign_in_failed().is_empty());
+
+    // A sync answered with 403 insufficientPermissions returns Unauthorized and marks sign_in_failed.
+    rig.http.push(403, &insufficient);
+    rig.http.push(403, &insufficient);
+    let report = rig.service.sync_all().await;
+    assert_eq!(report.outcomes[0].error, Some(CalendarError::Unauthorized));
+    assert_eq!(rig.service.sign_in_failed(), vec![account_id]);
+
+    // A subsequent successful sync clears it again.
+    rig.http
+        .push(200, &json!({"items": [], "nextSyncToken": "S2"}));
+    rig.http.push(200, &json!({"items": []}));
+    let report = rig.service.sync_all().await;
+    assert!(
+        report.outcomes.iter().all(|o| o.error.is_none()),
+        "{report:?}"
+    );
+    assert!(rig.service.sign_in_failed().is_empty());
+}
