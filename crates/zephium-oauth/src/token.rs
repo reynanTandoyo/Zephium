@@ -18,6 +18,8 @@ pub const DEFAULT_LIFETIME: Duration = Duration::from_secs(3600);
 const MIN_LIFETIME: Duration = Duration::from_secs(1);
 const MAX_LIFETIME: Duration = Duration::from_secs(24 * 3600);
 const MAX_TOKEN_BYTES: usize = 16 * 1024;
+const MAX_GRANTED_SCOPES: usize = 64;
+const MAX_SCOPE_BYTES: usize = 256;
 
 /// What the token endpoint granted.
 pub struct TokenSet {
@@ -27,6 +29,8 @@ pub struct TokenSet {
     pub refresh_token: Option<Zeroizing<String>>,
     /// How long the access token lives.
     pub lifetime: Duration,
+    /// Scopes named in the token response, when present.
+    pub granted_scopes: Option<Vec<String>>,
 }
 
 impl fmt::Debug for TokenSet {
@@ -44,6 +48,7 @@ struct Raw {
     refresh_token: Option<String>,
     token_type: Option<String>,
     expires_in: Option<serde_json::Value>,
+    scope: Option<serde_json::Value>,
     error: Option<String>,
     error_codes: Option<Vec<serde_json::Value>>,
 }
@@ -109,6 +114,21 @@ fn lifetime(value: Option<&serde_json::Value>) -> Duration {
         .clamp(MIN_LIFETIME, MAX_LIFETIME)
 }
 
+fn granted_scopes(value: Option<&serde_json::Value>) -> Option<Vec<String>> {
+    let text = value?.as_str()?;
+    let scopes: Vec<String> = text
+        .split(' ')
+        .filter(|entry| !entry.is_empty() && entry.len() <= MAX_SCOPE_BYTES)
+        .take(MAX_GRANTED_SCOPES)
+        .map(str::to_owned)
+        .collect();
+    if scopes.is_empty() {
+        None
+    } else {
+        Some(scopes)
+    }
+}
+
 /// Parses a token endpoint response.
 ///
 /// `invalid_grant` means the grant or refresh token is dead
@@ -167,6 +187,7 @@ pub fn parse_response(response: &HttpResponse) -> Result<TokenSet> {
         access_token: Zeroizing::new(access),
         refresh_token: refresh,
         lifetime: lifetime(raw.expires_in.as_ref()),
+        granted_scopes: granted_scopes(raw.scope.as_ref()),
     })
 }
 
@@ -285,5 +306,38 @@ mod tests {
         assert!(detail.codes().is_empty());
         assert!(!format!("{detail:?}").contains("custom_server_leak"));
         assert!(!format!("{detail:?}").contains("SECRET_DESC"));
+    }
+
+    #[test]
+    fn granted_scopes_parses_bounded_space_separated_text() {
+        let scopes_of = |extra: &str| {
+            let body = format!(r#"{{"access_token":"at","token_type":"bearer"{extra}}}"#);
+            parse_response(&response(200, &body)).unwrap()
+        };
+
+        let two = scopes_of(r#","scope":"openid https://www.googleapis.com/auth/calendar""#);
+        assert_eq!(
+            two.granted_scopes,
+            Some(vec![
+                "openid".to_owned(),
+                "https://www.googleapis.com/auth/calendar".to_owned(),
+            ])
+        );
+        assert!(!format!("{two:?}").contains("calendar"));
+
+        assert_eq!(scopes_of("").granted_scopes, None);
+        assert_eq!(scopes_of(r#","scope":"""#).granted_scopes, None);
+        assert_eq!(scopes_of(r#","scope":123"#).granted_scopes, None);
+
+        let many = (0..70)
+            .map(|index| format!("s{index}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let parsed = scopes_of(&format!(r#","scope":"{many}""#))
+            .granted_scopes
+            .expect("bounded scopes");
+        assert_eq!(parsed.len(), MAX_GRANTED_SCOPES);
+        assert_eq!(parsed.first().map(String::as_str), Some("s0"));
+        assert_eq!(parsed.last().map(String::as_str), Some("s63"));
     }
 }
