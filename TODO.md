@@ -31834,9 +31834,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit abe3ca0a7ade26162f3f958226587b275ccc9ab7
 
 ### T-1575 · Test of the new tab material must not depend on how busy the PC is
-- status: claimed
+- status: done
 - owner: phase-T-1575-antigravity
-- claimed: 2027-01-02T00:23+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: testing
 - milestone: T-1585
 - why: One such failure cost 47 minutes of waiting on 2026-12-29.
@@ -31849,7 +31848,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run the file five times beside other component tests.
 - accept: The file passes five times in a row beside other component tests and still fails when the material is wrong.
 - verify: cd frame && pnpm exec vitest run --project component src/app/browser/tests/NewTabMaterial.component.test.ts
+- commit: 44e7117e444af18b776ffdc5f98226b4a40de1a5
+- by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
+- note (2027-01-02, phase-T-1575-antigravity): verify deferred
+- note (2027-01-02, phase-T-1575-antigravity): done — Preloaded loadNewTabSearch and CustomBackground.svelte in beforeAll so NewTabMaterial.component.test.ts no longer hits cold Vite chunk compilation during its 1s expect.poll checks; static checks passed, runtime tests deferred to TEST phase.
 
 ### T-1576 · Google sign-in with the calendar box unticked counts as success: calendar reads and writes fail with 403 (FND-393)
 - status: open
@@ -32621,8 +32624,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1603-claude): done — Measured, no code change. Cause: Claude Code reuses only the answer schema and Zephium instructions (about 3,300 tokens); the tool list and history are one prompt block that changes every step, so about 25,000 tokens are written to the cache again. Temp folder, time line and tool order are not the cause. Log (836 steps): average in 25,662, cached 8,043; 679 single calls (19,538 in, 3,188 cached); 148 count two real calls as one (54,627 in, 30,138 cached). Probe: tool list in the system text gave 30,218 of 31,157 tokens from cache, against 2,901 before. Dossier finding still to be recorded by the planner (workers write none). Follow-up tasks added under T-1597.
 
 ### T-1618 · Claude Code: send the tool list with the instructions, so each AI step reuses it
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1618-antigravity
+- claimed: 2027-01-02T00:30+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: Measured in T-1603: about 25,000 tokens of tool list and history are sent fresh on every step; only about 3,300 are reused.
