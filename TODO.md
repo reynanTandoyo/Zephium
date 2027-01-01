@@ -31921,9 +31921,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): Asked by reynan 2026-01-01 session (date now 2027-01-01), to fix next. Wanted: calendar_change create and update accept an all-day event over several days (for example date plus a last day), like the Holiday day blocks. Today: When::AllDay(Date) holds one date and create_draft sets end = date+1 (desktop/src/assist_tools/calendar_write.rs, parse_create and create_draft). Check calendar_invite create too. Case: a trip of three days as one all-day block.
 
 ### T-1580 · Narrow sidebar: the connected-apps sign (plug and number) stands off centre
-- status: claimed
+- status: done
 - owner: phase-T-1580-antigravity
-- claimed: 2027-01-02T00:22+01:00
 - priority: P2 · difficulty: 1 · type: bug · area: sidebar
 - milestone: T-1585
 - why: reynan, 2027-01-01: the connection sign should be centred like the icons under it.
@@ -31937,8 +31936,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: in both components, in a parent as wide as the narrow sidebar, the middle of the sign is within 0.5px of the middle of the parent, with a one-digit and a two-digit number; without compact it stays at the right edge.
 - accept: In the installed app, with the narrow sidebar and one connected app, the sign stands exactly in line with the icons below it; in the full-width sidebar it stands where it did; nothing else moves when it appears.
 - verify: cd frame && pnpm exec vitest run --project component src/features/ai-access/tests/AiAccessSign.component.test.ts
+- commit: 89b75af009a35d9ccbba0f9601d9a20b15130000
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): reynan, 2027-01-01, with a picture of the wide sidebar: the sign stays where it is there (right edge, above the dock); only in the narrow sidebar it is centred. Matches the steps as written.
+- note (2027-01-02, phase-T-1580-antigravity): verify deferred
+- note (2027-01-02, phase-T-1580-antigravity): done — Centred AiAccessSign and ApprovalWaiting in compact narrow sidebar via data-compact on the zero-height slot, keeping wide sidebar and Settings at the right edge; added component layout tests for 1-digit and 2-digit counts.
 
 ### T-1581 · Links from other apps open as a new tab by default, and Settings shows what really happens
 - status: done
@@ -32010,9 +32013,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): The step about the messages is done in T-1584 (calendar_open_in_maps, calendar_open_place_link); only use them here.
 
 ### T-1584 · Texts for this round, in all 13 languages: event location, missing Google permission, appointment card
-- status: claimed
+- status: done
 - owner: phase-T-1584-antigravity
-- claimed: 2027-01-02T00:21+01:00
 - priority: P2 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1585
 - why: T-1583, the sign-in message and the appointment card (T-1596) need texts in every language; one task writes the message files, so nobody else touches them.
@@ -32025,7 +32027,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Regenerate the message files with pnpm --dir frame run i18n; never edit generated files by hand.
 - accept: The seven keys exist in all 13 files and the typecheck passes.
 - verify: pnpm --dir frame run i18n
+- commit: bf8a592eedf46c71185afd0afe461881496f7944
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, phase-T-1584-antigravity): verify deferred
+- note (2027-01-02, phase-T-1584-antigravity): done — Added 7 new i18n keys to all 13 message catalogs
 
 ### T-1585 · Milestone: faster AI email tools, small window, outside links, website printing, Google calendar sign-in and the clickable event location
 - status: open
@@ -32126,9 +32132,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): added
 
 ### T-1588 · A stored Google sign-in without calendar permission asks for a new sign-in
-- status: claimed
+- status: done
 - owner: phase-T-1588-antigravity
-- claimed: 2027-01-02T00:22+01:00
 - priority: P1 · difficulty: 1 · type: bug · area: calendar
 - milestone: T-1576
 - why: Settings showed the calendar as writable while nothing could be read or written, and the AI only heard that the tool is not available.
@@ -32142,7 +32147,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests in tests/oauth.rs: a write and a sync answered with this 403 put the account on sign_in_failed; a 403 with another reason does not; a successful sync takes it off again.
 - accept: After such a 403 the account shows Sign in again in Calendar and Settings.
 - verify: cargo test -p zephium-calendar --locked oauth
+- commit: 62ffd2a97e6814b69e459c52d32ac7fac0d30cfd
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, phase-T-1588-antigravity): verify deferred
+- note (2027-01-02, phase-T-1588-antigravity): done — Mapped 403 insufficientPermissions to Unauthorized in google.rs checked(), routed calendars/sync/delete through checked(), and added sign_in_failed tests in tests/oauth.rs.
 
 ### T-1589 · AI calendar: create an all-day event over several days
 - status: claimed
