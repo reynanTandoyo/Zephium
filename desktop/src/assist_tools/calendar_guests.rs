@@ -325,6 +325,7 @@ fn sends_text(kind: CalendarAccountKindV1) -> &'static str {
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let local = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM"});
+    let day_or_time = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM, or YYYY-MM-DD for all day"});
     let guests = json!({
         "type": "array",
         "items": {"type": "string", "maxLength": 254},
@@ -338,11 +339,11 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             INVITE,
-            "Create a meeting and invite guests. Give start and end, or date for all day. online adds a video call (Google, Microsoft).",
+            "Create a meeting and invite guests. Give start and end as times, or as YYYY-MM-DD days for all day (end day included); date for one day. online adds a video call (Google, Microsoft).",
             json!({
                 "title": title.clone(),
-                "start": local.clone(),
-                "end": local.clone(),
+                "start": day_or_time.clone(),
+                "end": day_or_time,
                 "date": date.clone(),
                 "guests": guests.clone(),
                 "online": {"type": "boolean"},
@@ -773,6 +774,42 @@ mod tests {
         );
         assert_eq!(
             check(INVITE, &invite(json!({"bcc": []})), &TimeZone::UTC),
+            Err(ToolRefusal::Invalid)
+        );
+    }
+
+    #[test]
+    fn a_meeting_over_several_days_is_one_all_day_event_with_its_guests() {
+        use super::super::calendar_write::When;
+        use zephium_calendar::jiff::civil::Date;
+        let args = invite(json!({"start": "2027-06-01", "end": "2027-06-03"}));
+        let parsed = parse_invite(&args, &TimeZone::UTC).unwrap();
+        let day = |text: &str| text.parse::<Date>().unwrap();
+        assert_eq!(
+            parsed.event.when,
+            When::AllDay {
+                first: day("2027-06-01"),
+                last: day("2027-06-03"),
+            }
+        );
+        assert_eq!(parsed.guests, ["ann@example.com"]);
+        let draft = invite_draft(&parsed, Some("UTC"));
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2027-06-01", "2027-06-04")
+        );
+        assert!(draft.all_day);
+        assert_eq!(draft.attendees, Some(parsed.guests.clone()));
+        assert_eq!(
+            when_text(&parsed.event.when),
+            "2027-06-01 to 2027-06-03 (all day)"
+        );
+        assert_eq!(
+            check(
+                INVITE,
+                &invite(json!({"date": "2027-06-01", "end": "2027-06-03"})),
+                &TimeZone::UTC
+            ),
             Err(ToolRefusal::Invalid)
         );
     }

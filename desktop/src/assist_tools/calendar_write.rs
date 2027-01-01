@@ -45,8 +45,10 @@ const MAX_LOCATION: usize = 200;
 const MAX_NOTES: usize = 2_000;
 const MAX_ID: usize = 64;
 pub(super) const MAX_UID: usize = 255;
-/// Longest event, in days.
+/// Longest event with times, in days.
 const MAX_DAYS: i64 = 14;
+/// Longest all-day event, in days, counting its first and its last day.
+const MAX_ALL_DAYS: i64 = 60;
 /// Starts the last line of a create answer, which names the new event as
 /// `[calendar, uid]`, with `true` after them for a series. The MCP server cuts it off and keeps it for Undo.
 const CREATED_REF: &str = "event-ref: ";
@@ -142,6 +144,38 @@ fn span_ok(start: DateTime, end: DateTime, zone: &TimeZone) -> bool {
     seconds > 0 && seconds <= MAX_DAYS * 86_400
 }
 
+/// An all-day event runs from `first` to `last`, both days included, and lasts
+/// at most `MAX_ALL_DAYS` days.
+fn all_day_ok(first: Date, last: Date) -> bool {
+    let longest = first.checked_add(Span::new().days(MAX_ALL_DAYS - 1));
+    last >= first && longest.is_ok_and(|longest| last <= longest)
+}
+
+/// The times of a new event from its `start` and `end`. Two plain days make an
+/// all-day event, the end day included; two local times a timed one. A day with
+/// a time is refused, and so is a span that is reversed or too long.
+fn when_of(args: &Value, zone: &TimeZone) -> Result<When, ToolRefusal> {
+    let text = |key: &'static str| {
+        args.get(key)
+            .and_then(Value::as_str)
+            .ok_or(ToolRefusal::Argument(key))
+    };
+    let (start, end) = (text("start")?, text("end")?);
+    if let Some(first) = parse_day(start) {
+        let last = parse_day(end).ok_or(ToolRefusal::Argument("end"))?;
+        if !all_day_ok(first, last) {
+            return Err(ToolRefusal::Invalid);
+        }
+        return Ok(When::AllDay { first, last });
+    }
+    let start = parse_local(start).ok_or(ToolRefusal::Argument("start"))?;
+    let end = parse_local(end).ok_or(ToolRefusal::Argument("end"))?;
+    if !span_ok(start, end, zone) {
+        return Err(ToolRefusal::Invalid);
+    }
+    Ok(When::Timed { start, end })
+}
+
 fn text_arg(args: &Value, key: &'static str, max: usize) -> Result<Option<String>, ToolRefusal> {
     opt_str_arg(args, key, max).map_err(|_| ToolRefusal::Argument(key))
 }
@@ -157,8 +191,15 @@ fn id_arg(args: &Value, key: &'static str, max: usize) -> Result<Option<String>,
 /// When a new event takes place.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum When {
-    Timed { start: DateTime, end: DateTime },
-    AllDay(Date),
+    Timed {
+        start: DateTime,
+        end: DateTime,
+    },
+    /// From `first` to `last`, both days included (one day when they are equal).
+    AllDay {
+        first: Date,
+        last: Date,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -199,25 +240,18 @@ pub(super) fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, 
     }
     let has = |key: &str| !matches!(args.get(key), None | Some(Value::Null));
     let when = match (has("date"), has("start"), has("end")) {
-        (true, false, false) => When::AllDay(
-            args.get("date")
+        (true, false, false) => {
+            let day = args
+                .get("date")
                 .and_then(Value::as_str)
                 .and_then(parse_day)
-                .ok_or(ToolRefusal::Argument("date"))?,
-        ),
-        (false, true, true) => {
-            let at = |key: &'static str| {
-                args.get(key)
-                    .and_then(Value::as_str)
-                    .and_then(parse_local)
-                    .ok_or(ToolRefusal::Argument(key))
-            };
-            let (start, end) = (at("start")?, at("end")?);
-            if !span_ok(start, end, zone) {
-                return Err(ToolRefusal::Invalid);
+                .ok_or(ToolRefusal::Argument("date"))?;
+            When::AllDay {
+                first: day,
+                last: day,
             }
-            When::Timed { start, end }
         }
+        (false, true, true) => when_of(args, zone)?,
         _ => return Err(ToolRefusal::Invalid),
     };
     let reminder = match args.get("reminder_minutes") {
@@ -238,7 +272,7 @@ pub(super) fn parse_create(args: &Value, zone: &TimeZone) -> Result<CreateArgs, 
         Some(value) => {
             let first = match &when {
                 When::Timed { start, .. } => start.date(),
-                When::AllDay(date) => *date,
+                When::AllDay { first, .. } => *first,
             };
             Some(parse_repeat(value, first)?)
         }
@@ -269,10 +303,11 @@ pub(super) fn create_draft(args: &CreateArgs, zone_name: Option<&str>) -> Calend
             false,
             zone_name.map(str::to_owned),
         ),
-        When::AllDay(date) => {
-            let next = date.checked_add(Span::new().days(1)).unwrap_or(*date);
+        When::AllDay { first, last } => {
+            // The end of an all-day event is the day after its last one.
+            let next = last.checked_add(Span::new().days(1)).unwrap_or(*last);
             (
-                date.strftime("%Y-%m-%d").to_string(),
+                first.strftime("%Y-%m-%d").to_string(),
                 next.strftime("%Y-%m-%d").to_string(),
                 true,
                 None,
@@ -730,6 +765,7 @@ fn updated_draft(
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let local = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM"});
+    let day_or_time = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM, or YYYY-MM-DD for all day"});
     let target = json!({
         "uid": {"type": "string", "maxLength": MAX_UID, "description": "From calendar_find."},
         "calendar": {"type": "string", "maxLength": MAX_ID, "description": "From calendar_find."}
@@ -761,12 +797,12 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             CREATE,
-            "Create one event or series without guests. Give start and end as local times, or date for an all-day event. No invitation is sent.",
+            "Create one event or series without guests. Give start and end as local times, or as YYYY-MM-DD days for all day (end day included); date for one day. No invitation is sent.",
             json!({
                 "title": {"type": "string", "maxLength": MAX_TITLE},
-                "start": local.clone(),
-                "end": local,
-                "date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD: with scope, the date it is about; else an all-day event."},
+                "start": day_or_time.clone(),
+                "end": day_or_time,
+                "date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD: an all-day event of one day."},
                 "calendar": {"type": "string", "maxLength": MAX_ID},
                 "location": {"type": "string", "maxLength": MAX_LOCATION},
                 "notes": {"type": "string", "maxLength": MAX_NOTES},
@@ -876,7 +912,8 @@ pub(super) fn when_text(when: &When) -> String {
             start.strftime("%Y-%m-%d %H:%M"),
             end.strftime("%Y-%m-%d %H:%M")
         ),
-        When::AllDay(date) => format!("{date} (all day)"),
+        When::AllDay { first, last } if first == last => format!("{first} (all day)"),
+        When::AllDay { first, last } => format!("{first} to {last} (all day)"),
     }
 }
 
@@ -1626,10 +1663,8 @@ mod tests {
             (json!({"end": "2026-12-08T09:00"}), ToolRefusal::Invalid),
             (json!({"end": "2026-12-08T08:59"}), ToolRefusal::Invalid),
             (json!({"end": "2026-12-22T09:01"}), ToolRefusal::Invalid),
-            (
-                json!({"start": "2026-12-08"}),
-                ToolRefusal::Argument("start"),
-            ),
+            // A day start with a timed end: the end must be a day too.
+            (json!({"start": "2026-12-08"}), ToolRefusal::Argument("end")),
             (
                 json!({"start": "2026-12-08 09:00"}),
                 ToolRefusal::Argument("start"),
@@ -1679,7 +1714,13 @@ mod tests {
     fn an_all_day_event_takes_a_date_and_nothing_timed() {
         let day = json!({"title": "Holiday", "date": "2026-12-24"});
         let parsed = parse_create(&day, &utc()).unwrap();
-        assert_eq!(parsed.when, When::AllDay("2026-12-24".parse().unwrap()));
+        assert_eq!(
+            parsed.when,
+            When::AllDay {
+                first: day_of("2026-12-24"),
+                last: day_of("2026-12-24"),
+            }
+        );
         let draft = create_draft(&parsed, Some("Europe/Berlin"));
         assert_eq!(
             (draft.start.as_str(), draft.end.as_str()),
@@ -1703,6 +1744,149 @@ mod tests {
         ] {
             assert_eq!(parse_create(&bad, &utc()), Err(refusal), "{bad}");
         }
+    }
+
+    fn day_of(text: &str) -> Date {
+        text.parse().unwrap()
+    }
+
+    fn trip(start: &str, end: &str) -> Value {
+        json!({"title": "Trip", "start": start, "end": end})
+    }
+
+    #[test]
+    fn an_all_day_event_over_several_days_runs_from_first_to_last() {
+        let parsed = parse_create(&trip("2027-06-01", "2027-06-03"), &utc()).unwrap();
+        assert_eq!(
+            parsed.when,
+            When::AllDay {
+                first: day_of("2027-06-01"),
+                last: day_of("2027-06-03"),
+            }
+        );
+        let draft = create_draft(&parsed, Some("Europe/Berlin"));
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2027-06-01", "2027-06-04"),
+            "the end is the day after the last day"
+        );
+        assert!(draft.all_day && draft.tzid.is_none());
+        assert_eq!(
+            when_text(&parsed.when),
+            "2027-06-01 to 2027-06-03 (all day)"
+        );
+    }
+
+    #[test]
+    fn one_day_is_the_same_as_before_as_a_date_or_as_equal_days() {
+        for args in [
+            json!({"title": "Holiday", "date": "2027-06-01"}),
+            trip("2027-06-01", "2027-06-01"),
+        ] {
+            let parsed = parse_create(&args, &utc()).unwrap();
+            assert_eq!(
+                parsed.when,
+                When::AllDay {
+                    first: day_of("2027-06-01"),
+                    last: day_of("2027-06-01"),
+                },
+                "{args}"
+            );
+            let draft = create_draft(&parsed, None);
+            assert_eq!(
+                (draft.start.as_str(), draft.end.as_str()),
+                ("2027-06-01", "2027-06-02"),
+                "{args}"
+            );
+            assert_eq!(when_text(&parsed.when), "2027-06-01 (all day)");
+        }
+    }
+
+    #[test]
+    fn a_several_day_event_can_cross_a_month_or_a_year() {
+        let month = create_draft(
+            &parse_create(&trip("2027-05-31", "2027-06-02"), &utc()).unwrap(),
+            None,
+        );
+        assert_eq!(
+            (month.start.as_str(), month.end.as_str()),
+            ("2027-05-31", "2027-06-03")
+        );
+        let year = create_draft(
+            &parse_create(&trip("2026-12-30", "2027-01-02"), &utc()).unwrap(),
+            None,
+        );
+        assert_eq!(
+            (year.start.as_str(), year.end.as_str()),
+            ("2026-12-30", "2027-01-03")
+        );
+    }
+
+    #[test]
+    fn a_day_mixed_with_a_time_is_refused() {
+        for (bad, refusal) in [
+            (
+                trip("2027-06-01", "2027-06-03T10:00"),
+                ToolRefusal::Argument("end"),
+            ),
+            (
+                trip("2027-06-01T09:00", "2027-06-03"),
+                ToolRefusal::Argument("end"),
+            ),
+            (
+                json!({"title": "x", "date": "2027-06-01", "end": "2027-06-03"}),
+                ToolRefusal::Invalid,
+            ),
+            (
+                json!({"title": "x", "date": "2027-06-01", "start": "2027-06-01"}),
+                ToolRefusal::Invalid,
+            ),
+        ] {
+            assert_eq!(parse_create(&bad, &utc()), Err(refusal), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_reversed_or_too_long_all_day_event_is_refused() {
+        assert_eq!(
+            parse_create(&trip("2027-06-03", "2027-06-01"), &utc()),
+            Err(ToolRefusal::Invalid),
+            "reversed"
+        );
+        // Both ends count, so 60 days (1 June to 30 July) is the most.
+        let sixty = parse_create(&trip("2027-06-01", "2027-07-30"), &utc()).unwrap();
+        assert_eq!(
+            create_draft(&sixty, None).end,
+            "2027-07-31",
+            "60 days is allowed"
+        );
+        assert_eq!(
+            parse_create(&trip("2027-06-01", "2027-07-31"), &utc()),
+            Err(ToolRefusal::Invalid),
+            "61 days"
+        );
+        assert_eq!(
+            parse_create(&trip("2027-06-01", "2027-02-30"), &utc()),
+            Err(ToolRefusal::Argument("end")),
+            "not a day"
+        );
+    }
+
+    #[test]
+    fn a_several_day_event_can_repeat_from_its_first_day() {
+        let repeated = parse_create(
+            &json!({"title": "Trip", "start": "2027-06-01", "end": "2027-06-03", "repeat": {"every": "week"}}),
+            &utc(),
+        )
+        .unwrap();
+        let draft = create_draft(&repeated, None);
+        assert_eq!(
+            (draft.start.as_str(), draft.end.as_str()),
+            ("2027-06-01", "2027-06-04")
+        );
+        assert_eq!(draft.recurrence, repeated.repeat);
+        // 1 June 2027 is a Tuesday.
+        assert_eq!(draft.recurrence.unwrap().by_day, ["TU"]);
     }
 
     #[test]
