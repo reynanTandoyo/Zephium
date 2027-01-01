@@ -153,12 +153,14 @@ impl CliModelClient {
             Err(error) => format!("failed error={error:?}"),
         };
         diagnostics::note(format_args!(
-            "cli call app={} resume={} {ended} native_attempts={} recovered={} cut_short={} output_bytes={} elapsed_ms={}",
+            "cli call app={} resume={} {ended} native_attempts={} recovered={} cut_short={} model_messages={} rejected_answers={} output_bytes={} elapsed_ms={}",
             self.app.name(),
             resume.is_some(),
             facts.native_attempts,
             facts.recovered,
             facts.cut_short,
+            facts.model_messages,
+            facts.rejected_answers,
             facts.output_bytes,
             started.elapsed().as_millis()
         ));
@@ -289,6 +291,9 @@ impl CliModelClient {
             SpawnError::TooLarge => WorkModelError::Protocol,
         })?;
         facts.output_bytes = output.stdout.len();
+        if self.app == CliApp::ClaudeCode {
+            (facts.model_messages, facts.rejected_answers) = model_turns(&output.stdout);
+        }
         let (structured, usage) = match self.app {
             CliApp::ClaudeCode => {
                 let native = native.lock().unwrap_or_else(PoisonError::into_inner);
@@ -661,7 +666,54 @@ struct CallFacts {
     recovered: bool,
     /// The app was ended after such a call.
     cut_short: bool,
+    /// Messages the model started in this run (T-1619): more than one means
+    /// the model was called again.
+    model_messages: usize,
+    /// Structured answers the app refused, so the model had to answer again.
+    rejected_answers: usize,
     output_bytes: usize,
+}
+
+/// Counts, from Claude Code's output lines, the messages the model started and
+/// the structured answers the app refused. Numbers only, for diagnostics.
+fn model_turns(stdout: &[u8]) -> (usize, usize) {
+    let mut messages = 0;
+    let mut rejected = 0;
+    let mut answers = Vec::new();
+    for line in String::from_utf8_lossy(stdout).lines() {
+        // Most lines are partial text; only these three kinds are read.
+        if !["message_start", "StructuredOutput", "tool_result"]
+            .iter()
+            .any(|hint| line.contains(hint))
+        {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let blocks = value["message"]["content"].as_array();
+        match value["type"].as_str() {
+            Some("stream_event") if value["event"]["type"] == "message_start" => messages += 1,
+            Some("assistant") => answers.extend(
+                blocks
+                    .into_iter()
+                    .flatten()
+                    .filter(|block| block["name"] == "StructuredOutput")
+                    .filter_map(|block| block["id"].as_str().map(str::to_owned)),
+            ),
+            Some("user") => {
+                rejected += blocks
+                    .into_iter()
+                    .flatten()
+                    .filter(|block| block["is_error"] == true)
+                    .filter_map(|block| block["tool_use_id"].as_str())
+                    .filter(|id| answers.iter().any(|answer| answer == id))
+                    .count();
+            }
+            _ => {}
+        }
+    }
+    (messages, rejected)
 }
 
 /// Claude Code's `result` event (`--output-format stream-json`, or `json`).
@@ -817,6 +869,25 @@ mod tests {
             .unwrap()
             .contains(&json!("command(*)")));
         assert!(AGY_AGENT_FILE.contains("tools: [finish]"));
+    }
+
+    #[test]
+    fn model_turns_counts_messages_and_only_refused_answers() {
+        let stream = concat!(
+            r#"{"type":"stream_event","event":{"type":"message_start"}}"#,
+            "\n",
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"n1","name":"mail_search","input":{}},{"type":"tool_use","id":"a1","name":"StructuredOutput","input":{}}]}}"#,
+            "\n",
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"n1","is_error":true},{"type":"tool_result","tool_use_id":"a1","is_error":true}]}}"#,
+            "\nnot json message_start\n",
+            r#"{"type":"stream_event","event":{"type":"message_start"}}"#,
+            "\n",
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a2","name":"StructuredOutput","input":{}}]}}"#,
+            "\n",
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a2","content":"ok"}]}}"#,
+        );
+        assert_eq!(model_turns(stream.as_bytes()), (2, 1));
+        assert_eq!(model_turns(b""), (0, 0));
     }
 
     #[test]
