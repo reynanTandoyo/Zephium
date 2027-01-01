@@ -31834,8 +31834,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2026-12-29, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit abe3ca0a7ade26162f3f958226587b275ccc9ab7
 
 ### T-1575 · Test of the new tab material must not depend on how busy the PC is
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1575-antigravity
+- claimed: 2027-01-02T00:23+01:00
 - priority: P3 · difficulty: 2 · type: bug · area: testing
 - milestone: T-1585
 - why: One such failure cost 47 minutes of waiting on 2026-12-29.
@@ -31862,8 +31863,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): 2027-01-01: a second Sign in again (22:16) fixed it: Google calendars synced at once and three event writes succeeded. The first one the same day (21:32) left the token without calendar write access.
 
 ### T-1577 · Small pop-up window: its buttons (close, minimize, back, Open in Zephium) are hidden behind the page on Windows
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1577-antigravity
 - priority: P1 · difficulty: 1 · type: bug · area: mini
 - milestone: T-1585
 - why: reynan, 2027-01-01: a new window that pops up has no X and no minimize, so it looks as if it cannot be closed.
@@ -31876,8 +31877,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. In MiniToolbar.component.test.ts add a test: in a parent 640px high with frame controls, the toolbar is 40px high and the Close and Minimize buttons lie fully inside the top 40px.
 - accept: In the installed app a link that opens a small window shows back, forward, reload, the page title, Keep on top, Open in Zephium, minimize and X in the top bar; X closes it, minimize minimizes it, and the bar drags the window.
 - verify: cd frame && pnpm exec vitest run --project component src/features/mini/tests/MiniToolbar.component.test.ts
+- commit: 8cfbc8ab9105dbedad5a95158acb8886834c3b70
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): reynan, 2027-01-01, asked for a way to turn the small window into a full tab: that is the existing button Open in Zephium, hidden by this fault. Live check must include it: the page moves to the main window as a tab without reloading, and the small window closes.
+- note (2027-01-02, phase-T-1577-antigravity): verify deferred
+- note (2027-01-02, phase-T-1577-antigravity): done — Set 40px height on .mini-toolbar[data-frame=controls] matching MINI_TOOLBAR_HEIGHT and added component test
 
 ### T-1578 · Small pop-up window: add a maximize button (Windows)
 - status: open
@@ -31913,8 +31918,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): Asked by reynan 2026-01-01 session (date now 2027-01-01), to fix next. Wanted: calendar_change create and update accept an all-day event over several days (for example date plus a last day), like the Holiday day blocks. Today: When::AllDay(Date) holds one date and create_draft sets end = date+1 (desktop/src/assist_tools/calendar_write.rs, parse_create and create_draft). Check calendar_invite create too. Case: a trip of three days as one all-day block.
 
 ### T-1580 · Narrow sidebar: the connected-apps sign (plug and number) stands off centre
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1580-antigravity
+- claimed: 2027-01-02T00:22+01:00
 - priority: P2 · difficulty: 1 · type: bug · area: sidebar
 - milestone: T-1585
 - why: reynan, 2027-01-01: the connection sign should be centred like the icons under it.
@@ -31932,8 +31938,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): reynan, 2027-01-01, with a picture of the wide sidebar: the sign stays where it is there (right edge, above the dock); only in the narrow sidebar it is centred. Matches the steps as written.
 
 ### T-1581 · Links from other apps open as a new tab by default, and Settings shows what really happens
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1581-claude
+- claimed: 2027-01-02T00:22+01:00
+- session: 56090802-6a51-47f5-9eac-ae34a2927655
 - priority: P1 · difficulty: 1 · type: bug · area: tabs
 - milestone: T-1585
 - why: reynan, 2027-01-01: clicking a link outside Zephium always opens a pop-up window and not a new tab.
@@ -31992,8 +32000,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): The step about the messages is done in T-1584 (calendar_open_in_maps, calendar_open_place_link); only use them here.
 
 ### T-1584 · Texts for this round, in all 13 languages: event location, missing Google permission, appointment card
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1584-antigravity
+- claimed: 2027-01-02T00:21+01:00
 - priority: P2 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1585
 - why: T-1583, the sign-in message and the appointment card (T-1596) need texts in every language; one task writes the message files, so nobody else touches them.
@@ -32031,8 +32040,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): split into T-1604, T-1605, T-1606
 
 ### T-1604 · Google sign-in: read which permissions the answer names
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1604-antigravity
+- claimed: 2027-01-02T00:21+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: oauth
 - milestone: T-1586
 - why: Without it nobody can tell that the calendar box was left unticked.
@@ -32048,8 +32058,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1605 · New sign-in error: permission missing
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1605-claude
+- claimed: 2027-01-02T00:21+01:00
+- session: 61584f2b-29ca-42f2-a9fd-24008bc7f68a
 - priority: P1 · difficulty: 1 · type: feature · area: oauth
 - milestone: T-1586
 - why: The sign-in needs a reason of its own that the screen can explain.
@@ -32101,8 +32113,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): added
 
 ### T-1588 · A stored Google sign-in without calendar permission asks for a new sign-in
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1588-antigravity
+- claimed: 2027-01-02T00:22+01:00
 - priority: P1 · difficulty: 1 · type: bug · area: calendar
 - milestone: T-1576
 - why: Settings showed the calendar as writable while nothing could be read or written, and the AI only heard that the tool is not available.
@@ -32119,8 +32132,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): added
 
 ### T-1589 · AI calendar: create an all-day event over several days
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1589-claude
+- claimed: 2027-01-02T00:22+01:00
+- session: 58217986-00eb-4162-afa0-3976e9b5f6c1
 - priority: P2 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1579
 - why: reynan, 2027-01-01: a trip over several days should be one all-day block.
@@ -32309,8 +32324,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): split into T-1607, T-1608, T-1609
 
 ### T-1607 · Mail row memory: keep the rows just read, and forget emails that left the folder
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1607-claude
+- claimed: 2027-01-02T00:21+01:00
+- session: ad5c8b7c-60f5-48af-a8c8-f6ff4a8586ab
 - priority: P1 · difficulty: 1 · type: bug · area: mail
 - milestone: T-1595
 - why: Rows of emails that are gone fill the memory and push out the rows just read.
@@ -32344,8 +32361,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1609 · Mail previews: the same emails asked again send no second event
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1609-claude
+- claimed: 2027-01-02T00:22+01:00
+- session: cc549258-c21d-4320-8efa-53cde1bd1043
 - priority: P2 · difficulty: 1 · type: bug · area: mail
 - milestone: T-1595
 - why: A safety net, so that no later mistake can start such a loop again.
@@ -32581,8 +32600,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1603 · Measure: why so little of each AI step is reused
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1603-claude
+- claimed: 2027-01-02T00:23+01:00
+- session: 6ee86d90-16ec-4624-8f13-70b0af989d89
 - priority: P3 · difficulty: 2 · type: chore · area: ai-apps
 - milestone: T-1597
 - why: Each step sends about 25,600 tokens, of which only 8,000 come from the cache; that costs time and the AI subscription's limit.
