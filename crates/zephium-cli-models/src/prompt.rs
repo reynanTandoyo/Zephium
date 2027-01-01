@@ -56,18 +56,43 @@ StructuredOutput answer, as {\"text\": \"...\", \"calls\": [{\"name\": \"inspect
 Zephium runs it and sends its result in the next turn. Wherever the rules above say \"call\" a tool, \
 that means: add it to \"calls\".";
 
+/// Appends the offered `<zephium_tools>` block to `out`.
+fn write_tools(out: &mut String, request: &WorkModelRequest, names: &[&str]) {
+    if names.is_empty() {
+        return;
+    }
+    out.push_str("<zephium_tools>\n");
+    for tool in request
+        .tools
+        .iter()
+        .filter(|tool| names.contains(&tool.name.as_str()))
+    {
+        let _ = writeln!(
+            out,
+            "<zephium_tool name=\"{}\">\n{}\nArguments (JSON Schema): {}\n</zephium_tool>",
+            quote(&tool.name),
+            quote(&tool.description),
+            quote(&tool.schema.to_string())
+        );
+    }
+    out.push_str("</zephium_tools>");
+}
+
 /// The system text for Claude Code: the request's own, then how its tools are
-/// reached (T-935) when it offers any.
-pub(crate) fn claude_system(request: &WorkModelRequest) -> String {
-    let system = system(request);
-    if request.tools.is_empty() {
-        return system;
+/// reached (T-935) and the `<zephium_tools>` block (T-1618) when it offers any.
+pub(crate) fn claude_system(request: &WorkModelRequest) -> Result<String, WorkModelError> {
+    let names = offered(request)?;
+    let mut out = system(request);
+    if names.is_empty() {
+        return Ok(out);
     }
-    if system.is_empty() {
-        NATIVE_TOOL_NOTE.to_owned()
-    } else {
-        format!("{system}\n\n{NATIVE_TOOL_NOTE}")
+    if !out.is_empty() {
+        out.push_str("\n\n");
     }
+    out.push_str(NATIVE_TOOL_NOTE);
+    out.push_str("\n\n");
+    write_tools(&mut out, request, &names);
+    Ok(out)
 }
 
 pub(crate) fn offered(request: &WorkModelRequest) -> Result<Vec<&str>, WorkModelError> {
@@ -178,22 +203,9 @@ pub(crate) fn render(
          own: the app you run in does not have them and answers \"No such tool\". Never \
          say a listed tool is unavailable.\n\n",
     );
-    if !names.is_empty() {
-        out.push_str("<zephium_tools>\n");
-        for tool in request
-            .tools
-            .iter()
-            .filter(|tool| names.contains(&tool.name.as_str()))
-        {
-            let _ = writeln!(
-                out,
-                "<zephium_tool name=\"{}\">\n{}\nArguments (JSON Schema): {}\n</zephium_tool>",
-                quote(&tool.name),
-                quote(&tool.description),
-                quote(&tool.schema.to_string())
-            );
-        }
-        out.push_str("</zephium_tools>\n\n");
+    if include_system && !names.is_empty() {
+        write_tools(&mut out, request, &names);
+        out.push_str("\n\n");
     }
     out.push_str("<zephium_conversation>\n");
     for message in &request.messages {
@@ -418,21 +430,55 @@ pub(crate) mod tests {
     #[test]
     fn claude_system_says_tools_go_in_calls_only_when_tools_are_offered() {
         let with = request(&["inspect_style"], WorkModelToolChoice::Auto);
-        let text = claude_system(&with);
+        let text = claude_system(&with).unwrap();
         assert!(text.starts_with("Be brief.\n\n"));
         assert!(text.contains("StructuredOutput") && text.contains("No such tool"));
         assert!(text.contains("\"calls\" array"));
+        assert!(text.contains("<zephium_tools>"));
+        assert!(text.contains("<zephium_tool name=\"inspect_style\">"));
         let mut none = with.clone();
         none.tools.clear();
-        assert_eq!(claude_system(&none), "Be brief.");
+        assert_eq!(claude_system(&none).unwrap(), "Be brief.");
         none.system.clear();
-        assert_eq!(claude_system(&none), "");
+        assert_eq!(claude_system(&none).unwrap(), "");
         let mut bare = with.clone();
         bare.system.clear();
-        assert_eq!(claude_system(&bare), NATIVE_TOOL_NOTE);
-        // The prompt itself says the same, next to the tool list.
+        let bare_text = claude_system(&bare).unwrap();
+        assert!(bare_text.starts_with(NATIVE_TOOL_NOTE));
+        assert!(bare_text.contains("<zephium_tool name=\"inspect_style\">"));
+        // The prompt itself says the same, without repeating the tool list.
         let prompt = render(&with, false).unwrap();
         assert!(prompt.contains("Never call one as a tool call of your own"));
+        assert!(!prompt.contains("<zephium_tools>"));
+        assert!(!prompt.contains("<zephium_tool "));
+    }
+
+    #[test]
+    fn claude_puts_tools_in_system_and_reuses_it_across_turns() {
+        let first = request(&["search", "open"], WorkModelToolChoice::Auto);
+        let mut second = first.clone();
+        second.messages.push(WorkModelMessage::Assistant(vec![
+            WorkModelPart::Text("Checking.".into()),
+        ]));
+        second.messages.push(WorkModelMessage::User(vec![
+            WorkModelPart::Text("Follow-up.".into()),
+        ]));
+
+        let sys_first = claude_system(&first).unwrap();
+        let sys_second = claude_system(&second).unwrap();
+        assert_eq!(sys_first, sys_second);
+        assert!(sys_first.contains("<zephium_tools>"));
+        assert!(sys_first.contains("<zephium_tool name=\"search\">"));
+        assert!(sys_first.contains("<zephium_tool name=\"open\">"));
+
+        let claude_prompt = render(&first, false).unwrap();
+        assert!(!claude_prompt.contains("<zephium_tools>"));
+        assert!(!claude_prompt.contains("<zephium_tool "));
+
+        let agy_prompt = render(&first, true).unwrap();
+        assert!(agy_prompt.contains("<zephium_tools>"));
+        assert!(agy_prompt.contains("<zephium_tool name=\"search\">"));
+        assert!(agy_prompt.contains("<zephium_tool name=\"open\">"));
     }
 
     #[test]

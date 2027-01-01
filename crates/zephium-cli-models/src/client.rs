@@ -186,7 +186,7 @@ impl CliModelClient {
         let (args, stdin, extra_env): (Vec<OsString>, Vec<u8>, &[(&str, &str)]) = match self.app {
             CliApp::ClaudeCode => {
                 let system = folder.path().join("system.md");
-                std::fs::write(&system, prompt::claude_system(&request))
+                std::fs::write(&system, prompt::claude_system(&request)?)
                     .map_err(|_| WorkModelError::Network)?;
                 (
                     claude_args_with_session(&request, &system, &schema, resume),
