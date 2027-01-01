@@ -32008,11 +32008,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: pnpm --dir frame run i18n
 - note (2027-01-01, reynan-claude): added
 
-### T-1585 · Milestone: small window, outside links, website printing, Google calendar sign-in and the clickable event location
+### T-1585 · Milestone: faster AI email tools, small window, outside links, website printing, Google calendar sign-in and the clickable event location
 - status: open
 - owner: —
 - priority: P1 · type: milestone · area: modes
-- goal: Everything reynan reported on 1 and 2 January 2027 works in the installed app: the small window has its buttons, links from other apps open as tabs, websites can print, a Google sign-in without calendar permission is noticed, the AI can write events over several days and reads the open email at once, an event's location opens in Google Maps, Mail no longer reloads in a loop, and an email with an appointment offers to add it.
+- goal: Everything reynan reported on 1 and 2 January 2027 works in the installed app: the small window has its buttons, links from other apps open as tabs, websites can print, a Google sign-in without calendar permission is noticed, the AI can write events over several days, an event's location opens in Google Maps, Mail no longer reloads in a loop, an email with an appointment offers to add it, and the AI does common email jobs in a few steps, beginning with the open email.
 - why: reynan, 2027-01-01: plan all open items as one single milestone, do not start yet.
 - summary: All open requests and faults of 1 January 2027 in one round.
 - note (2027-01-01, reynan-claude): added
@@ -32155,12 +32155,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: node --check scripts/fork/live/checklists/january.mjs
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-02, reynan-claude): Also check: with an email open, one question of Ask Zephium uses mail_open_now and no mail_search (log); Mail open for two minutes shows no repeated previews lines; no mail text in the output (LES-029: use an email that is already read).
+- note (2027-01-02, reynan-claude): AI email tools (T-1597): a test folder with 60 test emails from reynan's own address; read the open one, find one by sender and date, move all of one sender with one step, Undo, remove the folder. Count the steps in the log and compare: before, 4 to 5 steps a job and 85 jobs measured.
 
 ### T-1593 · The AI reads the email that is open in Mail in one step
 - status: open
 - owner: —
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
-- milestone: T-1585
+- milestone: T-1597
 - why: reynan, 2027-01-02: the AI should just take the open email; searching for it is slow and inefficient.
 - summary: A new look-up gives the open email at once, for Ask Zephium and for outside AI apps with the Mail right.
 - final: Tool, rights, hint line and the coverage lists must change together or their tests fail
@@ -32183,7 +32184,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: mail
-- milestone: T-1585
+- milestone: T-1597
 - why: The look-up of T-1593 needs to know it.
 - summary: Opening, changing and closing an email is passed on, ids only.
 - depends: T-1593
@@ -32238,6 +32239,140 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: PUBLISH, no METHOD, several events, broken file, event already in the calendar.
 - accept: An email with an appointment file shows the appointment and adds it with one click.
 - verify: cargo test -p zephium-calendar --locked invite
+- note (2027-01-02, reynan-claude): added
+
+### T-1597 · AI email tools: fewer steps, less waiting
+- status: open
+- owner: —
+- priority: P1 · type: milestone · area: ai-apps
+- milestone: T-1585
+- goal: Common email jobs take a few steps: the open email is read at once, a search finds what is meant the first time, and many emails are moved or deleted in one go.
+- why: reynan, 2027-01-02: improve and optimize the email AI tools in general.
+- summary: Measured in the log of 26 December to 2 January: the tools answer in well under a second, but every step of the AI takes about 3 seconds, and a job takes 4 to 5 steps, in the worst case 18 minutes.
+- note (2027-01-02, reynan-claude): added
+
+### T-1598 · AI email search: understands more, refuses less, shows up to 100 emails
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1597
+- why: 14 of 91 searches in Ask Zephium were refused because of an argument and had to be asked again, and 20 emails at a time is too few for tidying up.
+- summary: One search is enough in most cases.
+- final: Two search tools with one row format and many limits; the cases belong together
+- depends: T-1593
+- files: desktop/src/assist_tools/mail_read.rs, desktop/src/assist_tools/mail_more.rs, desktop/src/assist_tools/contract_tests.rs, docs/fork-ai-tools.md
+- read: crates/zephium-mail/src/search_query.rs, desktop/src/mail.rs
+- problem: parse_search refuses a limit over 20 and an account without words; the description does not name the search words from:, to:, subject:, body:, has:attachment, before:, after:, which search_query.rs already understands. Every row repeats account and folder.
+- steps:
+  1. limit up to 100; a higher number counts as 100 instead of being refused. An account alone lists its Inbox. An unknown argument is still refused, but the answer names the allowed ones.
+  2. Rows grouped: one line with account and folder, below it one line per email with uid, sender, subject, date, unread or read. The end lines and the 24 KiB limit stay.
+  3. The same for mail_search_server (mail_more.rs).
+  4. Descriptions name the search words in one short sentence, with one example.
+  5. Tests: every refused case seen in the log, limits, groups over several accounts and folders, text within the limit, search words reach the index.
+- accept: 100 emails of one folder come in one answer, and none of the refused calls from the log is refused any more unless it is really wrong.
+- verify: cargo test -p zephium-desktop --lib --locked mail_
+- note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): Outside apps get at most 16 KiB for one answer (crates/zephium-mcp/src/lib.rs), Ask Zephium 24 KiB: a long list must end with its closing line in both.
+
+### T-1599 · AI email tools: name many emails in short form
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1597
+- why: The AI has to write account, folder and number for every single email: on average 1,500 tokens and 9 seconds for one call that moves emails to Trash.
+- summary: One entry for a folder with a list of numbers.
+- final: One shared reader replaces four loops in four files at once
+- depends: T-1598
+- files: desktop/src/assist_tools/mail_read.rs, desktop/src/assist_tools/mail_org.rs, desktop/src/assist_tools/mail_later.rs, desktop/src/assist_tools/mail_more.rs, desktop/src/assist_tools/contract_tests.rs, docs/fork-ai-tools.md
+- steps:
+  1. One shared function in mail_read.rs reads refs: entries of the old form {account, folder, uid} and of the new form {account, folder, uids: [..]}, mixed too, doubles removed, the limits count emails and not entries.
+  2. Used by mail_org.rs, mail_later.rs, mail_more.rs and mail_conversation instead of their own loops.
+  3. Tool descriptions show only the new form; the old one goes on working for outside apps.
+  4. Tests: both forms, mixed, doubles, empty list, 500 and 501 emails, wrong numbers.
+- accept: Moving 20 emails of one folder needs one entry with 20 numbers; every old call still works.
+- verify: cargo test -p zephium-desktop --lib --locked mail_
+- note (2027-01-02, reynan-claude): added
+
+### T-1600 · AI email tools: no more listing accounts and folders first
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1597
+- why: 40 of 85 jobs began with the steps accounts and folders, 5 to 6 seconds before anything happened.
+- summary: Inbox, Trash and account names are understood directly.
+- final: Names must mean the same in every tool and on the approval card
+- depends: T-1599
+- files: desktop/src/assist_tools/common.rs, desktop/src/assist_tools/mail_read.rs, desktop/src/assist_tools/mail_org.rs, desktop/src/mcp_server/tools/mail.rs, desktop/src/mail.rs, crates/zephium-page-assist/src/prompt.rs, docs/fork-ai-tools.md
+- problem: The instructions in zephium-page-assist/src/prompt.rs tell the AI to list accounts and folders before it moves mail, because the tools only take exact ids and paths.
+- steps:
+  1. Wherever a mail tool takes an account, the id, the email address or the shown name is accepted; two accounts that fit are refused with both names.
+  2. Wherever it takes a folder, the exact path or one of inbox, sent, drafts, trash, archive, junk is accepted; an exact path wins. A folder name without its path counts when only one folder fits.
+  3. mail_accounts also gives each account's folders, so one call replaces two; mail_folders stays.
+  4. prompt.rs: list accounts and folders only when the name is not known or a call says that several fit.
+  5. The approval card shows the real account and folder, never what the AI wrote.
+  6. Tests: each way to name, several that fit, nothing that fits, a folder that is really called trash.
+- accept: 'Move the newest mail from X to Trash' works without accounts and folders being listed first; the card names account and folder in full.
+- verify: cargo test -p zephium-desktop --lib --locked mail_
+- note (2027-01-02, reynan-claude): added
+
+### T-1601 · AI reads up to five emails in one step, and a search can show how each begins
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1597
+- why: To find the right email the AI reads the hits one after the other.
+- summary: Fewer steps to find the right email.
+- final: Sharing the room and the rule for having read Mail must be decided together
+- depends: T-1599
+- files: desktop/src/assist_tools/mail_read.rs, desktop/src/mail.rs, desktop/src/assist_tools/contract_tests.rs, docs/fork-ai-tools.md
+- read: crates/zephium-mail/src/ask_text.rs, crates/zephium-work-composition/src/page_assist/permission.rs
+- steps:
+  1. mail_read also takes refs with up to five emails; the 24 KiB are shared fairly, each email begins with its own line and a cut is marked. One email as today.
+  2. mail_search gets preview true: under each row up to 150 characters of the beginning, only from what Zephium already has in memory (known_snippets), no server call, nothing new on disk. Without the switch no mail text is given, as today.
+  3. A search with preview counts as having read Mail, because text of senders is in it.
+  4. Tests: one, five and six emails, one that is gone among them, long emails, preview with and without known beginnings, the chat counts as having read Mail.
+- accept: Two appointment confirmations are read with one call.
+- verify: cargo test -p zephium-desktop --lib --locked mail_read
+- note (2027-01-02, reynan-claude): added
+
+### T-1602 · AI: move, delete or mark all emails that match a search in one step
+- status: open
+- owner: —
+- priority: P1 · difficulty: 3 · type: feature · area: ai-apps
+- milestone: T-1597
+- why: On 2027-01-01 a clean-up took 18 minutes: search 20, move 20, search 20, and so on.
+- summary: 'Delete everything from this sender' is one step with one question.
+- final: Changes many emails at once: list, question, limits and undo must be thought through together
+- depends: T-1598, T-1599, T-1600
+- files: desktop/src/assist_tools/mail_org.rs, desktop/src/assist_tools/mail_read.rs, desktop/src/mail.rs, desktop/src/mcp_server/handler.rs, desktop/src/assist_tools/contract_tests.rs, docs/fork-ai-tools.md, docs/fork-ask-zephium.md
+- read: crates/zephium-work-composition/src/page_assist/app_run.rs, crates/zephium-work-composition/src/page_assist/permission.rs, desktop/src/mcp_server/undo.rs
+- steps:
+  1. mark_read, flag, move, archive, trash, junk in mail_org.rs take match instead of refs: query, account, folder, unread_only, the same words as the search. Deleting for good and everything that sends never take match.
+  2. Zephium finds the emails itself, at most 500, and keeps exactly this list from the card to the run: an email that arrives meanwhile is not touched, one that has gone is left out.
+  3. It always asks, in every permission mode, also for outside apps. The card shows the number, account and folder, the senders with their numbers (at most ten, then how many more) and the newest and oldest date.
+  4. An empty search, or one that only names an account, is refused. More than 500: the card says so, the answer says how many are left.
+  5. Undo brings all of them back, as it does for refs today.
+  6. Log line with the number only. Tests: list fixed between card and run, limit, refused forms, undo, permission modes, outside app without the right.
+  7. The description says: for many emails use match, not a list.
+- accept: 200 test emails of one sender go to Trash with one step and one question, and Undo brings all 200 back.
+- verify: cargo test -p zephium-desktop --lib --locked mail_org
+- note (2027-01-02, reynan-claude): added
+
+### T-1603 · Measure: why so little of each AI step is reused
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: chore · area: ai-apps
+- milestone: T-1597
+- why: Each step sends about 25,600 tokens, of which only 8,000 come from the cache; that costs time and the AI subscription's limit.
+- summary: A measurement with a written answer; a fix only when it is small and certain.
+- final: The cause has to be found first
+- files: crates/zephium-cli-models/src/client.rs, crates/zephium-work-composition/src/page_assist/agent.rs
+- read: crates/zephium-page-assist/src/prompt.rs
+- steps:
+  1. Compare the requests of one chat step by step: instructions, list of tools, history. Find what changes at the beginning (order of tools, more_tools, the line with the time, the way Claude Code is started) and whether the numbers of Claude Code count two calls as one.
+  2. Write the numbers and the cause into the dossier. A small, certain fix may be made in the same task; anything else becomes a new task.
+- accept: It is written down which part is not reused and why.
+- verify: cargo test -p zephium-cli-models --locked
 - note (2027-01-02, reynan-claude): added
 
 ## Done
