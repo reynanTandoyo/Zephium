@@ -32118,8 +32118,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1587 · Say plainly that Google's permission box was not ticked
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1587-antigravity
+- claimed: 2027-01-02T00:58+01:00
 - priority: P1 · difficulty: 1 · type: bug · area: accounts
 - milestone: T-1576
 - why: The person must know what to do: sign in again and tick all boxes.
@@ -32415,15 +32416,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1596 · An email with a plain appointment file says the invitation could not be read
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1596-claude
+- claimed: 2027-01-02T00:57+01:00
+- session: 3c79e4c6-4adf-4745-92dd-a79e062db600
 - priority: P2 · difficulty: 3 · type: bug · area: mail
 - milestone: T-1585
 - why: Seen in reynan's picture of 2027-01-02: the confirmation of an appointment shows 'This calendar invitation could not be read'.
 - summary: Such an email should offer to add the appointment to the calendar.
 - final: Parser, answer type and card belong together
 - depends: T-1584
-- files: crates/zephium-calendar/src/invite.rs, desktop/src/calendar.rs, frame/src/domain/mail-invitation/store.svelte.ts, frame/src/features/mail/components/InvitationCard.svelte, frame/src/features/mail/tests/Invitation.component.test.ts, frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts, frame/src/shared/ipc/bindings.ts
+- files: crates/zephium-calendar/src/invite.rs,crates/zephium-calendar/src/service/invite.rs,desktop/src/calendar.rs,desktop/src/mcp_server/tools/invitation.rs,frame/src/domain/mail-invitation/store.svelte.ts,frame/src/features/mail/components/InvitationCard.svelte,frame/src/features/mail/tests/Invitation.component.test.ts,frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts
 - read: crates/zephium-calendar/src/service/import.rs, desktop/src/assist_tools/calendar_files.rs
 - problem: invite.rs parse() takes only files with METHOD REQUEST, CANCEL, REPLY or COUNTER; a confirmation usually has PUBLISH or none and ends as Unsupported. The file of this email was not looked at, so this is the likely cause, not a proven one. The log line says ok=true because it only covers fetching the file.
 - steps:
