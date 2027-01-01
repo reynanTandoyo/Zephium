@@ -166,56 +166,51 @@ Write-Output $found
   }
 }
 
-/** Closes any native Print dialog or Chromium Print Preview without ever printing. */
-async function dismissPrintWindows(page, pid) {
-  if (page && !page.isClosed()) {
-    await page.keyboard.press("Escape").catch(() => {});
-  }
+/**
+ * Presses Cancel in the print window, which lies inside Zephium's own window (T-1591).
+ * Only windows of this Zephium are looked at, and nothing is ever printed.
+ */
+function cancelPrint(pid) {
   const script = `
-Add-Type @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public class PrintClose {
-  public delegate bool EnumProc(IntPtr h, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
-  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
-}
-"@
-$target = [uint32]${Number(pid) || 0}
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$A = [System.Windows.Automation.AutomationElement]
+$T = [System.Windows.Automation.TreeScope]
+$mine = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${Number(pid) || 0})
+$button = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
 $closed = 0
-[PrintClose]::EnumWindows({
-  param($h, $l)
-  if (-not [PrintClose]::IsWindowVisible($h)) { return $true }
-  $p = [uint32]0
-  [void][PrintClose]::GetWindowThreadProcessId($h, [ref]$p)
-  $cls = New-Object System.Text.StringBuilder 128
-  $txt = New-Object System.Text.StringBuilder 256
-  [void][PrintClose]::GetClassName($h, $cls, $cls.Capacity)
-  [void][PrintClose]::GetWindowText($h, $txt, $txt.Capacity)
-  $c = $cls.ToString()
-  $t = $txt.ToString()
-  if (($c -eq "#32770" -or $t -match "(?i)print|drucken") -and ($p -eq $target -or $c -eq "#32770")) {
-    [void][PrintClose]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
-    $script:closed += 1
+foreach ($window in $A::RootElement.FindAll($T::Children, $mine)) {
+  $names = @{}
+  foreach ($b in $window.FindAll($T::Descendants, $button)) { $names[$b.Current.Name] = $b }
+  $print = $names["Print"], $names["Drucken"] | Where-Object { $_ } | Select-Object -First 1
+  $cancel = $names["Cancel"], $names["Abbrechen"] | Where-Object { $_ } | Select-Object -First 1
+  if ($print -and $cancel) {
+    $cancel.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $closed += 1
   }
-  return $true
-}, [IntPtr]::Zero) | Out-Null
-Write-Output $closed
-`;
+}
+Write-Output $closed`;
   try {
-    execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      timeout: 20_000,
     });
+    return Number(out.trim()) || 0;
   } catch {
-    // best-effort native close
+    return 0;
   }
-  await nap(400);
+}
+
+/** Waits for the print window and cancels it; the number says how many were closed. */
+async function dismissPrintWindows(pid, limitMs = 8_000) {
+  for (const end = Date.now() + limitMs; Date.now() < end; await nap(400)) {
+    const closed = cancelPrint(pid);
+    if (closed) {
+      await nap(600);
+      return closed;
+    }
+  }
+  return 0;
 }
 
 /** Ensures the active Space id for Ask Zephium commands is known. */
@@ -507,8 +502,8 @@ export const checks = [
     },
   },
   {
-    name: "3 printing: print.html cases open print window, self-print refused, nothing printed",
-    timeoutMs: 60_000,
+    name: "3 printing: a click prints the page or the frame, a new tab prints itself once, no click means no print",
+    timeoutMs: 120_000,
     async run({ ui, app, note }) {
       const owned = new Set();
       const html = readFileSync(PRINT_HTML, "utf8");
@@ -531,7 +526,7 @@ export const checks = [
           const c = counts(await printPage.title());
           return c && c.opened >= 1 ? c : null;
         }, "#page did not open print window");
-        await dismissPrintWindows(printPage, app.pid);
+        must(await dismissPrintWindows(app.pid), "the print window could not be cancelled");
 
         // 2) Hidden frame print button prints only the frame.
         await printPage.locator("#frame").click();
@@ -539,7 +534,7 @@ export const checks = [
           const c = counts(await printPage.title());
           return c && c.frame >= 1 ? c : null;
         }, "#frame did not trigger frame print");
-        await dismissPrintWindows(printPage, app.pid);
+        must(await dismissPrintWindows(app.pid), "the print window could not be cancelled");
 
         // 3) execCommand("print") opens the print window.
         await printPage.locator("#exec").click();
@@ -547,7 +542,7 @@ export const checks = [
           const c = counts(await printPage.title());
           return c && c.opened >= afterPage.opened + 1 ? c : null;
         }, "#exec did not open print window");
-        await dismissPrintWindows(printPage, app.pid);
+        must(await dismissPrintWindows(app.pid), "the print window could not be cancelled");
 
         // 4) Plain button prints nothing.
         await printPage.locator("#plain").click();
@@ -561,29 +556,38 @@ export const checks = [
         await closeOwned(ui, owned);
         await nap(400);
 
-        // 5) Page that prints itself on load (?self=1) is refused without a click.
+        // 5) A page that prints itself on loading may do so once in a tab just opened.
         await openTab(ui, `${server.url}/?self=1`, owned);
         const selfPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 10_000 }).raw();
         await nap(2_000);
         const selfCounts = counts(await selfPage.title());
-        await dismissPrintWindows(selfPage, app.pid);
-        must(selfCounts && selfCounts.opened === 0, `self-print on load was not refused (opened=${selfCounts?.opened})`);
+        await dismissPrintWindows(app.pid);
+        must(selfCounts?.opened === 1, `self-print opened ${selfCounts?.opened} print windows, not 1`);
+
+        // 6) The same page loaded again in that tab, without a click: refused.
+        await selfPage.goto(`${server.url}/?self=1&again=1`);
+        await nap(2_000);
+        const againCounts = counts(await selfPage.title());
+        if (againCounts?.opened) await dismissPrintWindows(app.pid);
+        must(againCounts?.opened === 0, "a page printed without a click");
         await closeOwned(ui, owned);
         await nap(400);
 
-        // 6) Page that loops print without a click (?loop=1) is refused.
+        // 7) A page that asks again and again gets that one print window and no second one.
         await openTab(ui, `${server.url}/?loop=1`, owned);
         const loopPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 10_000 }).raw();
         await nap(2_500);
+        await dismissPrintWindows(app.pid);
+        await nap(5_000);
         const loopCounts = counts(await loopPage.title());
-        await dismissPrintWindows(loopPage, app.pid);
-        must(loopCounts && loopCounts.opened === 0, `loop print without click was not refused (opened=${loopCounts?.opened})`);
+        must(loopCounts?.opened <= 1, `the page that asks for ever opened ${loopCounts?.opened} print windows`);
+        must(loopCounts.asked >= 2, "the page that asks for ever did not ask again");
 
         note(
-          `page=${afterPage.opened}, frame=${afterFrame.frame}, exec=${afterExec.opened}, self=${selfCounts.opened}, loop=${loopCounts.opened}`,
+          `page=${afterPage.opened}, frame=${afterFrame.frame}, exec=${afterExec.opened}, self=${selfCounts.opened}, again=${againCounts.opened}, loop=${loopCounts.opened}`,
         );
       } finally {
-        await dismissPrintWindows(printPage, app.pid);
+        cancelPrint(app.pid);
         await closeOwned(ui, owned);
         await server.close();
       }
@@ -763,44 +767,7 @@ export const checks = [
     },
   },
   {
-    name: "7 mail open now: Ask Zephium on an open read email uses mail_open_now and no mail_search",
-    timeoutMs: 120_000,
-    async run({ ui, log, note }) {
-      try {
-        const space = await resolveSpace(ui);
-        await inv(ui, "run_command", { id: "browser.mail" });
-        await nap(1_500);
-
-        // LES-029: click an email that is already read (never an unread row).
-        const readRow = (await ui.raw())
-          .locator("button.row[data-thread]:not(.unread)")
-          .first();
-        await readRow.waitFor({ state: "visible", timeout: 15_000 });
-        await readRow.click();
-        await nap(1_000);
-
-        const chat = await newAssistChat(ui, space);
-        const since = log.mark();
-        const reply = await askAssist(
-          ui,
-          space,
-          chat,
-          "Look at this email that I have open right now and say only whether it has attachments: yes or no.",
-        );
-        const { now } = await followAssist(ui, space, chat, reply, { limitMs: 90_000 });
-        const openNow = toolCalls(log, since, "mail_open_now");
-        const searches = toolCalls(log, since, "mail_search");
-        note(`state=${now.state}, mail_open_now=${openNow}, mail_search=${searches}`);
-        must(now.state === "done", `Ask Zephium ended in ${now.state}`);
-        must(openNow >= 1, "Ask Zephium did not call mail_open_now");
-        must(searches === 0, `Ask Zephium called mail_search ${searches} time(s)`);
-      } finally {
-        await inv(ui, "run_command", { id: "browser.return" }).catch(() => {});
-      }
-    },
-  },
-  {
-    name: "8 mail AI tools (T-1597): 60 test emails, open read, find, bulk move, Undo, remove folder",
+    name: "7 mail AI tools (T-1597): 60 test emails, open read, find, bulk move, Undo, remove folder",
     timeoutMs: 420_000,
     async run({ ui, log, note }) {
       const Q = "ZEPH-JAN";
@@ -884,8 +851,9 @@ export const checks = [
           await folderBtn.click();
           await nap(1_000);
         }
+        // Only an own test email: the AI must not read one of the person's.
         const readRow = (await ui.raw())
-          .locator("button.row[data-thread]:not(.unread)")
+          .locator("button.row[data-thread]:not(.unread)", { hasText: Q })
           .first();
         await readRow.waitFor({ state: "visible", timeout: 12_000 });
         await readRow.click();
@@ -902,6 +870,8 @@ export const checks = [
         const j1 = await followAssist(ui, space, chat1, r1);
         const steps1 = toolCalls(log, mark1);
         must(j1.now.state === "done", `job 1 ended in ${j1.now.state}`);
+        must(toolCalls(log, mark1, "mail_open_now") === 1, "the open email was not read with mail_open_now");
+        must(toolCalls(log, mark1, "mail_search") === 0, "the AI searched for the email that is open");
 
         // Job 2: find one email by sender and date.
         const chat2 = await newAssistChat(ui, space);
