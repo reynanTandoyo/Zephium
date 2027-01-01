@@ -32100,8 +32100,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1605-claude): done — Added OAuthError and OAuthErrorV1 MissingPermission (missing_permission, text permission missing); mail maps it to AuthFailed and calendar to Unauthorized, beside Denied; bindings.ts regenerated with export_typescript_bindings; cargo fmt check clean; one assert line in each mapping test (calendar test module added since provider/mod.rs had none).
 
 ### T-1606 · Google sign-in: refuse it when a requested permission was not given
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1606-claude
+- claimed: 2027-01-02T00:58+01:00
+- session: 5f6428cf-9796-4035-8336-afef097f2a26
 - priority: P1 · difficulty: 1 · type: bug · area: oauth
 - milestone: T-1586
 - why: On 2027-01-01 a sign-in counted as successful, but every calendar write then failed with 403.
