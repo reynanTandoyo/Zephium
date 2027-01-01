@@ -41,6 +41,7 @@ pub(crate) enum OAuthErrorV1 {
     Timeout,
     Offline,
     Denied,
+    MissingPermission,
     StateMismatch,
     Protocol,
     Rejected,
@@ -60,6 +61,7 @@ impl OAuthErrorV1 {
             Self::Timeout => "timeout",
             Self::Offline => "offline",
             Self::Denied => "denied",
+            Self::MissingPermission => "missing_permission",
             Self::StateMismatch => "state_mismatch",
             Self::Protocol => "protocol",
             Self::Rejected => "rejected",
@@ -81,6 +83,7 @@ impl From<OAuthError> for OAuthErrorV1 {
             OAuthError::Timeout => Self::Timeout,
             OAuthError::Offline => Self::Offline,
             OAuthError::Denied => Self::Denied,
+            OAuthError::MissingPermission => Self::MissingPermission,
             OAuthError::StateMismatch => Self::StateMismatch,
             OAuthError::Protocol => Self::Protocol,
             OAuthError::Rejected => Self::Rejected,
@@ -1089,6 +1092,10 @@ mod tests {
         assert_eq!(
             OAuthErrorV1::from(OAuthError::SignInRequired),
             OAuthErrorV1::SignInRequired
+        );
+        assert_eq!(
+            OAuthErrorV1::from(OAuthError::MissingPermission),
+            OAuthErrorV1::MissingPermission
         );
         assert_eq!(
             OAuthErrorV1::from(OAuthError::StateMismatch),

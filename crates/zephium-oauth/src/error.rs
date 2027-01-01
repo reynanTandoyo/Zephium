@@ -21,6 +21,9 @@ pub enum OAuthError {
     /// The person declined, or the provider refused the consent.
     #[error("denied")]
     Denied,
+    /// The person did not give a permission that was asked for.
+    #[error("permission missing")]
+    MissingPermission,
     /// The redirect carried the wrong `state`: the response was not for this sign-in.
     #[error("state mismatch")]
     StateMismatch,

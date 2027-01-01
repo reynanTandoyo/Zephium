@@ -101,9 +101,10 @@ pub struct RemoteCalendar {
 /// Maps a token failure to the closed calendar error set.
 pub fn map_oauth(error: OAuthError) -> CalendarError {
     match error {
-        OAuthError::SignInRequired | OAuthError::Rejected | OAuthError::Denied => {
-            CalendarError::Unauthorized
-        }
+        OAuthError::SignInRequired
+        | OAuthError::Rejected
+        | OAuthError::Denied
+        | OAuthError::MissingPermission => CalendarError::Unauthorized,
         OAuthError::Offline | OAuthError::Busy => CalendarError::Network,
         OAuthError::Timeout => CalendarError::Timeout,
         OAuthError::Credentials | OAuthError::Unsupported => CalendarError::Credentials,
@@ -212,4 +213,14 @@ pub(crate) fn hex_color(text: &str) -> Option<String> {
     let digits = text.strip_prefix('#')?;
     (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
         .then(|| format!("#{}", digits.to_ascii_uppercase()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_permission_is_unauthorized() {
+        assert_eq!(map_oauth(OAuthError::MissingPermission), CalendarError::Unauthorized);
+    }
 }
