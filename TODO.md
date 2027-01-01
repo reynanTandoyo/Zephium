@@ -31962,8 +31962,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): added
 
 ### T-1582 · Print buttons on websites do nothing (Booking.com: the confirmation cannot be saved as PDF)
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1582-claude
+- claimed: 2027-01-02T00:36+01:00
+- session: 5444a184-07ed-4c82-ba0c-54ae2f605566
 - priority: P1 · difficulty: 3 · type: bug · area: zephium-engine
 - milestone: T-1585
 - why: reynan, 2027-01-01: on Booking.com, Print PDF > English version does nothing, so the confirmation cannot be saved.
@@ -32201,8 +32203,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): done — Measured in a WebView2 window of its own: the original print function opens the print window for the page, for a hidden frame (only the frame is printed) and for execCommand. ExecuteScript counts as a click, so the rule needs own listeners for trusted input. history.length is stale at document start. One way named in T-1582.
 
 ### T-1592 · Live checklist for this round: small window, outside links, printing, event location
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1592-antigravity
+- claimed: 2027-01-02T00:37+01:00
 - priority: P2 · difficulty: 2 · type: chore · area: testing
 - milestone: T-1585
 - why: LES-019: one written checklist, one pass.
