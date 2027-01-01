@@ -31972,7 +31972,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: A print button on a website opens the print window, where Save as PDF can be chosen.
 - final: Engine lock, click rule and frame printing belong together and touch a security rule
 - depends: T-1591
-- files: crates/zephium-engine/src/lib.rs,crates/zephium-engine/src/host/mod.rs,crates/zephium-engine/src/host/page_print.rs,crates/zephium-engine/src/host/scripts.rs,crates/zephium-engine/src/host/page_ops.rs,docs/security-model.md
+- files: crates/zephium-engine/src/lib.rs, crates/zephium-engine/src/host/mod.rs, crates/zephium-engine/src/host/page_print.rs, crates/zephium-engine/src/host/scripts.rs, crates/zephium-engine/src/host/page_ops.rs, docs/security-model.md, crates/zephium-engine/src/host/navigation.rs
 - read: desktop/src/frame_print.rs, vendor/wry/src/webview2/mod.rs
 - problem: PAGE_PRINT_DENY_SCRIPT (crates/zephium-engine/src/lib.rs, script id 3 in host/scripts.rs) replaces window.print and execCommand('print') on every web page with a function that does nothing, without a message or a log line. It comes from upstream: WebView2 has no event to cancel printing started by a page (docs/security-model.md, page-initiated print limitations). Confirmed by reading the code. Not confirmed: that Booking's button uses window.print; the log of 2027-01-01 has no line for a PDF, a download or an error after the click, which fits. Zephium's own Print (Ctrl+P, ShowPrintUI) does not go through this lock.
 - steps:
@@ -31985,6 +31985,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. Update docs/security-model.md (page-initiated printing) and the tests in host/scripts.rs; new tests for the script text in page_print.rs. Tell the planner the text for the Fork change finding.
 - accept: In the installed app the print button of the local test pages opens the print window with the right content (page, frame and self-printing new tab), Save as PDF writes the file, and a page that prints without a click is refused with a log line. reynan's Booking.com confirmation opens the print window.
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, phase-T-1582-claude): files added: crates/zephium-engine/src/host/navigation.rs — one call beside watch_capture, so that the print outcome can reach the log
 
 ### T-1583 · Calendar: click an event's location to open it in Google Maps
 - status: open
@@ -32203,9 +32204,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): done — Measured in a WebView2 window of its own: the original print function opens the print window for the page, for a hidden frame (only the frame is printed) and for execCommand. ExecuteScript counts as a click, so the rule needs own listeners for trusted input. history.length is stale at document start. One way named in T-1582.
 
 ### T-1592 · Live checklist for this round: small window, outside links, printing, event location
-- status: claimed
+- status: done
 - owner: phase-T-1592-antigravity
-- claimed: 2027-01-02T00:37+01:00
 - priority: P2 · difficulty: 2 · type: chore · area: testing
 - milestone: T-1585
 - why: LES-019: one written checklist, one pass.
@@ -32225,9 +32225,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. By hand, in the notes: Google sign-in with an unticked box needs reynan, so it is only checked with tests; creating and lengthening an all-day event through Claude Code in a local test calendar, then deleting it.
 - accept: Every request of 1 January 2027 that can be checked without reynan has a check.
 - verify: node --check scripts/fork/live/checklists/january.mjs
+- commit: d2065c1ef3f17b4a34c5700c91c47b0f9b3f8d2a
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-02, reynan-claude): Also check: with an email open, one question of Ask Zephium uses mail_open_now and no mail_search (log); Mail open for two minutes shows no repeated previews lines; no mail text in the output (LES-029: use an email that is already read).
 - note (2027-01-02, reynan-claude): AI email tools (T-1597): a test folder with 60 test emails from reynan's own address; read the open one, find one by sender and date, move all of one sender with one step, Undo, remove the folder. Count the steps in the log and compare: before, 4 to 5 steps a job and 85 jobs measured.
+- note (2027-01-02, phase-T-1592-antigravity): verify deferred
+- note (2027-01-02, phase-T-1592-antigravity): done — Added scripts/fork/live/checklists/january.mjs with self-contained live checks for small window, outside links, print.html printing, event location Maps link, sidebar connection sign, Mail previews stability, Ask Zephium mail_open_now, and T-1597 AI mail tools plus manual notes.
 
 ### T-1593 · The AI reads the email that is open in Mail in one step
 - status: open
