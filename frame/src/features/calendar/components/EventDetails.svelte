@@ -18,6 +18,7 @@
     rsvpText,
     safeColor,
   } from "../lib/format";
+  import { placeLink } from "../lib/place";
 
   let {
     event,
@@ -54,6 +55,12 @@
   const occurrence = $derived(event.occurrence);
   const policy = $derived(editPolicy(occurrence));
   const meeting = $derived(meetingLink(occurrence));
+  const place = $derived(placeLink(occurrence.location));
+
+  function openPlace(url: string) {
+    if (window.getSelection()?.toString()) return;
+    onjoin(url);
+  }
   const calendarLine = $derived(
     occurrence.recurring ? `${calendarName} · ${m.calendar_repeats()}` : calendarName,
   );
@@ -113,7 +120,20 @@
       {#if occurrence.location}
         <div>
           <dt>{m.calendar_field_location()}</dt>
-          <dd>{occurrence.location}</dd>
+          <dd>
+            {#if place}
+              <button
+                type="button"
+                class="place-link"
+                title={place.kind === "link"
+                  ? m.calendar_open_place_link()
+                  : m.calendar_open_in_maps()}
+                onclick={() => openPlace(place.url)}>{occurrence.location}</button
+              >
+            {:else}
+              {occurrence.location}
+            {/if}
+          </dd>
         </div>
       {/if}
       {#if occurrence.description}
@@ -302,6 +322,34 @@
     margin: 0;
     font-size: var(--text-body);
     overflow-wrap: anywhere;
+  }
+
+  .place-link {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    user-select: text;
+    appearance: none;
+  }
+
+  .place-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .place-link:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 
   .notes {
