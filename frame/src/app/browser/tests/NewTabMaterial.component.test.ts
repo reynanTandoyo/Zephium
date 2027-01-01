@@ -1,4 +1,5 @@
 import "$styles/global.css";
+import { createRawSnippet } from "svelte";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { emitNativeEvent } from "$shared/testing/native-events";
@@ -9,6 +10,7 @@ import { preferences } from "$domain/preferences";
 import { adoptMode } from "$session/sidebar-mode.svelte";
 import { retryImage } from "$session/newtab-background.svelte";
 import { loadNewTab } from "$features/newtab";
+import { loadNewTabSearch } from "$features/search";
 import Shell from "../Shell.svelte";
 
 vi.mock("$shared/platform", () => ({ IS_WINDOWS: true, IS_MAC: false }));
@@ -41,9 +43,42 @@ vi.mock("$shared/ipc/bindings", async () => {
     timeCall: async () => ({ kind: "focus_days", days: [] }),
   });
 });
-// The new tab's files are served once before the checks that wait for it.
+// The new tab's files (including the search box and custom background chunks
+// loaded on demand) are served once before the checks that wait for them.
 beforeAll(async () => {
-  await loadNewTab();
+  const [{ default: NewTab }] = await Promise.all([loadNewTab(), loadNewTabSearch()]);
+  await preferences.init();
+  await surface.init();
+  await tabs.init();
+  const warm = tabFixture({ id: "warm", url: null, title: "", projection_revision: revision(1) });
+  emitNativeEvent("itemsChanged", {
+    profile: { id: "00000000000000000000000901", name: "Personal", kind: "default" },
+    spaces: [spaceFixture("space", "Home")],
+    active_space_id: "space",
+    nodes: [],
+    split_group: null,
+    projection_revision: revision(1),
+    tabs: [warm],
+    active: warm.id,
+  });
+  emitNativeEvent("uiCommand", `preference.ui.newtab-image=${"a".repeat(64)}`);
+  emitNativeEvent("uiCommand", "preference.ui.newtab-background=image");
+  const screen = await render(NewTab, {
+    search: createRawSnippet(() => ({ render: () => "<div></div>" })),
+  });
+  try {
+    screen.container.style.cssText = "inline-size:800px;block-size:600px";
+    await expect
+      .poll(() => screen.container.querySelector(".newtab img"), { timeout: 25_000 })
+      .not.toBeNull();
+  } finally {
+    screen.unmount();
+    caption.replay.mockClear();
+    surface.dispose();
+    tabs.dispose();
+    preferences.dispose();
+    retryImage();
+  }
 }, 30_000);
 afterEach(() => {
   caption.shown = false;
