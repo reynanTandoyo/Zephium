@@ -113,3 +113,28 @@ test("without a page, only reload's neighbours and the window stay usable", asyn
   await expect.element(screen.getByRole("button", { name: "Close" })).toBeEnabled();
   expect(screen.container.querySelector("[data-zephium-mini-tab]")).toBeNull();
 });
+
+test("in a 640px window with frame controls, the toolbar and window buttons stay inside the top 40px", async () => {
+  const host = document.createElement("div");
+  host.style.width = "760px";
+  host.style.height = "640px";
+  document.body.appendChild(host);
+  try {
+    const screen = await render(MiniToolbar, {
+      target: host,
+      props: { ...props(), tab, frame: "controls" },
+    });
+    const hostTop = host.getBoundingClientRect().top;
+    const toolbar = screen.container.querySelector<HTMLElement>(".mini-toolbar")!;
+    expect(toolbar.getBoundingClientRect().height).toBe(40);
+    for (const name of ["Minimize", "Close"]) {
+      const rect = screen.getByRole("button", { name }).element().getBoundingClientRect();
+      expect(rect.height).toBeGreaterThan(0);
+      expect(rect.top - hostTop).toBeGreaterThanOrEqual(0);
+      expect(rect.bottom - hostTop).toBeLessThanOrEqual(40);
+    }
+    screen.unmount();
+  } finally {
+    host.remove();
+  }
+});

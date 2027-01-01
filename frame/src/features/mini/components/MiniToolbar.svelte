@@ -154,8 +154,11 @@
     padding-inline-start: 76px;
   }
 
-  /* The window's own buttons sit flush with its corner, as Windows draws them. */
+  /* The window's own buttons sit flush with its corner, as Windows draws them.
+     Matches MINI_TOOLBAR_HEIGHT in crates/zephium-app/src/shell/mini.rs so the
+     row stays in the top 40px strip above the native page view. */
   .mini-toolbar[data-frame="controls"] {
+    height: 40px;
     padding-inline-end: 0;
   }
 
