@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>ZEPH-QA print</title>
+<!-- T-1591: every way a website prints. The title counts the print windows that really opened.
+     ?self=1 prints itself on loading, ?loop=1 prints again and again after one click. -->
+<h1 id="what">ZEPH-QA print page</h1>
+<button id="page">Print this page</button>
+<button id="frame">Print the hidden frame</button>
+<button id="exec">Print with execCommand</button>
+<button id="late">Print one second after the click</button>
+<button id="loop">Print again and again</button>
+<button id="plain">A button that prints nothing</button>
+<a id="tab" href="?self=1" target="_blank">New tab that prints itself</a>
+<iframe id="inner" srcdoc="<title>ZEPH-QA inner</title><h1>ZEPH-QA only the frame</h1>" style="width:0;height:0;border:0"></iframe>
+<script>
+  const query = new URLSearchParams(location.search);
+  const count = { opened: 0, frame: 0, asked: 0 };
+  const show = () => {
+    document.title = `ZEPH-QA print opened=${count.opened} frame=${count.frame} asked=${count.asked}`;
+  };
+  const ask = (target) => {
+    count.asked += 1;
+    show();
+    target.print();
+  };
+  const inner = document.querySelector("#inner");
+  addEventListener("beforeprint", () => { count.opened += 1; show(); });
+  inner.addEventListener("load", () =>
+    inner.contentWindow.addEventListener("beforeprint", () => { count.frame += 1; show(); }),
+  );
+  const on = (id, run) => { document.querySelector(id).onclick = run; };
+  on("#page", () => ask(window));
+  on("#frame", () => ask(inner.contentWindow));
+  on("#exec", () => { count.asked += 1; show(); document.execCommand("print"); });
+  on("#late", () => setTimeout(() => ask(window), 1000));
+  on("#loop", () => { for (let i = 0; i < 5; i += 1) ask(window); });
+  show();
+  // No click at all: a page that prints itself on loading, and one that tries for ever.
+  if (query.has("self")) addEventListener("load", () => ask(window));
+  if (query.has("loop")) setInterval(() => ask(window), 2000);
+</script>
