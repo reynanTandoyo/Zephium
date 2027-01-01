@@ -77,6 +77,9 @@ pub(crate) mod notification_question;
 mod page_pictures;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod page_translate;
+// Fork (T-1582): websites may print after a click; macOS pages cannot print.
+#[cfg(not(target_os = "macos"))]
+mod page_print;
 mod permits;
 mod popup_sites;
 // Fork (T-837): process owners for the Resources tool.

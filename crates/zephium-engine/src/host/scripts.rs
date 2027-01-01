@@ -689,6 +689,18 @@ struct ProtectedScriptSpec {
     all_frames: bool,
 }
 
+impl ProtectedScriptSpec {
+    /// The source as pages get it. Fork (T-1582): the print guard is filled
+    /// in with its secret of this run.
+    fn installed_source(&self) -> std::borrow::Cow<'static, str> {
+        #[cfg(not(target_os = "macos"))]
+        if self.source == super::page_print::PAGE_PRINT_GUARD_SCRIPT {
+            return super::page_print::guard_script().into();
+        }
+        self.source.into()
+    }
+}
+
 const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
     3 + cfg!(not(target_os = "macos")) as usize + 6 * cfg!(target_os = "windows") as usize] = [
     ProtectedScriptSpec {
@@ -730,7 +742,8 @@ const PROTECTED_SCRIPT_SPECS: [ProtectedScriptSpec;
     #[cfg(not(target_os = "macos"))]
     ProtectedScriptSpec {
         id: 3,
-        source: crate::PAGE_PRINT_DENY_SCRIPT,
+        // Fork (T-1582): prints after a click, where upstream never prints.
+        source: super::page_print::PAGE_PRINT_GUARD_SCRIPT,
         all_frames: true,
     },
     // macOS runs the store script in a world of its own, from the view.
@@ -783,7 +796,8 @@ fn protected_scripts() -> &'static [UserScript; PROTECTED_SCRIPT_SPECS.len()] {
     static SCRIPTS: std::sync::OnceLock<[UserScript; PROTECTED_SCRIPT_SPECS.len()]> =
         std::sync::OnceLock::new();
     SCRIPTS.get_or_init(|| {
-        PROTECTED_SCRIPT_SPECS.map(|spec| builtin_script(spec.id, spec.source, spec.all_frames))
+        PROTECTED_SCRIPT_SPECS
+            .map(|spec| builtin_script(spec.id, &spec.installed_source(), spec.all_frames))
     })
 }
 
@@ -1365,7 +1379,7 @@ function fixture(capabilities = true) {
                         .filter(|script| script.id == ScriptId::from(spec.id))
                         .map(|script| script.source.as_ref())
                         .collect::<Vec<_>>(),
-                    vec![spec.source]
+                    vec![spec.installed_source().as_ref()]
                 );
             }
         }
@@ -1750,6 +1764,27 @@ function fixture(capabilities = true) {
         }
         assert!(!EXTRACT_HTML_JS.contains("return {"));
         assert_eq!(MAX_HTML_RESULT_BYTES, (MAX_HTML_CHARS + 1) * 6 + 2);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn pages_get_the_print_guard_in_every_frame_and_not_the_full_lock() {
+        let scripts =
+            UserContentRegistry::default().scripts_for(Partition::Persistent(ProfileId::from(21)));
+        let guard = scripts
+            .iter()
+            .find(|script| script.id == ScriptId::from(3))
+            .expect("page content installs the print guard");
+        assert_eq!(
+            guard.source.as_ref(),
+            super::super::page_print::guard_script()
+        );
+        assert_eq!(guard.run_at, RunAt::DocumentStart);
+        assert_eq!(guard.world, World::Page);
+        assert!(guard.all_frames);
+        assert!(scripts
+            .iter()
+            .all(|script| script.source.as_ref() != crate::PAGE_PRINT_DENY_SCRIPT));
     }
 
     #[test]

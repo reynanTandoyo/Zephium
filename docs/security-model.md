@@ -27,7 +27,7 @@ Chromium's full site-isolation model.
    They receive no Tauri command bridge, no Wry IPC handler, and no Zephium custom
    protocol handler. The application injects fixed cosmetic CSS plus protected
    page-world bootstraps for discard-safety observation, bounded HTML extraction, and
-   scripted-print denial. Those scripts expose no native bridge or application
+   the scripted-print guard. Those scripts expose no native bridge or application
    authority; all injected page-world code has exactly the page's trust level.
 4. **Extension execution (unprivileged; managed ordinary profiles).** Ordinary startup
    attempts to restore the installed, enabled cohorts of persistent profiles through
@@ -423,14 +423,29 @@ flight, present only on views a person reads); privileged/agent views retain
 menu denial and cancel every Save As. Native edit/copy, link opening and download save actions remain;
 print, document Save As, sharing and unknown commands are removed. Built-in PDF
 Save, Save As, and Print controls remain hidden before the first load. WebView2 likewise exposes no event that can cancel page-initiated scripted
-printing. Zephium locks the page and `Window`-prototype print functions and wraps and
-locks both `Document.prototype.execCommand` and the document's own `execCommand` before
-any page-owned script. The wrapper coerces a command exactly once, rejects
-normalized `print`, and delegates other commands using that same primitive. A trusted
-chrome print command calls WebView2's native print API directly. This renderer-layer
-guard is defense in depth, not a native denial guarantee; packaged hostile-page testing
-(including `window.print()` and `execCommand('print')`) and explicit acceptance or a
-future native broker remain stable-release gates.
+printing. Before any page-owned script, Zephium locks the page and `Window`-prototype
+print functions and wraps and locks both `Document.prototype.execCommand` and the
+document's own `execCommand`. The wrapper coerces a command exactly once, treats
+normalized `print` like the print function, and delegates other commands using that same
+primitive. In privileged windows the locked functions never print
+(`PAGE_PRINT_DENY_SCRIPT`).
+
+In web pages (fork, `host/page_print.rs`) they open the print window only within five
+seconds of a trusted pointer, key or click event in the same frame or in a same-site
+frame above it. Each print uses that input up, and only one runs at a time. Without
+input, a top-level page with nothing to go back to may print once in its first thirty
+seconds, for sites that open a print page in a window of its own. The guard keeps its own
+record of trusted events, because scripts the host runs count as user activation in
+WebView2. If its set-up fails, nothing prints. Each outcome becomes one fixed log line
+without an address or title, at most six a minute per tab, read by a host-initiated
+evaluation. Waiting for and reporting an outcome need a per-run secret kept in the
+guard's closure, so page script cannot see or settle the promise the host waits on.
+Outcomes in frames of another site are not logged.
+
+A trusted chrome print command calls WebView2's native print API directly. The
+renderer-layer guards are defense in depth, not a native denial guarantee; packaged
+hostile-page testing (including `window.print()` and `execCommand('print')`) and explicit
+acceptance or a future native broker remain stable-release gates.
 
 `HiddenPdfToolbarItems(PRINT)` hides WebView2's built-in PDF toolbar control; it does
 not document a denial of embedded PDF actions. A PDF `/Named /Print` or clickable print
@@ -2082,7 +2097,7 @@ risk. The recurring engine-floor, advisory, and fork-review procedure is defined
    and handle WebView2 runtime replacement for long-lived processes.
 2. Run packaged hostile-page tests on real supported Windows and macOS systems
    for IPC absence, custom-protocol absence, navigation/popup/download/permission denial,
-   privileged file-picker policy, scripted print denial (top-level, initial blank,
+   privileged file-picker policy, scripted print guard (top-level, initial blank,
    `srcdoc`, dynamic, and cross-origin frames), malicious PDF `/Named /Print` and
    clickable print actions, cross-profile cookies and storage, privileged-view
    non-persistence, renderer crashes, queue overload, process mitigations/confinement,

@@ -659,7 +659,8 @@ pub type BlockEventCallback = Arc<dyn Fn(&str, &str, &str, &str, &str) + Send + 
 
 /// Renderer-layer guard for WebView2's currently un-interceptable
 /// page-initiated print surface. Install as the first document-start script
-/// in every raw and privileged WebView, including subframes. This does not
+/// in every privileged WebView, including subframes; web pages get
+/// `host/page_print.rs` instead (fork, T-1582). This does not
 /// replace packaged hostile testing or a future native cancellation API.
 pub const PAGE_PRINT_DENY_SCRIPT: &str = r#"(function(){
   'use strict';

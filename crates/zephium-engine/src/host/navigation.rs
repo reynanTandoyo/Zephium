@@ -457,6 +457,8 @@ impl EngineHost {
             .is_some_and(|view| view.navigation.current_committed() == Some(epoch))
         {
             self.watch_capture(id);
+            // Fork (T-1582): how the page's printing ends, for the log.
+            self.watch_page_print(id);
             // Fork (T-1486): the page's frames are known from here on.
             self.watch_consent_frames(id);
         }
