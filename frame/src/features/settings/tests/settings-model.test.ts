@@ -98,6 +98,13 @@ it("finds every real tab option", async () => {
   }
 });
 
+it("starts other apps' links in a new tab, the same default as the preferences store", async () => {
+  const { fields } = await import("../lib/catalog");
+  const { preferences } = await import("$domain/preferences");
+  expect(fields["tabs.external"].initial).toBe("new-tab");
+  expect(fields["tabs.external"].initial).toBe(preferences.value("tabs.external-position"));
+});
+
 it("finds the page zoom options", async () => {
   const { searchSettings } = await import("../lib/settings-model");
   for (const [query, target] of [

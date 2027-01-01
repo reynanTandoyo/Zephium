@@ -49,6 +49,16 @@ struct Mini {
 }
 
 fn mini(hosts: bool) -> Mini {
+    let mut configured = mini_nothing_saved(hosts);
+    configured.shell.handle(Command::SetAppSetting {
+        key: "tabs.external-position".into(),
+        value: "mini".into(),
+    });
+    configured
+}
+
+/// A shell with nothing saved for where other applications' links open.
+fn mini_nothing_saved(hosts: bool) -> Mini {
     let store = Arc::new(FakeStore::default());
     let engine = Arc::new(FakeEngine::default());
     engine
@@ -80,10 +90,6 @@ fn mini(hosts: bool) -> Mini {
     );
     shell.handle(Command::SetWindowSize(Size::new(1200.0, 800.0)));
     shell.handle(Command::Bootstrap);
-    shell.handle(Command::SetAppSetting {
-        key: "tabs.external-position".into(),
-        value: "mini".into(),
-    });
     Mini {
         shell,
         engine,
@@ -233,6 +239,35 @@ fn a_link_from_another_app_opens_in_a_mini_window_outside_the_sidebar() {
     assert_eq!(last(&mini.screen).tabs.len(), tabs_before);
     assert_eq!(last(&mini.screen).active, active_before);
     assert!(!mini.external_tabs_opened());
+}
+
+#[test]
+fn external_links_open_in_a_mini_window_when_mini_is_saved() {
+    let mut mini = mini(true);
+    let tabs_before = last(&mini.screen).tabs.len();
+
+    mini.shell
+        .handle(Command::OpenExternal(vec!["https://example.com/".into()]));
+
+    assert_eq!(mini.opened().len(), 1);
+    assert_eq!(last(&mini.screen).tabs.len(), tabs_before);
+    assert!(!mini.external_tabs_opened());
+}
+
+#[test]
+fn external_links_open_as_a_tab_in_front_when_nothing_is_saved() {
+    let mut mini = mini_nothing_saved(true);
+    let tabs_before = last(&mini.screen).tabs.len();
+    let active_before = last(&mini.screen).active.clone();
+
+    mini.shell
+        .handle(Command::OpenExternal(vec!["https://example.com/".into()]));
+
+    assert!(mini.opened().is_empty());
+    assert!(mini.shell.mini.windows.is_empty());
+    assert_eq!(last(&mini.screen).tabs.len(), tabs_before + 1);
+    assert_ne!(last(&mini.screen).active, active_before);
+    assert!(mini.external_tabs_opened());
 }
 
 #[test]

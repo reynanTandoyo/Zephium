@@ -81,8 +81,9 @@ pub(super) struct TabPreferences {
     /// Where a link handed over by another application opens; none
     /// follows `new_position`.
     pub(super) external_position: Option<NewTabPosition>,
-    /// A link handed over by another application opens in a mini window,
-    /// the default; a link no mini window can take still opens as a tab.
+    /// A link handed over by another application opens in a mini window only
+    /// when the person chooses that; off by default, so it opens as a tab. A
+    /// link no mini window can take still opens as a tab.
     pub(super) external_mini: bool,
     pub(super) archive_after: ArchiveAfter,
     pub(super) after_close: AfterClose,
@@ -106,7 +107,7 @@ impl Default for TabPreferences {
         Self {
             new_position: NewTabPosition::default(),
             external_position: None,
-            external_mini: true,
+            external_mini: false,
             archive_after: ArchiveAfter::default(),
             after_close: AfterClose::default(),
             switch_to_open: true,
