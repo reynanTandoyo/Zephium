@@ -32661,6 +32661,36 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-cli-models --locked
 - note (2027-01-02, phase-T-1603-claude): added
 
+### T-1620 · Version 1.0.6 for this round
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: build-release
+- milestone: T-1585
+- why: reynan, 2027-01-02: release the new version on GitHub too; the last release is 1.0.5.
+- summary: The installer of this round carries its own version number.
+- files: desktop/Cargo.toml,Cargo.lock
+- steps:
+  1. desktop/Cargo.toml: version 1.0.6.
+  2. Cargo.lock: only the version line of the package zephium-desktop, nothing else updated.
+- accept: The installer is called Zephium Custom_1.0.6_x64-setup.exe.
+- verify: cargo metadata --locked --no-deps --format-version 1
+- note (2027-01-02, reynan-claude): added
+
+### T-1621 · Publish Zephium Custom 1.0.6 as a GitHub release
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: chore · area: build-release
+- why: reynan, 2027-01-02: release the new version in GitHub too.
+- summary: The tested installer of the round T-1585 is offered for download on the fork.
+- depends: T-1585
+- steps:
+  1. After DONE: take the installer that TEST, BUILD and LIVE_TEST passed, no new build.
+  2. Release on reynanTandoyo/Zephium only: tag custom-1.0.6 on the built commit, title Zephium Custom 1.0.6, the text of custom-1.0.5 plus a short list of what is new in plain words, nothing private. No latest.json and no signing key (DEC-155).
+  3. Download it again and compare the SHA-256 with the local file.
+- accept: The release is the newest on the fork and its file is the tested one.
+- verify: gh release view custom-1.0.6 -R reynanTandoyo/Zephium
+- note (2027-01-02, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
