@@ -31991,19 +31991,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): The step about the messages is done in T-1584 (calendar_open_in_maps, calendar_open_place_link); only use them here.
 
-### T-1584 · Texts for this round, in all 13 languages: event location and missing Google permission
+### T-1584 · Texts for this round, in all 13 languages: event location, missing Google permission, appointment card
 - status: open
 - owner: —
 - priority: P2 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1585
-- why: T-1583 and the sign-in message need texts in every language; one task writes the message files, so nobody else touches them.
-- summary: Three short texts: Open in Google Maps, Open link, and what to do when Google gave no permission.
+- why: T-1583, the sign-in message and the appointment card (T-1596) need texts in every language; one task writes the message files, so nobody else touches them.
+- summary: Short texts for the location, the missing Google permission and the appointment card.
 - files: frame/messages/de.json, frame/messages/en.json, frame/messages/es.json, frame/messages/fr.json, frame/messages/it.json, frame/messages/ja.json, frame/messages/ko.json, frame/messages/pt-BR.json, frame/messages/ru.json, frame/messages/tr.json, frame/messages/uk.json, frame/messages/zh-CN.json, frame/messages/zh-TW.json
 - steps:
   1. Add to en.json and, translated, to the other 12 files: calendar_open_in_maps (Open in Google Maps) and calendar_open_place_link (Open link) after calendar_field_location; oauth_error_missing_permission after mail_oauth_error_denied: Google did not give Zephium every permission it needs. Sign in again and tick all boxes on Google's page.
-  2. Google Maps and Google stay untranslated. Window button texts (window_minimize, window_maximize, window_restore, window_close) exist already.
-  3. Regenerate the message files with pnpm --dir frame run i18n; never edit generated files by hand.
-- accept: The three keys exist in all 13 files and the typecheck passes.
+  2. After mail_invitation_read_failed: mail_appointment_label (Appointment), mail_appointment_add (Add to calendar), mail_appointment_added (Added to your calendar), mail_appointment_count ({count} appointments).
+  3. Google Maps and Google stay untranslated. Window button texts (window_minimize, window_maximize, window_restore, window_close) exist already.
+  4. Regenerate the message files with pnpm --dir frame run i18n; never edit generated files by hand.
+- accept: The seven keys exist in all 13 files and the typecheck passes.
 - verify: pnpm --dir frame run i18n
 - note (2027-01-01, reynan-claude): added
 
@@ -32011,7 +32012,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - status: open
 - owner: —
 - priority: P1 · type: milestone · area: modes
-- goal: Everything reynan reported on 1 January 2027 works in the installed app: the small window has its buttons, links from other apps open as tabs, websites can print, a Google sign-in without calendar permission is noticed, the AI can write events over several days, and an event's location opens in Google Maps.
+- goal: Everything reynan reported on 1 and 2 January 2027 works in the installed app: the small window has its buttons, links from other apps open as tabs, websites can print, a Google sign-in without calendar permission is noticed, the AI can write events over several days and reads the open email at once, an event's location opens in Google Maps, Mail no longer reloads in a loop, and an email with an appointment offers to add it.
 - why: reynan, 2027-01-01: plan all open items as one single milestone, do not start yet.
 - summary: All open requests and faults of 1 January 2027 in one round.
 - note (2027-01-01, reynan-claude): added
@@ -32153,6 +32154,91 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: Every request of 1 January 2027 that can be checked without reynan has a check.
 - verify: node --check scripts/fork/live/checklists/january.mjs
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, reynan-claude): Also check: with an email open, one question of Ask Zephium uses mail_open_now and no mail_search (log); Mail open for two minutes shows no repeated previews lines; no mail text in the output (LES-029: use an email that is already read).
+
+### T-1593 · The AI reads the email that is open in Mail in one step
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: feature · area: ai-apps
+- milestone: T-1585
+- why: reynan, 2027-01-02: the AI should just take the open email; searching for it is slow and inefficient.
+- summary: A new look-up gives the open email at once, for Ask Zephium and for outside AI apps with the Mail right.
+- final: Tool, rights, hint line and the coverage lists must change together or their tests fail
+- depends: T-1586, T-1595
+- files: desktop/src/mail.rs, desktop/src/lib.rs, desktop/src/assist_tools/mail_read.rs, desktop/src/assist_tools/contract_tests.rs, desktop/src/mcp_server/catalog.rs, desktop/src/ai_coverage.rs, desktop/src/ai_coverage_commands.txt, crates/zephium-work-composition/src/page_assist/agent.rs, crates/zephium-work-composition/src/page_assist/port.rs, docs/fork-ai-coverage.md, docs/fork-ai-tools.md, frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-work-composition/src/page_assist/mod.rs, crates/zephium-work-composition/src/page_assist/permission.rs, docs/fork-mail-ai.md, docs/fork-ask-zephium.md
+- problem: Nothing in Rust knows which email is open, so the AI searches by words and then reads each hit. Seen 2027-01-02: one search and two reads for an email that was open beside the chat. Only the buttons of Mail (summarize, draft reply and so on) hand over the open email, and they start a new chat.
+- steps:
+  1. desktop/src/mail.rs: command mail_open_set(reference or null) keeps only account, folder and uid of the email the person has open, in memory, checked with mail_refs_ok; cleared with null, when the account goes and when Mail is switched off.
+  2. mail_read.rs: tool mail_open_now without arguments, in the group mail_find as action open, also for outside apps. It gives the three ids and the same text as mail_read, so a reply, a move or an invitation can follow without a search. Nothing open: one plain line that says so. The gates stay first: private window, Mail switched off, the first-read question and the Mail right of an outside app, and the chat counts as having read Mail.
+  3. Every new question of Ask Zephium carries one line when an email is open: An email is open in Mail; read it with mail_find, action open. No subject, sender or text in it. The line goes beside the question and not into the system text, so the stored beginning of the chat stays usable (agent.rs).
+  4. Description of search says: for the email the person is looking at, use open first.
+  5. Lists: row in ai_coverage.rs and docs/fork-ai-coverage.md, ai_coverage_commands.txt, docs/fork-ai-tools.md, catalog.rs. Regenerate bindings.ts with the allowed export command.
+  6. Tests: open, nothing open, email gone, private window, Mail off, outside app without the right, hint line with and without an open email.
+- accept: With an email open, 'put this appointment into my calendar' reads it with one call and no search; the log shows mail_open_now and no mail_search.
+- verify: cargo test -p zephium-desktop --lib --locked mail_read
+- note (2027-01-02, reynan-claude): added
+
+### T-1594 · Mail tells Zephium which email is open
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: mail
+- milestone: T-1585
+- why: The look-up of T-1593 needs to know it.
+- summary: Opening, changing and closing an email is passed on, ids only.
+- depends: T-1593
+- files: frame/src/features/mail/components/MailPage.svelte, frame/src/features/mail/tests/MailPage.component.test.ts
+- read: frame/src/features/mail/lib/ask-refs.ts, frame/src/domain/mail/mail.svelte.ts
+- steps:
+  1. MailPage.svelte: an effect calls commands.mailOpenSet with account, folder and uid of the open email when its key changes, and with null when none is open.
+  2. Leaving Mail for the calendar or a website keeps the last open email while Mail still shows it; closing the email, switching the account off or destroying the page sends null. A failed call is ignored.
+  3. Opening an email stays the only thing that marks it read; this call changes nothing in Mail.
+  4. Tests: open, other email, closed, page destroyed; only the three ids are sent.
+- accept: The reference always matches the email shown.
+- verify: cd frame && pnpm exec vitest run --project component src/features/mail/tests/MailPage.component.test.ts
+- note (2027-01-02, reynan-claude): added
+
+### T-1595 · Mail reloads the same list and previews every two seconds after many emails were moved or deleted
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: bug · area: mail
+- milestone: T-1585
+- why: Seen in the log of 2027-01-01 and 02: about 88 MB and 2,200 reads of one Outlook folder in under three hours; it goes on as long as Zephium runs.
+- summary: An endless loop in the mail list costs traffic and computing time.
+- final: Cause and safety net sit in three places and need one common test
+- files: crates/zephium-mail/src/row_memory.rs, crates/zephium-mail/src/engine.rs, crates/zephium-mail/src/imap.rs, desktop/src/mail.rs
+- problem: row_memory.rs keeps at most 300 rows per folder and drops the lowest UIDs first (pop_first). Emails that left the folder are never taken out of the memory. After many emails were moved or deleted, their higher UIDs fill it, and the rows of the page just read are dropped at once. The next read takes them for new, loads the previews again, spawn_previews (desktop/src/mail.rs) sends NewMail because some have text, the list is read again, and so on. Log: new=45 known=5 and previews asked=45 text=43 every 2 seconds. Found in log and code; the state of the memory itself was not seen.
+- steps:
+  1. First a failing test in zephium-mail: a folder with 300 known rows, 46 of the newest 50 gone, list read twice: the second read must know all rows.
+  2. engine.rs list_page: after a read, rows in the UID range the page covers that the server no longer listed are taken out of the memory; on the first page this range has no upper end.
+  3. row_memory.rs store: a row stored by this call is never the one that is dropped.
+  4. desktop/src/mail.rs spawn_previews: safety net, the same folder and the same UIDs asked again straight after a fill send no event; one log line says so.
+  5. Tests for all three, and that new mail and flags still show.
+- accept: After moving 300 emails out of a folder its list is read once and the log stays quiet.
+- verify: cargo test -p zephium-mail --locked row
+- note (2027-01-02, reynan-claude): added
+
+### T-1596 · An email with a plain appointment file says the invitation could not be read
+- status: open
+- owner: —
+- priority: P2 · difficulty: 3 · type: bug · area: mail
+- milestone: T-1585
+- why: Seen in reynan's picture of 2027-01-02: the confirmation of an appointment shows 'This calendar invitation could not be read'.
+- summary: Such an email should offer to add the appointment to the calendar.
+- final: Parser, answer type and card belong together
+- depends: T-1584
+- files: crates/zephium-calendar/src/invite.rs, desktop/src/calendar.rs, frame/src/domain/mail-invitation/store.svelte.ts, frame/src/features/mail/components/InvitationCard.svelte, frame/src/features/mail/tests/Invitation.component.test.ts, frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts, frame/src/shared/ipc/bindings.ts
+- read: crates/zephium-calendar/src/service/import.rs, desktop/src/assist_tools/calendar_files.rs
+- problem: invite.rs parse() takes only files with METHOD REQUEST, CANCEL, REPLY or COUNTER; a confirmation usually has PUBLISH or none and ends as Unsupported. The file of this email was not looked at, so this is the likely cause, not a proven one. The log line says ok=true because it only covers fetching the file.
+- steps:
+  1. Log the kind of failure of calendar_invitation_parse (closed words, no content) so that the cause shows.
+  2. PUBLISH or no METHOD with one event: the card shows title, time and place with one button that adds it to a calendar through the existing .ics import; no answer buttons and no mail to anybody.
+  3. Several events: say how many, same button. A file that is really broken keeps today's text.
+  4. The AI's mail_invitation gives the same facts.
+  5. Tests: PUBLISH, no METHOD, several events, broken file, event already in the calendar.
+- accept: An email with an appointment file shows the appointment and adds it with one click.
+- verify: cargo test -p zephium-calendar --locked invite
+- note (2027-01-02, reynan-claude): added
 
 ## Done
 
