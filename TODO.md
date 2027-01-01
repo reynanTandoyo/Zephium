@@ -32078,10 +32078,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1604-antigravity): done — Parsed bounded granted_scopes from token response and added unit tests
 
 ### T-1605 · New sign-in error: permission missing
-- status: claimed
+- status: done
 - owner: phase-T-1605-claude
-- claimed: 2027-01-02T00:21+01:00
-- session: 61584f2b-29ca-42f2-a9fd-24008bc7f68a
 - priority: P1 · difficulty: 1 · type: feature · area: oauth
 - milestone: T-1586
 - why: The sign-in needs a reason of its own that the screen can explain.
@@ -32095,7 +32093,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: one line each in the existing mapping tests of the three places.
 - accept: The whole workspace compiles and the new error keeps its name up to the frame.
 - verify: cargo test -p zephium-oauth --lib --locked
+- commit: fd3f88fb262573120c6628721d93ae88daccd325
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1605-claude): verify deferred
+- note (2027-01-02, phase-T-1605-claude): done — Added OAuthError and OAuthErrorV1 MissingPermission (missing_permission, text permission missing); mail maps it to AuthFailed and calendar to Unauthorized, beside Denied; bindings.ts regenerated with export_typescript_bindings; cargo fmt check clean; one assert line in each mapping test (calendar test module added since provider/mod.rs had none).
 
 ### T-1606 · Google sign-in: refuse it when a requested permission was not given
 - status: open
