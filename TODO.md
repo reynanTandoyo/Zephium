@@ -32179,8 +32179,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1589-claude): done — Calendar create takes start and end as days for an all-day event, end day included, up to 60 days; date stays for one day; reversed, mixed or too long is refused; card shows the days; tool descriptions updated; tests added in calendar_write.rs and calendar_guests.rs (not run in CODE; verify runs in TEST)
 
 ### T-1590 · AI calendar: move or lengthen an all-day event
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1590-antigravity
+- claimed: 2027-01-02T00:54+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1579
 - why: Today an all-day event cannot be moved by the AI at all; it has to be deleted and made again.
@@ -32654,9 +32655,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1603-claude): done — Measured, no code change. Cause: Claude Code reuses only the answer schema and Zephium instructions (about 3,300 tokens); the tool list and history are one prompt block that changes every step, so about 25,000 tokens are written to the cache again. Temp folder, time line and tool order are not the cause. Log (836 steps): average in 25,662, cached 8,043; 679 single calls (19,538 in, 3,188 cached); 148 count two real calls as one (54,627 in, 30,138 cached). Probe: tool list in the system text gave 30,218 of 31,157 tokens from cache, against 2,901 before. Dossier finding still to be recorded by the planner (workers write none). Follow-up tasks added under T-1597.
 
 ### T-1618 · Claude Code: send the tool list with the instructions, so each AI step reuses it
-- status: claimed
+- status: done
 - owner: phase-T-1618-antigravity
-- claimed: 2027-01-02T00:30+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: Measured in T-1603: about 25,000 tokens of tool list and history are sent fresh on every step; only about 3,300 are reused.
@@ -32666,11 +32666,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. For Claude Code only, write the <zephium_tools> block into the system prompt file (claude_system), not into the stdin prompt (render). Antigravity stays as it is.
   2. Test: the tool list is in the system text and not in the Claude prompt; Antigravity's prompt still holds it; the system text is identical for two requests that differ only in messages.
 - verify: cargo test -p zephium-cli-models --locked
+- commit: 04d54c48837cb27fb4de21233c7e9c615dca3ea4
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, phase-T-1603-claude): added
+- note (2027-01-02, phase-T-1618-antigravity): verify deferred
+- note (2027-01-02, phase-T-1618-antigravity): done — Moved <zephium_tools> into claude_system for Claude Code only, kept Antigravity unchanged, and added unit tests.
 
 ### T-1619 · Claude Code: find out why some AI steps make a second model call, and stop it
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1619-claude
+- claimed: 2027-01-02T00:55+01:00
+- session: aaed9bfe-d478-412e-97e6-1f0d14766394
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: Measured in T-1603: 148 of 836 logged steps hold two model calls in one (about twice the tokens, half from the cache).
