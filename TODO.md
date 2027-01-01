@@ -31941,10 +31941,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): reynan, 2027-01-01, with a picture of the wide sidebar: the sign stays where it is there (right edge, above the dock); only in the narrow sidebar it is centred. Matches the steps as written.
 
 ### T-1581 · Links from other apps open as a new tab by default, and Settings shows what really happens
-- status: claimed
+- status: done
 - owner: phase-T-1581-claude
-- claimed: 2027-01-02T00:22+01:00
-- session: 56090802-6a51-47f5-9eac-ae34a2927655
 - priority: P1 · difficulty: 1 · type: bug · area: tabs
 - milestone: T-1585
 - why: reynan, 2027-01-01: clicking a link outside Zephium always opens a pop-up window and not a new tab.
@@ -31959,7 +31957,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Leave alone: New mini window from the launcher, links opened inside a small window, sign-in pop-ups of websites.
 - accept: In the installed app with nothing saved, a link clicked in another app opens as a new tab and Zephium comes to the front; Settings > Tabs > Links from other apps shows Same as new tabs; after choosing Mini window the next link opens the small window, after choosing Same as new tabs a tab again.
 - verify: cargo test -p zephium-app --locked external
+- commit: 2693e8725eb576cdb3dda9d1e306bff9d4086923
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, phase-T-1581-claude): verify deferred
+- note (2027-01-02, phase-T-1581-claude): done — Other apps' links open as a new tab by default; the Settings row starts at new tab; tests cover nothing saved (tab in front, no mini window) and a saved mini (small window). Verify run in TEST via phase.
 
 ### T-1582 · Print buttons on websites do nothing (Booking.com: the confirmation cannot be saved as PDF)
 - status: claimed
