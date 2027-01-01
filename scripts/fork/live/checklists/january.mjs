@@ -1,0 +1,990 @@
+// T-1592: live checklist for the January round (T-1585):
+// small window, outside links, printing, event location, sidebar sign, mail previews and AI mail tools.
+//
+//   node scripts/fork/live/run.mjs scripts/fork/live/checklists/january.mjs --keep-open
+//   node scripts/fork/live/run.mjs scripts/fork/live/checklists/january.mjs --only "small window" --keep-open
+//
+// Groups run on their own: each check starts its own local server if needed and cleans up its
+// own tabs, windows, settings, test events and test mail folders in finally.
+// Prints verdicts, counts and pixel differences only: never an address, account name or mail text.
+// Only tabs opened by this script are closed (LES-035). Never touches an unread email (LES-029).
+import { execFileSync, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import http from "node:http";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { APP_EXE } from "../lib/app.mjs";
+
+export const name =
+  "January round: small window, outside links, printing, event location, sidebar, mail";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PRINT_HTML = resolve(HERE, "..", "pages", "print.html");
+const EXTERNAL_KEY = "tabs.external-position";
+const OVER = ["done", "failed", "cancelled"];
+const BASELINE_STEPS = "before: 4 to 5 steps a job across 85 jobs measured";
+
+const nap = (ms) => new Promise((done) => setTimeout(done, ms));
+const must = (ok, text) => {
+  if (!ok) throw new Error(text);
+};
+
+async function until(probe, text, limitMs = 10_000, stepMs = 200) {
+  for (const end = Date.now() + limitMs; Date.now() < end; await nap(stepMs)) {
+    const value = await probe();
+    if (value) return value;
+  }
+  throw new Error(text);
+}
+
+const inv = async (ui, command, args = {}) => {
+  ui.useFrame(0);
+  return (await ui.raw()).evaluate(
+    ([c, x]) => window.__TAURI_INTERNALS__.invoke(c, x),
+    [command, args],
+  );
+};
+
+const dom = async (ui, probe, arg) => {
+  ui.useFrame(0);
+  return (await ui.raw()).evaluate(probe, arg);
+};
+
+const tabs = (ui) =>
+  dom(ui, () => [
+    ...new Map(
+      [...document.querySelectorAll("[data-zephium-tab-url]")].map((e) => [
+        e.dataset.zephiumTabId,
+        { id: e.dataset.zephiumTabId, url: e.dataset.zephiumTabUrl },
+      ]),
+    ).values(),
+  ]);
+
+/** Opens a tab and records its id in `owned` so only script-opened tabs are closed (LES-035). */
+async function openTab(ui, url, owned) {
+  const before = new Set((await tabs(ui)).map((t) => t.id));
+  await inv(ui, "browser_open_url", { url, newTab: true });
+  const made = await until(
+    async () => (await tabs(ui)).find((t) => !before.has(t.id)),
+    "no new tab opened",
+  );
+  owned.add(made.id);
+  return made;
+}
+
+/** Closes only tabs whose ids are in `owned` (LES-035). */
+async function closeOwned(ui, owned) {
+  for (const id of owned) {
+    await inv(ui, "tabs_close", { id }).catch(() => {});
+  }
+  owned.clear();
+}
+
+/** Hands an address to the running Zephium the way Windows does for another app. */
+const hand = (argument) =>
+  spawn(APP_EXE, [argument], { detached: true, stdio: "ignore" }).unref();
+
+/** Starts an ephemeral loopback HTTP server on an OS-assigned port. */
+function startServer(handler) {
+  return new Promise((resolveServer, rejectServer) => {
+    const server = http.createServer(handler);
+    server.once("error", rejectServer);
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+      resolveServer({
+        port,
+        url: `http://127.0.0.1:${port}`,
+        close: () =>
+          new Promise((done) => {
+            server.close(() => done());
+          }),
+      });
+    });
+  });
+}
+
+/** Finds an open mini window's toolbar page on the panel debugging port, or null. */
+async function findMiniFrame(ui) {
+  try {
+    const windows = await ui.frameWindows();
+    for (let i = 1; i < windows.length; i += 1) {
+      ui.useFrame(i);
+      const page = await ui.raw().catch(() => null);
+      if (page && !page.isClosed() && page.url().includes("/mini.html")) {
+        return page;
+      }
+    }
+    return null;
+  } finally {
+    ui.useFrame(0);
+  }
+}
+
+const waitMiniFrame = (ui, limitMs = 12_000) =>
+  until(() => findMiniFrame(ui), "mini window did not open", limitMs);
+
+const waitNoMiniFrame = (ui, limitMs = 10_000) =>
+  until(async () => (await findMiniFrame(ui)) === null, "mini window stayed open", limitMs);
+
+/** Restores a minimized Zephium window on Windows so maximize/restore can be checked. */
+function restoreMinimizedZephium(pid) {
+  const script = `
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class WinShow {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+}
+"@
+$target = [uint32]${Number(pid) || 0}
+$found = 0
+[WinShow]::EnumWindows({
+  param($h, $l)
+  $p = [uint32]0
+  [void][WinShow]::GetWindowThreadProcessId($h, [ref]$p)
+  if ($p -eq $target -and [WinShow]::IsIconic($h)) {
+    [void][WinShow]::ShowWindow($h, 9)
+    $script:found += 1
+  }
+  return $true
+}, [IntPtr]::Zero) | Out-Null
+Write-Output $found
+`;
+  try {
+    const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return Number(out.trim()) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Closes any native Print dialog or Chromium Print Preview without ever printing. */
+async function dismissPrintWindows(page, pid) {
+  if (page && !page.isClosed()) {
+    await page.keyboard.press("Escape").catch(() => {});
+  }
+  const script = `
+Add-Type @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class PrintClose {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+}
+"@
+$target = [uint32]${Number(pid) || 0}
+$closed = 0
+[PrintClose]::EnumWindows({
+  param($h, $l)
+  if (-not [PrintClose]::IsWindowVisible($h)) { return $true }
+  $p = [uint32]0
+  [void][PrintClose]::GetWindowThreadProcessId($h, [ref]$p)
+  $cls = New-Object System.Text.StringBuilder 128
+  $txt = New-Object System.Text.StringBuilder 256
+  [void][PrintClose]::GetClassName($h, $cls, $cls.Capacity)
+  [void][PrintClose]::GetWindowText($h, $txt, $txt.Capacity)
+  $c = $cls.ToString()
+  $t = $txt.ToString()
+  if (($c -eq "#32770" -or $t -match "(?i)print|drucken") -and ($p -eq $target -or $c -eq "#32770")) {
+    [void][PrintClose]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+    $script:closed += 1
+  }
+  return $true
+}, [IntPtr]::Zero) | Out-Null
+Write-Output $closed
+`;
+  try {
+    execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    // best-effort native close
+  }
+  await nap(400);
+}
+
+/** Ensures the active Space id for Ask Zephium commands is known. */
+async function resolveSpace(ui) {
+  ui.useFrame(0);
+  const page = await ui.raw();
+  let space = null;
+  const listener = (request) => {
+    if (space || !request.url().includes("page_assist_")) return;
+    try {
+      space = JSON.parse(request.postData() ?? "{}").space ?? null;
+    } catch {
+      /* not JSON */
+    }
+  };
+  page.on("request", listener);
+  try {
+    for (let i = 0; i < 4 && !space; i += 1) {
+      await inv(ui, "run_command", { id: "tool.ai" });
+      await nap(1200);
+    }
+  } finally {
+    page.off("request", listener);
+  }
+  must(space, "could not read active Space id for Ask Zephium");
+  return space;
+}
+
+const assistStatus = (ui, space) => inv(ui, "page_assist_status", { space, tab: null });
+const replyOf = async (ui, space, id) =>
+  (await assistStatus(ui, space)).conversation.messages.find((m) => m.kind === "reply" && m.id === id);
+const toolCards = (reply) =>
+  (reply?.blocks ?? []).map((b, block) => ({ ...b, block })).filter((b) => b.kind === "tool");
+
+async function newAssistChat(ui, space) {
+  await inv(ui, "page_assist_new", { space });
+  await nap(500);
+  const chat = (await assistStatus(ui, space)).conversation.id;
+  await inv(ui, "page_assist_permission", {
+    space,
+    conversation: chat,
+    mode: "always_ask",
+  });
+  return chat;
+}
+
+async function askAssist(ui, space, chat, text) {
+  const sent = await inv(ui, "page_assist_ask", {
+    request: { space, conversation: chat, text, suggestion: null, attachments: [] },
+  });
+  must(sent.reply !== null, `Ask Zephium refused: ${sent.fault}`);
+  return sent.reply;
+}
+
+async function followAssist(ui, space, chat, reply, { may = [], limitMs = 120_000 } = {}) {
+  let asked = 0;
+  const seen = new Set();
+  for (const end = Date.now() + limitMs; Date.now() < end; await nap(300)) {
+    const now = await replyOf(ui, space, reply);
+    if (!now) continue;
+    if (OVER.includes(now.state)) return { now, asked };
+    for (const { block, tool } of toolCards(now)) {
+      if (tool.state !== "asking" || seen.has(block)) continue;
+      seen.add(block);
+      asked += 1;
+      const yes = may.includes(tool.name) || tool.risk.startsWith("read");
+      await inv(ui, "page_assist_decide", {
+        conversation: chat,
+        reply,
+        block,
+        decision: yes ? "approve" : "deny",
+      });
+    }
+  }
+  await inv(ui, "page_assist_stop", { space }).catch(() => {});
+  throw new Error(`Ask Zephium did not finish in ${limitMs / 1000} s (${asked} questions)`);
+}
+
+const toolCalls = (log, since, nameFilter = null) =>
+  log
+    .lines(since)
+    .filter(
+      (line) =>
+        line.includes(" tool name=") &&
+        line.includes("ok=true") &&
+        (nameFilter === null || line.includes(` tool name=${nameFilter} `)),
+    ).length;
+
+const pad2 = (n) => String(n).padStart(2, "0");
+const isoDate = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+export const checks = [
+  {
+    name: "1 small window: toolbar in top 40 px, minimize, maximize, restore, Open in Zephium (no reload), X",
+    timeoutMs: 60_000,
+    async run({ ui, app, note }) {
+      const owned = new Set();
+      let hits = 0;
+      let savedExternal = null;
+      const server = await startServer((req, res) => {
+        if (req.url?.startsWith("/mini")) hits += 1;
+        res.setHeader("content-type", "text/html; charset=utf-8");
+        res.end(
+          `<!doctype html><title>ZEPH-QA mini hit=${hits}</title><h1>Mini test ${hits}</h1>`,
+        );
+      });
+      try {
+        savedExternal = await inv(ui, "setting_get", { key: EXTERNAL_KEY }).catch(() => null);
+        await inv(ui, "setting_set", { key: EXTERNAL_KEY, value: "mini" });
+        await nap(600);
+
+        // Open a small window with a local address.
+        hand(`${server.url}/mini`);
+        const mini = await waitMiniFrame(ui);
+        await until(
+          async () => (await ui.page(/ZEPH-QA mini/, { timeoutMs: 2_000 }).title().catch(() => "")).includes("hit=1"),
+          "mini page did not load",
+        );
+
+        // Check that all toolbar buttons lie in the top 40 px and are not covered by the page.
+        const layout = await mini.evaluate(() => {
+          const toolbar = document.querySelector(".mini-toolbar");
+          const buttons = [...(toolbar?.querySelectorAll("button") ?? [])].filter(
+            (b) => b.getClientRects().length > 0,
+          );
+          const bad = [];
+          for (const b of buttons) {
+            const r = b.getBoundingClientRect();
+            const cx = Math.min(window.innerWidth - 1, Math.max(0, r.left + r.width / 2));
+            const cy = Math.min(window.innerHeight - 1, Math.max(0, r.top + r.height / 2));
+            const hit = document.elementFromPoint(cx, cy);
+            const covered = !hit || (hit !== b && !b.contains(hit));
+            if (r.top < -0.5 || r.bottom > 40.5 || r.width <= 0 || r.height <= 0 || covered) {
+              bad.push({
+                label: b.getAttribute("aria-label") || b.textContent?.trim() || "button",
+                top: Math.round(r.top),
+                bottom: Math.round(r.bottom),
+                covered,
+              });
+            }
+          }
+          const controls = [...document.querySelectorAll(".mini-window-controls button")];
+          return {
+            count: buttons.length,
+            controls: controls.length,
+            toolbarHeight: toolbar ? Math.round(toolbar.getBoundingClientRect().height) : 0,
+            bad,
+            width: window.innerWidth,
+          };
+        });
+        note(`toolbar height=${layout.toolbarHeight}px, buttons=${layout.count}, controls=${layout.controls}`);
+        must(layout.count >= 6, `expected toolbar buttons, found ${layout.count}`);
+        must(layout.controls === 3, `expected 3 window controls (minimize, maximize, close), found ${layout.controls}`);
+        must(layout.bad.length === 0, `toolbar buttons outside top 40 px or covered: ${JSON.stringify(layout.bad)}`);
+
+        // Minimize and restore back so we can continue testing maximize/restore.
+        await mini.locator(".mini-window-controls button").nth(0).click();
+        await nap(700);
+        const restored = restoreMinimizedZephium(app.pid);
+        await nap(500);
+        must(restored >= 1, "mini window was not minimized");
+
+        // Maximize, verify width grew and button label changed to restore, then restore.
+        const maxBtn = mini.locator(".mini-window-controls button").nth(1);
+        const beforeMax = await mini.evaluate(() => ({
+          width: window.innerWidth,
+          label: document.querySelectorAll(".mini-window-controls button")[1]?.getAttribute("aria-label") ?? "",
+        }));
+        await maxBtn.click();
+        const afterMax = await until(
+          async () => {
+            const cur = await mini.evaluate(() => ({
+              width: window.innerWidth,
+              label: document.querySelectorAll(".mini-window-controls button")[1]?.getAttribute("aria-label") ?? "",
+            }));
+            return cur.width > beforeMax.width + 80 ? cur : null;
+          },
+          "mini window did not maximize",
+        );
+        must(afterMax.label !== beforeMax.label, "maximize button label did not switch to restore");
+
+        await maxBtn.click();
+        await until(
+          async () => {
+            const cur = await mini.evaluate(() => ({
+              width: window.innerWidth,
+              label: document.querySelectorAll(".mini-window-controls button")[1]?.getAttribute("aria-label") ?? "",
+            }));
+            return Math.abs(cur.width - beforeMax.width) <= 40 && cur.label === beforeMax.label;
+          },
+          "mini window did not restore to normal size",
+        );
+
+        // Open in Zephium: same page moves to a main tab with no reload (hits stays 1).
+        const beforeTabs = new Set((await tabs(ui)).map((t) => t.id));
+        const hitsBeforeMove = hits;
+        await mini.locator(".mini-open").click();
+        await waitNoMiniFrame(ui);
+        const movedTab = await until(
+          async () => (await tabs(ui)).find((t) => !beforeTabs.has(t.id)),
+          "Open in Zephium did not create a main tab",
+        );
+        owned.add(movedTab.id);
+        await nap(600);
+        const pageTitle = await ui.page(/ZEPH-QA mini/, { timeoutMs: 5_000 }).title();
+        note(`Open in Zephium: hits ${hitsBeforeMove} -> ${hits}, title=${pageTitle}`);
+        must(hits === hitsBeforeMove, `page reloaded on Open in Zephium (hits ${hitsBeforeMove} -> ${hits})`);
+        must(pageTitle.includes("hit=1"), `unexpected page title after move: ${pageTitle}`);
+
+        // X: open a second mini window and close it with X; no main tab may be added.
+        const tabsBeforeX = new Set((await tabs(ui)).map((t) => t.id));
+        hand(`${server.url}/mini?close=1`);
+        const secondMini = await waitMiniFrame(ui);
+        await secondMini.locator(".window-button-close").click();
+        await waitNoMiniFrame(ui);
+        await nap(400);
+        const addedAfterX = (await tabs(ui)).filter((t) => !tabsBeforeX.has(t.id));
+        must(addedAfterX.length === 0, "closing mini window with X added a main tab");
+      } finally {
+        const leftover = await findMiniFrame(ui).catch(() => null);
+        if (leftover && !leftover.isClosed()) {
+          await leftover.locator(".window-button-close").click().catch(() => {});
+        }
+        await closeOwned(ui, owned);
+        if (savedExternal !== null) {
+          await inv(ui, "setting_set", { key: EXTERNAL_KEY, value: savedExternal }).catch(() => {});
+        } else {
+          await inv(ui, "setting_set", { key: EXTERNAL_KEY, value: "new-tab" }).catch(() => {});
+        }
+        await server.close();
+        ui.useFrame(0);
+      }
+    },
+  },
+  {
+    name: "2 outside links: default opens a tab, Mini window opens the small window, setting restored",
+    timeoutMs: 45_000,
+    async run({ ui, note }) {
+      const owned = new Set();
+      let savedExternal = null;
+      const server = await startServer((req, res) => {
+        res.setHeader("content-type", "text/html; charset=utf-8");
+        res.end(`<!doctype html><title>ZEPH-QA outside</title><h1>Outside link</h1>`);
+      });
+      try {
+        savedExternal = await inv(ui, "setting_get", { key: EXTERNAL_KEY }).catch(() => null);
+        note(`initial setting=${savedExternal ?? "(nothing saved)"}`);
+
+        // When nothing is saved (or default new-tab), handing a local address opens a tab, not a mini window.
+        if (savedExternal !== null && savedExternal !== "new-tab") {
+          await inv(ui, "setting_set", { key: EXTERNAL_KEY, value: "new-tab" });
+          await nap(600);
+        }
+        const beforeDefault = new Set((await tabs(ui)).map((t) => t.id));
+        hand(`${server.url}/outside-tab`);
+        const openedTab = await until(
+          async () => (await tabs(ui)).find((t) => !beforeDefault.has(t.id)),
+          "outside link with default setting did not open a tab",
+        );
+        owned.add(openedTab.id);
+        await nap(400);
+        must((await findMiniFrame(ui)) === null, "outside link with default setting opened a mini window");
+
+        // With Mini window chosen, handing a local address opens the small window, not a main tab.
+        await inv(ui, "setting_set", { key: EXTERNAL_KEY, value: "mini" });
+        await nap(600);
+        const beforeMini = new Set((await tabs(ui)).map((t) => t.id));
+        hand(`${server.url}/outside-mini`);
+        const mini = await waitMiniFrame(ui);
+        await nap(400);
+        const strayTabs = (await tabs(ui)).filter((t) => !beforeMini.has(t.id));
+        must(strayTabs.length === 0, "outside link with Mini window setting opened a main tab");
+        await mini.locator(".window-button-close").click();
+        await waitNoMiniFrame(ui);
+        note("default->tab, mini->small window");
+      } finally {
+        const leftover = await findMiniFrame(ui).catch(() => null);
+        if (leftover && !leftover.isClosed()) {
+          await leftover.locator(".window-button-close").click().catch(() => {});
+        }
+        await closeOwned(ui, owned);
+        await inv(ui, "setting_set", {
+          key: EXTERNAL_KEY,
+          value: savedExternal ?? "new-tab",
+        }).catch(() => {});
+        await server.close();
+        ui.useFrame(0);
+      }
+    },
+  },
+  {
+    name: "3 printing: print.html cases open print window, self-print refused, nothing printed",
+    timeoutMs: 60_000,
+    async run({ ui, app, note }) {
+      const owned = new Set();
+      const html = readFileSync(PRINT_HTML, "utf8");
+      const server = await startServer((_req, res) => {
+        res.setHeader("content-type", "text/html; charset=utf-8");
+        res.end(html);
+      });
+      const counts = (title) => {
+        const m = title.match(/opened=(\d+) frame=(\d+) asked=(\d+)/);
+        return m ? { opened: Number(m[1]), frame: Number(m[2]), asked: Number(m[3]) } : null;
+      };
+      let printPage = null;
+      try {
+        await openTab(ui, `${server.url}/`, owned);
+        printPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 12_000 }).raw();
+
+        // 1) Page print button opens the print window.
+        await printPage.locator("#page").click();
+        const afterPage = await until(async () => {
+          const c = counts(await printPage.title());
+          return c && c.opened >= 1 ? c : null;
+        }, "#page did not open print window");
+        await dismissPrintWindows(printPage, app.pid);
+
+        // 2) Hidden frame print button prints only the frame.
+        await printPage.locator("#frame").click();
+        const afterFrame = await until(async () => {
+          const c = counts(await printPage.title());
+          return c && c.frame >= 1 ? c : null;
+        }, "#frame did not trigger frame print");
+        await dismissPrintWindows(printPage, app.pid);
+
+        // 3) execCommand("print") opens the print window.
+        await printPage.locator("#exec").click();
+        const afterExec = await until(async () => {
+          const c = counts(await printPage.title());
+          return c && c.opened >= afterPage.opened + 1 ? c : null;
+        }, "#exec did not open print window");
+        await dismissPrintWindows(printPage, app.pid);
+
+        // 4) Plain button prints nothing.
+        await printPage.locator("#plain").click();
+        await nap(800);
+        const afterPlain = counts(await printPage.title());
+        must(
+          afterPlain && afterPlain.opened === afterExec.opened && afterPlain.frame === afterFrame.frame,
+          "plain button triggered a print window",
+        );
+
+        await closeOwned(ui, owned);
+        await nap(400);
+
+        // 5) Page that prints itself on load (?self=1) is refused without a click.
+        await openTab(ui, `${server.url}/?self=1`, owned);
+        const selfPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 10_000 }).raw();
+        await nap(2_000);
+        const selfCounts = counts(await selfPage.title());
+        await dismissPrintWindows(selfPage, app.pid);
+        must(selfCounts && selfCounts.opened === 0, `self-print on load was not refused (opened=${selfCounts?.opened})`);
+        await closeOwned(ui, owned);
+        await nap(400);
+
+        // 6) Page that loops print without a click (?loop=1) is refused.
+        await openTab(ui, `${server.url}/?loop=1`, owned);
+        const loopPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 10_000 }).raw();
+        await nap(2_500);
+        const loopCounts = counts(await loopPage.title());
+        await dismissPrintWindows(loopPage, app.pid);
+        must(loopCounts && loopCounts.opened === 0, `loop print without click was not refused (opened=${loopCounts?.opened})`);
+
+        note(
+          `page=${afterPage.opened}, frame=${afterFrame.frame}, exec=${afterExec.opened}, self=${selfCounts.opened}, loop=${loopCounts.opened}`,
+        );
+      } finally {
+        await dismissPrintWindows(printPage, app.pid);
+        await closeOwned(ui, owned);
+        await server.close();
+      }
+    },
+  },
+  {
+    name: "4 event location: local calendar test event opens the right Maps address once, then deleted",
+    timeoutMs: 45_000,
+    async run({ ui, note }) {
+      const owned = new Set();
+      const title = "ZEPH-QA Event Location";
+      const place = "Brandenburger Tor, Pariser Platz, 10117 Berlin";
+      let created = null;
+      let calendarWasHidden = false;
+      try {
+        const accounts = await inv(ui, "calendar_accounts");
+        const remoteIds = new Set(accounts.map((a) => a.id));
+        const calendars = await inv(ui, "calendar_calendars");
+        const local =
+          calendars.find((c) => !c.read_only && !remoteIds.has(c.account_id)) ??
+          calendars.find((c) => !c.read_only && c.account_id === "local");
+        must(local, "no writable local calendar found");
+
+        if (!local.visible) {
+          calendarWasHidden = true;
+          await inv(ui, "calendar_set_visible", { calendar: local.id, visible: true });
+        }
+
+        const today = new Date();
+        const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+        created = await inv(ui, "calendar_create_event", {
+          calendar: local.id,
+          draft: {
+            summary: title,
+            description: "",
+            location: place,
+            start: isoDate(today),
+            end: isoDate(tomorrow),
+            all_day: true,
+            tzid: null,
+            rrule: null,
+            reminders: [],
+            url: null,
+          },
+        });
+
+        await inv(ui, "run_command", { id: "browser.calendar" });
+        await nap(1_200);
+        await ui.click(title, { first: true, timeoutMs: 12_000 });
+        await nap(600);
+
+        const beforeTabs = new Set((await tabs(ui)).map((t) => t.id));
+        const locationBtn = (await ui.raw())
+          .locator("section.details button", { hasText: "Brandenburger Tor" })
+          .first();
+        await locationBtn.waitFor({ state: "visible", timeout: 8_000 });
+        await locationBtn.click();
+
+        // Read the opened address directly from the tab metadata; never reload or open it again.
+        const opened = await until(
+          async () => (await tabs(ui)).find((t) => !beforeTabs.has(t.id)),
+          "clicking the event location did not open a new tab",
+        );
+        owned.add(opened.id);
+        const parsed = new URL(opened.url);
+        const isMaps =
+          parsed.hostname === "www.google.com" &&
+          parsed.pathname.startsWith("/maps/search/") &&
+          parsed.searchParams.get("api") === "1" &&
+          parsed.searchParams.get("query") === place;
+        must(isMaps, "opened tab address did not match Google Maps search for the event location");
+        note("local event created, Maps query matched, event deleted");
+      } finally {
+        await closeOwned(ui, owned);
+        if (created) {
+          await inv(ui, "calendar_delete_event", {
+            calendar: created.calendar_id,
+            uid: created.uid,
+          }).catch(() => {});
+        }
+        if (calendarWasHidden && created) {
+          await inv(ui, "calendar_set_visible", {
+            calendar: created.calendar_id,
+            visible: false,
+          }).catch(() => {});
+        }
+        await inv(ui, "run_command", { id: "browser.return" }).catch(() => {});
+      }
+    },
+  },
+  {
+    name: "5 sidebar: narrow and wide middle of the connection sign against the middle of the icons",
+    timeoutMs: 30_000,
+    async run({ ui, note }) {
+      const measure = () =>
+        dom(ui, () => {
+          const sign = document.querySelector(".ai-sign");
+          const dock = document.querySelector(".dock");
+          const compact = dock?.getAttribute("data-compact") === "true";
+          if (!sign || !sign.getClientRects().length) {
+            return { present: false, compact };
+          }
+          const s = sign.getBoundingClientRect();
+          const icons = [
+            ...document.querySelectorAll(".dock .dock-base button, .dock [data-morph='profile']"),
+          ].filter((e) => e.getClientRects().length > 0);
+          const centers = icons.map((e) => {
+            const r = e.getBoundingClientRect();
+            return r.left + r.width / 2;
+          });
+          const iconCenter = centers.length
+            ? centers.reduce((a, b) => a + b, 0) / centers.length
+            : null;
+          const signCenter = s.left + s.width / 2;
+          return {
+            present: true,
+            compact,
+            signCenter: Math.round(signCenter * 10) / 10,
+            iconCenter: iconCenter === null ? null : Math.round(iconCenter * 10) / 10,
+            diff: iconCenter === null ? null : Math.round((signCenter - iconCenter) * 10) / 10,
+            left: Math.round(s.left),
+            right: Math.round(s.right),
+          };
+        });
+
+      const first = await measure();
+      if (!first.present) {
+        note("no outside AI app connected now; connect one to measure the sidebar sign");
+        return;
+      }
+
+      let toggled = false;
+      try {
+        await inv(ui, "run_command", { id: "sidebar.toggleCompact" });
+        toggled = true;
+        await nap(600);
+        const second = await measure();
+        must(second.present, "connection sign disappeared after toggling sidebar width");
+        must(second.compact !== first.compact, "sidebar did not toggle between narrow and wide");
+
+        const narrow = first.compact ? first : second;
+        const wide = first.compact ? second : first;
+        note(
+          `narrow diff=${narrow.diff}px (sign=${narrow.signCenter}, icons=${narrow.iconCenter}); wide sign=${wide.signCenter}`,
+        );
+        must(narrow.diff !== null && Math.abs(narrow.diff) <= 2, `narrow sign off centre by ${narrow.diff}px`);
+        must(wide.left >= 0 && wide.right > wide.left, "wide connection sign is outside the sidebar");
+      } finally {
+        if (toggled) {
+          await inv(ui, "run_command", { id: "sidebar.toggleCompact" }).catch(() => {});
+          await nap(400);
+        }
+      }
+    },
+  },
+  {
+    name: "6 mail previews: Mail open for two minutes shows no repeated previews lines",
+    timeoutMs: 160_000,
+    async run({ ui, log, note }) {
+      try {
+        await inv(ui, "run_command", { id: "browser.mail" });
+        await nap(10_000);
+        const since = log.mark();
+        await nap(120_000);
+        const previewLines = log.lines(since).filter((l) => l.includes("mail: previews "));
+        const repeated = new Map();
+        for (const line of previewLines) {
+          const key = line.replace(/\bms=\d+/g, "ms=*");
+          repeated.set(key, (repeated.get(key) ?? 0) + 1);
+        }
+        const maxRepeats = Math.max(0, ...repeated.values());
+        note(`2 min quiet window: ${previewLines.length} previews lines, max identical=${maxRepeats}`);
+        must(maxRepeats <= 1, `repeated mail previews lines detected (${maxRepeats} identical in 2 min)`);
+      } finally {
+        await inv(ui, "run_command", { id: "browser.return" }).catch(() => {});
+      }
+    },
+  },
+  {
+    name: "7 mail open now: Ask Zephium on an open read email uses mail_open_now and no mail_search",
+    timeoutMs: 120_000,
+    async run({ ui, log, note }) {
+      try {
+        const space = await resolveSpace(ui);
+        await inv(ui, "run_command", { id: "browser.mail" });
+        await nap(1_500);
+
+        // LES-029: click an email that is already read (never an unread row).
+        const readRow = (await ui.raw())
+          .locator("button.row[data-thread]:not(.unread)")
+          .first();
+        await readRow.waitFor({ state: "visible", timeout: 15_000 });
+        await readRow.click();
+        await nap(1_000);
+
+        const chat = await newAssistChat(ui, space);
+        const since = log.mark();
+        const reply = await askAssist(
+          ui,
+          space,
+          chat,
+          "Look at this email that I have open right now and say only whether it has attachments: yes or no.",
+        );
+        const { now } = await followAssist(ui, space, chat, reply, { limitMs: 90_000 });
+        const openNow = toolCalls(log, since, "mail_open_now");
+        const searches = toolCalls(log, since, "mail_search");
+        note(`state=${now.state}, mail_open_now=${openNow}, mail_search=${searches}`);
+        must(now.state === "done", `Ask Zephium ended in ${now.state}`);
+        must(openNow >= 1, "Ask Zephium did not call mail_open_now");
+        must(searches === 0, `Ask Zephium called mail_search ${searches} time(s)`);
+      } finally {
+        await inv(ui, "run_command", { id: "browser.return" }).catch(() => {});
+      }
+    },
+  },
+  {
+    name: "8 mail AI tools (T-1597): 60 test emails, open read, find, bulk move, Undo, remove folder",
+    timeoutMs: 420_000,
+    async run({ ui, log, note }) {
+      const Q = "ZEPH-JAN";
+      const [A, B] = [`${Q} A`, `${Q} B`];
+      const COUNT = 60;
+      const space = await resolveSpace(ui);
+      const accounts = await inv(ui, "mail_accounts");
+      const account = accounts.find((a) => !a.sign_in_failed);
+      must(account, "no signed-in mail account available");
+      const acc = account.id;
+      const me = account.email;
+
+      const folders = () => inv(ui, "mail_folders", { account: acc });
+      const byName = async (wanted) => (await folders()).find((f) => f.name === wanted)?.path;
+      const testMails = async (folder) =>
+        (
+          await inv(ui, "mail_messages", {
+            account: acc,
+            folder,
+            page: { before_uid: null, limit: 100 },
+          })
+        ).messages.filter((m) => m.subject.includes(Q));
+
+      let pathA = null;
+      let pathB = null;
+      try {
+        for (const folder of [A, B]) {
+          if (!(await byName(folder))) {
+            await inv(ui, "mail_create_folder", { account: acc, parent: null, name: folder });
+          }
+        }
+        pathA = await byName(A);
+        pathB = await byName(B);
+        must(pathA && pathB, "test mail folders could not be created");
+
+        const drafts = (await folders()).find((f) => f.role === "drafts")?.path;
+        must(drafts, "no Drafts folder");
+        const have = (await testMails(pathA)).length + (await testMails(pathB)).length;
+        for (let i = have + 1; i <= COUNT; i += 1) {
+          await inv(ui, "mail_save_draft", {
+            account: acc,
+            draft: {
+              to: [{ name: null, email: me }],
+              cc: [],
+              bcc: [],
+              subject: `${Q} ${i}`,
+              text: `Test item ${i}`,
+              html: null,
+              attachments: [],
+              in_reply_to: null,
+              references: [],
+            },
+            replaces: null,
+          });
+        }
+        await inv(ui, "mail_sync", { account: acc });
+        const draftUids = (await testMails(drafts)).map((m) => m.uid);
+        if (draftUids.length) {
+          await inv(ui, "mail_move", {
+            account: acc,
+            folder: drafts,
+            uids: draftUids,
+            destination: pathA,
+          });
+        }
+        const seeded = await testMails(pathA);
+        await inv(ui, "mail_set_flags", {
+          account: acc,
+          folder: pathA,
+          uids: seeded.map((m) => m.uid),
+          flag: "seen",
+          on: true,
+        });
+        must(seeded.length === COUNT, `expected ${COUNT} test emails, seeded ${seeded.length}`);
+
+        // Job 1: open one of our read test emails and ask Ask Zephium about it.
+        await inv(ui, "run_command", { id: "browser.mail" });
+        await nap(1_200);
+        const folderBtn = (await ui.raw()).locator("button", { hasText: A }).first();
+        if (await folderBtn.isVisible().catch(() => false)) {
+          await folderBtn.click();
+          await nap(1_000);
+        }
+        const readRow = (await ui.raw())
+          .locator("button.row[data-thread]:not(.unread)")
+          .first();
+        await readRow.waitFor({ state: "visible", timeout: 12_000 });
+        await readRow.click();
+        await nap(800);
+
+        const chat1 = await newAssistChat(ui, space);
+        const mark1 = log.mark();
+        const r1 = await askAssist(
+          ui,
+          space,
+          chat1,
+          "Read this open email and reply with only the word ok.",
+        );
+        const j1 = await followAssist(ui, space, chat1, r1);
+        const steps1 = toolCalls(log, mark1);
+        must(j1.now.state === "done", `job 1 ended in ${j1.now.state}`);
+
+        // Job 2: find one email by sender and date.
+        const chat2 = await newAssistChat(ui, space);
+        const mark2 = log.mark();
+        const r2 = await askAssist(
+          ui,
+          space,
+          chat2,
+          `In folder "${A}" find the email from my own address dated ${isoDate(new Date())} whose number is 42. Reply with only the number.`,
+        );
+        const j2 = await followAssist(ui, space, chat2, r2);
+        const steps2 = toolCalls(log, mark2);
+        must(j2.now.state === "done", `job 2 ended in ${j2.now.state}`);
+
+        // Job 3: move all 60 emails of one sender from A to B in one step, then Undo.
+        const chat3 = await newAssistChat(ui, space);
+        const mark3 = log.mark();
+        const r3 = await askAssist(
+          ui,
+          space,
+          chat3,
+          `Move all emails in folder "${A}" from my own address to folder "${B}" in one step.`,
+        );
+        const j3 = await followAssist(ui, space, chat3, r3, { may: ["mail_move"] });
+        const steps3 = toolCalls(log, mark3);
+        const moveCalls = toolCalls(log, mark3, "mail_move");
+        must(j3.now.state === "done", `job 3 ended in ${j3.now.state}`);
+        must(moveCalls === 1, `expected 1 mail_move step for all ${COUNT} emails, saw ${moveCalls}`);
+        const movedCount = (await testMails(pathB)).length;
+        must(movedCount === COUNT, `expected ${COUNT} emails in "${B}", found ${movedCount}`);
+
+        const moveCard = toolCards(j3.now).find((c) => c.tool.name === "mail_move");
+        const undoId = moveCard?.tool.rows?.find((row) => row.label === "undo_id")?.value;
+        must(undoId, "bulk move card carried no undo_id");
+        const undone = await inv(ui, "assist_undo_change", {
+          space,
+          conversation: chat3,
+          undoId,
+        });
+        must(undone === true, "Undo of bulk move was refused");
+        await nap(1_500);
+        const backCount = (await testMails(pathA)).length;
+        must(backCount === COUNT, `expected ${COUNT} emails back in "${A}" after Undo, found ${backCount}`);
+
+        note(
+          `steps: open=${steps1}, find=${steps2}, bulk_move=${steps3} (mail_move=${moveCalls}, undo=${backCount}/${COUNT}); ${BASELINE_STEPS}`,
+        );
+      } finally {
+        await inv(ui, "mail_sync", { account: acc }).catch(() => {});
+        for (const folder of (await folders().catch(() => [])).filter((f) => f.selectable)) {
+          const mine = folder.path === pathA || folder.path === pathB;
+          if (!mine && !["drafts", "trash"].includes(folder.role)) continue;
+          const uids = (await testMails(folder.path).catch(() => [])).map((m) => m.uid);
+          if (uids.length) {
+            await inv(ui, "mail_delete", {
+              account: acc,
+              folder: folder.path,
+              uids,
+              permanent: true,
+            }).catch(() => {});
+          }
+          if (!mine) continue;
+          const rest = await inv(ui, "mail_messages", {
+            account: acc,
+            folder: folder.path,
+            page: { before_uid: null, limit: 5 },
+          }).catch(() => ({ messages: [1] }));
+          if (rest.messages.length === 0) {
+            await inv(ui, "mail_delete_folder", {
+              account: acc,
+              path: folder.path,
+              withSubfolders: false,
+            }).catch(() => {});
+          }
+        }
+        await inv(ui, "run_command", { id: "browser.return" }).catch(() => {});
+      }
+    },
+  },
+];
+
+// By hand:
+//  - Google sign-in with an unticked calendar permission box needs reynan interactively, so it is
+//    only checked with tests and once by hand during sign-in.
+//  - Creating and lengthening an all-day event over several days through Claude Code in a local
+//    test calendar, then deleting the test event afterwards.
