@@ -32048,9 +32048,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): split into T-1604, T-1605, T-1606
 
 ### T-1604 · Google sign-in: read which permissions the answer names
-- status: claimed
+- status: done
 - owner: phase-T-1604-antigravity
-- claimed: 2027-01-02T00:21+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: oauth
 - milestone: T-1586
 - why: Without it nobody can tell that the calendar box was left unticked.
@@ -32063,7 +32062,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in the same file: two scopes, no field, empty text, a number instead of text, too many entries.
 - accept: parse_response gives the scopes of a good answer and None when the field is missing.
 - verify: cargo test -p zephium-oauth --lib --locked
+- commit: 27b7a646860a35deca230bce6f8bd2a4af2d6fc7
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1604-antigravity): verify deferred
+- note (2027-01-02, phase-T-1604-antigravity): done — Parsed bounded granted_scopes from token response and added unit tests
 
 ### T-1605 · New sign-in error: permission missing
 - status: claimed
