@@ -185,9 +185,36 @@
     return () => {
       clearTimeout(searchTimer);
       clearTimeout(flashTimer);
+      if (sentOpenKey !== null) {
+        sentOpenKey = null;
+        sendOpenEmail(null);
+      }
       if (profileId === null) store.dispose();
       else releaseMailStore(profileId);
     };
+  });
+
+  // Tell the desktop which email is open in the reading pane (T-1594).
+  // Only the three ids leave Mail; a failed call is ignored and changes nothing here.
+  function sendOpenEmail(ref: { account: string; folder: string; uid: number } | null) {
+    try {
+      void Promise.resolve(commands.mailOpenSet(ref)).catch(() => {});
+    } catch {
+      // Best effort: a refusal or failure changes nothing in Mail.
+    }
+  }
+
+  const openRow = $derived(store.open?.row ?? null);
+  const openKey = $derived(openRow?.key ?? null);
+  let sentOpenKey: string | null = null;
+  $effect(() => {
+    const key = openKey;
+    const target = untrack(() => openRow);
+    if (key === sentOpenKey) return;
+    sentOpenKey = key;
+    sendOpenEmail(
+      target ? { account: target.account, folder: target.folder, uid: target.message.uid } : null,
+    );
   });
 
   // A clicked mailto: link waits in the inbox until the accounts are read; then

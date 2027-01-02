@@ -20,6 +20,7 @@ const native = vi.hoisted(() => ({
   test: vi.fn(),
   add: vi.fn(),
   watch: vi.fn(),
+  openSet: vi.fn(),
   search: vi.fn(),
   builtIn: vi.fn(),
   signIn: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     mailTestAccount: native.test,
     mailAddAccount: native.add,
     mailWatch: native.watch,
+    mailOpenSet: native.openSet,
     mailSearch: native.search,
     oauthBuiltinProviders: native.builtIn,
     oauthSignIn: native.signIn,
@@ -570,4 +572,53 @@ test("an unsent message is still being written after coming back", async () => {
   await render(MailPage, { profile: "p1" });
   await expect.element(page.getByLabelText("Subject", { exact: true })).toHaveValue("Draft kept");
   expect(native.accounts).toHaveBeenCalledTimes(1);
+});
+
+// Open email reported to the desktop (T-1594) ---------------------------------
+
+test("reports the open email ids on open, switch, close and unmount, and ignores failures (T-1594)", async () => {
+  const first = message(1, { subject: "First email" });
+  const second = message(2, { subject: "Second email" });
+  withAccount(first, second);
+  native.message
+    .mockResolvedValueOnce(ok(body(first, { text: "Body one" })))
+    .mockResolvedValueOnce(ok(body(second, { text: "Body two" })))
+    .mockResolvedValueOnce(ok(body(first, { text: "Body one again" })));
+  native.openSet.mockRejectedValueOnce(new Error("refused")).mockResolvedValue(ok(null));
+  const view = render(MailPage);
+  await expect.element(page.getByText("First email")).toBeVisible();
+  expect(native.openSet).not.toHaveBeenCalled();
+
+  // Opening an email sends only account, folder and uid; a failed call changes nothing.
+  await page.getByRole("button", { name: /First email/u }).click();
+  await expect.element(page.getByText("Body one")).toBeVisible();
+  await vi.waitFor(() => expect(native.openSet).toHaveBeenCalledTimes(1));
+  const firstRef = native.openSet.mock.calls[0]![0];
+  expect(firstRef).toEqual({ account: "acc-1", folder: "INBOX", uid: 1 });
+  expect(Object.keys(firstRef).sort()).toEqual(["account", "folder", "uid"]);
+
+  // Opening another email sends its ids.
+  await page.getByRole("button", { name: /Second email/u }).click();
+  await expect.element(page.getByText("Body two")).toBeVisible();
+  await vi.waitFor(() => expect(native.openSet).toHaveBeenCalledTimes(2));
+  const secondRef = native.openSet.mock.calls[1]![0];
+  expect(secondRef).toEqual({ account: "acc-1", folder: "INBOX", uid: 2 });
+  expect(Object.keys(secondRef).sort()).toEqual(["account", "folder", "uid"]);
+
+  // Closing the email (switching folder) sends null.
+  await page.getByRole("button", { name: "Sent", exact: true }).click();
+  await expect.element(page.getByRole("heading", { name: "Sent" })).toBeVisible();
+  await vi.waitFor(() => expect(native.openSet).toHaveBeenCalledTimes(3));
+  expect(native.openSet).toHaveBeenLastCalledWith(null);
+
+  // Reopening an email and destroying the page sends null.
+  await page.getByRole("button", { name: /^Inbox/u }).click();
+  await page.getByRole("button", { name: /First email/u }).click();
+  await expect.element(page.getByText("Body one again")).toBeVisible();
+  await vi.waitFor(() => expect(native.openSet).toHaveBeenCalledTimes(4));
+  expect(native.openSet).toHaveBeenLastCalledWith({ account: "acc-1", folder: "INBOX", uid: 1 });
+
+  await view.unmount();
+  expect(native.openSet).toHaveBeenCalledTimes(5);
+  expect(native.openSet).toHaveBeenLastCalledWith(null);
 });
