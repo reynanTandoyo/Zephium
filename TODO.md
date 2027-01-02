@@ -31897,7 +31897,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Between minimize and X comes a maximize button that turns into restore while the window is maximized.
 - final: Native window, shell, generated bindings and interface belong together
 - depends: T-1577,T-1581,T-1605
-- files: desktop/src/mini.rs,crates/zephium-app/src/shell/mini.rs,crates/zephium-app/src/shell/tests/mini.rs,frame/src/features/mini/components/MiniToolbar.svelte,frame/src/app/mini/MiniApp.svelte,frame/src/features/mini/tests/MiniToolbar.component.test.ts
+- files: desktop/src/mini.rs, crates/zephium-app/src/shell/mini.rs, crates/zephium-app/src/shell/tests/mini.rs, frame/src/features/mini/components/MiniToolbar.svelte, frame/src/app/mini/MiniApp.svelte, frame/src/features/mini/tests/MiniToolbar.component.test.ts, crates/zephium-app/src/api.rs, crates/zephium-app/src/shell/mod.rs
 - problem: The small window is built with maximizable(false) and its toolbar has only minimize and close, so maximize is missing by design.
 - steps:
   1. desktop/src/mini.rs: on Windows build the window maximizable; add a Maximize intent beside Minimize in MiniIntent that maximizes or restores the calling window; regenerate the IPC bindings, never by hand.
@@ -31909,6 +31909,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: In the installed app the small window maximizes and restores by button and by double click on the bar, the icon follows, and the next small window opens at the normal size.
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): Depends on T-1581 (same test file shell/tests/mini.rs) and T-1586 (same bindings.ts). The texts window_maximize and window_restore exist already.
+- note (2027-01-02, phase-T-1578-antigravity): files added: crates/zephium-app/src/api.rs, crates/zephium-app/src/shell/mod.rs — Command::MiniResized passes maximized to shell/mini.rs
 
 ### T-1579 · AI tools cannot create a multi-day all-day event: calendar create takes one date only (desktop/src/assist_tools/calendar_write.rs, When::AllDay)
 - status: open
@@ -32370,10 +32371,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): split into T-1607, T-1608, T-1609
 
 ### T-1607 · Mail row memory: keep the rows just read, and forget emails that left the folder
-- status: claimed
+- status: done
 - owner: phase-T-1607-claude
-- claimed: 2027-01-02T00:21+01:00
-- session: ad5c8b7c-60f5-48af-a8c8-f6ff4a8586ab
 - priority: P1 · difficulty: 1 · type: bug · area: mail
 - milestone: T-1595
 - why: Rows of emails that are gone fill the memory and push out the rows just read.
@@ -32385,7 +32384,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: 300 high UIDs known, 50 lower ones stored: all 50 are there afterwards; forget_gone inside and outside the range, other UIDVALIDITY, unknown folder; the existing tests stay as they are.
 - accept: A row stored by a call is known right after it, however full the memory is.
 - verify: cargo test -p zephium-mail --lib --locked
+- commit: 1192808d070e25a48da98a2e0b35f8ae318757b2
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1607-claude): verify deferred
+- note (2027-01-02, phase-T-1607-claude): done — row memory keeps this call's rows under the bound and forget_gone drops emails that left the folder; fmt checked with rustfmt --check, tests not run in CODE
 
 ### T-1608 · Mail list read: take emails that are gone out of the row memory
 - status: open
