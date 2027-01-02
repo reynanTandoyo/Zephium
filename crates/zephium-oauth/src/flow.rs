@@ -217,6 +217,16 @@ pub async fn sign_in(
         result = http.post_form(&token_endpoint, form) => result?,
     };
     let tokens = parse_response(&response)?;
+    // A Google answer that names its scopes and leaves one of the requested
+    // permissions out means the person did not tick that box: refuse the
+    // sign-in. An answer without a scope field is accepted as before.
+    let missing = tokens
+        .granted_scopes
+        .as_deref()
+        .is_some_and(|granted| request.config.missing_permission(request.purposes, granted));
+    if missing {
+        return Err(OAuthError::MissingPermission);
+    }
     // Without a refresh token the sign-in would not outlive the access token.
     let refresh_token = tokens.refresh_token.ok_or(OAuthError::Protocol)?;
     let account_email = extract_id_token_email(&response.body, request.config);
@@ -819,5 +829,115 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// Signs in through the fake server. The token answer names `scope` when
+    /// given and leaves the scope field out otherwise.
+    async fn sign_in_answering_scope(
+        provider: Provider,
+        purposes: &[Purpose],
+        scope: Option<&str>,
+    ) -> Result<Grant> {
+        let http = FakeHttp::default();
+        let scope_field = scope.map_or_else(String::new, |text| format!(r#","scope":"{text}""#));
+        http.answer(
+            200,
+            &format!(
+                r#"{{"access_token":"at","refresh_token":"rt","token_type":"Bearer","expires_in":3600{scope_field}}}"#
+            ),
+        );
+        let browser = Browser {
+            reply_state: None,
+            seen: Mutex::new(None),
+        };
+        let cfg = config(provider);
+        sign_in(
+            &http,
+            &browser,
+            SignInRequest {
+                config: &cfg,
+                client_secret: None,
+                purposes,
+                wait: Duration::from_secs(10),
+            },
+            &Notify::new(),
+        )
+        .await
+    }
+
+    const GOOGLE_MAIL: &str = "https://mail.google.com/";
+    const GOOGLE_CALENDAR: &str = "https://www.googleapis.com/auth/calendar";
+
+    #[tokio::test]
+    async fn google_sign_in_with_every_requested_scope_is_accepted() {
+        let scope = format!("{GOOGLE_MAIL} {GOOGLE_CALENDAR} openid email");
+        let grant = sign_in_answering_scope(
+            Provider::Google,
+            &[Purpose::Mail, Purpose::Calendar],
+            Some(&scope),
+        )
+        .await
+        .unwrap();
+        assert_eq!(grant.purposes, vec![Purpose::Mail, Purpose::Calendar]);
+    }
+
+    #[tokio::test]
+    async fn google_sign_in_without_the_calendar_scope_is_refused() {
+        let scope = format!("{GOOGLE_MAIL} openid email");
+        let result = sign_in_answering_scope(
+            Provider::Google,
+            &[Purpose::Mail, Purpose::Calendar],
+            Some(&scope),
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), OAuthError::MissingPermission);
+    }
+
+    #[tokio::test]
+    async fn google_sign_in_without_the_mail_scope_is_refused() {
+        let scope = format!("{GOOGLE_CALENDAR} openid email");
+        let result = sign_in_answering_scope(
+            Provider::Google,
+            &[Purpose::Mail, Purpose::Calendar],
+            Some(&scope),
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), OAuthError::MissingPermission);
+        let mail_only =
+            sign_in_answering_scope(Provider::Google, &[Purpose::Mail], Some("openid email")).await;
+        assert_eq!(mail_only.unwrap_err(), OAuthError::MissingPermission);
+    }
+
+    #[tokio::test]
+    async fn google_answer_without_a_scope_field_is_accepted() {
+        let result =
+            sign_in_answering_scope(Provider::Google, &[Purpose::Mail, Purpose::Calendar], None)
+                .await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn google_scope_order_and_unknown_extra_scopes_do_not_matter() {
+        let scope = format!(
+            "https://www.googleapis.com/auth/drive {GOOGLE_CALENDAR} openid email {GOOGLE_MAIL}"
+        );
+        let result = sign_in_answering_scope(
+            Provider::Google,
+            &[Purpose::Calendar, Purpose::Mail],
+            Some(&scope),
+        )
+        .await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn microsoft_answer_with_fewer_scopes_is_accepted() {
+        let result = sign_in_answering_scope(
+            Provider::Microsoft,
+            &[Purpose::Mail, Purpose::Calendar],
+            Some("offline_access openid"),
+        )
+        .await;
+        assert!(result.is_ok());
     }
 }

@@ -180,6 +180,27 @@ impl ClientConfig {
         }
         scopes.join(" ")
     }
+
+    /// True when a Google sign-in answer lacks a mail or calendar scope that
+    /// one of the requested purposes needs, for example because the person
+    /// left that box unticked. `openid` and `email` do not count. Microsoft
+    /// issues one token per resource and names only that resource, so its
+    /// answer is never refused here.
+    #[must_use]
+    pub fn missing_permission(&self, purposes: &[Purpose], granted: &[String]) -> bool {
+        if self.provider != Provider::Google {
+            return false;
+        }
+        purposes.iter().any(|purpose| {
+            let needed = match purpose {
+                Purpose::Mail => GOOGLE_MAIL_SCOPES,
+                Purpose::Calendar => GOOGLE_CALENDAR_SCOPES,
+            };
+            needed
+                .iter()
+                .any(|scope| !granted.iter().any(|given| given.as_str() == *scope))
+        })
+    }
 }
 
 #[cfg(test)]
@@ -260,5 +281,25 @@ mod tests {
         assert!(!client_secret_ok(""));
         assert!(!client_secret_ok("a b"));
         assert!(!client_secret_ok("a\nb"));
+    }
+
+    #[test]
+    fn missing_permission_refuses_a_google_answer_that_lacks_a_needed_scope() {
+        let mail = "https://mail.google.com/".to_owned();
+        let calendar = "https://www.googleapis.com/auth/calendar".to_owned();
+        let identity = ["openid".to_owned(), "email".to_owned()];
+        let both = [Purpose::Mail, Purpose::Calendar];
+        let google = config(Provider::Google, None);
+        assert!(!google.missing_permission(&both, &[mail.clone(), calendar.clone()]));
+        assert!(!google.missing_permission(&[Purpose::Mail], std::slice::from_ref(&mail)));
+        assert!(google.missing_permission(&both, std::slice::from_ref(&mail)));
+        assert!(google.missing_permission(&both, std::slice::from_ref(&calendar)));
+        assert!(google.missing_permission(&[Purpose::Calendar], &identity));
+        // openid and email alone never satisfy a purpose.
+        assert!(google.missing_permission(&[Purpose::Mail], &identity));
+        // Microsoft names one resource per answer, so a shorter list is accepted.
+        let microsoft = config(Provider::Microsoft, None);
+        assert!(!microsoft.missing_permission(&both, &[]));
+        assert!(!microsoft.missing_permission(&both, std::slice::from_ref(&mail)));
     }
 }
