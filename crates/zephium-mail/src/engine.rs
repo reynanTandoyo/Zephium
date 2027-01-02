@@ -777,11 +777,16 @@ impl MailEngine {
         })?;
         if let Some(validity) = read.page.uid_validity {
             let bare: HashSet<u32> = read.bare.iter().copied().collect();
+            let listed: HashSet<u32> = read.page.messages.iter().map(|header| header.uid).collect();
+            let low = read.page.next_before.unwrap_or(1);
+            let high = before_uid.map_or(u32::MAX, |uid| uid.saturating_sub(1));
             let rows = read.page.messages.iter().map(|header| KnownRow {
                 header: header.clone(),
                 previewed: !bare.contains(&header.uid),
             });
-            self.row_memory().store(&account.id, folder, validity, rows);
+            let mut memory = self.row_memory();
+            memory.forget_gone(&account.id, folder, validity, low, high, &listed);
+            memory.store(&account.id, folder, validity, rows);
         }
         Ok((read, timings))
     }

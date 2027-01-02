@@ -1447,3 +1447,85 @@ async fn a_list_read_that_cannot_get_its_turn_is_busy_not_a_timeout() {
     assert!(waited >= QUEUE_WAIT && waited < QUEUE_WAIT + Duration::from_secs(1));
     assert_eq!(refreshed.unwrap_err(), MailError::Timeout);
 }
+
+async fn fill_known_rows(rig: &Rig, a: &Account, limit: u32) -> u32 {
+    let (first, _) = rig.engine.list_page(a, "INBOX", None, limit).await.unwrap();
+    let validity = first.page.uid_validity.unwrap();
+    if !first.bare.is_empty() {
+        rig.engine
+            .fill_previews(a, "INBOX", validity, &first.bare, || true)
+            .await;
+    }
+    let mut cursor = first.page.next_before;
+    while let Some(before) = cursor {
+        let (page, _) = rig
+            .engine
+            .list_page(a, "INBOX", Some(before), limit)
+            .await
+            .unwrap();
+        cursor = page.next_before;
+    }
+    validity
+}
+
+#[tokio::test]
+async fn list_page_forgets_removed_rows_and_does_not_reread_the_page() {
+    let rig = rig();
+    fill_inbox(&rig, 300);
+    let a = account(true);
+    let validity = fill_known_rows(&rig, &a, 50).await;
+
+    // Remove 46 of the newest 50 messages on the server (UIDs 255..=300).
+    rig.server.state.lock().unwrap().folders[0]
+        .msgs
+        .retain(|m| m.uid <= 254);
+
+    let (first, _) = rig.engine.list_page(&a, "INBOX", None, 50).await.unwrap();
+    if !first.bare.is_empty() {
+        rig.engine
+            .fill_previews(&a, "INBOX", validity, &first.bare, || true)
+            .await;
+    }
+
+    let (second, timings) = rig.engine.list_page(&a, "INBOX", None, 50).await.unwrap();
+    assert_eq!(second.page.messages.len(), 50);
+    assert_eq!(timings.new_rows, 0);
+    assert!(second.bare.is_empty());
+}
+
+#[tokio::test]
+async fn a_new_email_and_a_changed_flag_still_show_after_forgetting_gone_rows() {
+    let rig = rig();
+    fill_inbox(&rig, 300);
+    let a = account(true);
+    let validity = fill_known_rows(&rig, &a, 50).await;
+
+    // Remove 46 of the newest 50 messages on the server (UIDs 255..=300).
+    rig.server.state.lock().unwrap().folders[0]
+        .msgs
+        .retain(|m| m.uid <= 254);
+
+    let (first, _) = rig.engine.list_page(&a, "INBOX", None, 50).await.unwrap();
+    if !first.bare.is_empty() {
+        rig.engine
+            .fill_previews(&a, "INBOX", validity, &first.bare, || true)
+            .await;
+    }
+
+    // Add a new email and clear \Seen on UID 254 (which started with \Seen).
+    let new_uid = {
+        let mut state = rig.server.state.lock().unwrap();
+        let inbox = &mut state.folders[0];
+        let target = inbox.msgs.iter_mut().find(|m| m.uid == 254).unwrap();
+        target.flags.clear();
+        inbox.add(&[], &simple("Bob <bob@example.com>", "Fresh", "fresh body"))
+    };
+
+    let (updated, timings) = rig.engine.list_page(&a, "INBOX", None, 50).await.unwrap();
+    assert_eq!(timings.new_rows, 1);
+    assert_eq!(updated.bare, [new_uid]);
+    assert_eq!(updated.page.messages[0].uid, new_uid);
+    assert_eq!(updated.page.messages[0].subject, "Fresh");
+    let flipped = updated.page.messages.iter().find(|m| m.uid == 254).unwrap();
+    assert!(!flipped.flags.seen);
+}
