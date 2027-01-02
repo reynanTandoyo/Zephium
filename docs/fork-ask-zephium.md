@@ -96,7 +96,8 @@ PDF), `change` (reversible), `destructive` (not reversible) and `outward`
 2. `read`: run.
 3. `read_private`: run when the person already allowed that source in this chat
    or the mode is `always_allow`; otherwise ask once per source per chat.
-4. `change`: run only in `always_allow` and an untainted chat; otherwise ask.
+4. `change`: run only in `always_allow` and an untainted chat; otherwise ask. A
+   mail change that names its emails by `match` always asks (T-1602).
 5. `destructive`: always ask.
 6. `outward`: always ask, except `mail_send` runs without asking when
    `assist.auto_send_email` is on, the mode is `always_allow` and the chat is
@@ -121,6 +122,18 @@ tools, never saved) is unchanged. Mail text read through a tool is never stored:
 a reply that called a Mail tool is saved as one text block
 `Answer built from Mail is not saved.` plus the label-only tool blocks, and the
 person's own words are kept.
+
+**Many emails at once (T-1602).** `mail_mark_read`, `mail_flag`, `mail_move`,
+`mail_archive`, `mail_trash` and `mail_junk` take `match` instead of `refs`:
+`query`, `account`, `folder` and `unread_only`, in the words of `mail_search`. A
+match with no words, folder or `unread_only`, or with an account alone, is
+refused. Zephium finds the emails in the saved mail while it builds the card,
+leaves out those that are already as asked, and takes the newest 500. The card
+always asks, in every mode and for outside apps too, and shows the number,
+account, folder, senders with their counts, and the newest and oldest date. The
+run changes exactly that list: a new email is not touched and one that has gone
+is left out. The answer says how many more match. Undo works as for `refs`. The
+log holds the number only. Deleting for good and sending never take `match`.
 
 **D8 Send.** `mail_send` has no Bcc and no attachments in v1, and at most 20
 recipients. CR, LF and other control characters are refused. The preview card

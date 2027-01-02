@@ -209,6 +209,7 @@ pub(crate) mod calls {
         cut, AppTools, ToolPreview, ToolRefusal, ToolRequest, ToolSpec, MAX_RESULT_BYTES,
     };
     use zephium_work_composition::page_assist::core::prompt::tool_block;
+    use zephium_work_composition::page_assist::permission::names_a_search;
     use zephium_work_composition::page_assist::port::BoxFuture;
     use zephium_work_composition::page_assist::undo::{counts_messages, MailChanges, PartedRun};
 
@@ -727,6 +728,15 @@ pub(crate) mod calls {
             if matches!(second, Verdict::Refuse(_)) && !matches!(verdict, Verdict::Refuse(_)) {
                 verdict = second;
             }
+        }
+        // Emails named by a search are only known from the card, so the person
+        // sees it whatever the app may do unasked (T-1602).
+        if matches!(verdict, Verdict::Run)
+            && risk == Risk::Change
+            && entry.area == Area::Mail
+            && names_a_search(&request.args)
+        {
+            verdict = Verdict::Ask;
         }
         match (verdict, judged) {
             (Verdict::Refuse(refusal), _) => Outcome::refused(refusal.code(), refusal.message()),
@@ -1687,6 +1697,44 @@ pub(crate) mod calls {
             assert!(failed(&one(&rig).await));
             assert_eq!(rig.last_result(), "timeout");
             assert_eq!(rig.tools.ran().len(), 200);
+        }
+
+        #[tokio::test]
+        async fn emails_named_by_a_search_always_ask_and_run_after_one_yes() {
+            let by_search = || json!({"match": {"query": "from:shop"}});
+            // Few enough to run unasked as a list.
+            let rig = trash(1);
+            assert_eq!(text(&rig.call("mail_list", by_search()).await), NO_ANSWER);
+            assert!(rig.tools.ran().is_empty(), "no answer means No");
+
+            let mut rig = trash(200);
+            rig.ttl = Duration::from_secs(5);
+            let yes = async {
+                loop {
+                    if let Some(card) = rig.broker.pending(Instant::now()).pop() {
+                        let _ = rig.broker.decide(&card.id, true, Instant::now());
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let (result, ()) = tokio::join!(rig.call("mail_list", by_search()), yes);
+            assert!(!failed(&result));
+            assert_eq!(rig.tools.ran(), ["mail_list"]);
+            assert_eq!(rig.tools.previewed.lock().unwrap().len(), 1, "one card");
+        }
+
+        #[tokio::test]
+        async fn a_search_without_the_right_to_change_is_refused_without_a_card() {
+            let rig = Rig::new(
+                Some(all(McpRight::Read)),
+                FakeTools::new(&[("mail_list", app_tools::Risk::Change)], "done"),
+            );
+            rig.call("mail_list", json!({"match": {"query": "from:shop"}}))
+                .await;
+            assert_eq!(rig.last_result(), "refused:changes_not_allowed");
+            assert!(rig.tools.previewed.lock().unwrap().is_empty());
+            assert!(rig.tools.ran().is_empty());
         }
 
         #[tokio::test]

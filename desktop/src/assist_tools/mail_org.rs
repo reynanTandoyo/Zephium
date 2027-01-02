@@ -8,16 +8,21 @@
 //! that are already in Trash (or of an account without a Trash folder). Trash
 //! moves to the account's Trash folder and refuses when there is none, Archive
 //! needs an Archive folder, and no request carries a "permanent" flag.
+//! For many emails `mail_mark_read`, `mail_flag`, `mail_move`, `mail_archive`,
+//! `mail_trash` and `mail_junk` take `match` instead of `refs` (T-1602): Zephium
+//! finds the emails for the card, and the run changes exactly those, without
+//! the ones that have gone. Such a call always asks (`permission::decide_call`).
 //! The Mail gates (private window, `mail.enabled`) come first, in the preview
 //! and in the run (`docs/fork-mail-ai.md`).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use serde_json::{json, Value};
 use zephium_ipc::page_assist::MailRefV1;
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
-    only_keys, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
+    only_keys, opt_str_arg, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
     ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
@@ -25,9 +30,14 @@ use zephium_work_composition::page_assist::undo::{
     add_mail_change, MailChange, MailChanges, MailFlags, MovedMail,
 };
 
-use super::common::{join_bounded, mail_refs, one_line, pick_folder, several, spec, Miss};
+use super::common::{
+    join_bounded, mail_account, mail_folder_list, mail_refs, one_line, pick_folder, several, spec,
+    Miss,
+};
 use super::mail_read::{id_text_ok, mail_gate, parse_refs, refs_schema, refusal_of};
-use crate::mail::ask_tools::{ask_copy, ask_folders};
+use crate::mail::ask_tools::{
+    ask_accounts, ask_copy, ask_flag_state, ask_folders, ask_match, AskMatched,
+};
 use crate::mail::AskOrg;
 use crate::mcp_server::tools::mail::{in_parts, PART};
 
@@ -51,6 +61,14 @@ const MAX_REFS: usize = 500;
 /// Most messages one delete for good names.
 const MAX_DELETE_REFS: usize = 50;
 const MAX_FOLDER: usize = 256;
+const MAX_ACCOUNT: usize = 64;
+const MAX_QUERY: usize = 200;
+/// Most senders the card of a `match` names.
+const MAX_SENDERS: usize = 10;
+const EITHER: &str = "Give either refs or match, not both.";
+const TOO_WIDE: &str = "This match names no emails: give a query, a folder or unread_only true. An account alone is not enough.";
+const NO_MATCH: &str = "No saved email that still needs this change matches, so nothing was changed.";
+const LIST_LOST: &str = "The list of matching emails is no longer there, so nothing was changed. Call again.";
 /// Most folder paths a "no such folder" answer lists.
 const MAX_LISTED: usize = 60;
 /// The start of the answer when a move names no folder of an account.
@@ -138,11 +156,56 @@ pub(super) enum Action {
     Copy(String),
 }
 
-/// A checked call: what to do and to which messages (duplicates merged).
+/// The emails of a `match`, in the words of `mail_search`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Search {
+    query: Option<String>,
+    account: Option<String>,
+    folder: Option<String>,
+    unread_only: bool,
+}
+
+/// A checked call: what to do and to which messages (duplicates merged), or
+/// the search that finds them; then `refs` is empty.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Plan {
     action: Action,
     refs: Vec<MailRefV1>,
+    matching: Option<Search>,
+}
+
+/// Whether `tool` takes `match`: never a delete for good.
+fn takes_match(tool: &str) -> bool {
+    [MARK_READ, FLAG, MOVE, ARCHIVE, TRASH, JUNK].contains(&tool)
+}
+
+/// The checked `match`. It must name emails: an account alone does not.
+fn parse_match(value: &Value) -> Result<Search, ToolRefusal> {
+    if !only_keys(value, &["query", "account", "folder", "unread_only"]) {
+        return Err(ToolRefusal::Argument(
+            "match: query, account, folder, unread_only",
+        ));
+    }
+    let text = |key: &'static str, max: usize| match opt_str_arg(value, key, max) {
+        Ok(Some(text)) if !id_text_ok(&text, max) => Err(ToolRefusal::Argument(key)),
+        Ok(text) => Ok(text),
+        Err(_) => Err(ToolRefusal::Argument(key)),
+    };
+    let unread_only = match value.get("unread_only") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(on)) => *on,
+        Some(_) => return Err(ToolRefusal::Argument("unread_only")),
+    };
+    let search = Search {
+        query: text("query", MAX_QUERY)?.filter(|query| !query.trim().is_empty()),
+        account: text("account", MAX_ACCOUNT)?,
+        folder: text("folder", MAX_FOLDER)?,
+        unread_only,
+    };
+    if search.query.is_none() && search.folder.is_none() && !search.unread_only {
+        return Err(ToolRefusal::Because(TOO_WIDE));
+    }
+    Ok(search)
 }
 
 fn flag_arg(args: &Value, key: &'static str) -> Result<bool, ToolRefusal> {
@@ -154,10 +217,12 @@ fn flag_arg(args: &Value, key: &'static str) -> Result<bool, ToolRefusal> {
 /// The checked plan of `tool`, or why it is refused. No gate, no store.
 fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
     let allowed: &[&str] = match tool {
-        MARK_READ => &["refs", "read"],
-        FLAG => &["refs", "flagged"],
-        MOVE | COPY => &["refs", "to_folder"],
-        ARCHIVE | TRASH | DELETE | JUNK | NOT_JUNK | RESTORE => &["refs"],
+        MARK_READ => &["refs", "match", "read"],
+        FLAG => &["refs", "match", "flagged"],
+        MOVE => &["refs", "match", "to_folder"],
+        COPY => &["refs", "to_folder"],
+        ARCHIVE | TRASH | JUNK => &["refs", "match"],
+        DELETE | NOT_JUNK | RESTORE => &["refs"],
         _ => return Err(ToolRefusal::Invalid),
     };
     if !only_keys(args, allowed) {
@@ -183,6 +248,17 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
         RESTORE => Action::Organize(AskOrg::Restore),
         _ => Action::Organize(AskOrg::Trash),
     };
+    let given = |key: &str| args.get(key).is_some_and(|value| !value.is_null());
+    if takes_match(tool) && given("match") {
+        if given("refs") {
+            return Err(ToolRefusal::Because(EITHER));
+        }
+        return Ok(Plan {
+            action,
+            refs: Vec::new(),
+            matching: Some(parse_match(&args["match"])?),
+        });
+    }
     let max = if tool == DELETE {
         MAX_DELETE_REFS
     } else {
@@ -197,7 +273,222 @@ fn plan(tool: &str, args: &Value) -> Result<Plan, ToolRefusal> {
     if onto_itself {
         return Err(ToolRefusal::Invalid);
     }
-    Ok(Plan { action, refs })
+    Ok(Plan {
+        action,
+        refs,
+        matching: None,
+    })
+}
+
+// -- match (T-1602) ----------------------------------------------------------
+
+/// The emails a `match` found, as the card shows them and the run changes them.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct Found {
+    /// Newest first, at most [`MAX_REFS`].
+    refs: Vec<MailRefV1>,
+    /// How many more match.
+    left: usize,
+    /// The search itself stopped early, so `left` is the least there are.
+    at_least: bool,
+    /// Senders and dates of `refs`, for the card.
+    rows: Vec<(String, String)>,
+}
+
+/// The folder `action` moves to in an account with these folders, if it has one.
+fn place_of(action: &AskOrg, folders: &[(String, Option<&'static str>)]) -> Option<String> {
+    let role = match action {
+        AskOrg::Move(name) => return pick_folder(name, folders).ok(),
+        AskOrg::Archive => "archive",
+        AskOrg::Trash => "trash",
+        AskOrg::Junk => "junk",
+        _ => return None,
+    };
+    folders
+        .iter()
+        .find(|(_, has)| *has == Some(role))
+        .map(|(path, _)| path.clone())
+}
+
+/// Whether the call would change this email at all. One that is already as
+/// asked is left out, so a second call goes on with the next ones.
+fn needs(action: &AskOrg, place: Option<&str>, email: &AskMatched) -> bool {
+    match action {
+        AskOrg::MarkRead(read) => email.header.unread == *read,
+        AskOrg::Flag(flagged) => email.flagged != *flagged,
+        _ => place != Some(email.header.folder.as_str()),
+    }
+}
+
+/// `Anna <a@b.de> (12); Shop <s@c.de> (3); and 4 more senders`.
+fn senders_text(emails: &[AskMatched]) -> String {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for email in emails {
+        let from = email.header.from.as_str();
+        match counts.iter_mut().find(|(known, _)| *known == from) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((from, 1)),
+        }
+    }
+    counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    let mut parts: Vec<String> = counts
+        .iter()
+        .take(MAX_SENDERS)
+        .map(|(from, count)| format!("{} ({count})", one_line(from, 80)))
+        .collect();
+    if counts.len() > MAX_SENDERS {
+        parts.push(format!("and {} more senders", counts.len() - MAX_SENDERS));
+    }
+    parts.join("; ")
+}
+
+fn day_text(seconds: i64) -> Option<String> {
+    zephium_calendar::jiff::Timestamp::from_second(seconds)
+        .ok()
+        .map(|at| at.strftime("%Y-%m-%d").to_string())
+}
+
+/// The newest [`MAX_REFS`] of `emails`, and what the card says about them.
+fn chosen(mut emails: Vec<AskMatched>, at_least: bool) -> Found {
+    emails.sort_by_key(|email| std::cmp::Reverse(email.header.date));
+    let left = emails.len().saturating_sub(MAX_REFS);
+    emails.truncate(MAX_REFS);
+    let mut rows = vec![("Senders".to_owned(), senders_text(&emails))];
+    let dates = || emails.iter().filter_map(|email| email.header.date);
+    for (label, date) in [("Newest", dates().max()), ("Oldest", dates().min())] {
+        if let Some(day) = date.and_then(day_text) {
+            rows.push((label.to_owned(), day));
+        }
+    }
+    if left > 0 || at_least {
+        let least = if at_least { "At least " } else { "" };
+        rows.push((
+            "Not included".to_owned(),
+            format!("{least}{left} more; one step takes {MAX_REFS}"),
+        ));
+    }
+    Found {
+        refs: emails
+            .into_iter()
+            .map(|email| MailRefV1 {
+                account: email.header.account,
+                folder: email.header.folder,
+                uid: email.header.uid,
+            })
+            .collect(),
+        left,
+        at_least,
+        rows,
+    }
+}
+
+/// Finds the emails of `search` that `action` would change. Without words and
+/// folder it reads the Inbox, as the search does.
+async fn find(search: &Search, action: &AskOrg) -> Result<Found, ToolRefusal> {
+    let accounts = match &search.account {
+        Some(named) => vec![mail_account(named).await?],
+        None => ask_accounts()
+            .await
+            .map_err(refusal_of)?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect(),
+    };
+    let (mut emails, mut at_least) = (Vec::new(), false);
+    for account in accounts {
+        let folders = mail_folder_list(&account).await?;
+        let folder = match &search.folder {
+            Some(named) => Some(match pick_folder(named, &folders) {
+                Ok(path) => path,
+                // As the search does: the saved list may be incomplete.
+                Err(Miss::Nothing) => named.clone(),
+                Err(Miss::Several(first, second)) => return Err(several(&first, &second)),
+            }),
+            None if search.query.is_some() => None,
+            None => match folders.iter().find(|(_, role)| *role == Some("inbox")) {
+                Some((path, _)) => Some(path.clone()),
+                None => continue,
+            },
+        };
+        let (found, more) = ask_match(
+            search.query.as_deref(),
+            &account,
+            folder.as_deref(),
+            search.unread_only,
+        )
+        .await
+        .map_err(refusal_of)?;
+        at_least |= more;
+        let place = place_of(action, &folders);
+        emails.extend(
+            found
+                .into_iter()
+                .filter(|email| needs(action, place.as_deref(), email)),
+        );
+    }
+    if emails.is_empty() {
+        return Err(ToolRefusal::Because(NO_MATCH));
+    }
+    Ok(chosen(emails, at_least))
+}
+
+/// The lists shown on cards whose calls have not run yet. A call is known by
+/// its `done` counter, which the preview and the run share.
+static SHOWN: Mutex<Vec<(Weak<AtomicUsize>, Found)>> = Mutex::new(Vec::new());
+
+/// Keeps `found` for the run of this call. Lists of calls that ended go.
+fn keep(call: &Arc<AtomicUsize>, found: Found) {
+    let call = Arc::downgrade(call);
+    let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    shown.retain(|(other, _)| other.strong_count() > 0 && !other.ptr_eq(&call));
+    shown.push((call, found));
+}
+
+/// The list the card of this call showed, once.
+fn take(call: &Arc<AtomicUsize>) -> Option<Found> {
+    let call = Arc::downgrade(call);
+    let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let at = shown.iter().position(|(other, _)| other.ptr_eq(&call))?;
+    Some(shown.swap_remove(at).1)
+}
+
+/// The uids of `part` that are still in their folder.
+fn present(part: Vec<MailRefV1>, states: &[(u32, bool, bool)]) -> Vec<MailRefV1> {
+    part.into_iter()
+        .filter(|reference| states.iter().any(|(uid, _, _)| *uid == reference.uid))
+        .collect()
+}
+
+/// `refs` without the emails that have gone since the card was shown.
+async fn still_there(refs: &[MailRefV1]) -> Result<Vec<MailRefV1>, ToolRefusal> {
+    let mut there = Vec::with_capacity(refs.len());
+    for part in copy_parts(refs) {
+        let states = ask_flag_state(&part).await.map_err(refusal_of)?;
+        there.extend(present(part, &states));
+    }
+    Ok(there)
+}
+
+/// What follows the answer when more emails match than one call takes.
+fn left_text(found: &Found) -> String {
+    match (found.left, found.at_least) {
+        (0, false) => String::new(),
+        (left, false) => format!("\n{left} more email(s) match. Call again for them."),
+        (left, true) => format!("\nAt least {left} more email(s) match. Call again for them."),
+    }
+}
+
+/// The run of a `match`: the emails its card showed, never a new search.
+async fn match_run(
+    app: &tauri::AppHandle,
+    action: &AskOrg,
+    request: &ToolRequest,
+) -> Result<ToolOutput, ToolRefusal> {
+    let found = take(&request.done).ok_or(ToolRefusal::Because(LIST_LOST))?;
+    let refs = still_there(&found.refs).await?;
+    let mut output = organize_run(app, action, &refs, request).await?;
+    output.content.push_str(&left_text(&found));
+    Ok(output)
 }
 
 fn label(tool: &str) -> &'static str {
@@ -469,47 +760,64 @@ async fn flags_before(
     })
 }
 
+/// The schema of `match`. A model sees this text through the group tool.
+fn match_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "For many emails use match, not refs: all that fit, in the words of mail_find search.",
+        "properties": {
+            "query": {"type": "string", "maxLength": MAX_QUERY},
+            "account": {"type": "string", "maxLength": MAX_ACCOUNT},
+            "folder": {"type": "string", "maxLength": MAX_FOLDER},
+            "unread_only": {"type": "boolean"}
+        },
+        "required": [],
+        "additionalProperties": false
+    })
+}
+
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
+    let matching = match_schema();
     let refs = refs_schema(MAX_REFS);
     let delete_refs = refs_schema(MAX_DELETE_REFS);
     vec![
         spec(
             MARK_READ,
-            "Mark up to 500 emails as read or unread.",
-            json!({"refs": refs.clone(), "read": {"type": "boolean"}}),
-            &["refs", "read"],
+            "Mark up to 500 emails as read or unread. For many emails use match, not refs.",
+            json!({"refs": refs.clone(), "match": matching.clone(), "read": {"type": "boolean"}}),
+            &["read"],
             Source::Mail,
             Risk::Change,
         ),
         spec(
             FLAG,
-            "Flag or unflag up to 500 emails.",
-            json!({"refs": refs.clone(), "flagged": {"type": "boolean"}}),
-            &["refs", "flagged"],
+            "Flag or unflag up to 500 emails. For many emails use match, not refs.",
+            json!({"refs": refs.clone(), "match": matching.clone(), "flagged": {"type": "boolean"}}),
+            &["flagged"],
             Source::Mail,
             Risk::Change,
         ),
         spec(
             MOVE,
-            "Move up to 500 emails to another folder of the same account.",
-            json!({"refs": refs.clone(), "to_folder": {"type": "string", "maxLength": MAX_FOLDER}}),
-            &["refs", "to_folder"],
+            "Move up to 500 emails to another folder of the same account. For many emails use match, not refs.",
+            json!({"refs": refs.clone(), "match": matching.clone(), "to_folder": {"type": "string", "maxLength": MAX_FOLDER}}),
+            &["to_folder"],
             Source::Mail,
             Risk::Change,
         ),
         spec(
             ARCHIVE,
-            "Move up to 500 emails to the account's Archive folder.",
-            json!({"refs": refs.clone()}),
-            &["refs"],
+            "Move up to 500 emails to the account's Archive folder. For many emails use match, not refs.",
+            json!({"refs": refs.clone(), "match": matching.clone()}),
+            &[],
             Source::Mail,
             Risk::Change,
         ),
         spec(
             TRASH,
-            "Move up to 500 emails to the account's Trash folder. Nothing is deleted for good.",
-            json!({"refs": refs.clone()}),
-            &["refs"],
+            "Move up to 500 emails to the account's Trash folder. Nothing is deleted for good. For many emails use match, not refs.",
+            json!({"refs": refs.clone(), "match": matching.clone()}),
+            &[],
             Source::Mail,
             Risk::Change,
         ),
@@ -523,9 +831,9 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         ),
         spec(
             JUNK,
-            "Mark up to 500 emails as junk (spam): move them to the account's Junk folder.",
-            json!({"refs": refs.clone()}),
-            &["refs"],
+            "Mark up to 500 emails as junk (spam): move them to the account's Junk folder. For many emails use match, not refs.",
+            json!({"refs": refs.clone(), "match": matching.clone()}),
+            &[],
             Source::Mail,
             Risk::Change,
         ),
@@ -587,7 +895,15 @@ impl AppTools for MailOrgTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
-            let plan = live_check(&request.name, &request.args)?;
+            let mut plan = live_check(&request.name, &request.args)?;
+            if let (Some(search), Action::Organize(action)) = (&plan.matching, &plan.action) {
+                let found = find(search, action).await?;
+                plan.refs.clone_from(&found.refs);
+                let mut preview = resolved_preview(&request.name, plan).await?;
+                preview.rows.extend(found.rows.iter().cloned());
+                keep(&request.done, found);
+                return Ok(preview);
+            }
             resolved_preview(&request.name, plan).await
         })
     }
@@ -598,6 +914,9 @@ impl AppTools for MailOrgTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             let mut plan = live_check(&request.name, &request.args)?;
+            if let (Some(_), Action::Organize(action)) = (&plan.matching, &plan.action) {
+                return match_run(&self.app, action, request).await;
+            }
             plan.refs = mail_refs(plan.refs).await?;
             match &plan.action {
                 Action::Copy(folder) => copy_run(&self.app, &plan.refs, folder, request).await,
@@ -1357,6 +1676,213 @@ mod tests {
             groups(&mixed.refs),
             vec![("m1".to_owned(), "INBOX".to_owned(), vec![1, 2, 3])]
         );
+    }
+
+    fn matched(uid: u32, from: &str, folder: &str) -> AskMatched {
+        AskMatched {
+            header: crate::mail::AskHeader {
+                account: "m1".to_owned(),
+                folder: folder.to_owned(),
+                uid,
+                from: from.to_owned(),
+                subject: "Needle".to_owned(),
+                date: Some(1_700_000_000 + i64::from(uid) * 86_400),
+                unread: true,
+            },
+            flagged: false,
+        }
+    }
+
+    fn matches(count: u32) -> Vec<AskMatched> {
+        (1..=count)
+            .map(|uid| matched(uid, "Shop <s@c.de>", "INBOX"))
+            .collect()
+    }
+
+    #[test]
+    fn six_tools_take_a_match_and_delete_for_good_never_does() {
+        let by = json!({"query": "from:shop", "unread_only": true});
+        for (tool, args) in [
+            (MARK_READ, json!({"match": by, "read": true})),
+            (FLAG, json!({"match": by, "flagged": true})),
+            (MOVE, json!({"match": by, "to_folder": "Work"})),
+            (ARCHIVE, json!({"match": by, "refs": null})),
+            (TRASH, json!({"match": by})),
+            (JUNK, json!({"match": by})),
+        ] {
+            let plan = plan(tool, &args).unwrap();
+            assert!(plan.refs.is_empty(), "{tool}");
+            let search = plan.matching.unwrap();
+            assert_eq!(search.query.as_deref(), Some("from:shop"), "{tool}");
+            assert!(search.unread_only, "{tool}");
+        }
+        for tool in [DELETE, NOT_JUNK, RESTORE] {
+            assert_eq!(
+                plan(tool, &json!({"match": by})),
+                Err(ToolRefusal::Invalid),
+                "{tool}"
+            );
+        }
+        assert_eq!(
+            plan(COPY, &json!({"match": by, "to_folder": "Work"})),
+            Err(ToolRefusal::Invalid)
+        );
+        for spec in tool_specs() {
+            let has = spec.def.schema["properties"].get("match").is_some();
+            assert_eq!(has, takes_match(&spec.def.name), "{}", spec.def.name);
+        }
+    }
+
+    #[test]
+    fn a_match_that_names_no_emails_or_comes_with_refs_is_refused() {
+        for wide in [
+            json!({}),
+            json!({"account": "m1"}),
+            json!({"account": "m1", "unread_only": false}),
+            json!({"query": null}),
+        ] {
+            assert_eq!(
+                plan(TRASH, &json!({"match": wide})),
+                Err(ToolRefusal::Because(TOO_WIDE)),
+                "{wide}"
+            );
+        }
+        assert!(plan(TRASH, &json!({"match": {"query": "  "}})).is_err());
+        assert_eq!(
+            plan(
+                TRASH,
+                &json!({"refs": refs(1), "match": {"folder": "INBOX"}})
+            ),
+            Err(ToolRefusal::Because(EITHER))
+        );
+        for bad in [json!("x"), json!([]), json!({"folder": "A", "limit": 5})] {
+            assert!(
+                matches!(
+                    plan(TRASH, &json!({"match": bad})),
+                    Err(ToolRefusal::Argument(_))
+                ),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            plan(
+                TRASH,
+                &json!({"match": {"folder": "A", "unread_only": "yes"}})
+            ),
+            Err(ToolRefusal::Argument("unread_only"))
+        );
+    }
+
+    #[test]
+    fn a_match_takes_the_newest_five_hundred_and_says_how_many_are_left() {
+        let all = chosen(matches(200), false);
+        assert_eq!((all.refs.len(), all.left), (200, 0));
+        assert_eq!(left_text(&all), "");
+        assert!(all.rows.iter().all(|(label, _)| label != "Not included"));
+
+        let many = chosen(matches(730), false);
+        assert_eq!((many.refs.len(), many.left), (500, 230));
+        assert_eq!(many.refs[0].uid, 730, "newest first");
+        assert!(many.rows.contains(&(
+            "Not included".to_owned(),
+            "230 more; one step takes 500".to_owned()
+        )));
+        assert_eq!(
+            left_text(&many),
+            "\n230 more email(s) match. Call again for them."
+        );
+        assert!(left_text(&chosen(matches(730), true)).contains("At least 230"));
+    }
+
+    #[test]
+    fn the_card_of_a_match_counts_ten_senders_and_shows_dates_but_no_subject() {
+        let mut emails = vec![
+            matched(40, "Anna <a@b.de>", "INBOX"),
+            matched(41, "Anna <a@b.de>", "INBOX"),
+        ];
+        emails.extend((1..=12).map(|uid| matched(uid, &format!("S{uid}"), "INBOX")));
+        let found = chosen(emails, false);
+        let senders = &found.rows[0].1;
+        assert!(senders.starts_with("Anna <a@b.de> (2); S12 (1)"), "{senders}");
+        assert!(senders.ends_with("; and 3 more senders"), "{senders}");
+        assert_eq!(senders.split("; ").count(), 11);
+        assert_eq!(
+            found.rows[1..],
+            [
+                ("Newest".to_owned(), "2023-12-25".to_owned()),
+                ("Oldest".to_owned(), "2023-11-15".to_owned()),
+            ]
+        );
+        assert!(!format!("{:?}", found.rows).contains("Needle"));
+    }
+
+    #[test]
+    fn the_run_gets_exactly_the_list_of_its_own_card_once() {
+        let (call, other) = (Arc::new(AtomicUsize::new(0)), Arc::default());
+        keep(&call, chosen(matches(1), false));
+        // The card is shown again: its newer list counts.
+        let shown = chosen(matches(3), false);
+        keep(&call, shown.clone());
+        assert_eq!(take(&other), None, "another call has no list");
+        // The run gets a copy of the request, with the same counter.
+        assert_eq!(take(&Arc::clone(&call)), Some(shown));
+        assert_eq!(take(&call), None, "a list runs once");
+    }
+
+    #[test]
+    fn an_email_that_has_gone_is_left_out_and_a_new_one_is_not_added() {
+        let part = chosen(matches(3), false).refs;
+        let uids: Vec<u32> = present(part, &[(3, true, false), (1, false, false), (9, false, false)])
+            .iter()
+            .map(|reference| reference.uid)
+            .collect();
+        assert_eq!(uids, [3, 1]);
+    }
+
+    #[test]
+    fn a_match_leaves_out_what_is_already_as_asked() {
+        let folders = [
+            ("Bin".to_owned(), Some("trash")),
+            ("Work".to_owned(), None),
+        ];
+        let (inbox, binned) = (matched(1, "S", "INBOX"), matched(2, "S", "Bin"));
+        let place = place_of(&AskOrg::Trash, &folders);
+        assert_eq!(place.as_deref(), Some("Bin"));
+        assert!(needs(&AskOrg::Trash, place.as_deref(), &inbox));
+        assert!(!needs(&AskOrg::Trash, place.as_deref(), &binned));
+        assert_eq!(
+            place_of(&AskOrg::Move("work".to_owned()), &folders).as_deref(),
+            Some("Work")
+        );
+        assert_eq!(place_of(&AskOrg::Archive, &folders), None);
+        assert!(needs(&AskOrg::MarkRead(true), None, &inbox));
+        assert!(!needs(&AskOrg::MarkRead(false), None, &inbox));
+        assert!(needs(&AskOrg::Flag(true), None, &inbox));
+        assert!(!needs(&AskOrg::Flag(false), None, &inbox));
+    }
+
+    #[tokio::test]
+    async fn two_hundred_matched_emails_leave_one_undo_for_all() {
+        let found = chosen(matches(200), false);
+        let (done, changed) = (AtomicUsize::new(0), MailChanges::default());
+        let result = noted_parts(
+            groups(&found.refs),
+            &done,
+            &changed,
+            |(_, _, uids)| uids.len(),
+            |(account, from, uids)| async move {
+                Ok::<_, ()>(Some(MailChange::Moved(MovedMail {
+                    account,
+                    from,
+                    to: "Trash".to_owned(),
+                    places: uids,
+                })))
+            },
+        )
+        .await;
+        assert_eq!(result, Ok(()));
+        assert_eq!(done.load(Ordering::Relaxed), 200);
+        assert_eq!(places(&changed).len(), 200);
     }
 
     #[test]
