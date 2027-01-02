@@ -4000,9 +4000,7 @@ mod ask {
     }
 
     /// The email open in Mail for the AI (T-1610): None while a private window is
-    /// in front or Mail is off. Test-only until T-1611 reads it in the AI look-up
-    /// (without a caller, clippy -D warnings would flag it as dead code).
-    #[cfg(test)]
+    /// in front or Mail is off.
     pub(crate) fn ask_open() -> Option<OpenRef> {
         open_if_admitted(
             &OPEN_MAIL,
@@ -4013,7 +4011,6 @@ mod ask {
 
     /// [`ask_open`] over a given slot and a stated private/enabled state, so the
     /// refusals are tested without a window or the setting.
-    #[cfg(test)]
     pub(super) fn open_if_admitted(
         slot: &Mutex<Option<OpenRef>>,
         private: bool,
