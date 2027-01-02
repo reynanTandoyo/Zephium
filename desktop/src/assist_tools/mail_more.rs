@@ -28,7 +28,9 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 use zephium_work_composition::page_assist::undo::{add_mail_change, MailChange, MovedMail};
 
 use super::common::{one_line, spec};
-use super::mail_read::{grouped_rows, id_text_ok, mail_gate, parse_ref, refusal_of, LIST_BOUND};
+use super::mail_read::{
+    grouped_rows, id_text_ok, mail_gate, parse_refs, refs_schema, refusal_of, LIST_BOUND,
+};
 use crate::mail::ask_saved::{
     ask_account_ids, ask_check_new, ask_saved_search_add, ask_saved_search_count,
     ask_saved_search_remove, ask_saved_searches, NewMailCheck,
@@ -147,14 +149,9 @@ fn check(private: bool, enabled: bool, tool: &str, args: &Value) -> Result<Plan,
     let label = str_arg(args, "label", MAX_FOLDER)
         .filter(|label| id_text_ok(label, MAX_FOLDER))
         .ok_or(ToolRefusal::Argument("label"))?;
-    let list = args
-        .get("refs")
-        .and_then(Value::as_array)
-        .filter(|list| !list.is_empty() && list.len() <= MAX_REFS)
-        .ok_or(ToolRefusal::Argument("refs"))?;
+    let refs = parse_refs(args, MAX_REFS)?;
     let mut accounts: Vec<(String, Vec<u32>)> = Vec::new();
-    for value in list {
-        let reference = parse_ref(value)?;
+    for reference in refs {
         // Only a message listed in the label's folder carries that number.
         if reference.folder != label {
             return Err(ToolRefusal::Argument("refs"));
@@ -163,7 +160,6 @@ fn check(private: bool, enabled: bool, tool: &str, args: &Value) -> Result<Plan,
             .iter_mut()
             .find(|(account, _)| *account == reference.account)
         {
-            Some((_, uids)) if uids.contains(&reference.uid) => {}
             Some((_, uids)) => uids.push(reference.uid),
             None => accounts.push((reference.account, vec![reference.uid])),
         }
@@ -694,21 +690,7 @@ fn preview_of(plan: &Plan) -> ToolPreview {
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    let refs = json!({
-        "type": "array",
-        "minItems": 1,
-        "maxItems": MAX_REFS,
-        "items": {
-            "type": "object",
-            "properties": {
-                "account": {"type": "string", "maxLength": 64},
-                "folder": {"type": "string", "maxLength": MAX_FOLDER},
-                "uid": {"type": "integer", "minimum": 1, "maximum": u32::MAX}
-            },
-            "required": ["account", "folder", "uid"],
-            "additionalProperties": false
-        }
-    });
+    let refs = refs_schema(MAX_REFS);
     let day = json!({"type": "string", "maxLength": 10});
     let flag = json!({"type": "boolean"});
     let search = spec(
@@ -908,6 +890,37 @@ mod tests {
         ] {
             assert_eq!(call(args.clone()), Err(refusal), "{args}");
         }
+    }
+
+    #[test]
+    fn unlabel_accepts_short_and_mixed_refs_and_counts_emails() {
+        let five_hundred: Vec<u32> = (1..=500).collect();
+        let ok = call(json!({
+            "refs": [{"account": "m1", "folder": "Work", "uids": five_hundred}],
+            "label": "Work",
+        }))
+        .unwrap();
+        assert_eq!(preview_of(&ok).items, 500);
+
+        let five_hundred_one: Vec<u32> = (1..=501).collect();
+        assert_eq!(
+            call(json!({
+                "refs": [{"account": "m1", "folder": "Work", "uids": five_hundred_one}],
+                "label": "Work",
+            })),
+            Err(ToolRefusal::Argument("refs"))
+        );
+
+        let mixed = call(json!({
+            "refs": [
+                {"account": "m1", "folder": "Work", "uids": [1, 2, 1]},
+                reference(2),
+                reference(3),
+            ],
+            "label": "Work",
+        }))
+        .unwrap();
+        assert_eq!(mixed.accounts, [("m1".to_owned(), vec![1, 2, 3])]);
     }
 
     #[test]

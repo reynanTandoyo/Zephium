@@ -11,7 +11,6 @@
 //! The Mail gates (private window, `mail.enabled`) come first, in the preview
 //! and in the run (`docs/fork-mail-ai.md`).
 
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{json, Value};
@@ -27,7 +26,7 @@ use zephium_work_composition::page_assist::undo::{
 };
 
 use super::common::{join_bounded, one_line, spec};
-use super::mail_read::{id_text_ok, mail_gate, parse_ref, refusal_of};
+use super::mail_read::{id_text_ok, mail_gate, parse_refs, refs_schema, refusal_of};
 use crate::mail::ask_tools::{ask_copy, ask_folders};
 use crate::mail::AskOrg;
 use crate::mcp_server::tools::mail::{in_parts, PART};
@@ -144,29 +143,6 @@ pub(super) enum Action {
 pub(super) struct Plan {
     action: Action,
     refs: Vec<MailRefV1>,
-}
-
-fn parse_refs(args: &Value, max: usize) -> Result<Vec<MailRefV1>, ToolRefusal> {
-    let list = args
-        .get("refs")
-        .and_then(Value::as_array)
-        .ok_or(ToolRefusal::Argument("refs"))?;
-    if list.is_empty() || list.len() > max {
-        return Err(ToolRefusal::Argument("refs"));
-    }
-    let mut seen = HashSet::new();
-    let mut refs = Vec::with_capacity(list.len());
-    for value in list {
-        let reference = parse_ref(value)?;
-        if seen.insert((
-            reference.account.clone(),
-            reference.folder.clone(),
-            reference.uid,
-        )) {
-            refs.push(reference);
-        }
-    }
-    Ok(refs)
 }
 
 fn flag_arg(args: &Value, key: &'static str) -> Result<bool, ToolRefusal> {
@@ -449,24 +425,8 @@ async fn flags_before(
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    let refs = json!({
-        "type": "array",
-        "minItems": 1,
-        "maxItems": MAX_REFS,
-        "description": "From mail_find.",
-        "items": {
-            "type": "object",
-            "properties": {
-                "account": {"type": "string", "maxLength": 64},
-                "folder": {"type": "string", "maxLength": MAX_FOLDER},
-                "uid": {"type": "integer", "minimum": 1, "maximum": u32::MAX}
-            },
-            "required": ["account", "folder", "uid"],
-            "additionalProperties": false
-        }
-    });
-    let mut delete_refs = refs.clone();
-    delete_refs["maxItems"] = json!(MAX_DELETE_REFS);
+    let refs = refs_schema(MAX_REFS);
+    let delete_refs = refs_schema(MAX_DELETE_REFS);
     vec![
         spec(
             MARK_READ,
@@ -1309,6 +1269,56 @@ mod tests {
         assert_eq!(
             no_folder_text(&paths(&["Work\nSecret"])),
             "There is no folder with this name. Folders: Work Secret"
+        );
+    }
+
+    #[test]
+    fn short_and_mixed_refs_count_emails_and_merge_duplicates() {
+        let five_hundred: Vec<u32> = (1..=500).collect();
+        let ok = plan(
+            TRASH,
+            &json!({"refs": [{"account": "m1", "folder": "INBOX", "uids": five_hundred}]}),
+        )
+        .unwrap();
+        assert_eq!(ok.refs.len(), 500);
+        assert_eq!(preview_of(TRASH, &ok).items, 500);
+
+        let five_hundred_one: Vec<u32> = (1..=501).collect();
+        assert_eq!(
+            plan(
+                TRASH,
+                &json!({"refs": [{"account": "m1", "folder": "INBOX", "uids": five_hundred_one}]})
+            ),
+            Err(ToolRefusal::Argument("refs"))
+        );
+
+        let fifty: Vec<u32> = (1..=50).collect();
+        assert!(plan(
+            DELETE,
+            &json!({"refs": [{"account": "m1", "folder": "Trash", "uids": fifty}]})
+        )
+        .is_ok());
+        let fifty_one: Vec<u32> = (1..=51).collect();
+        assert_eq!(
+            plan(
+                DELETE,
+                &json!({"refs": [{"account": "m1", "folder": "Trash", "uids": fifty_one}]})
+            ),
+            Err(ToolRefusal::Argument("refs"))
+        );
+
+        let mixed = plan(
+            TRASH,
+            &json!({"refs": [
+                {"account": "m1", "folder": "INBOX", "uids": [1, 2, 1]},
+                reference(2),
+                reference(3),
+            ]}),
+        )
+        .unwrap();
+        assert_eq!(
+            groups(&mixed.refs),
+            vec![("m1".to_owned(), "INBOX".to_owned(), vec![1, 2, 3])]
         );
     }
 

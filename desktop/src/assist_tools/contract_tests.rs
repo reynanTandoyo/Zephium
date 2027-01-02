@@ -763,6 +763,44 @@ fn mail_search_admits_empty_and_account_alone_and_allows_up_to_100() {
 }
 
 #[test]
+fn mail_refs_schemas_declare_only_the_short_uids_form_while_both_work() {
+    let refs_tools: Vec<ToolSpec> = [
+        mail_read::tool_specs(),
+        mail_org::tool_specs(),
+        mail_later::tool_specs(),
+        mail_more::tool_specs(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|spec| spec.def.schema["properties"].get("refs").is_some())
+    .collect();
+    assert_eq!(refs_tools.len(), 13);
+    for spec in &refs_tools {
+        let name = spec.def.name.as_str();
+        let items = &spec.def.schema["properties"]["refs"]["items"];
+        assert!(
+            items["properties"].get("uids").is_some(),
+            "{name}: missing uids"
+        );
+        assert!(
+            items["properties"].get("uid").is_none(),
+            "{name}: schema still shows old uid"
+        );
+        assert_eq!(
+            items["required"],
+            json!(["account", "folder", "uids"]),
+            "{name}"
+        );
+    }
+    let short = json!({"refs": [{"account": "m1", "folder": "INBOX", "uids": [1, 2]}]});
+    let old = json!({"refs": [{"account": "m1", "folder": "INBOX", "uid": 1}]});
+    assert!(mail_read::check(false, true, "mail_conversation", &short).is_ok());
+    assert!(mail_read::check(false, true, "mail_conversation", &old).is_ok());
+    assert!(mail_org::check(false, true, "mail_trash", &short).is_ok());
+    assert!(mail_org::check(false, true, "mail_trash", &old).is_ok());
+}
+
+#[test]
 fn a_mail_rule_can_be_added_and_changed_through_its_group() {
     let calls = [
         (

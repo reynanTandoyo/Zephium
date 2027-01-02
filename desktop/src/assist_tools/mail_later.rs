@@ -31,7 +31,7 @@ use zephium_work_composition::page_assist::app_tools::{
 use zephium_work_composition::page_assist::port::BoxFuture;
 
 use super::common::{join_bounded, one_line, spec};
-use super::mail_read::{id_text_ok, mail_gate, parse_ref, refusal_of};
+use super::mail_read::{id_text_ok, mail_gate, parse_refs, refs_schema, refusal_of};
 use crate::mail::ask_later::{
     ask_cancel_scheduled, ask_reschedule, ask_scheduled, ask_scheduled_one, ask_snooze,
     ask_snoozed, ask_unsnooze, AskSnoozed,
@@ -253,13 +253,7 @@ fn plan(tool: &str, args: &Value, zone: &TimeZone, now: i64) -> Result<Plan, Too
     }
     Ok(match tool {
         SNOOZE => {
-            let mut refs: Vec<MailRefV1> = Vec::new();
-            for value in list_arg(args, "refs")? {
-                let reference = parse_ref(value)?;
-                if !refs.contains(&reference) {
-                    refs.push(reference);
-                }
-            }
+            let refs = parse_refs(args, MAX_ITEMS)?;
             let text = args
                 .get("until")
                 .and_then(Value::as_str)
@@ -597,21 +591,7 @@ async fn run_plan(
 }
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
-    let refs = json!({
-        "type": "array",
-        "minItems": 1,
-        "maxItems": MAX_ITEMS,
-        "items": {
-            "type": "object",
-            "properties": {
-                "account": {"type": "string", "maxLength": 64},
-                "folder": {"type": "string", "maxLength": 256},
-                "uid": {"type": "integer", "minimum": 1, "maximum": u32::MAX}
-            },
-            "required": ["account", "folder", "uid"],
-            "additionalProperties": false
-        }
-    });
+    let refs = refs_schema(MAX_ITEMS);
     let ids = json!({
         "type": "array",
         "minItems": 1,
@@ -811,6 +791,38 @@ mod tests {
             Plan::Unsnooze(vec![("m1".to_owned(), "a@x".to_owned())])
         );
         assert_eq!(card(&ids).items, 1);
+    }
+
+    #[test]
+    fn snooze_accepts_short_and_mixed_refs_up_to_fifty_emails() {
+        let until = "2027-01-02T09:00";
+        let fifty: Vec<u32> = (1..=50).collect();
+        let ok = planned(
+            SNOOZE,
+            json!({"refs": [{"account": "m1", "folder": "INBOX", "uids": fifty}], "until": until}),
+        )
+        .unwrap();
+        assert_eq!(card(&ok).items, 50);
+
+        let fifty_one: Vec<u32> = (1..=51).collect();
+        assert_eq!(
+            planned(
+                SNOOZE,
+                json!({"refs": [{"account": "m1", "folder": "INBOX", "uids": fifty_one}], "until": until}),
+            ),
+            Err(ToolRefusal::Argument("refs"))
+        );
+
+        let mixed = planned(
+            SNOOZE,
+            json!({"refs": [
+                {"account": "m1", "folder": "INBOX", "uids": [1, 2, 1]},
+                reference(2),
+                reference(3),
+            ], "until": until}),
+        )
+        .unwrap();
+        assert_eq!(card(&mixed).items, 3);
     }
 
     #[test]
