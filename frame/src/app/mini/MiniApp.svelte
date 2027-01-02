@@ -24,6 +24,7 @@
   let tab = $state<TabView | null>(null);
   let spaces = $state(0);
   let pinned = $state(false);
+  let maximized = $state(false);
 
   // The presentation barrier reads this DOM back in the same turn.
   function show(next: TabView | null) {
@@ -89,6 +90,13 @@
       pinned = payload.pinned;
       if (acceptMiniView(id, tab, payload)) show(payload.tab);
     });
+    const onMaximized = (event: Event) => {
+      if (disposed) return;
+      maximized = (event as CustomEvent<unknown>).detail === true;
+    };
+    window.addEventListener("zephium:mini-maximized", onMaximized);
+    listeners.push(() => window.removeEventListener("zephium:mini-maximized", onMaximized));
+
     const presentationListener = events.miniPresentation.listen(({ payload }) => {
       if (!disposed && acceptMiniTab(tab, payload.tab)) show(payload.tab);
     });
@@ -133,6 +141,7 @@
       {tab}
       {spaces}
       {pinned}
+      {maximized}
       frame={IS_MAC ? "lights" : "controls"}
       onAction={act}
       onSpaceMenu={spaceMenu}

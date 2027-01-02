@@ -19,6 +19,7 @@ const props = () => ({
   tab: null as TabView | null,
   spaces: 1,
   pinned: false,
+  maximized: false,
   frame: "lights" as "lights" | "controls",
   onAction: vi.fn(),
   onSpaceMenu: vi.fn(),
@@ -87,15 +88,69 @@ test("keep on top shows whether it is on and asks to toggle", async () => {
     .toHaveAttribute("aria-pressed", "true");
 });
 
-test("only a frameless window draws its own minimize and close", async () => {
+test("only a frameless window draws its own minimize, maximize and close", async () => {
   const lights = await render(MiniToolbar, { ...props(), tab });
   expect(lights.container.querySelector(".window-button")).toBeNull();
   lights.unmount();
   const onAction = vi.fn();
   const screen = await render(MiniToolbar, { ...props(), tab, frame: "controls", onAction });
+  const names = Array.from(screen.container.querySelectorAll(".mini-window-controls button")).map(
+    (button) => button.getAttribute("aria-label"),
+  );
+  expect(names).toEqual(["Minimize", "Maximize", "Close"]);
   await screen.getByRole("button", { name: "Minimize" }).click();
+  await screen.getByRole("button", { name: "Maximize" }).click();
   await screen.getByRole("button", { name: "Close" }).click();
-  expect(onAction.mock.calls).toEqual([["minimize"], ["close"]]);
+  expect(onAction.mock.calls).toEqual([["minimize"], ["maximize"], ["close"]]);
+});
+
+test("the maximize button switches name and icon when maximized without moving its neighbours", async () => {
+  const onAction = vi.fn();
+  const screen = await render(MiniToolbar, { ...props(), tab, frame: "controls", onAction });
+  const rectOf = (button: Element) => {
+    const { left, top, width, height } = button.getBoundingClientRect();
+    return { left, top, width, height };
+  };
+  const buttons = () =>
+    Array.from(screen.container.querySelectorAll(".mini-window-controls button"));
+  const before = buttons().map(rectOf);
+  const maxButton = screen.getByRole("button", { name: "Maximize" });
+  await expect.element(maxButton).toHaveAttribute("title", "Maximize");
+  expect(maxButton.element().querySelectorAll("svg path")).toHaveLength(1);
+
+  await screen.rerender({ ...props(), tab, frame: "controls", maximized: true, onAction });
+  const restoreButton = screen.getByRole("button", { name: "Restore Down" });
+  await expect.element(restoreButton).toHaveAttribute("title", "Restore Down");
+  expect(restoreButton.element().querySelectorAll("svg path")).toHaveLength(2);
+  expect(screen.container.querySelector('[aria-label="Maximize"]')).toBeNull();
+  expect(buttons().map(rectOf)).toEqual(before);
+
+  await restoreButton.click();
+  expect(onAction).toHaveBeenCalledWith("maximize");
+});
+
+test("double clicking the toolbar bar asks to maximize only with frame controls, never on buttons", async () => {
+  const onAction = vi.fn();
+  const screen = await render(MiniToolbar, { ...props(), tab, frame: "controls", onAction });
+  const header = screen.container.querySelector<HTMLElement>(".mini-toolbar")!;
+  header.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, detail: 2 }));
+  expect(onAction.mock.calls).toEqual([["maximize"]]);
+
+  const reload = screen.getByRole("button", { name: "Reload" }).element();
+  reload.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, detail: 2 }));
+  expect(onAction.mock.calls).toEqual([["maximize"]]);
+  screen.unmount();
+
+  const onLightsAction = vi.fn();
+  const lights = await render(MiniToolbar, {
+    ...props(),
+    tab,
+    frame: "lights",
+    onAction: onLightsAction,
+  });
+  const lightsHeader = lights.container.querySelector<HTMLElement>(".mini-toolbar")!;
+  lightsHeader.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, detail: 2 }));
+  expect(onLightsAction).not.toHaveBeenCalled();
 });
 
 test("a loading page shows a progress line, and nothing once it loaded", async () => {
@@ -127,7 +182,7 @@ test("in a 640px window with frame controls, the toolbar and window buttons stay
     const hostTop = host.getBoundingClientRect().top;
     const toolbar = screen.container.querySelector<HTMLElement>(".mini-toolbar")!;
     expect(toolbar.getBoundingClientRect().height).toBe(40);
-    for (const name of ["Minimize", "Close"]) {
+    for (const name of ["Minimize", "Maximize", "Close"]) {
       const rect = screen.getByRole("button", { name }).element().getBoundingClientRect();
       expect(rect.height).toBeGreaterThan(0);
       expect(rect.top - hostTop).toBeGreaterThanOrEqual(0);

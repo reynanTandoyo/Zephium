@@ -26,13 +26,14 @@ pub const MINI_PAGE_INSET: f64 = if cfg!(target_os = "windows") {
 };
 
 /// Where a mini window's page sits in a window of `size`: under the toolbar,
-/// clear of the edges it is resized by.
-pub(crate) fn mini_page_region(size: Size) -> Rect {
+/// clear of the edges it is resized by, or edge-to-edge while maximized.
+pub(crate) fn mini_page_region(size: Size, maximized: bool) -> Rect {
+    let inset = if maximized { 0.0 } else { MINI_PAGE_INSET };
     Rect::new(
-        MINI_PAGE_INSET,
+        inset,
         MINI_TOOLBAR_HEIGHT,
-        (size.width - 2.0 * MINI_PAGE_INSET).max(0.0),
-        (size.height - MINI_TOOLBAR_HEIGHT - MINI_PAGE_INSET).max(0.0),
+        (size.width - 2.0 * inset).max(0.0),
+        (size.height - MINI_TOOLBAR_HEIGHT - inset).max(0.0),
     )
 }
 
@@ -54,6 +55,8 @@ pub(super) struct MiniWindow {
     pub(super) attached: bool,
     /// Kept above other applications' windows, as the person asked.
     pinned: bool,
+    /// Fills the monitor's work area; suppresses the resize inset and size memory.
+    maximized: bool,
     /// The page takes the keyboard once its view is laid out, so a window
     /// that opens can be scrolled and typed into at once.
     focus_pending: std::cell::Cell<bool>,
@@ -280,6 +283,7 @@ impl Shell {
                 page,
                 attached: false,
                 pinned: false,
+                maximized: false,
                 focus_pending: std::cell::Cell::new(true),
             },
         );
@@ -341,14 +345,15 @@ impl Shell {
         }
     }
 
-    pub(super) fn mini_resized(&mut self, window: WindowId, size: Size) {
+    pub(super) fn mini_resized(&mut self, window: WindowId, size: Size, maximized: bool) {
         let Some(size) = admitted_mini_size(size) else {
             return;
         };
-        let Some(mini) = self.mini.windows.get(&window) else {
+        let Some(mini) = self.mini.windows.get_mut(&window) else {
             return;
         };
-        if mini.attached {
+        mini.maximized = maximized;
+        if mini.attached && !maximized {
             self.mini.size = Some(size);
         }
         if let Some(win) = self.windows.get_mut(window) {
@@ -378,7 +383,7 @@ impl Shell {
             self.items.tab(*id).is_some_and(TabState::has_view)
                 && self.blocker.native_policy_available(win.profile)
         });
-        let region = mini_page_region(win.size);
+        let region = mini_page_region(win.size, mini.maximized);
         let dispatch = match page {
             Some(id) => {
                 self.engine
@@ -747,12 +752,17 @@ mod tests {
 
     #[test]
     fn the_page_sits_under_the_toolbar_clear_of_the_resize_edges() {
-        let region = mini_page_region(Size::new(760.0, 640.0));
+        let region = mini_page_region(Size::new(760.0, 640.0), false);
         assert_eq!(region.x, MINI_PAGE_INSET);
         assert_eq!(region.y, MINI_TOOLBAR_HEIGHT);
         assert_eq!(region.width, 760.0 - 2.0 * MINI_PAGE_INSET);
         assert_eq!(region.height, 640.0 - MINI_TOOLBAR_HEIGHT - MINI_PAGE_INSET);
-        let tiny = mini_page_region(Size::new(0.0, 10.0));
+        let maximized = mini_page_region(Size::new(1920.0, 1040.0), true);
+        assert_eq!(maximized.x, 0.0);
+        assert_eq!(maximized.y, MINI_TOOLBAR_HEIGHT);
+        assert_eq!(maximized.width, 1920.0);
+        assert_eq!(maximized.height, 1040.0 - MINI_TOOLBAR_HEIGHT);
+        let tiny = mini_page_region(Size::new(0.0, 10.0), false);
         assert_eq!((tiny.width, tiny.height), (0.0, 0.0));
     }
 }

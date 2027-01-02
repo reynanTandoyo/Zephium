@@ -25,6 +25,7 @@ use crate::{authorize, emit_to_privileged, shutdown_started, CallerPolicy};
 const LABEL_PREFIX: &str = "mini-";
 pub(crate) const EVENT_MINI: &str = "zephium:mini";
 const EVENT_MINI_PRESENTATION: &str = "zephium:mini-presentation";
+const EVENT_MINI_MAXIMIZED: &str = "zephium:mini-maximized";
 /// Space menu items: `mini.space=<window>:<space>`.
 const SPACE_MENU: &str = "mini.space=";
 /// How far each further open mini window steps from the last, so a new one
@@ -360,7 +361,7 @@ fn build(app: &tauri::AppHandle, opened: MiniOpenedView) -> bool {
             })
             .inner_size(size.width.max(min.width), size.height.max(min.height))
             .min_inner_size(min.width, min.height)
-            .maximizable(false)
+            .maximizable(cfg!(target_os = "windows"))
             .fullscreen(false)
             .visible(false);
     #[cfg(target_os = "macos")]
@@ -413,6 +414,7 @@ fn build(app: &tauri::AppHandle, opened: MiniOpenedView) -> bool {
     }
     let events = window.clone();
     let id = opened.window;
+    let last_maximized = std::sync::atomic::AtomicBool::new(false);
     window.on_window_event(move |event| {
         let app = events.app_handle();
         let Some(shell) = app.try_state::<Handle>() else {
@@ -432,9 +434,30 @@ fn build(app: &tauri::AppHandle, opened: MiniOpenedView) -> bool {
                     panel.focus_changed();
                 }
             }
-            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+            tauri::WindowEvent::Resized(physical)
+                if !events
+                    .is_minimized()
+                    .unwrap_or(physical.width == 0 || physical.height == 0) =>
+            {
+                let maximized = sync_maximized(&events, id, &last_maximized);
                 if let Some(size) = content_size(&events) {
-                    let _ = shell.dispatch(Command::MiniResized { window: id, size });
+                    let _ = shell.dispatch(Command::MiniResized {
+                        window: id,
+                        size,
+                        maximized,
+                    });
+                }
+            }
+            tauri::WindowEvent::ScaleFactorChanged { .. }
+                if !events.is_minimized().unwrap_or(false) =>
+            {
+                let maximized = sync_maximized(&events, id, &last_maximized);
+                if let Some(size) = content_size(&events) {
+                    let _ = shell.dispatch(Command::MiniResized {
+                        window: id,
+                        size,
+                        maximized,
+                    });
                 }
             }
             // WebView2 places popups, IME and accessibility by the parent's
@@ -442,8 +465,13 @@ fn build(app: &tauri::AppHandle, opened: MiniOpenedView) -> bool {
             // window. A minimized window reports no size and is skipped.
             #[cfg(target_os = "windows")]
             tauri::WindowEvent::Moved(_) if !events.is_minimized().unwrap_or(false) => {
+                let maximized = sync_maximized(&events, id, &last_maximized);
                 if let Some(size) = content_size(&events) {
-                    let _ = shell.dispatch(Command::MiniResized { window: id, size });
+                    let _ = shell.dispatch(Command::MiniResized {
+                        window: id,
+                        size,
+                        maximized,
+                    });
                 }
             }
             _ => {}
@@ -661,6 +689,98 @@ pub(crate) fn apply_presentation(
     }
 }
 
+fn is_maximized(window: &WebviewWindow) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::IsZoomed;
+        // Native state is queried directly: Tao's cached maximized flag can lag
+        // WM_SIZE delivery during maximize/restore.
+        // SAFETY: `hwnd` is this live Tauri window's handle; `IsZoomed` reads
+        // window state synchronously and retains no pointer.
+        window
+            .hwnd()
+            .ok()
+            .is_some_and(|hwnd| unsafe { IsZoomed(hwnd).as_bool() })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+        false
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn set_window_corners(window: &WebviewWindow, maximized: bool) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
+    };
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let pref = if maximized {
+        DWMWCP_DONOTROUND
+    } else {
+        DWMWCP_ROUND
+    };
+    // SAFETY: `hwnd` is this live Tauri window's handle and `pref` is a valid
+    // `DWM_WINDOW_CORNER_PREFERENCE` read synchronously by DWM.
+    let _ = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            std::ptr::from_ref(&pref).cast(),
+            std::mem::size_of_val(&pref) as u32,
+        )
+    };
+}
+
+fn sync_maximized(window: &WebviewWindow, id: u64, last: &std::sync::atomic::AtomicBool) -> bool {
+    let maximized = is_maximized(window);
+    if last.swap(maximized, std::sync::atomic::Ordering::AcqRel) != maximized {
+        #[cfg(target_os = "windows")]
+        set_window_corners(window, maximized);
+        emit_to_privileged(
+            window.app_handle(),
+            &label(id),
+            EVENT_MINI_MAXIMIZED,
+            &maximized,
+        );
+        crate::write_diagnostic(format_args!(
+            "mini: maximized window={id} maximized={maximized}"
+        ));
+    }
+    maximized
+}
+
+fn toggle_maximize(window: &WebviewWindow) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        let maximized = is_maximized(window);
+        let result = if maximized {
+            window.unmaximize()
+        } else if window.is_maximizable().unwrap_or(false) {
+            window.maximize()
+        } else {
+            crate::write_diagnostic(format_args!(
+                "mini: toggle_maximize window={} refused=not_maximizable",
+                window.label()
+            ));
+            return false;
+        };
+        let ok = result.is_ok();
+        crate::write_diagnostic(format_args!(
+            "mini: toggle_maximize window={} was_maximized={maximized} ok={ok}",
+            window.label()
+        ));
+        ok
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+        false
+    }
+}
+
 /// What a mini window's toolbar may ask of its page or its window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -676,6 +796,8 @@ pub(crate) enum MiniIntent {
     KeepOnTop,
     /// Windows only: the toolbar carries the window's own controls.
     Minimize,
+    /// Windows only: maximizes or restores the window.
+    Maximize,
 }
 
 /// The toolbar finished its first render: the window shows, and the shell
@@ -691,6 +813,15 @@ pub(crate) fn mini_ready(caller: WebviewWindow, shell: State<'_, Handle>) -> boo
     let (Some(window), Some(size)) = (window_of(caller.label()), content_size(&caller)) else {
         return false;
     };
+    let maximized = is_maximized(&caller);
+    #[cfg(target_os = "windows")]
+    set_window_corners(&caller, maximized);
+    emit_to_privileged(
+        caller.app_handle(),
+        caller.label(),
+        EVENT_MINI_MAXIMIZED,
+        &maximized,
+    );
     let _ = caller.show();
     let _ = caller.set_focus();
     shell.dispatch(Command::MiniAttached { window, size })
@@ -710,6 +841,7 @@ pub(crate) fn mini_action(caller: WebviewWindow, action: MiniIntent) -> Operatio
             return crate::ui_admission(edit_address(caller.app_handle(), window));
         }
         MiniIntent::Minimize => return crate::ui_admission(caller.minimize().is_ok()),
+        MiniIntent::Maximize => return crate::ui_admission(toggle_maximize(&caller)),
         MiniIntent::Back => MiniAction::Back,
         MiniIntent::Forward => MiniAction::Forward,
         MiniIntent::Reload => MiniAction::Reload,
@@ -814,5 +946,17 @@ mod tests {
         assert_eq!(cascade_step(5), 5.0 * CASCADE);
         assert_eq!(cascade_step(6), 0.0);
         assert_eq!(cascade_step(7), CASCADE);
+    }
+
+    #[test]
+    fn maximize_intent_deserializes_from_snake_case() {
+        assert_eq!(
+            serde_json::from_str::<MiniIntent>("\"minimize\"").unwrap(),
+            MiniIntent::Minimize
+        );
+        assert_eq!(
+            serde_json::from_str::<MiniIntent>("\"maximize\"").unwrap(),
+            MiniIntent::Maximize
+        );
     }
 }

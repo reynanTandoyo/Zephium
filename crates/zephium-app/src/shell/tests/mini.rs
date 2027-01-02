@@ -718,6 +718,7 @@ fn the_page_takes_focus_once_its_window_is_built() {
     mini.shell.handle(Command::MiniResized {
         window,
         size: Size::new(700.0, 500.0),
+        maximized: false,
     });
 
     let focus = format!("focus {page}");
@@ -736,6 +737,7 @@ fn a_new_mini_window_opens_at_the_size_the_last_one_was_given() {
     mini.shell.handle(Command::MiniResized {
         window,
         size: Size::new(500.0, 900.0),
+        maximized: false,
     });
     // A size no window can have changes nothing.
     for size in [
@@ -744,7 +746,11 @@ fn a_new_mini_window_opens_at_the_size_the_last_one_was_given() {
         Size::new(0.0, 0.0),
         Size::new(1.0e9, 900.0),
     ] {
-        mini.shell.handle(Command::MiniResized { window, size });
+        mini.shell.handle(Command::MiniResized {
+            window,
+            size,
+            maximized: false,
+        });
     }
 
     mini.shell
@@ -753,6 +759,64 @@ fn a_new_mini_window_opens_at_the_size_the_last_one_was_given() {
     let second = *mini.opened().last().unwrap();
     assert_ne!(second.window, window);
     assert_eq!((second.width, second.height), (500.0, 900.0));
+}
+
+#[test]
+fn maximizing_fills_below_the_toolbar_without_overwriting_the_remembered_size() {
+    let mut mini = mini(true);
+    let (window, _) = mini.open_shown("https://one.example/");
+    mini.shell.handle(Command::MiniResized {
+        window,
+        size: Size::new(500.0, 900.0),
+        maximized: false,
+    });
+    mini.shell.handle(Command::MiniResized {
+        window,
+        size: Size::new(1920.0, 1040.0),
+        maximized: true,
+    });
+
+    assert_eq!(
+        mini.engine.layout_regions.lock().unwrap().last().copied(),
+        Some(Some(Rect::new(
+            0.0,
+            crate::MINI_TOOLBAR_HEIGHT,
+            1920.0,
+            1040.0 - crate::MINI_TOOLBAR_HEIGHT,
+        )))
+    );
+
+    // Minimized or maximized resizes never replace the remembered normal size.
+    mini.shell.handle(Command::MiniResized {
+        window,
+        size: Size::new(0.0, 0.0),
+        maximized: false,
+    });
+    mini.shell
+        .handle(Command::OpenExternal(vec!["https://two.example/".into()]));
+    let second = *mini.opened().last().unwrap();
+    assert_ne!(second.window, window);
+    assert_eq!((second.width, second.height), (500.0, 900.0));
+
+    // Restoring brings back the resize inset and records the new normal size.
+    mini.shell.handle(Command::MiniResized {
+        window,
+        size: Size::new(620.0, 740.0),
+        maximized: false,
+    });
+    assert_eq!(
+        mini.engine.layout_regions.lock().unwrap().last().copied(),
+        Some(Some(Rect::new(
+            crate::MINI_PAGE_INSET,
+            crate::MINI_TOOLBAR_HEIGHT,
+            620.0 - 2.0 * crate::MINI_PAGE_INSET,
+            740.0 - crate::MINI_TOOLBAR_HEIGHT - crate::MINI_PAGE_INSET,
+        )))
+    );
+    mini.shell
+        .handle(Command::OpenExternal(vec!["https://three.example/".into()]));
+    let third = *mini.opened().last().unwrap();
+    assert_eq!((third.width, third.height), (620.0, 740.0));
 }
 
 #[test]

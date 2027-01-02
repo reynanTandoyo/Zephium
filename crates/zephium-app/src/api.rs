@@ -884,6 +884,7 @@ pub enum Command {
     MiniResized {
         window: zephium_core::ids::WindowId,
         size: Size,
+        maximized: bool,
     },
     /// Something a mini window's toolbar, keys or native window asked of it.
     Mini {

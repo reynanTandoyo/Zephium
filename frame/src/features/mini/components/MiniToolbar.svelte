@@ -4,9 +4,11 @@
     ArrowLeft02Icon,
     ArrowRight02Icon,
     Cancel01Icon,
+    Copy01Icon,
     MinusSignIcon,
     PinIcon,
     Refresh01Icon,
+    SquareIcon,
   } from "@hugeicons/core-free-icons";
   import type { IconSvgElement } from "@hugeicons/svelte";
   import type { MiniIntent, TabView } from "$shared/ipc/bindings";
@@ -18,6 +20,7 @@
     tab,
     spaces,
     pinned,
+    maximized = false,
     frame,
     onAction,
     onSpaceMenu,
@@ -27,12 +30,35 @@
     spaces: number;
     /** Whether the window stays above other windows. */
     pinned: boolean;
+    /** Whether the window fills the monitor's work area. */
+    maximized?: boolean;
     /** macOS draws the lights at the start of the row; Windows draws no
      *  frame, so the row carries the window's own controls at its end. */
     frame: "lights" | "controls";
     onAction: (intent: MiniIntent) => void;
     onSpaceMenu: (x: number, y: number) => void;
   } = $props();
+
+  const INTERACTIVE_SELECTOR =
+    'button, a, input, select, textarea, label, summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"]), [data-tauri-drag-region="false"]';
+
+  let header = $state<HTMLElement | null>(null);
+
+  // Double-clicking the frameless bar toggles maximize through our own intent,
+  // before Tauri's drag script attempts the disallowed generic window command.
+  $effect(() => {
+    const el = header;
+    if (!el || frame !== "controls") return;
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0 || event.detail !== 2) return;
+      if (event.target instanceof Element && event.target.closest(INTERACTIVE_SELECTOR)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onAction("maximize");
+    };
+    el.addEventListener("mousedown", onMouseDown, true);
+    return () => el.removeEventListener("mousedown", onMouseDown, true);
+  });
 
   function chooseSpace(event: MouseEvent) {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -41,7 +67,7 @@
 </script>
 
 <!-- The page's title and host are untrusted; they are only ever text. -->
-<header class="mini-toolbar" data-frame={frame} data-tauri-drag-region="deep">
+<header bind:this={header} class="mini-toolbar" data-frame={frame} data-tauri-drag-region="deep">
   <!-- Plain chrome buttons: the toolbar shares only the smallest controls
        with the browser, so neither page pays for another shared chunk. -->
   {#snippet control(icon: IconSvgElement, label: string, intent: MiniIntent, disabled: boolean)}
@@ -112,6 +138,7 @@
     {/if}
   </div>
   {#if frame === "controls"}
+    {@const maximizeLabel = maximized ? m.window_restore() : m.window_maximize()}
     <div class="mini-window-controls">
       <button
         type="button"
@@ -121,6 +148,19 @@
         onclick={() => onAction("minimize")}
       >
         <Icon icon={MinusSignIcon} size={13} />
+      </button>
+      <button
+        type="button"
+        class="window-button"
+        aria-label={maximizeLabel}
+        title={maximizeLabel}
+        onclick={() => onAction("maximize")}
+      >
+        <Icon
+          icon={maximized ? Copy01Icon : SquareIcon}
+          size={11}
+          class={maximized ? "mini-restore-icon" : undefined}
+        />
       </button>
       <button
         type="button"
@@ -261,6 +301,7 @@
 
   .mini-window-controls {
     display: flex;
+    flex: none;
     align-self: stretch;
     align-items: stretch;
     margin-inline-start: 2px;
@@ -270,6 +311,10 @@
     height: 100%;
     width: 44px;
     border-radius: 0;
+  }
+
+  .mini-window-controls :global(.mini-restore-icon) {
+    transform: scaleX(-1);
   }
 
   /* A thin line under the toolbar while the page loads. With reduced motion

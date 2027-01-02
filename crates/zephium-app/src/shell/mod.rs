@@ -1550,7 +1550,11 @@ impl Shell {
             }
             Command::OpenExternal(urls) => self.open_external(urls),
             Command::MiniAttached { window, size } => self.mini_attached(window, size),
-            Command::MiniResized { window, size } => self.mini_resized(window, size),
+            Command::MiniResized {
+                window,
+                size,
+                maximized,
+            } => self.mini_resized(window, size, maximized),
             Command::Mini { window, action } => {
                 let _ = self.mini_action(window, action);
             }
