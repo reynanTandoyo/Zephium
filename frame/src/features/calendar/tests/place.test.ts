@@ -58,3 +58,7 @@ test("bounds very long text to MAX_PLACE_URL_BYTES without splitting a character
   expect(() => decodeURIComponent(query)).not.toThrow();
   expect(longText.startsWith(decodeURIComponent(query))).toBe(true);
 });
+
+test("half a character in a location is left out instead of throwing", () => {
+  expect(placeLink("Alte \uD83D Oper")?.url).toBe(`${MAPS_PREFIX}Alte%20%20Oper`);
+});

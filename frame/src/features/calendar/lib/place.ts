@@ -25,7 +25,8 @@ export function placeLink(location: string): PlaceLink | null {
   const trimmed = location.trim();
   if (trimmed === "") return null;
 
-  const singleLine = trimmed.replace(/(?:\s*[\r\n]\s*)+/gu, " ");
+  // Half a character (a lone surrogate) cannot be percent-encoded and would throw.
+  const singleLine = trimmed.replace(/(?:\s*[\r\n]\s*)+/gu, " ").replace(/\p{Surrogate}/gu, "");
   if (ONLINE_MEETING_ONLY.test(singleLine)) return null;
 
   if (!/\s/u.test(trimmed) && /^https:\/\//iu.test(trimmed)) {
