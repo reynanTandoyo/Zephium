@@ -32751,6 +32751,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-engine --lib --locked
 - note (2027-01-02, reynan-claude): added
 
+### T-1623 · Claude Code: name the cause of the second model call and stop it
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: feature · area: ai-apps
+- why: T-1603 measured 148 of 836 steps with two model calls; about 25 probes in T-1619 did not reproduce it, so the log now counts model messages and refused answers.
+- summary: Some AI steps ask the model twice; the new numbers in the log say why.
+- files: crates/zephium-cli-models/src/client.rs
+- steps:
+  1. After some days of use read the cli call lines: how many have model_messages above 1, and how many of them have rejected_answers above 0.
+  2. Fix the cause they show; without a clear cause change nothing.
+- accept: Steps with two model calls are rare or explained.
+- verify: cargo test -p zephium-cli-models --locked
+- note (2027-01-02, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
