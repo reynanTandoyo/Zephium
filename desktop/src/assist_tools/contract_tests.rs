@@ -732,7 +732,10 @@ fn mail_search_admits_empty_and_account_alone_and_allows_up_to_100() {
         .into_iter()
         .find(|spec| spec.def.name == "mail_search")
         .expect("mail_search is declared");
-    assert_eq!(search.source, Source::Mail);
+    assert_eq!(
+        search.source,
+        zephium_work_composition::page_assist::app_tools::Source::Mail
+    );
     assert_eq!(
         search.def.schema["properties"]["limit"]["maximum"],
         json!(100)

@@ -524,6 +524,7 @@ fn list_text_within(
 /// and when the server was not read one more line says so, last. The room for
 /// each line is kept back before the rows are joined, so the whole stays within
 /// `LIST_BOUND`.
+#[cfg(test)]
 fn search_text(headers: &[AskHeader], limit: usize, asked: usize, from_cache: bool) -> String {
     search_text_with(headers, limit, asked, from_cache, None)
 }
