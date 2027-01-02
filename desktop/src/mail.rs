@@ -4397,6 +4397,44 @@ pub(crate) mod ask_tools {
         outcome.map_err(Into::into)
     }
 
+    /// One account as a tool call may name it: id, address and shown name.
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub(crate) struct AskAccount {
+        pub(crate) id: String,
+        pub(crate) email: String,
+        /// The display name, else the address.
+        pub(crate) name: String,
+    }
+
+    /// The accounts with their shown names, in the person's order. No secret.
+    pub(crate) async fn ask_named_accounts() -> Result<Vec<AskAccount>, MailErrorV1> {
+        live_admission()?;
+        let outcome = async {
+            let records = db(|cache| cache.accounts()).await?;
+            let accounts: Vec<Account> = records
+                .into_iter()
+                .filter_map(account_from_record)
+                .collect();
+            Ok::<_, MailError>(
+                apply_order(accounts, &account_order(), |account| &account.id)
+                    .into_iter()
+                    .map(|account| AskAccount {
+                        name: if account.display_name.trim().is_empty() {
+                            account.email.clone()
+                        } else {
+                            account.display_name
+                        },
+                        id: account.id,
+                        email: account.email,
+                    })
+                    .collect(),
+            )
+        }
+        .await;
+        log("ask_named_accounts", outcome.is_ok());
+        outcome.map_err(Into::into)
+    }
+
     /// The saved folder list of one account (at most 200 selectable folders):
     /// no network, so an account never opened yet answers an empty list.
     pub(crate) async fn ask_folders(account: &str) -> Result<Vec<AskFolder>, MailErrorV1> {

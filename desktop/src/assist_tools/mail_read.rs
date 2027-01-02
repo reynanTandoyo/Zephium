@@ -22,7 +22,7 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
-use super::common::{one_line, spec};
+use super::common::{mail_account, mail_folder, mail_refs, one_line, spec};
 use crate::mail::ask_tools::{ask_accounts, ask_folders, ask_recent};
 use crate::mail::{AskHeader, MailErrorV1};
 
@@ -311,7 +311,7 @@ fn parse_conversation(args: &Value) -> Result<Vec<MailRefV1>, ToolRefusal> {
         return Err(ToolRefusal::Invalid);
     }
     let refs = parse_refs(args, MAX_CONVERSATION_REFS)?;
-    // A conversation is one account's; refs from two accounts are refused.
+    // A conversation is one account's; refs that name two are refused.
     let first = refs.first().ok_or(ToolRefusal::Argument("refs"))?;
     if refs
         .iter()
@@ -475,6 +475,64 @@ fn newest_first(mut rows: Vec<AskHeader>, limit: usize) -> Vec<AskHeader> {
     rows
 }
 
+/// The search with the account named turned into its id. The folder is turned
+/// into a path per account, where it is read.
+async fn resolved_search(mut args: SearchArgs) -> Result<SearchArgs, ToolRefusal> {
+    if let Some(named) = args.account.take() {
+        args.account = Some(mail_account(&named).await?);
+    }
+    Ok(args)
+}
+
+/// The accounts a search reads: the one named, else every one.
+async fn searched_accounts(args: &SearchArgs) -> Result<Vec<String>, ToolRefusal> {
+    Ok(match &args.account {
+        Some(account) => vec![account.clone()],
+        None => ask_accounts()
+            .await
+            .map_err(refusal_of)?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect(),
+    })
+}
+
+/// The hits for words: once for everything, or once per account when a folder
+/// is named, since each account has its own path for it.
+async fn found_headers(
+    args: &SearchArgs,
+    query: &str,
+    asked: usize,
+) -> Result<Vec<AskHeader>, ToolRefusal> {
+    let Some(named) = &args.folder else {
+        return crate::mail::ask_search(
+            query,
+            args.account.as_deref(),
+            None,
+            args.unread_only,
+            asked,
+        )
+        .await
+        .map_err(refusal_of);
+    };
+    let mut rows = Vec::new();
+    for account in searched_accounts(args).await? {
+        let folder = mail_folder(&account, named).await?;
+        rows.extend(
+            crate::mail::ask_search(
+                query,
+                Some(&account),
+                Some(&folder),
+                args.unread_only,
+                asked,
+            )
+            .await
+            .map_err(refusal_of)?,
+        );
+    }
+    Ok(newest_first(rows, asked))
+}
+
 /// The newest headers when no words are given: the folder named, in the account
 /// named or in every account; else the Inbox of the account named or of every
 /// account. The accounts are read one after the other, because each call takes
@@ -484,20 +542,12 @@ async fn recent_headers(
     args: &SearchArgs,
     asked: usize,
 ) -> Result<(Vec<AskHeader>, bool), ToolRefusal> {
-    let accounts = match &args.account {
-        Some(account) => vec![account.clone()],
-        None => ask_accounts()
-            .await
-            .map_err(refusal_of)?
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect(),
-    };
+    let accounts = searched_accounts(args).await?;
     let mut rows = Vec::new();
     let mut from_cache = false;
     for account in &accounts {
         let folder = match &args.folder {
-            Some(folder) => folder.clone(),
+            Some(folder) => mail_folder(account, folder).await?,
             None => match inbox_of(account).await? {
                 Some(path) => path,
                 None => continue,
@@ -623,13 +673,30 @@ impl AppTools for MailReadTools {
                 &request.args,
             )?;
             // The account's own name, never a subject or text.
-            let account = match request.name.as_str() {
-                READ => Some(parse_read(&request.args)?.account),
-                CONVERSATION => parse_conversation(&request.args)?
-                    .first()
-                    .map(|reference| reference.account.clone()),
-                OPEN => crate::mail::ask_open().map(|(account, _, _)| account),
-                _ => parse_search(&request.args)?.account,
+            // The real account and folder, never what the model wrote.
+            let (account, folder) = match request.name.as_str() {
+                READ => mail_refs(vec![parse_read(&request.args)?])
+                    .await?
+                    .pop()
+                    .map(|reference| (reference.account, reference.folder))
+                    .unzip(),
+                CONVERSATION => mail_refs(parse_conversation(&request.args)?)
+                    .await?
+                    .into_iter()
+                    .next()
+                    .map(|reference| (reference.account, reference.folder))
+                    .unzip(),
+                OPEN => crate::mail::ask_open()
+                    .map(|(account, folder, _)| (account, folder))
+                    .unzip(),
+                _ => {
+                    let args = resolved_search(parse_search(&request.args)?).await?;
+                    let folder = match (&args.account, &args.folder) {
+                        (Some(account), Some(named)) => Some(mail_folder(account, named).await?),
+                        _ => None,
+                    };
+                    (args.account, folder)
+                }
             };
             if let Some(id) = account {
                 let label = crate::mail::ask_account_label(&id)
@@ -638,6 +705,11 @@ impl AppTools for MailReadTools {
                 preview
                     .rows
                     .push(("Account".to_owned(), one_line(&label, 100)));
+            }
+            if let Some(folder) = folder {
+                preview
+                    .rows
+                    .push(("Folder".to_owned(), one_line(&folder, 100)));
             }
             Ok(preview)
         })
@@ -656,19 +728,11 @@ impl AppTools for MailReadTools {
             )?;
             let content = match request.name.as_str() {
                 SEARCH => {
-                    let args = parse_search(&request.args)?;
+                    let args = resolved_search(parse_search(&request.args)?).await?;
                     let asked = rows_asked(args.limit);
                     match args.query.as_deref() {
                         Some(query) => {
-                            let headers = crate::mail::ask_search(
-                                query,
-                                args.account.as_deref(),
-                                args.folder.as_deref(),
-                                args.unread_only,
-                                asked,
-                            )
-                            .await
-                            .map_err(refusal_of)?;
+                            let headers = found_headers(&args, query, asked).await?;
                             search_text(&headers, args.limit, asked, false)
                         }
                         None => {
@@ -678,7 +742,10 @@ impl AppTools for MailReadTools {
                     }
                 }
                 READ => {
-                    let reference = parse_read(&request.args)?;
+                    let reference = mail_refs(vec![parse_read(&request.args)?])
+                        .await?
+                        .pop()
+                        .ok_or(ToolRefusal::Invalid)?;
                     let text = crate::mail::ask_text(
                         zephium_mail::ask_text::AskScope::Message,
                         &[(reference.account, reference.folder, reference.uid)],
@@ -688,7 +755,15 @@ impl AppTools for MailReadTools {
                     cut(&text, MAX_RESULT_BYTES)
                 }
                 CONVERSATION => {
-                    let refs: Vec<(String, String, u32)> = parse_conversation(&request.args)?
+                    let refs = mail_refs(parse_conversation(&request.args)?).await?;
+                    // Two names may have meant two accounts only now.
+                    if refs
+                        .windows(2)
+                        .any(|pair| pair[0].account != pair[1].account)
+                    {
+                        return Err(ToolRefusal::Argument("refs"));
+                    }
+                    let refs: Vec<(String, String, u32)> = refs
                         .into_iter()
                         .map(|reference| (reference.account, reference.folder, reference.uid))
                         .collect();
@@ -1401,10 +1476,7 @@ mod tests {
             500,
         )
         .unwrap();
-        let got: Vec<(&str, u32)> = mixed
-            .iter()
-            .map(|r| (r.account.as_str(), r.uid))
-            .collect();
+        let got: Vec<(&str, u32)> = mixed.iter().map(|r| (r.account.as_str(), r.uid)).collect();
         assert_eq!(got, [("m1", 5), ("m1", 6), ("m1", 7), ("m2", 5)]);
     }
 

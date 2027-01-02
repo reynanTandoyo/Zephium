@@ -25,7 +25,7 @@ use zephium_work_composition::page_assist::undo::{
     add_mail_change, MailChange, MailChanges, MailFlags, MovedMail,
 };
 
-use super::common::{join_bounded, one_line, spec};
+use super::common::{join_bounded, mail_refs, one_line, pick_folder, several, spec, Miss};
 use super::mail_read::{id_text_ok, mail_gate, parse_refs, refs_schema, refusal_of};
 use crate::mail::ask_tools::{ask_copy, ask_folders};
 use crate::mail::AskOrg;
@@ -283,39 +283,32 @@ fn copied_text(done: usize, rest_not_done: bool) -> String {
     }
 }
 
-/// The path `name` means in one account's folders, or `None` when no folder or
-/// more than one could be meant. A folder with exactly this path wins. Otherwise
-/// the one folder that differs from `name` only in capital letters, or whose
-/// last part is `name`, is the one.
-fn resolve_folder(name: &str, folders: &[String]) -> Option<String> {
-    if let Some(exact) = folders.iter().find(|path| path.as_str() == name) {
-        return Some(exact.clone());
-    }
-    let lower = name.to_lowercase();
-    let mut candidates = folders
-        .iter()
-        .filter(|path| path.to_lowercase() == lower || path.rsplit('/').next() == Some(name));
-    let only = candidates.next()?;
-    if candidates.next().is_some() {
-        None
-    } else {
-        Some(only.clone())
-    }
+/// The folders of one account as `(path, role)`.
+type Folders = Vec<(String, Option<&'static str>)>;
+
+/// Why a move or a copy has no folder in some account.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum NoTarget {
+    /// Nothing fits: the folder paths of that account.
+    Missing(Vec<String>),
+    Several(String, String),
 }
 
 /// The folder of each account, in the order the accounts were named. `Err` is
-/// the folder list of the first account without such a folder: then nothing is
-/// moved in any account.
+/// for the first account without one such folder: then nothing is moved in any
+/// account.
 fn move_targets(
     name: &str,
-    accounts: &[(String, Vec<String>)],
-) -> Result<Vec<(String, String)>, Vec<String>> {
+    accounts: &[(String, Folders)],
+) -> Result<Vec<(String, String)>, NoTarget> {
     accounts
         .iter()
-        .map(|(account, folders)| {
-            resolve_folder(name, folders)
-                .map(|path| (account.clone(), path))
-                .ok_or_else(|| folders.clone())
+        .map(|(account, folders)| match pick_folder(name, folders) {
+            Ok(path) => Ok((account.clone(), path)),
+            Err(Miss::Nothing) => Err(NoTarget::Missing(
+                folders.iter().map(|(path, _)| path.clone()).collect(),
+            )),
+            Err(Miss::Several(first, second)) => Err(NoTarget::Several(first, second)),
         })
         .collect()
 }
@@ -340,21 +333,73 @@ fn no_folder_text(folders: &[String]) -> String {
     format!("{NO_FOLDER}{}", join_bounded(&lines))
 }
 
-/// The folder paths of each account the groups name, each account asked once.
+/// The folders of each account the groups name, each account asked once.
 async fn folders_of_accounts(
     groups: &[(String, String, Vec<u32>)],
-) -> Result<Vec<(String, Vec<String>)>, ToolRefusal> {
-    let mut accounts: Vec<(String, Vec<String>)> = Vec::new();
+) -> Result<Vec<(String, Folders)>, ToolRefusal> {
+    let mut accounts: Vec<(String, Folders)> = Vec::new();
     for (account, _, _) in groups {
         if accounts.iter().all(|(known, _)| known != account) {
             let folders = ask_folders(account).await.map_err(organize_refusal)?;
             accounts.push((
                 account.clone(),
-                folders.into_iter().map(|folder| folder.path).collect(),
+                folders
+                    .into_iter()
+                    .map(|folder| (folder.path, folder.role))
+                    .collect(),
             ));
         }
     }
     Ok(accounts)
+}
+
+/// The card of a checked call with the real account and folders.
+async fn resolved_preview(tool: &str, mut plan: Plan) -> Result<ToolPreview, ToolRefusal> {
+    plan.refs = mail_refs(plan.refs).await?;
+    let jobs = groups(&plan.refs);
+    let mut names: Vec<String> = Vec::new();
+    let mut from: Vec<String> = Vec::new();
+    for (account, folder, _) in &jobs {
+        let name = crate::mail::ask_account_label(account)
+            .await
+            .map_err(organize_refusal)?;
+        if !names.contains(&name) {
+            names.push(name);
+        }
+        if !from.contains(folder) {
+            from.push(folder.clone());
+        }
+    }
+    let to = match &plan.action {
+        Action::Organize(AskOrg::Move(name)) | Action::Copy(name) => {
+            match move_targets(name, &folders_of_accounts(&jobs).await?) {
+                Ok(targets) => {
+                    let mut paths: Vec<String> = Vec::new();
+                    for (_, path) in targets {
+                        if !paths.contains(&path) {
+                            paths.push(path);
+                        }
+                    }
+                    Some(paths.join(", "))
+                }
+                Err(NoTarget::Missing(_)) => Some("No folder has this name".to_owned()),
+                Err(NoTarget::Several(first, second)) => return Err(several(&first, &second)),
+            }
+        }
+        _ => None,
+    };
+    let mut preview = preview_of(tool, &plan);
+    preview.rows.retain(|(label, _)| label != "To");
+    preview
+        .rows
+        .push(("Account".to_owned(), one_line(&names.join(", "), 100)));
+    preview
+        .rows
+        .push(("Folder".to_owned(), one_line(&from.join(", "), 100)));
+    if let Some(to) = to {
+        preview.rows.push(("To".to_owned(), one_line(&to, 100)));
+    }
+    Ok(preview)
 }
 
 fn done_text(done: usize) -> String {
@@ -543,7 +588,7 @@ impl AppTools for MailOrgTools {
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
             let plan = live_check(&request.name, &request.args)?;
-            Ok(preview_of(&request.name, &plan))
+            resolved_preview(&request.name, plan).await
         })
     }
 
@@ -552,7 +597,8 @@ impl AppTools for MailOrgTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
-            let plan = live_check(&request.name, &request.args)?;
+            let mut plan = live_check(&request.name, &request.args)?;
+            plan.refs = mail_refs(plan.refs).await?;
             match &plan.action {
                 Action::Copy(folder) => copy_run(&self.app, &plan.refs, folder, request).await,
                 Action::Organize(action) => {
@@ -560,6 +606,17 @@ impl AppTools for MailOrgTools {
                 }
             }
         })
+    }
+}
+
+/// The answer when a move or a copy has no folder in some account.
+fn no_target(why: NoTarget) -> Result<ToolOutput, ToolRefusal> {
+    match why {
+        NoTarget::Missing(listed) => Ok(ToolOutput {
+            content: no_folder_text(&listed),
+            undo: None,
+        }),
+        NoTarget::Several(first, second) => Err(several(&first, &second)),
     }
 }
 
@@ -571,11 +628,29 @@ async fn copy_run(
     folder: &str,
     request: &ToolRequest,
 ) -> Result<ToolOutput, ToolRefusal> {
+    // The folder is found in every account before anything is copied.
+    let accounts = folders_of_accounts(&groups(refs)).await?;
+    let targets = match move_targets(folder, &accounts) {
+        Ok(targets) => targets,
+        Err(why) => return no_target(why),
+    };
+    // A copy into the folder a message is in would copy it onto itself.
+    let parts = copy_parts(refs)
+        .into_iter()
+        .map(|part| {
+            let first = part.first().ok_or(ToolRefusal::Invalid)?;
+            let target = target_of(&targets, &first.account)?;
+            if target == first.folder {
+                return Err(ToolRefusal::Invalid);
+            }
+            Ok((part, target))
+        })
+        .collect::<Result<Vec<_>, ToolRefusal>>()?;
     let result = in_parts(
-        copy_parts(refs),
+        parts,
         &request.done,
-        Vec::len,
-        |part| async move { ask_copy(app, &part, folder).await },
+        |(part, _)| part.len(),
+        |(part, target)| async move { ask_copy(app, &part, &target).await },
     )
     .await;
     let done = request.done.load(Ordering::Relaxed);
@@ -609,12 +684,7 @@ async fn organize_run(
             let accounts = folders_of_accounts(&jobs).await?;
             match move_targets(name, &accounts) {
                 Ok(targets) => targets,
-                Err(listed) => {
-                    return Ok(ToolOutput {
-                        content: no_folder_text(&listed),
-                        undo: None,
-                    })
-                }
+                Err(why) => return no_target(why),
             }
         }
         _ => Vec::new(),
@@ -1187,56 +1257,15 @@ mod tests {
         list.iter().map(|path| (*path).to_owned()).collect()
     }
 
-    #[test]
-    fn an_exact_folder_path_wins_over_the_others() {
-        let folders = paths(&["receipts", "Receipts", "Work/Receipts"]);
-        assert_eq!(
-            resolve_folder("Receipts", &folders),
-            Some("Receipts".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_folder_that_differs_only_in_capital_letters_is_the_one_meant() {
-        let folders = paths(&["INBOX", "Receipts/2026"]);
-        assert_eq!(
-            resolve_folder("receipts/2026", &folders),
-            Some("Receipts/2026".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_folder_whose_last_part_is_the_name_is_the_one_meant() {
-        let folders = paths(&["INBOX", "Projects/Q1 plans"]);
-        assert_eq!(
-            resolve_folder("Q1 plans", &folders),
-            Some("Projects/Q1 plans".to_owned())
-        );
-        // The last part is compared as it is, not in lower case.
-        assert_eq!(resolve_folder("q1 plans", &folders), None);
-    }
-
-    #[test]
-    fn two_folders_that_could_be_meant_resolve_to_none() {
-        let folders = paths(&["Work/Receipts", "Home/Receipts", "INBOX"]);
-        assert_eq!(resolve_folder("Receipts", &folders), None);
-        // A capital-letter twin and a last-part match are two candidates too.
-        let twins = paths(&["receipts", "Work/Receipts"]);
-        assert_eq!(resolve_folder("Receipts", &twins), None);
-    }
-
-    #[test]
-    fn no_folder_that_fits_resolves_to_none() {
-        let folders = paths(&["INBOX", "Receipts", "Work/Invoices"]);
-        assert_eq!(resolve_folder("Invoices/2026", &folders), None);
-        assert_eq!(resolve_folder("Archive", &[]), None);
+    fn folders(list: &[&str]) -> Folders {
+        list.iter().map(|path| ((*path).to_owned(), None)).collect()
     }
 
     #[test]
     fn a_move_needs_the_folder_in_every_account_or_nothing_moves() {
         let both = vec![
-            ("m1".to_owned(), paths(&["INBOX", "Receipts"])),
-            ("m2".to_owned(), paths(&["receipts"])),
+            ("m1".to_owned(), folders(&["INBOX", "Receipts"])),
+            ("m2".to_owned(), folders(&["receipts"])),
         ];
         assert_eq!(
             move_targets("Receipts", &both),
@@ -1246,13 +1275,21 @@ mod tests {
             ])
         );
         let one_missing = vec![
-            ("m1".to_owned(), paths(&["Receipts"])),
-            ("m2".to_owned(), paths(&["INBOX", "Sent"])),
-            ("m3".to_owned(), paths(&["Nope"])),
+            ("m1".to_owned(), folders(&["Receipts"])),
+            ("m2".to_owned(), folders(&["INBOX", "Sent"])),
+            ("m3".to_owned(), folders(&["Nope"])),
         ];
         assert_eq!(
             move_targets("Receipts", &one_missing),
-            Err(paths(&["INBOX", "Sent"]))
+            Err(NoTarget::Missing(paths(&["INBOX", "Sent"])))
+        );
+        let two = vec![("m1".to_owned(), folders(&["Work/Bills", "Home/Bills"]))];
+        assert_eq!(
+            move_targets("Bills", &two),
+            Err(NoTarget::Several(
+                "Work/Bills".to_owned(),
+                "Home/Bills".to_owned()
+            ))
         );
     }
 

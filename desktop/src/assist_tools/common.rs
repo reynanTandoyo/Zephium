@@ -2,11 +2,18 @@
 //! closed argument schema, one-line cleaning of text that came from outside and
 //! the bound on a result. Nothing here knows a tool family.
 
+use std::collections::BTreeSet;
+use std::sync::{Mutex, PoisonError};
+
 use serde_json::{json, Value};
 use zephium_core::work::model::WorkModelTool;
+use zephium_ipc::page_assist::MailRefV1;
 use zephium_work_composition::page_assist::app_tools::{
     Risk, Source, ToolRefusal, ToolSpec, MAX_RESULT_BYTES,
 };
+
+use crate::mail::ask_tools::{ask_folders, ask_named_accounts, AskAccount};
+use crate::mail::MailErrorV1;
 
 /// Personal data and actions never run while a private window is in front.
 pub(super) fn private_gate(private: bool) -> Result<(), ToolRefusal> {
@@ -145,9 +152,241 @@ fn omitted_notice(count: usize) -> String {
     format!("({count} more not shown)")
 }
 
+// -- naming mail accounts and folders (T-1600) --------------------------------
+
+/// The folder words that stand for the folder with that purpose.
+const FOLDER_ROLES: [&str; 6] = ["inbox", "sent", "drafts", "trash", "archive", "junk"];
+/// Most distinct "several fit" sentences kept for the life of the process.
+const MAX_NAMINGS: usize = 64;
+const SEVERAL: &str = "Several accounts or folders fit this name. Use the account id or the exact folder path from mail_find accounts.";
+const NO_ACCOUNT: &str = "No mail account fits this name. List them with mail_find accounts.";
+
+/// Why a name picks no single account or folder.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Miss {
+    Nothing,
+    /// The two first that fit.
+    Several(String, String),
+}
+
+/// The id of the account `named` means: the id itself, else the one account
+/// whose address or shown name it is (capital letters do not matter).
+pub(crate) fn pick_account(named: &str, accounts: &[AskAccount]) -> Result<String, Miss> {
+    if let Some(account) = accounts.iter().find(|account| account.id == named) {
+        return Ok(account.id.clone());
+    }
+    let wanted = named.to_lowercase();
+    let mut fits = accounts.iter().filter(|account| {
+        account.email.to_lowercase() == wanted || account.name.to_lowercase() == wanted
+    });
+    match (fits.next(), fits.next()) {
+        (None, _) => Err(Miss::Nothing),
+        (Some(only), None) => Ok(only.id.clone()),
+        (Some(first), Some(second)) => Err(Miss::Several(
+            format!("{} ({})", one_line(&first.email, 100), first.id),
+            format!("{} ({})", one_line(&second.email, 100), second.id),
+        )),
+    }
+}
+
+/// The path `named` means among `(path, role)` folders: the exact path, else
+/// the folder with that role word, else the one folder that differs only in
+/// capital letters or whose last part is `named`.
+pub(crate) fn pick_folder(named: &str, folders: &[(String, Option<&str>)]) -> Result<String, Miss> {
+    if let Some((path, _)) = folders.iter().find(|(path, _)| path == named) {
+        return Ok(path.clone());
+    }
+    let lower = named.to_lowercase();
+    let role = FOLDER_ROLES.iter().find(|role| **role == lower);
+    let mut fits: Vec<&String> = folders
+        .iter()
+        .filter(|(_, has)| role.is_some() && *has == role.copied())
+        .map(|(path, _)| path)
+        .collect();
+    if fits.is_empty() {
+        fits = folders
+            .iter()
+            .map(|(path, _)| path)
+            .filter(|path| {
+                // The last part is compared as it is written.
+                path.to_lowercase() == lower || path.rsplit('/').next() == Some(named)
+            })
+            .collect();
+    }
+    match fits.as_slice() {
+        [] => Err(Miss::Nothing),
+        [only] => Ok((*only).clone()),
+        [first, second, ..] => Err(Miss::Several(one_line(first, 200), one_line(second, 200))),
+    }
+}
+
+/// The refusal that names both. A refusal carries fixed text only, so each
+/// distinct sentence is kept once, at most [`MAX_NAMINGS`] of them.
+pub(crate) fn several(first: &str, second: &str) -> ToolRefusal {
+    static KEPT: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+    let text = format!(
+        "Both {first} and {second} fit this name. Call again with the account id or the exact folder path."
+    );
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = kept.get(text.as_str()) {
+        return ToolRefusal::Because(known);
+    }
+    if kept.len() >= MAX_NAMINGS {
+        return ToolRefusal::Because(SEVERAL);
+    }
+    let text: &'static str = Box::leak(text.into_boxed_str());
+    kept.insert(text);
+    ToolRefusal::Because(text)
+}
+
+fn naming_refusal(error: MailErrorV1) -> ToolRefusal {
+    super::mail_read::refusal_of(error)
+}
+
+/// The id of the account the model named.
+pub(crate) async fn mail_account(named: &str) -> Result<String, ToolRefusal> {
+    let accounts = ask_named_accounts().await.map_err(naming_refusal)?;
+    pick_account(named, &accounts).map_err(|miss| match miss {
+        Miss::Nothing => ToolRefusal::Because(NO_ACCOUNT),
+        Miss::Several(first, second) => several(&first, &second),
+    })
+}
+
+/// The `(path, role)` folders of one account id.
+pub(crate) async fn mail_folder_list(
+    account: &str,
+) -> Result<Vec<(String, Option<&'static str>)>, ToolRefusal> {
+    Ok(ask_folders(account)
+        .await
+        .map_err(naming_refusal)?
+        .into_iter()
+        .map(|folder| (folder.path, folder.role))
+        .collect())
+}
+
+/// The folder path the model named in one account. A name that fits nothing
+/// stays as written: the saved list may be incomplete, and the read that
+/// follows says when there is no such folder.
+pub(crate) async fn mail_folder(account: &str, named: &str) -> Result<String, ToolRefusal> {
+    match pick_folder(named, &mail_folder_list(account).await?) {
+        Ok(path) => Ok(path),
+        Err(Miss::Nothing) => Ok(named.to_owned()),
+        Err(Miss::Several(first, second)) => Err(several(&first, &second)),
+    }
+}
+
+/// `refs` with the real account ids and folder paths, duplicates merged.
+pub(crate) async fn mail_refs(refs: Vec<MailRefV1>) -> Result<Vec<MailRefV1>, ToolRefusal> {
+    let mut known: Vec<((String, String), (String, String))> = Vec::new();
+    let mut out: Vec<MailRefV1> = Vec::with_capacity(refs.len());
+    for reference in refs {
+        let named = (reference.account, reference.folder);
+        let real = match known.iter().find(|(wrote, _)| *wrote == named) {
+            Some((_, real)) => real.clone(),
+            None => {
+                let account = mail_account(&named.0).await?;
+                let folder = mail_folder(&account, &named.1).await?;
+                known.push((named, (account.clone(), folder.clone())));
+                (account, folder)
+            }
+        };
+        let resolved = MailRefV1 {
+            account: real.0,
+            folder: real.1,
+            uid: reference.uid,
+        };
+        if !out.contains(&resolved) {
+            out.push(resolved);
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn account(id: &str, email: &str, name: &str) -> AskAccount {
+        AskAccount {
+            id: id.to_owned(),
+            email: email.to_owned(),
+            name: name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn mail_account_is_named_by_id_address_or_shown_name() {
+        let all = [
+            account("a1", "Ann@x.org", "Work"),
+            account("a2", "bo@x.org", "Home"),
+        ];
+        for named in ["a1", "ann@X.org", "work"] {
+            assert_eq!(pick_account(named, &all), Ok("a1".to_owned()), "{named}");
+        }
+        assert_eq!(pick_account("nobody", &all), Err(Miss::Nothing));
+        let twins = [
+            account("a1", "ann@x.org", "Work"),
+            account("a2", "bo@x.org", "work"),
+        ];
+        assert_eq!(
+            pick_account("WORK", &twins),
+            Err(Miss::Several(
+                "ann@x.org (a1)".to_owned(),
+                "bo@x.org (a2)".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn mail_folder_is_named_by_path_role_or_last_part() {
+        let all = [
+            ("INBOX".to_owned(), Some("inbox")),
+            ("Bin".to_owned(), Some("trash")),
+            ("Work/Bills".to_owned(), None),
+            ("Home/Bills".to_owned(), None),
+            ("Work/Plans".to_owned(), None),
+        ];
+        for (named, path) in [
+            ("inbox", "INBOX"),
+            ("Trash", "Bin"),
+            ("Plans", "Work/Plans"),
+            ("Work/Bills", "Work/Bills"),
+        ] {
+            assert_eq!(pick_folder(named, &all), Ok(path.to_owned()), "{named}");
+        }
+        assert_eq!(
+            pick_folder("Bills", &all),
+            Err(Miss::Several(
+                "Work/Bills".to_owned(),
+                "Home/Bills".to_owned()
+            ))
+        );
+        for named in ["junk", "Nowhere"] {
+            assert_eq!(pick_folder(named, &all), Err(Miss::Nothing), "{named}");
+        }
+    }
+
+    #[test]
+    fn mail_folder_really_called_trash_wins_over_the_role() {
+        let all = [
+            ("Bin".to_owned(), Some("trash")),
+            ("trash".to_owned(), None),
+        ];
+        assert_eq!(pick_folder("trash", &all), Ok("trash".to_owned()));
+        assert_eq!(pick_folder("Trash", &all), Ok("Bin".to_owned()));
+    }
+
+    #[test]
+    fn mail_names_that_both_fit_are_both_said() {
+        let ToolRefusal::Because(text) = several("Work/Bills", "Home/Bills") else {
+            panic!("a sentence");
+        };
+        assert!(text.contains("Work/Bills") && text.contains("Home/Bills"));
+        assert_eq!(
+            several("Work/Bills", "Home/Bills"),
+            ToolRefusal::Because(text)
+        );
+    }
 
     #[test]
     fn the_private_gate_refuses_only_while_private_is_in_front() {

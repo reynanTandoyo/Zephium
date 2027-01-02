@@ -203,3 +203,15 @@ What a later task needs, if reynan decides to change that rule:
   digest in `semantic_runtime.rs`.
 - Under full processor load `browse_read` can miss its 10 second limit and answers
   "unavailable"; a second try works.
+
+## Naming accounts and folders (T-1600)
+
+`mail_search`, `mail_read`, `mail_conversation`, the `mail_sort` and
+`mail_delete` actions, `mail_label`, `mail_folders` and `mail_list` take an
+account by id, address or shown name, and a folder by exact path, by
+`inbox`, `sent`, `drafts`, `trash`, `archive` or `junk`, or by its name without
+the path when only one folder fits. An exact path wins. Two that fit are refused
+and both are named. The card shows the real account and folder. `mail_accounts`
+also lists each account's saved folders. The logic is `pick_account` and
+`pick_folder` in `desktop/src/assist_tools/common.rs`. Draft, attachment, later,
+folder-management and rule tools still take ids and exact paths.

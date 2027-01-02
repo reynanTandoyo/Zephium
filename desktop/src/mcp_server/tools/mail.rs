@@ -30,7 +30,11 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 use zephium_work_composition::page_assist::undo::run_part;
 
 use crate::assist_tools::common::{join_bounded, join_bounded_within, one_line};
-use crate::mail::ask_tools::{ask_accounts, ask_copy, ask_folders_counted, ask_recent, AskFolder};
+use crate::assist_tools::common::{mail_account, mail_folder, mail_refs};
+use crate::mail::ask_tools::{
+    ask_copy, ask_folders, ask_folders_counted, ask_named_accounts, ask_recent, AskAccount,
+    AskFolder,
+};
 use crate::mail::{AskHeader, MailErrorV1};
 
 const ACCOUNTS: &str = "mail_accounts";
@@ -276,15 +280,31 @@ fn recent_text(headers: &[AskHeader], limit: usize, asked: usize, from_cache: bo
     )
 }
 
-/// `account_id | address`, one line per account.
-fn accounts_text(accounts: &[(String, String)]) -> String {
+/// `account_id | address | shown name`, one line per account (the name only
+/// when it differs), and below it one line per saved folder: `  path | role or -`.
+fn accounts_text(accounts: &[(AskAccount, Vec<AskFolder>)]) -> String {
     if accounts.is_empty() {
         return "No mail accounts.".to_owned();
     }
-    let lines: Vec<String> = accounts
-        .iter()
-        .map(|(id, address)| format!("{id} | {}", one_line(address, MAX_ADDRESS_CHARS)))
-        .collect();
+    let mut lines = Vec::new();
+    for (account, folders) in accounts {
+        let mut line = format!(
+            "{} | {}",
+            account.id,
+            one_line(&account.email, MAX_ADDRESS_CHARS)
+        );
+        if account.name != account.email {
+            line.push_str(" | ");
+            line.push_str(&one_line(&account.name, MAX_ADDRESS_CHARS));
+        }
+        lines.push(line);
+        lines.extend(
+            folders
+                .iter()
+                .filter(|folder| !folder.path.chars().any(char::is_control))
+                .map(|folder| format!("  {} | {}", folder.path, folder.role.unwrap_or("-"))),
+        );
+    }
     join_bounded(&lines)
 }
 
@@ -340,7 +360,7 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             ACCOUNTS,
-            "List the person's mail accounts, one per line as: account_id | address. Use the account_id with mail_folders and mail_list.",
+            "List the person's mail accounts as: account_id | address | name, each followed by its folders as: path | role. mail_folders is needed only for message counts.",
             json!({}),
             &[],
         ),
@@ -425,12 +445,37 @@ impl AppTools for McpMailTools {
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
         Box::pin(async move {
-            check(
+            let mut preview = check(
                 crate::private_window::private_in_front(),
                 crate::mail::ask_enabled(),
                 &request.name,
                 &request.args,
-            )
+            )?;
+            // The real account and folder, never what the model wrote.
+            let (account, folder) = match request.name.as_str() {
+                FOLDERS => (Some(parse_folders(&request.args)?), None),
+                LIST => {
+                    let list = parse_list(&request.args)?;
+                    (Some(list.account), Some(list.folder))
+                }
+                _ => (None, None),
+            };
+            if let Some(named) = account {
+                let id = mail_account(&named).await?;
+                let label = crate::mail::ask_account_label(&id)
+                    .await
+                    .map_err(refusal_of)?;
+                preview
+                    .rows
+                    .push(("Account".to_owned(), one_line(&label, SUBJECT_CHARS)));
+                if let Some(named) = folder {
+                    let path = mail_folder(&id, &named).await?;
+                    preview
+                        .rows
+                        .push(("Folder".to_owned(), one_line(&path, SUBJECT_CHARS)));
+                }
+            }
+            Ok(preview)
         })
     }
 
@@ -446,13 +491,22 @@ impl AppTools for McpMailTools {
                 &request.args,
             )?;
             let content = match request.name.as_str() {
-                ACCOUNTS => accounts_text(&ask_accounts().await.map_err(refusal_of)?),
+                ACCOUNTS => {
+                    let mut listed = Vec::new();
+                    for account in ask_named_accounts().await.map_err(refusal_of)? {
+                        let folders = ask_folders(&account.id).await.map_err(refusal_of)?;
+                        listed.push((account, folders));
+                    }
+                    accounts_text(&listed)
+                }
                 FOLDERS => {
-                    let account = parse_folders(&request.args)?;
+                    let account = mail_account(&parse_folders(&request.args)?).await?;
                     folders_text(&ask_folders_counted(&account).await.map_err(refusal_of)?)
                 }
                 LIST => {
-                    let args = parse_list(&request.args)?;
+                    let mut args = parse_list(&request.args)?;
+                    args.account = mail_account(&args.account).await?;
+                    args.folder = mail_folder(&args.account, &args.folder).await?;
                     let asked = rows_asked(args.limit);
                     let recent = ask_recent(
                         &args.account,
@@ -651,6 +705,25 @@ fn label_check(
     Ok((label, preview))
 }
 
+/// The references with their real accounts and folders, and per account the
+/// folder the label means.
+async fn resolved_label(
+    args: LabelArgs,
+) -> Result<(Vec<MailRefV1>, Vec<(String, String)>), ToolRefusal> {
+    let refs = mail_refs(args.refs).await?;
+    let mut targets: Vec<(String, String)> = Vec::new();
+    for reference in &refs {
+        if targets
+            .iter()
+            .all(|(account, _)| *account != reference.account)
+        {
+            let path = mail_folder(&reference.account, &args.label).await?;
+            targets.push((reference.account.clone(), path));
+        }
+    }
+    Ok((refs, targets))
+}
+
 fn live_label_check(request: &ToolRequest) -> Result<(LabelArgs, ToolPreview), ToolRefusal> {
     label_check(
         crate::private_window::private_in_front(),
@@ -669,7 +742,29 @@ impl AppTools for McpLabelTools {
         &'a self,
         request: &'a ToolRequest,
     ) -> BoxFuture<'a, Result<ToolPreview, ToolRefusal>> {
-        Box::pin(async move { Ok(live_label_check(request)?.1) })
+        Box::pin(async move {
+            let (args, mut preview) = live_label_check(request)?;
+            let (refs, targets) = resolved_label(args).await?;
+            let mut names: Vec<String> = Vec::new();
+            for (account, _) in &targets {
+                let name = crate::mail::ask_account_label(account)
+                    .await
+                    .map_err(refusal_of)?;
+                names.push(name);
+            }
+            let mut to: Vec<&str> = targets.iter().map(|(_, path)| path.as_str()).collect();
+            to.dedup();
+            preview.items = u32::try_from(refs.len()).unwrap_or(u32::MAX);
+            preview.rows = vec![
+                ("Messages".to_owned(), refs.len().to_string()),
+                (
+                    "Account".to_owned(),
+                    one_line(&names.join(", "), SUBJECT_CHARS),
+                ),
+                ("To".to_owned(), one_line(&to.join(", "), SUBJECT_CHARS)),
+            ];
+            Ok(preview)
+        })
     }
 
     fn run<'a>(
@@ -678,12 +773,27 @@ impl AppTools for McpLabelTools {
     ) -> BoxFuture<'a, Result<ToolOutput, ToolRefusal>> {
         Box::pin(async move {
             let (args, _) = live_label_check(request)?;
-            let (app, label) = (&self.app, args.label.as_str());
+            let (refs, targets) = resolved_label(args).await?;
+            let app = &self.app;
+            let parts = groups(&refs)
+                .into_iter()
+                .map(|group| {
+                    let first = group.first().ok_or(ToolRefusal::Invalid)?;
+                    let (_, target) = targets
+                        .iter()
+                        .find(|(account, _)| *account == first.account)
+                        .ok_or(ToolRefusal::Invalid)?;
+                    if *target == first.folder {
+                        return Err(ToolRefusal::Invalid);
+                    }
+                    Ok((group, target.clone()))
+                })
+                .collect::<Result<Vec<_>, ToolRefusal>>()?;
             let result = in_parts(
-                groups(&args.refs),
+                parts,
                 &request.done,
-                Vec::len,
-                |group| async move { ask_copy(app, &group, label).await },
+                |(group, _)| group.len(),
+                |(group, target)| async move { ask_copy(app, &group, &target).await },
             )
             .await;
             let done = request.done.load(Ordering::Relaxed);
@@ -1251,13 +1361,28 @@ mod tests {
 
     #[test]
     fn accounts_and_folders_have_one_line_each() {
+        let account = |id: &str, email: &str, name: &str| AskAccount {
+            id: id.to_owned(),
+            email: email.to_owned(),
+            name: name.to_owned(),
+        };
+        let inbox = AskFolder {
+            path: "INBOX".to_owned(),
+            role: Some("inbox"),
+            total: None,
+            unread: None,
+            counts_known: false,
+        };
         let accounts = [
-            ("m1".to_owned(), "me@example.org".to_owned()),
-            ("m2".to_owned(), "other\n@example.org".to_owned()),
+            (
+                account("m1", "me@example.org", "me@example.org"),
+                vec![inbox],
+            ),
+            (account("m2", "other\n@example.org", "Work"), Vec::new()),
         ];
         assert_eq!(
             accounts_text(&accounts),
-            "m1 | me@example.org\nm2 | other @example.org"
+            "m1 | me@example.org\n  INBOX | inbox\nm2 | other @example.org | Work"
         );
         assert_eq!(accounts_text(&[]), "No mail accounts.");
 
