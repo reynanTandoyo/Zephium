@@ -32270,8 +32270,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): split into T-1610, T-1611, T-1612
 
 ### T-1610 · Zephium keeps the reference of the email that is open in Mail
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1610-claude
+- claimed: 2027-01-02T00:59+01:00
+- session: c5c48bf4-69cd-410a-beb7-0b0c41869379
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1593
 - why: Nothing in Rust knows which email is open.
@@ -32400,10 +32402,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1609 · Mail previews: the same emails asked again send no second event
-- status: claimed
+- status: done
 - owner: phase-T-1609-claude
-- claimed: 2027-01-02T00:22+01:00
-- session: cc549258-c21d-4320-8efa-53cde1bd1043
 - priority: P2 · difficulty: 1 · type: bug · area: mail
 - milestone: T-1595
 - why: A safety net, so that no later mistake can start such a loop again.
@@ -32415,7 +32415,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The decision is a small pure function with the time passed in, tested for: first time, same again, one UID more, after 60 seconds, other folder. The map is bounded to 32 folders, the oldest goes.
 - accept: Two equal fills in a row send one event.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 4479e4aae12f3f0fba9c54e55811a439064c700f
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1609-claude): verify deferred
+- note (2027-01-02, phase-T-1609-claude): done — Repeat check in spawn_previews: the same sorted UIDs of one folder within 60 s of a fill that found text send no NewMail event, and log one line 'previews repeated asked=N'. Pure helpers previews_repeat and remember_fill (map bounded to 32 folders); unit tests added. cargo fmt --check and workspace clippy -D warnings pass on Windows; the cargo tests run in TEST.
 
 ### T-1596 · An email with a plain appointment file says the invitation could not be read
 - status: claimed
