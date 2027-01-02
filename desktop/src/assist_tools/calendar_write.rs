@@ -871,6 +871,8 @@ fn updated_draft(
 
 pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let day_or_time = json!({"type": "string", "maxLength": 16, "description": "YYYY-MM-DDTHH:MM, or YYYY-MM-DD for all day"});
+    let end = json!({"type": "string", "maxLength": 16, "description": "As start; for all day, the last day"});
+    let when = "YYYY-MM-DD: a one-day event; with scope, the date it is about.";
     let target = json!({
         "uid": {"type": "string", "maxLength": MAX_UID, "description": "From calendar_find."},
         "calendar": {"type": "string", "maxLength": MAX_ID, "description": "From calendar_find."}
@@ -882,7 +884,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     );
     target.insert(
         "date".into(),
-        json!({"type": "string", "maxLength": 10, "description": "YYYY-MM-DD: with scope, the date it is about; else an all-day event."}),
+        json!({"type": "string", "maxLength": 10, "description": when}),
     );
     let mut update = target.clone();
     update.insert(
@@ -890,7 +892,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
         json!({"type": "string", "maxLength": MAX_TITLE}),
     );
     update.insert("start".into(), day_or_time.clone());
-    update.insert("end".into(), day_or_time.clone());
+    update.insert("end".into(), end.clone());
     update.insert(
         "location".into(),
         json!({"type": "string", "maxLength": MAX_LOCATION}),
@@ -905,9 +907,9 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
             "Create one event or series without guests. Give start and end as local times, or as YYYY-MM-DD days for all day (end day included); date for one day. No invitation is sent.",
             json!({
                 "title": {"type": "string", "maxLength": MAX_TITLE},
-                "start": day_or_time.clone(),
-                "end": day_or_time,
-                "date": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD: an all-day event of one day."},
+                "start": day_or_time,
+                "end": end,
+                "date": {"type": "string", "maxLength": 10, "description": when},
                 "calendar": {"type": "string", "maxLength": MAX_ID},
                 "location": {"type": "string", "maxLength": MAX_LOCATION},
                 "notes": {"type": "string", "maxLength": MAX_NOTES},

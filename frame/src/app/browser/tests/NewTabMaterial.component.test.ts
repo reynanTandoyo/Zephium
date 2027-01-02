@@ -68,9 +68,10 @@ beforeAll(async () => {
   });
   try {
     screen.container.style.cssText = "inline-size:800px;block-size:600px";
-    await expect
-      .poll(() => screen.container.querySelector(".newtab img"), { timeout: 25_000 })
-      .not.toBeNull();
+    // `expect.poll` works inside a test only, so this waits with `vi.waitFor`.
+    await vi.waitFor(() => expect(screen.container.querySelector(".newtab img")).not.toBeNull(), {
+      timeout: 25_000,
+    });
   } finally {
     screen.unmount();
     caption.replay.mockClear();

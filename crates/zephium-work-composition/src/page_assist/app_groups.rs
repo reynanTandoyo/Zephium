@@ -244,23 +244,66 @@ fn differs(a: &Value, b: &Value) -> bool {
     bare(a) != bare(b)
 }
 
+/// Names and ids a model copies from a result and never makes up, so their
+/// length limit tells it nothing.
+const COPIED: &[&str] = &[
+    "account",
+    "base_revision",
+    "calendar",
+    "expected_revision",
+    "folder",
+    "group",
+    "id",
+    "label",
+    "list",
+    "space",
+    "tab",
+    "to_folder",
+    "uid",
+];
+
+/// Whether a text argument needs no length limit for a model: a copied name or
+/// id, or a date whose description already gives its exact form.
+fn limit_is_idle(name: &str, schema: &Value) -> bool {
+    COPIED.contains(&name)
+        || schema
+            .get("description")
+            .and_then(Value::as_str)
+            .is_some_and(|text| text.starts_with("YYYY-MM-DD"))
+}
+
 /// A schema without the bounds that tell a model nothing: the largest number an
-/// id can have, and a maximum next to a list of choices. The inner tool still
-/// checks both.
+/// id can have, a maximum next to a list of choices, the length limit of a text
+/// that [`limit_is_idle`] names, a list or text that may not be empty, an empty list of
+/// required names and the mark of a closed object. The inner tool still checks
+/// all of them.
 fn slim(schema: &Value) -> Value {
     match schema {
         Value::Object(object) => {
-            let idle = |key: &str, value: &Value| {
-                key == "maximum"
-                    && (object.contains_key("enum")
+            let idle = |key: &str, value: &Value| match key {
+                "maximum" => {
+                    object.contains_key("enum")
                         || value
                             .as_u64()
-                            .is_some_and(|most| most >= u64::from(u32::MAX)))
+                            .is_some_and(|most| most >= u64::from(u32::MAX))
+                }
+                "minItems" | "minLength" => value.as_u64() == Some(1),
+                "required" => value.as_array().is_some_and(Vec::is_empty),
+                "additionalProperties" => value.as_bool() == Some(false),
+                _ => false,
             };
             object
                 .iter()
                 .filter(|(key, value)| !idle(key, value))
-                .map(|(key, value)| (key.clone(), slim(value)))
+                .map(|(key, value)| {
+                    let mut value = slim(value);
+                    if limit_is_idle(key, &value) {
+                        if let Some(text) = value.as_object_mut() {
+                            text.remove("maxLength");
+                        }
+                    }
+                    (key.clone(), value)
+                })
                 .collect::<Map<_, _>>()
                 .into()
         }
@@ -579,6 +622,46 @@ mod tests {
                 "minutes": {"type": "integer", "enum": [0, 5]},
                 "limit": {"type": "integer", "maximum": 50},
                 "refs": {"type": "array", "maxItems": 50, "items": {}},
+            })
+        );
+    }
+
+    #[test]
+    fn a_group_leaves_out_what_a_model_copies_or_already_knows() {
+        let schema = json!({
+            "folder": {"type": "string", "maxLength": 256},
+            "query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Words"},
+            "from": {"type": "string", "maxLength": 10, "description": "YYYY-MM-DD"},
+            "to": {"type": "array", "minItems": 2, "maxItems": 20},
+            "match": {
+                "type": "object",
+                "properties": {"account": {"type": "string", "maxLength": 64}},
+                "required": [],
+                "additionalProperties": false
+            },
+            "refs": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {"type": "object", "required": ["uids"], "additionalProperties": false}
+            },
+        });
+        assert_eq!(
+            slim(&schema),
+            json!({
+                "folder": {"type": "string"},
+                "query": {"type": "string", "maxLength": 200, "description": "Words"},
+                "from": {"type": "string", "description": "YYYY-MM-DD"},
+                "to": {"type": "array", "minItems": 2, "maxItems": 20},
+                "match": {
+                    "type": "object",
+                    "properties": {"account": {"type": "string"}}
+                },
+                "refs": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {"type": "object", "required": ["uids"]}
+                },
             })
         );
     }

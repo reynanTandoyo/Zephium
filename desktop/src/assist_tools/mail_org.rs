@@ -766,7 +766,7 @@ async fn flags_before(
 fn match_schema() -> Value {
     json!({
         "type": "object",
-        "description": "For many emails use match, not refs: all that fit, in the words of mail_find search.",
+        "description": "For many emails, instead of refs: all that fit; query as in mail_find.",
         "properties": {
             "query": {"type": "string", "maxLength": MAX_QUERY},
             "account": {"type": "string", "maxLength": MAX_ACCOUNT},
