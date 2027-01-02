@@ -262,6 +262,12 @@ export const commands = {
 	 */
 	calendarInvitationApplyReply: (invitationId: string) => typedError<CalendarInvitationActionV1, CalendarError>(__TAURI_INVOKE("calendar_invitation_apply_reply", { invitationId })),
 	/**
+	 *  Fork (T-1596): adds the events of a plain appointment file, read before by
+	 *  `calendar_invitation_parse`, to `calendar` with the `.ics` import. Nobody
+	 *  is invited or answered. An invitation is `forbidden`.
+	 */
+	calendarInvitationImport: (invitationId: string, calendar: string) => typedError<CalendarImportV1, CalendarError>(__TAURI_INVOKE("calendar_invitation_import", { invitationId, calendar })),
+	/**
 	 *  Takes the pending open request from a clicked reminder toast, if one is
 	 *  still fresh.
 	 */
@@ -2106,8 +2112,16 @@ export type CalendarInvitationV1 = {
 	 *  the desktop.
 	 */
 	id: string,
-	/**  `request`, `cancel`, `reply` or `counter`. */
+	/**
+	 *  `request`, `cancel`, `reply`, `counter` or `publish` (a plain
+	 *  appointment file, which can only be imported).
+	 */
 	method: ItipMethod,
+	/**
+	 *  Fork (T-1596): events in the message; more than one only for
+	 *  `publish`, where the other fields describe the first.
+	 */
+	events?: number | null,
 	/**  Event UID. */
 	uid: string,
 	/**  SEQUENCE. */
@@ -2949,7 +2963,12 @@ export type ItipMethod =
 /**  An attendee's answer, read by the organizer. */
 "reply" |
 /**  An attendee proposes another time. Read, never applied. */
-"counter";
+"counter" |
+/**
+ *  Fork (T-1596): a plain appointment file (`PUBLISH` or no METHOD).
+ *  Nobody is asked for an answer; it can only be imported.
+ */
+"publish";
 
 /**  The keymap changed; read it again. */
 export type KeymapChanged = {
