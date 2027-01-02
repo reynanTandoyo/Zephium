@@ -14,6 +14,7 @@ import http from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_EXE } from "../lib/app.mjs";
+import { newTabOf, settledTabIds } from "../lib/tabs.mjs";
 
 export const name =
   "January round: small window, outside links, printing, event location, sidebar, mail";
@@ -62,10 +63,10 @@ const tabs = (ui) =>
 
 /** Opens a tab and records its id in `owned` so only script-opened tabs are closed (LES-035). */
 async function openTab(ui, url, owned) {
-  const before = new Set((await tabs(ui)).map((t) => t.id));
+  const before = await settledTabIds(() => tabs(ui));
   await inv(ui, "browser_open_url", { url, newTab: true });
   const made = await until(
-    async () => (await tabs(ui)).find((t) => !before.has(t.id)),
+    async () => newTabOf(await tabs(ui), before, url),
     "no new tab opened",
   );
   owned.add(made.id);
@@ -488,12 +489,12 @@ export const checks = [
         );
 
         // Open in Zephium: same page moves to a main tab with no reload (hits stays 1).
-        const beforeTabs = new Set((await tabs(ui)).map((t) => t.id));
+        const beforeTabs = await settledTabIds(() => tabs(ui));
         const hitsBeforeMove = hits;
         await mini.locator(".mini-open").click();
         await waitNoMiniFrame(ui);
         const movedTab = await until(
-          async () => (await tabs(ui)).find((t) => !beforeTabs.has(t.id)),
+          async () => newTabOf(await tabs(ui), beforeTabs, server.url),
           "Open in Zephium did not create a main tab",
         );
         owned.add(movedTab.id);
@@ -547,10 +548,10 @@ export const checks = [
           await inv(ui, "setting_set", { key: EXTERNAL_KEY, value: "new-tab" });
           await nap(600);
         }
-        const beforeDefault = new Set((await tabs(ui)).map((t) => t.id));
+        const beforeDefault = await settledTabIds(() => tabs(ui));
         hand(`${server.url}/outside-tab`);
         const openedTab = await until(
-          async () => (await tabs(ui)).find((t) => !beforeDefault.has(t.id)),
+          async () => newTabOf(await tabs(ui), beforeDefault, server.url),
           "outside link with default setting did not open a tab",
         );
         owned.add(openedTab.id);
@@ -720,7 +721,7 @@ export const checks = [
         await ui.click(title, { first: true, timeoutMs: 12_000 });
         await nap(600);
 
-        const beforeTabs = new Set((await tabs(ui)).map((t) => t.id));
+        const beforeTabs = await settledTabIds(() => tabs(ui));
         const locationBtn = (await ui.raw())
           .locator("section.details button", { hasText: "Brandenburger Tor" })
           .first();
@@ -729,7 +730,7 @@ export const checks = [
 
         // Read the opened address directly from the tab metadata; never reload or open it again.
         const opened = await until(
-          async () => (await tabs(ui)).find((t) => !beforeTabs.has(t.id) && t.url?.startsWith("http")),
+          async () => (await tabs(ui)).find((t) => !beforeTabs.has(t.id) && t.url?.includes("/maps/search/")),
           "clicking the event location did not open a new tab",
         );
         owned.add(opened.id);
@@ -1099,6 +1100,60 @@ export const checks = [
       } finally {
         for (const uid of new Map((await find().catch(() => [])).map((e) => [e.uid, e])).values()) await inv(ui, "calendar_delete_event", { calendar: uid.calendar_id, uid: uid.uid }).catch((e) => note("delete failed"));
         note("left " + (await find()).length);
+      }
+    },
+  },
+  {
+    name: "9 AI and printing (T-1622): a print button the AI clicks opens no print window, the same button clicked by hand does",
+    timeoutMs: 150_000,
+    async run({ ui, app, note }) {
+      const owned = new Set();
+      const html = readFileSync(PRINT_HTML, "utf8");
+      const server = await startServer((_req, res) => {
+        res.setHeader("content-type", "text/html; charset=utf-8");
+        res.end(html);
+      });
+      const counts = async (page) => (await page.title()).match(/\d+/g).map(Number);
+      try {
+        await openTab(ui, `${server.url}/`, owned);
+        const page = await ui.page(/ZEPH-QA print/, { timeoutMs: 12_000 }).raw();
+        const space = await resolveSpace(ui);
+        const chat = await newAssistChat(ui, space);
+        const reply = await askAssist(
+          ui,
+          space,
+          chat,
+          'Click the button "Print this page" on the page that is open, once. Do nothing else.',
+        );
+        const approved = new Set();
+        const steps = (now) =>
+          (now?.blocks ?? []).flatMap((b, block) => (b.kind === "steps" ? b.steps.map((step) => ({ block, step })) : []));
+        const now = await until(
+          async () => {
+            const at = await replyOf(ui, space, reply);
+            if (at && OVER.includes(at.state)) return at;
+            for (const { block, step } of steps(at)) {
+              if (step.state !== "confirm" || approved.has(block)) continue;
+              approved.add(block);
+              await inv(ui, "page_assist_decide", { conversation: chat, reply, block, decision: "approve" });
+            }
+            return null;
+          },
+          "Ask Zephium did not finish; a print window may hold the page",
+          90_000,
+        );
+        must(cancelPrint(app.pid) === 0, "the click of the AI opened a print window");
+        const [opened, , asked] = await counts(page);
+        must(asked >= 1, `the AI did not click the button: ${now.state} ${steps(now).map((s) => s.step.state).join()}`);
+        must(opened === 0, "the page printed after the click of the AI");
+        await printClick(page.locator("#page"), app.pid);
+        const byHand = (await counts(page))[0];
+        must(byHand === 1, `a click by hand afterwards opened ${byHand} print windows, not 1`);
+        note(`asked=${asked}, opened by the AI=0, by hand=1`);
+      } finally {
+        cancelPrint(app.pid);
+        await closeOwned(ui, owned);
+        await server.close();
       }
     },
   },

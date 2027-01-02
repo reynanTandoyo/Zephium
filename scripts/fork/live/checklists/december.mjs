@@ -11,6 +11,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_EXE } from "../lib/app.mjs";
+import { settledTabIds } from "../lib/tabs.mjs";
 
 export const name =
   "28 December: settings, default apps, extensions, official fixes";
@@ -54,7 +55,7 @@ const pageText = (ui) =>
 
 /** Opens an own tab and remembers it for the clean-up. */
 async function tab(ui, url) {
-  const before = new Set((await tabs(ui)).map((t) => t.id));
+  const before = await settledTabIds(() => tabs(ui));
   await inv(ui, "browser_open_url", { url, newTab: true });
   const made = await until(
     async () => (await tabs(ui)).find((t) => !before.has(t.id)),

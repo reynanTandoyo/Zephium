@@ -5508,7 +5508,7 @@ async fn a_change_of_no_items_never_asks_for_the_amount() {
 
 #[tokio::test]
 async fn open_mail_hint_is_added_only_when_open_and_without_mail_attachment() {
-    const HINT: &str = "An email is open in Mail; read it with mail_find, action open.";
+    const HINT: &str = "An email is open in Mail. Only when the person means that email, read it with mail_find, action open.";
 
     let closed = harness(vec![say("Okay.")]);
     ask_in(&closed, SPACE, TAB, "Put this in my calendar")

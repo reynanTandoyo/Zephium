@@ -458,6 +458,15 @@ impl EngineHost {
         {
             return done(Err(PageActFailure::PageChanged));
         }
+        // Fork (T-1622): a click of the AI must not open the print window.
+        #[cfg(target_os = "windows")]
+        let done: Box<dyn FnOnce(Result<(), PageActFailure>) + Send> = {
+            self.page_print_hold(id, true);
+            Box::new(move |outcome| {
+                let _ = crate::host::try_with(move |host| host.page_print_hold(id, false));
+                done(outcome);
+            })
+        };
         let mut done = Some(done);
         let found = self.with_reader(id, |reader| {
             if let Some(done) = done.take() {

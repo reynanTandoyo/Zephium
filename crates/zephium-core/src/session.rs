@@ -339,8 +339,8 @@ pub fn restore(state: SessionState) -> Restored {
                 let Placement::Space { space, .. } = i.placement else {
                     continue;
                 };
+                // Fork (T-1627): a tab in a group is kept like any other.
                 if matches!(page, BrowserOwnedTab::Source | BrowserOwnedTab::Pdf)
-                    || i.parent.is_some()
                     || !browser_tabs.insert((space, page))
                 {
                     continue;
@@ -871,6 +871,23 @@ mod tests {
             .items
             .navigate(extensions_tab, "https://example.test/")
             .is_empty());
+    }
+
+    #[test]
+    fn an_extensions_tab_in_a_group_survives_a_restart() {
+        let (profiles, spaces, mut items, _profile, space) = seed();
+        let (extensions, group) = (ItemId::from(36), ItemId::from(37));
+        assert!(items.insert_browser_tab(extensions, today(space), BrowserOwnedTab::Extensions));
+        assert!(items.create_group(group, "Tools", &[extensions]));
+        let state = snapshot(&profiles, &spaces, &items, Some(space), None, None);
+        assert_eq!(canonicalize(state.clone()), state);
+
+        let restored = restore(state);
+        assert_eq!(restored.items.group_of(extensions), Some(group));
+        assert_eq!(
+            restored.items.tab(extensions).map(|tab| tab.content),
+            Some(TabContent::BrowserOwned(BrowserOwnedTab::Extensions)),
+        );
     }
 
     #[test]

@@ -943,7 +943,8 @@ async fn body(reply: &Reply) -> End {
         let before_question = parts.len().saturating_sub(1);
         parts.insert(
             before_question,
-            "An email is open in Mail; read it with mail_find, action open.".to_owned(),
+            "An email is open in Mail. Only when the person means that email, read it with mail_find, action open."
+                .to_owned(),
         );
     }
     let mut messages = reply.history();

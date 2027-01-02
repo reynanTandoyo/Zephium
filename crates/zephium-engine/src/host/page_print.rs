@@ -17,6 +17,10 @@
 //! A frame of another site cannot reach the top page, so its outcomes are not
 //! logged. The page stands still while the print window is open, so "opened"
 //! is logged once that window closes.
+//!
+//! The clicks and keys of the AI are trusted input like those of the person,
+//! and nobody would close the print window for it. So the host holds the guard
+//! while the AI acts in a page (T-1622): input of that time never counts.
 
 /// Locks `print` and `execCommand` in every frame before page script runs.
 ///
@@ -77,6 +81,8 @@ pub(super) const PAGE_PRINT_GUARD_SCRIPT: &str = r#"(function(){
 
     var INPUT_MS = 5000;
     var FRESH_MS = 30000;
+    // Ends a hold whose end never came.
+    var HOLD_MS = 30000;
     var MAX_WORDS = 4;
     var PromiseCtor = Promise;
     var above = page.parent === page ? null : page.parent;
@@ -99,13 +105,14 @@ pub(super) const PAGE_PRINT_GUARD_SCRIPT: &str = r#"(function(){
     var born = time();
     var last = 0;
     var rest = 0;
+    var held = 0;
     var open = false;
     var fresh = above === null;
     var words = '';
     var waiting = null;
 
     var wake = function(event) {
-      try { if (apply(trusted, event, [])) last = time(); } catch (_) {}
+      try { if (apply(trusted, event, []) && time() >= held) last = time(); } catch (_) {}
     };
     page.addEventListener('pointerdown', wake, true);
     page.addEventListener('pointerup', wake, true);
@@ -116,6 +123,7 @@ pub(super) const PAGE_PRINT_GUARD_SCRIPT: &str = r#"(function(){
     var handling = function() {
       try {
         var event = apply(currentEvent, page, []);
+        if (time() < held) return;
         if (!event || !apply(trusted, event, [])) return;
         switch (apply(eventType, event, [])) {
           case 'pointerdown': case 'pointerup': case 'keydown': case 'click':
@@ -138,6 +146,13 @@ pub(super) const PAGE_PRINT_GUARD_SCRIPT: &str = r#"(function(){
       rest = time();
       fresh = false;
       tellAbove('spend');
+    };
+    // Input so far is used up, and none counts until the hold ends.
+    var hold = function(ms) {
+      rest = time();
+      fresh = false;
+      held = ms === 0 ? 0 : rest + ms;
+      return '';
     };
     // 1 opened, 2 refused without a click, 3 refused while one is open.
     var say = function(word) {
@@ -168,6 +183,8 @@ pub(super) const PAGE_PRINT_GUARD_SCRIPT: &str = r#"(function(){
       if (secret !== SECRET) return '';
       switch (what) {
         case 'watch': return watch();
+        case 'hold': return hold(HOLD_MS);
+        case 'free': return hold(0);
         case '1': case '2': case '3': say(what); return 0;
         default: return '';
       }
@@ -226,12 +243,22 @@ mod watch {
     use crate::navigation_epoch::NavigationEpoch;
     use crate::platform::imp::{schedule_browser_timeout, ContentPolicyTimeout};
 
-    /// Waits in the page for the next outcomes; empty without the guard.
-    pub(super) fn expression() -> String {
+    /// Asks the guard of the page for `what`; empty without the guard.
+    fn ask(what: &str) -> String {
         format!(
-            "(function(){{try{{var w=window.__zephium_print_v1__;return typeof w==='function'?w('watch','{}'):''}}catch(_){{return ''}}}})()",
+            "(function(){{try{{var w=window.__zephium_print_v1__;return typeof w==='function'?w('{what}','{}'):''}}catch(_){{return ''}}}})()",
             super::secret()
         )
+    }
+
+    /// Waits in the page for the next outcomes.
+    pub(super) fn expression() -> String {
+        ask("watch")
+    }
+
+    /// Starts or ends the time in which input is not the person's.
+    pub(super) fn hold_expression(held: bool) -> String {
+        ask(if held { "hold" } else { "free" })
     }
 
     /// The most outcomes one answer holds, as `MAX_WORDS` in the script.
@@ -361,6 +388,18 @@ mod watch {
             });
             if let Some(generation) = generation {
                 self.page_print_ask(id, generation);
+            }
+        }
+
+        /// Input in `id` does not allow printing while `held`: the AI acts
+        /// there. Runs before any later command of the same view.
+        pub(crate) fn page_print_hold(&self, id: ItemId, held: bool) {
+            if let Some(view) = self.views.get(&id) {
+                crate::platform::cosmetic_pull::evaluate(
+                    &view.view,
+                    &hold_expression(held),
+                    |_| {},
+                );
             }
         }
 
@@ -497,9 +536,24 @@ mod tests {
         for kind in ["pointerdown", "pointerup", "keydown", "click"] {
             position(&format!("page.addEventListener('{kind}', wake, true)"));
         }
-        position("if (apply(trusted, event, [])) last = time();");
+        position("if (apply(trusted, event, []) && time() >= held) last = time();");
         position("if (!event || !apply(trusted, event, [])) return;");
         assert!(!GUARD.contains("userActivation"));
+    }
+
+    #[test]
+    fn input_while_the_ai_acts_never_allows_printing() {
+        // Both ways an input is noticed look at the hold first.
+        let asked = position("if (time() < held) return;");
+        assert!(asked < position("if (!event || !apply(trusted, event, [])) return;"));
+        // Start and end use up earlier input and the one print of a new page.
+        let hold =
+            position("var hold = function(ms) {\n      rest = time();\n      fresh = false;");
+        assert!(hold < position("held = ms === 0 ? 0 : rest + ms;"));
+        // Only the host may hold the guard or end a hold.
+        let refused = position("if (secret !== SECRET) return '';");
+        assert!(refused < position("case 'hold': return hold(HOLD_MS);"));
+        assert!(refused < position("case 'free': return hold(0);"));
     }
 
     #[test]
@@ -537,7 +591,7 @@ mod tests {
 
     #[cfg(target_os = "windows")]
     mod log {
-        use super::super::watch::{expression, parse_answer, Budget};
+        use super::super::watch::{expression, hold_expression, parse_answer, Budget};
         use std::time::{Duration, Instant};
 
         #[test]
@@ -575,6 +629,8 @@ mod tests {
             let asked = expression();
             assert!(asked.contains("window.__zephium_print_v1__"));
             assert!(asked.contains(&format!("w('watch','{}')", super::super::secret())));
+            assert!(hold_expression(true).contains("w('hold','"));
+            assert!(hold_expression(false).contains("w('free','"));
         }
     }
 }
