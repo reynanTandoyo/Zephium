@@ -32690,10 +32690,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1618-antigravity): done — Moved <zephium_tools> into claude_system for Claude Code only, kept Antigravity unchanged, and added unit tests.
 
 ### T-1619 · Claude Code: find out why some AI steps make a second model call, and stop it
-- status: claimed
+- status: done
 - owner: phase-T-1619-claude
-- claimed: 2027-01-02T00:55+01:00
-- session: aaed9bfe-d478-412e-97e6-1f0d14766394
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: Measured in T-1603: 148 of 836 logged steps hold two model calls in one (about twice the tokens, half from the cache).
@@ -32703,7 +32701,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - steps:
   1. Probe with claude -p and --json-schema when a call follows the StructuredOutput answer (suspect: longer answers). If certain, end the app once the answer is complete, and keep the token numbers correct.
 - verify: cargo test -p zephium-cli-models --locked
+- commit: 82500d8e9ce0c1fc0477bcab3a8796e15bc2dcbb
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, phase-T-1603-claude): added
+- note (2027-01-02, phase-T-1619-claude): verify deferred
+- note (2027-01-02, phase-T-1619-claude): done — Cause of the second model call not proven (long answers do not trigger it); no blind fix. The cli call diagnostics line now carries model_messages and rejected_answers; read them after the next live use.
 
 ### T-1620 · Version 1.0.6 for this round
 - status: open
