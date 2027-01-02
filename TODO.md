@@ -32341,9 +32341,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1612 · Ask Zephium is told that an email is open
-- status: claimed
-- owner: phase-T-1612-antigravity
-- claimed: 2027-01-02T01:27+01:00
+- status: blocked
+- owner: —
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1593
 - why: Without the hint the AI goes on searching.
@@ -32358,12 +32357,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests with FakeMail in tests.rs: hint with an open email, none without, none with a Mail attachment, system text the same in both cases.
 - accept: With an email open the line is in the new message, and without one the message is as before.
 - verify: cargo test -p zephium-work-composition --lib --locked
+- attempts: 1
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1612-antigravity): stuck — desktop/src/mail.rs does not re-export ask::ask_open as crate::mail::ask_open (mod ask is private), and desktop/src/mail.rs is outside T-1612 allowed files
 
 ### T-1594 · Mail tells Zephium which email is open
-- status: claimed
+- status: done
 - owner: phase-T-1594-antigravity
-- claimed: 2027-01-02T01:27+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1597
 - why: The look-up of T-1593 needs to know it.
@@ -32378,7 +32378,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: open, other email, closed, page destroyed; only the three ids are sent.
 - accept: The reference always matches the email shown.
 - verify: cd frame && pnpm exec vitest run --project component src/features/mail/tests/MailPage.component.test.ts
+- commit: 8c8189ce205046eb4e4559726a9ff9c67d0c3eb7
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1594-antigravity): verify deferred
+- note (2027-01-02, phase-T-1594-antigravity): done — MailPage reports open email account, folder and uid via commands.mailOpenSet on key change and null on close or unmount, ignoring failures. Added component test covering open, switch, close, unmount, failure ignoring and 3-id-only payload.
 
 ### T-1595 · Mail reloads the same list and previews every two seconds after many emails were moved or deleted
 - status: done
