@@ -32663,8 +32663,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): split into T-1616, T-1617
 
 ### T-1616 · AI reads up to five emails in one step
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1616-antigravity
+- claimed: 2027-01-02T02:00+01:00
 - priority: P2 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1601
 - why: To compare two emails the AI needs two steps today.
@@ -32712,7 +32713,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: 'Delete everything from this sender' is one step with one question.
 - final: Changes many emails at once: list, question, limits and undo must be thought through together
 - depends: T-1598, T-1599, T-1600
-- files: desktop/src/assist_tools/mail_org.rs, desktop/src/assist_tools/mail_read.rs, desktop/src/mail.rs, desktop/src/mcp_server/handler.rs, desktop/src/assist_tools/contract_tests.rs, docs/fork-ai-tools.md, docs/fork-ask-zephium.md
+- files: desktop/src/assist_tools/mail_org.rs,desktop/src/mcp_server/handler.rs,docs/fork-ask-zephium.md
 - read: crates/zephium-work-composition/src/page_assist/app_run.rs, crates/zephium-work-composition/src/page_assist/permission.rs, desktop/src/mcp_server/undo.rs
 - steps:
   1. mark_read, flag, move, archive, trash, junk in mail_org.rs take match instead of refs: query, account, folder, unread_only, the same words as the search. Deleting for good and everything that sends never take match.
