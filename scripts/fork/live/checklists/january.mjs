@@ -302,6 +302,40 @@ const toolCalls = (log, since, nameFilter = null) =>
 const pad2 = (n) => String(n).padStart(2, "0");
 const isoDate = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 
+const APPOINTMENT = "ZEPH-JAN appointment";
+/** Tomorrow from 10 to 11 o'clock, as a plain file without an invitation (T-1596). */
+function appointmentFile() {
+  const day = new Date(Date.now() + 86_400_000);
+  const stamp = isoDate(day).replaceAll("-", "");
+  const text = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//ZEPH-QA//EN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:zeph-jan-${Date.now()}@qa.invalid`,
+    `DTSTAMP:${stamp}T080000Z`,
+    `DTSTART:${stamp}T100000Z`,
+    `DTEND:${stamp}T110000Z`,
+    `SUMMARY:${APPOINTMENT}`,
+    "LOCATION:Test place",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+  return {
+    filename: "appointment.ics",
+    content_type: "text/calendar",
+    data_base64: Buffer.from(text).toString("base64"),
+  };
+}
+/** The test appointments in the calendar, from yesterday to in three days. */
+async function appointments(ui) {
+  const at = (days) => new Date(Date.now() + days * 86_400_000).toISOString();
+  const found = await inv(ui, "calendar_events", { from: at(-1), to: at(3) });
+  return (found.events ?? found.occurrences ?? []).filter((e) => e.summary === APPOINTMENT);
+}
+
 export const checks = [
   {
     name: "1 small window: toolbar in top 40 px, minimize, maximize, restore, Open in Zephium (no reload), X",
@@ -793,6 +827,7 @@ export const checks = [
 
       let pathA = null;
       let pathB = null;
+      let hidden = null;
       try {
         for (const folder of [A, B]) {
           if (!(await byName(folder))) {
@@ -816,7 +851,8 @@ export const checks = [
               subject: `${Q} ${i}`,
               text: `Test item ${i}`,
               html: null,
-              attachments: [],
+              // The newest one, which is opened below, carries an appointment file.
+              attachments: i === COUNT ? [appointmentFile()] : [],
               in_reply_to: null,
               references: [],
             },
@@ -858,6 +894,25 @@ export const checks = [
         await readRow.waitFor({ state: "visible", timeout: 12_000 });
         await readRow.click();
         await nap(800);
+
+        // The appointment file shows a card that adds it to the local calendar.
+        const card = (await ui.raw()).locator("section", { hasText: APPOINTMENT }).last();
+        const add = card.getByRole("button", { name: /^(Add to calendar|Zum Kalender hinzufügen)$/u });
+        await add.waitFor({ state: "visible", timeout: 15_000 });
+        const remote = new Set((await inv(ui, "calendar_accounts")).map((a) => a.id));
+        const local = (await inv(ui, "calendar_calendars")).find(
+          (c) => !c.read_only && !remote.has(c.account_id),
+        );
+        must(local, "no writable local calendar found");
+        if (!local.visible) {
+          hidden = local.id;
+          await inv(ui, "calendar_set_visible", { calendar: local.id, visible: true });
+        }
+        await card.getByRole("combobox").first().click();
+        await (await ui.raw()).getByRole("option", { name: local.name, exact: true }).first().click();
+        await add.click();
+        await until(async () => (await appointments(ui)).length === 1, "the appointment is not in the calendar");
+        must((await appointments(ui))[0].calendar_id === local.id, "the appointment went into another calendar");
 
         const chat1 = await newAssistChat(ui, space);
         const mark1 = log.mark();
@@ -920,6 +975,15 @@ export const checks = [
           `steps: open=${steps1}, find=${steps2}, bulk_move=${steps3} (mail_move=${moveCalls}, undo=${backCount}/${COUNT}); ${BASELINE_STEPS}`,
         );
       } finally {
+        for (const event of await appointments(ui).catch(() => [])) {
+          await inv(ui, "calendar_delete_event", {
+            calendar: event.calendar_id,
+            uid: event.uid,
+          }).catch(() => {});
+        }
+        if (hidden) {
+          await inv(ui, "calendar_set_visible", { calendar: hidden, visible: false }).catch(() => {});
+        }
         await inv(ui, "mail_sync", { account: acc }).catch(() => {});
         for (const folder of (await folders().catch(() => [])).filter((f) => f.selectable)) {
           const mine = folder.path === pathA || folder.path === pathB;
