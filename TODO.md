@@ -31848,11 +31848,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Run the file five times beside other component tests.
 - accept: The file passes five times in a row beside other component tests and still fails when the material is wrong.
 - verify: cd frame && pnpm exec vitest run --project component src/app/browser/tests/NewTabMaterial.component.test.ts
+- verified: 2027-01-02
 - commit: 44e7117e444af18b776ffdc5f98226b4a40de1a5
 - by: Reynan Henry Tandoyo
 - note (2026-12-29, reynan-claude): added
 - note (2027-01-02, phase-T-1575-antigravity): verify deferred
 - note (2027-01-02, phase-T-1575-antigravity): done — Preloaded loadNewTabSearch and CustomBackground.svelte in beforeAll so NewTabMaterial.component.test.ts no longer hits cold Vite chunk compilation during its 1s expect.poll checks; static checks passed, runtime tests deferred to TEST phase.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1576 · Google sign-in with the calendar box unticked counts as success: calendar reads and writes fail with 403 (FND-393)
 - status: done
@@ -31883,12 +31885,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. In MiniToolbar.component.test.ts add a test: in a parent 640px high with frame controls, the toolbar is 40px high and the Close and Minimize buttons lie fully inside the top 40px.
 - accept: In the installed app a link that opens a small window shows back, forward, reload, the page title, Keep on top, Open in Zephium, minimize and X in the top bar; X closes it, minimize minimizes it, and the bar drags the window.
 - verify: cd frame && pnpm exec vitest run --project component src/features/mini/tests/MiniToolbar.component.test.ts
+- verified: 2027-01-02
 - commit: 8cfbc8ab9105dbedad5a95158acb8886834c3b70
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): reynan, 2027-01-01, asked for a way to turn the small window into a full tab: that is the existing button Open in Zephium, hidden by this fault. Live check must include it: the page moves to the main window as a tab without reloading, and the small window closes.
 - note (2027-01-02, phase-T-1577-antigravity): verify deferred
 - note (2027-01-02, phase-T-1577-antigravity): done — Set 40px height on .mini-toolbar[data-frame=controls] matching MINI_TOOLBAR_HEIGHT and added component test
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1578 · Small pop-up window: add a maximize button (Windows)
 - status: done
@@ -31947,12 +31951,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: in both components, in a parent as wide as the narrow sidebar, the middle of the sign is within 0.5px of the middle of the parent, with a one-digit and a two-digit number; without compact it stays at the right edge.
 - accept: In the installed app, with the narrow sidebar and one connected app, the sign stands exactly in line with the icons below it; in the full-width sidebar it stands where it did; nothing else moves when it appears.
 - verify: cd frame && pnpm exec vitest run --project component src/features/ai-access/tests/AiAccessSign.component.test.ts
+- verified: 2027-01-02
 - commit: 89b75af009a35d9ccbba0f9601d9a20b15130000
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): reynan, 2027-01-01, with a picture of the wide sidebar: the sign stays where it is there (right edge, above the dock); only in the narrow sidebar it is centred. Matches the steps as written.
 - note (2027-01-02, phase-T-1580-antigravity): verify deferred
 - note (2027-01-02, phase-T-1580-antigravity): done — Centred AiAccessSign and ApprovalWaiting in compact narrow sidebar via data-compact on the zero-height slot, keeping wide sidebar and Settings at the right edge; added component layout tests for 1-digit and 2-digit counts.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1581 · Links from other apps open as a new tab by default, and Settings shows what really happens
 - status: done
@@ -31971,6 +31977,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Leave alone: New mini window from the launcher, links opened inside a small window, sign-in pop-ups of websites.
 - accept: In the installed app with nothing saved, a link clicked in another app opens as a new tab and Zephium comes to the front; Settings > Tabs > Links from other apps shows Same as new tabs; after choosing Mini window the next link opens the small window, after choosing Same as new tabs a tab again.
 - verify: cargo test -p zephium-app --locked external
+- verified: 2027-01-02
 - commit: 2693e8725eb576cdb3dda9d1e306bff9d4086923
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
@@ -32021,12 +32028,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: place.test.ts (address, umlauts, line breaks, & and #, https address, online meeting, very long text) and a component test that a click hands over the right address.
 - accept: In the installed app a click on a hotel address in the event panel opens Google Maps in a new tab at that place; an event whose location is only Microsoft Teams Meeting shows plain text; the address is sent to Google only on the click.
 - verify: cd frame && pnpm exec vitest run --project component src/features/calendar/tests/EventPlace.component.test.ts
+- verified: 2027-01-02
 - commit: 68e493c39ec1fc8e4dae47e18c69288198f0fba2
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): The step about the messages is done in T-1584 (calendar_open_in_maps, calendar_open_place_link); only use them here.
 - note (2027-01-02, phase-T-1583-antigravity): verify deferred
 - note (2027-01-02, phase-T-1583-antigravity): done — Added placeLink helper, clickable EventDetails location button with Maps/link tooltips, and unit + component tests
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1584 · Texts for this round, in all 13 languages: event location, missing Google permission, appointment card
 - status: done
@@ -32043,6 +32052,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Regenerate the message files with pnpm --dir frame run i18n; never edit generated files by hand.
 - accept: The seven keys exist in all 13 files and the typecheck passes.
 - verify: pnpm --dir frame run i18n
+- verified: 2027-01-02
 - commit: bf8a592eedf46c71185afd0afe461881496f7944
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
@@ -32089,11 +32099,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests in the same file: two scopes, no field, empty text, a number instead of text, too many entries.
 - accept: parse_response gives the scopes of a good answer and None when the field is missing.
 - verify: cargo test -p zephium-oauth --lib --locked
+- verified: 2027-01-02
 - commit: 27b7a646860a35deca230bce6f8bd2a4af2d6fc7
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1604-antigravity): verify deferred
 - note (2027-01-02, phase-T-1604-antigravity): done — Parsed bounded granted_scopes from token response and added unit tests
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1605 · New sign-in error: permission missing
 - status: done
@@ -32111,11 +32123,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: one line each in the existing mapping tests of the three places.
 - accept: The whole workspace compiles and the new error keeps its name up to the frame.
 - verify: cargo test -p zephium-oauth --lib --locked
+- verified: 2027-01-02
 - commit: fd3f88fb262573120c6628721d93ae88daccd325
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1605-claude): verify deferred
 - note (2027-01-02, phase-T-1605-claude): done — Added OAuthError and OAuthErrorV1 MissingPermission (missing_permission, text permission missing); mail maps it to AuthFailed and calendar to Unauthorized, beside Denied; bindings.ts regenerated with export_typescript_bindings; cargo fmt check clean; one assert line in each mapping test (calendar test module added since provider/mod.rs had none).
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1606 · Google sign-in: refuse it when a requested permission was not given
 - status: done
@@ -32133,11 +32147,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests with the fake server already in flow.rs: both given, calendar missing, mail missing, no scope field, other order, unknown extra scopes, Microsoft with fewer scopes is accepted.
 - accept: A Google answer without the calendar scope ends the sign-in with MissingPermission and no Grant; with all scopes nothing changes.
 - verify: cargo test -p zephium-oauth --lib --locked
+- verified: 2027-01-02
 - commit: 36668a5c3e92b55a2d9853fb86c959bf8e4ba3d8
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1606-claude): verify deferred
 - note (2027-01-02, phase-T-1606-claude): done — Google sign-in refuses an answer that lacks a requested mail or calendar scope (OAuthError::MissingPermission); Microsoft and answers without a scope field are accepted as before; unit tests in provider.rs and fake-server tests in flow.rs added; tests not run in CODE, run in TEST by phase
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1587 · Say plainly that Google's permission box was not ticked
 - status: done
@@ -32154,11 +32170,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. text.test.ts: the new case, and every other error keeps its text.
 - accept: missing_permission shows the new text when an account is added and when it signs in again; every other error keeps its text.
 - verify: cd frame && pnpm exec vitest run src/features/accounts/tests/text.test.ts
+- verified: 2027-01-02
 - commit: e31885fd852b35109cc8e9378ec477f8f89d3900
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-02, phase-T-1587-antigravity): verify deferred
 - note (2027-01-02, phase-T-1587-antigravity): done — Mapped missing_permission to oauth_error_missing_permission in oauthReasonText and added unit test coverage in text.test.ts
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1588 · A stored Google sign-in without calendar permission asks for a new sign-in
 - status: done
@@ -32176,6 +32194,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests in tests/oauth.rs: a write and a sync answered with this 403 put the account on sign_in_failed; a 403 with another reason does not; a successful sync takes it off again.
 - accept: After such a 403 the account shows Sign in again in Calendar and Settings.
 - verify: cargo test -p zephium-calendar --locked oauth
+- verified: 2027-01-02
 - commit: 62ffd2a97e6814b69e459c52d32ac7fac0d30cfd
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
@@ -32200,11 +32219,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: 1 to 3 June gives start 1 and end 4, one day as before, across a month and a year, mixed, reversed, too long, with guests, with repeat.
 - accept: An AI app creates a test event from 1 to 3 June 2027 as one all-day block that ends on the 3rd in Zephium and in Google Calendar.
 - verify: cargo test -p zephium-desktop --lib --locked calendar_
+- verified: 2027-01-02
 - commit: 303d481a316195ef059d641f9c5657705d3e9184
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-02, phase-T-1589-claude): verify deferred
 - note (2027-01-02, phase-T-1589-claude): done — Calendar create takes start and end as days for an all-day event, end day included, up to 60 days; date stays for one day; reversed, mixed or too long is refused; card shows the days; tool descriptions updated; tests added in calendar_write.rs and calendar_guests.rs (not run in CODE; verify runs in TEST)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1590 · AI calendar: move or lengthen an all-day event
 - status: done
@@ -32224,11 +32245,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: move, lengthen, shorten, one date, whole series, refused mixtures; an update of the title alone keeps the days (existing test).
 - accept: An AI app lengthens an all-day event by one day, and Undo brings the old days back.
 - verify: cargo test -p zephium-desktop --lib --locked calendar_
+- verified: 2027-01-02
 - commit: 783f1c07b17e55e8213aaa3da901737141c8e1ac
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-02, phase-T-1590-antigravity): verify deferred
 - note (2027-01-02, phase-T-1590-antigravity): done — Calendar update and change_meeting take plain YYYY-MM-DD start and end days for all-day events (end day included, up to 60 days; start only keeps length, end only keeps first day), support one date and whole-series moves in series_draft, refuse day/time mixtures, update both tool descriptions, and add unit tests in calendar_write.rs and calendar_guests.rs
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1591 · Probe: how websites print, and which way works in WebView2
 - status: done
@@ -32246,6 +32269,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Done by the orchestrator, not by a worker. Write the result into T-1582 and correct its steps.
 - accept: For every test page it is written down what works, and T-1582 names one way.
 - verify: node -e "require('fs').accessSync('scripts/fork/live/pages/print.html')"
+- verified: 2027-01-02
 - commit: 0a1b88c60
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
@@ -32274,6 +32298,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   8. By hand, in the notes: Google sign-in with an unticked box needs reynan, so it is only checked with tests; creating and lengthening an all-day event through Claude Code in a local test calendar, then deleting it.
 - accept: Every request of 1 January 2027 that can be checked without reynan has a check.
 - verify: node --check scripts/fork/live/checklists/january.mjs
+- verified: 2027-01-02
 - commit: d2065c1ef3f17b4a34c5700c91c47b0f9b3f8d2a
 - by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
@@ -32317,11 +32342,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: set, replace, clear, bad ids, account removed, Mail off, private window. The log line names no id.
 - accept: After mail_open_set with a reference ask_open gives it back; after null, None.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2027-01-02
 - commit: 27c7b35891fd75bf92717f84a7a9b88ebfe697d1
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1610-claude): verify deferred
 - note (2027-01-02, phase-T-1610-claude): done — mail_open_set(reference) stores account, folder and uid in memory after the Mail gate and mail_refs_ok plus id and uid checks; None clears; cleared when the account is removed and when Mail is off (reconcile_watchers); ask_open (cfg(test) until T-1611 calls it, else clippy dead_code) returns None while private or Mail off. Tests: set, replace, clear, bad refs, account removed, Mail off and private window, log line names no id. bindings.ts regenerated by export_typescript_bindings (exit 0). Not run here: cargo test -p zephium-desktop --lib (TEST phase). cargo fmt: mail.rs clean; other files have pre-existing fmt diffs (zephium-calendar provider/mod.rs, zephium-cli-models prompt.rs, zephium-mail auth.rs), not touched.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1611 · New AI look-up mail_open_now: the email that is open in Mail
 - status: done
@@ -32342,11 +32369,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: nothing open, private window, Mail off, an argument given, the contract test and the catalog tests; an outside app without the Mail right is refused like for mail_read.
 - accept: With an email open one call gives its ids and its text, without a search.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2027-01-02
 - commit: 1b0bbbd20c802ebffeca0503e3b272c3fc47e328
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1611-claude): verify deferred
 - note (2027-01-02, phase-T-1611-claude): done — mail_open_now: reads the email open in Mail with no arguments; Ask Zephium and outside apps (mail_find action open); tests in mail_read.rs, contract_tests.rs, catalog.rs; docs updated
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1612 · Ask Zephium is told that an email is open
 - status: done
@@ -32366,6 +32395,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With an email open the line is in the new message, and without one the message is as before.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - attempts: 1
+- verified: 2027-01-02
 - commit: 4fc906523ff06ce6acb2ef20dfdf953f9e6e6373
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
@@ -32373,6 +32403,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1612-antigravity): forced claim (owner was —)
 - note (2027-01-02, phase-T-1612-antigravity): verify deferred
 - note (2027-01-02, phase-T-1612-antigravity): done — Added MailPort::mail_open, DesktopMail::mail_open via crate::mail::ask_open, open-mail hint in agent::body before the question when tools are supported and no Mail attachment is present, and FakeMail unit tests.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1594 · Mail tells Zephium which email is open
 - status: done
@@ -32391,11 +32422,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: open, other email, closed, page destroyed; only the three ids are sent.
 - accept: The reference always matches the email shown.
 - verify: cd frame && pnpm exec vitest run --project component src/features/mail/tests/MailPage.component.test.ts
+- verified: 2027-01-02
 - commit: 8c8189ce205046eb4e4559726a9ff9c67d0c3eb7
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1594-antigravity): verify deferred
 - note (2027-01-02, phase-T-1594-antigravity): done — MailPage reports open email account, folder and uid via commands.mailOpenSet on key change and null on close or unmount, ignoring failures. Added component test covering open, switch, close, unmount, failure ignoring and 3-id-only payload.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1595 · Mail reloads the same list and previews every two seconds after many emails were moved or deleted
 - status: done
@@ -32427,11 +32460,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: 300 high UIDs known, 50 lower ones stored: all 50 are there afterwards; forget_gone inside and outside the range, other UIDVALIDITY, unknown folder; the existing tests stay as they are.
 - accept: A row stored by a call is known right after it, however full the memory is.
 - verify: cargo test -p zephium-mail --lib --locked
+- verified: 2027-01-02
 - commit: 1192808d070e25a48da98a2e0b35f8ae318757b2
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1607-claude): verify deferred
 - note (2027-01-02, phase-T-1607-claude): done — row memory keeps this call's rows under the bound and forget_gone drops emails that left the folder; fmt checked with rustfmt --check, tests not run in CODE
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1608 · Mail list read: take emails that are gone out of the row memory
 - status: done
@@ -32450,11 +32485,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Second test: a new email and a changed flag still show after that.
 - accept: After many emails left a folder its list is complete after one more read and asks for no preview again.
 - verify: cargo test -p zephium-mail --test engine_flows --locked
+- verified: 2027-01-02
 - commit: e3d8832ebe27ae283ceecb98564c173e9577e37a
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1608-antigravity): verify deferred
 - note (2027-01-02, phase-T-1608-antigravity): done — list_page calls forget_gone before store under the same row_memory lock and tests cover removed rows, new emails, and flag changes; land check passed, tests deferred to TEST
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1609 · Mail previews: the same emails asked again send no second event
 - status: done
@@ -32470,11 +32507,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. The decision is a small pure function with the time passed in, tested for: first time, same again, one UID more, after 60 seconds, other folder. The map is bounded to 32 folders, the oldest goes.
 - accept: Two equal fills in a row send one event.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2027-01-02
 - commit: 4479e4aae12f3f0fba9c54e55811a439064c700f
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1609-claude): verify deferred
 - note (2027-01-02, phase-T-1609-claude): done — Repeat check in spawn_previews: the same sorted UIDs of one folder within 60 s of a fill that found text send no NewMail event, and log one line 'previews repeated asked=N'. Pure helpers previews_repeat and remember_fill (map bounded to 32 folders); unit tests added. cargo fmt --check and workspace clippy -D warnings pass on Windows; the cargo tests run in TEST.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1596 · An email with a plain appointment file says the invitation could not be read
 - status: done
@@ -32496,6 +32535,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: PUBLISH, no METHOD, several events, broken file, event already in the calendar.
 - accept: An email with an appointment file shows the appointment and adds it with one click.
 - verify: cargo test -p zephium-calendar --locked invite
+- verified: 2027-01-02
 - commit: 52085e7a8b9c7f95098650a3d21e58c15e54e598
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
@@ -32553,11 +32593,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: limit 0, 20, 21, 100, 500; account alone; nothing; an unknown argument; the schema.
 - accept: None of these calls is refused any more unless it is really wrong.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2027-01-02
 - commit: 171e1e2b779a72e8f01067b73a2e8ed3fb049fce
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1613-antigravity): verify deferred
 - note (2027-01-02, phase-T-1613-antigravity): done — mail_search: limit up to 100 (clamped), MAX_ASK_RECENT/SOURCE_MAX_RECENT 101, account-only and empty calls list Inbox, unknown keys name allowed args, description lists search operators; tests and docs updated
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1614 · AI email search: account and folder once above their emails
 - status: done
@@ -32575,11 +32617,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: one folder, two folders, two accounts, folders in turn, 100 long rows stay within the bound and end with the closing line, the stale line comes last.
 - accept: 100 emails of one folder come in one answer with account and folder named once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2027-01-02
 - commit: 15896a5fcbf8dc2fe389b9e8da3d47316149c656
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1614-antigravity): verify deferred
 - note (2027-01-02, phase-T-1614-antigravity): done — mail_search groups rows under account|folder within 15 KiB, emits MORE_LINE when cut, updates description and tests
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1615 · AI search on the mail server: the same rows and the same kind answers
 - status: done
@@ -32598,11 +32642,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: 100 hits, 130 hits with the offset line, two folders, an unknown argument.
 - accept: The two searches answer in the same form, and the offset leads on without a gap.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2027-01-02
 - commit: ef5837770143138935287c83882f0d5d7e8c7d88
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1615-claude): verify deferred
 - note (2027-01-02, phase-T-1615-claude): done — mail_search_server groups rows under account|folder within 15 KiB less TAIL_ROOM, pages 100, and the next offset counts the emails written; unknown arguments are refused with the allowed names; description names the row form and search words; header_row removed; 5 tests added or changed (not run in CODE)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1599 · AI email tools: name many emails in short form
 - status: done
@@ -32621,11 +32667,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: both forms, mixed, doubles, empty list, 500 and 501 emails, wrong numbers.
 - accept: Moving 20 emails of one folder needs one entry with 20 numbers; every old call still works.
 - verify: cargo test -p zephium-desktop --lib --locked mail_
+- verified: 2027-01-02
 - commit: b1c499f14b13635ae945ec158a37883c997e0b4f
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1599-antigravity): verify deferred
 - note (2027-01-02, phase-T-1599-antigravity): done — Shared parse_refs and refs_schema in mail_read.rs accept uids and legacy uid entries (mixed too), deduplicate in order, and count emails against limits; used by mail_conversation, mail_org, mail_later, mail_more; schemas show only uids; tests and docs updated (not run in CODE)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1600 · AI email tools: no more listing accounts and folders first
 - status: done
@@ -32647,11 +32695,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: each way to name, several that fit, nothing that fits, a folder that is really called trash.
 - accept: 'Move the newest mail from X to Trash' works without accounts and folders being listed first; the card names account and folder in full.
 - verify: cargo test -p zephium-desktop --lib --locked mail_
+- verified: 2027-01-02
 - commit: 575c58aebf787d5701771b59d11fd42f6f04a550
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1600-claude): verify deferred
 - note (2027-01-02, phase-T-1600-claude): done — Mail tools in mail_read, mail_org and the MCP mail file take an account by id, address or shown name and a folder by path, role word or unique name; several fits are refused naming both; cards show the real account and folder; mail_accounts lists folders; prompt and docs updated; tests added, not compiled or run in CODE. Draft, attachment, later, folder and rule tools still take ids and paths.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1601 · AI reads up to five emails in one step, and a search can show how each begins
 - status: done
@@ -32686,11 +32736,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Sharing the room is a pure function with tests: one, two, five, one long and four short. Tests for the arguments too.
 - accept: Two appointment confirmations are read with one call.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2027-01-02
 - commit: e5c9190730082054110e14ee60c77eda289e05b3
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1616-antigravity): verify deferred
 - note (2027-01-02, phase-T-1616-antigravity): done — mail_read accepts single account/folder/uid or refs with 1 to 5 emails via parse_refs, reads each with AskScope::Message and account|folder|uid header, handles missing email and Private/Disabled, and shares MAX_RESULT_BYTES with pure share_room; tests and docs updated (not run in CODE)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1617 · AI email search can show how each email begins
 - status: done
@@ -32711,11 +32763,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: with and without known beginnings, long text, line breaks in the text, the bound, preview false.
 - accept: A search with preview true shows the beginnings Zephium already knows, and nothing is loaded for it.
 - verify: cargo test -p zephium-desktop --lib --locked
+- verified: 2027-01-02
 - commit: ee5386f5f2ee8f40da55ce6c10f71a9d2a91b87c
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1617-antigravity): verify deferred
 - note (2027-01-02, phase-T-1617-antigravity): done — Added mail::ask_snippets from engine.known_snippets with private/disabled gate, mail_search preview boolean option adding indented 150-char one_line snippets within LIST_BOUND, updated description, tests, and docs (tests deferred in CODE)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1602 · AI: move, delete or mark all emails that match a search in one step
 - status: done
@@ -32738,12 +32792,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. The description says: for many emails use match, not a list.
 - accept: 200 test emails of one sender go to Trash with one step and one question, and Undo brings all 200 back.
 - verify: cargo test -p zephium-desktop --lib --locked mail_org
+- verified: 2027-01-02
 - commit: 614812d61380cb06db14e82d147885bfe4704d82
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1602-claude): files added: desktop/src/mail.rs, crates/zephium-work-composition/src/page_assist/permission.rs, crates/zephium-work-composition/src/page_assist/app_run.rs, docs/fork-ai-tools.md — mail.rs: paged lookup for match, and the AI search reads from:, before: and so on; permission.rs and app_run.rs: a match always asks
 - note (2027-01-02, phase-T-1602-claude): verify deferred
 - note (2027-01-02, phase-T-1602-claude): done — match for mark_read, flag, move, archive, trash and junk: up to 500 saved emails, list fixed between card and run, always asks in every mode and for outside apps, undo as for refs. Also fixed: the AI's saved search ignored from:, subject:, before: and the like, now the same parser as the Mail window. fmt and clippy clean for both crates; tests added, not run in CODE. Watch in TEST: the tool token budgets in contract_tests (mail_sort grew by the match schema).
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1603 · Measure: why so little of each AI step is reused
 - status: done
@@ -32760,11 +32816,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Write the numbers and the cause into the dossier. A small, certain fix may be made in the same task; anything else becomes a new task.
 - accept: It is written down which part is not reused and why.
 - verify: cargo test -p zephium-cli-models --locked
+- verified: 2027-01-02
 - commit: 87e1e98de19e601ca3b7ea97318e29bdd817001c
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1603-claude): verify deferred
 - note (2027-01-02, phase-T-1603-claude): done — Measured, no code change. Cause: Claude Code reuses only the answer schema and Zephium instructions (about 3,300 tokens); the tool list and history are one prompt block that changes every step, so about 25,000 tokens are written to the cache again. Temp folder, time line and tool order are not the cause. Log (836 steps): average in 25,662, cached 8,043; 679 single calls (19,538 in, 3,188 cached); 148 count two real calls as one (54,627 in, 30,138 cached). Probe: tool list in the system text gave 30,218 of 31,157 tokens from cache, against 2,901 before. Dossier finding still to be recorded by the planner (workers write none). Follow-up tasks added under T-1597.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1618 · Claude Code: send the tool list with the instructions, so each AI step reuses it
 - status: done
@@ -32778,11 +32836,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   1. For Claude Code only, write the <zephium_tools> block into the system prompt file (claude_system), not into the stdin prompt (render). Antigravity stays as it is.
   2. Test: the tool list is in the system text and not in the Claude prompt; Antigravity's prompt still holds it; the system text is identical for two requests that differ only in messages.
 - verify: cargo test -p zephium-cli-models --locked
+- verified: 2027-01-02
 - commit: 04d54c48837cb27fb4de21233c7e9c615dca3ea4
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, phase-T-1603-claude): added
 - note (2027-01-02, phase-T-1618-antigravity): verify deferred
 - note (2027-01-02, phase-T-1618-antigravity): done — Moved <zephium_tools> into claude_system for Claude Code only, kept Antigravity unchanged, and added unit tests.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1619 · Claude Code: find out why some AI steps make a second model call, and stop it
 - status: done
@@ -32796,11 +32856,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - steps:
   1. Probe with claude -p and --json-schema when a call follows the StructuredOutput answer (suspect: longer answers). If certain, end the app once the answer is complete, and keep the token numbers correct.
 - verify: cargo test -p zephium-cli-models --locked
+- verified: 2027-01-02
 - commit: 82500d8e9ce0c1fc0477bcab3a8796e15bc2dcbb
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, phase-T-1603-claude): added
 - note (2027-01-02, phase-T-1619-claude): verify deferred
 - note (2027-01-02, phase-T-1619-claude): done — Cause of the second model call not proven (long answers do not trigger it); no blind fix. The cli call diagnostics line now carries model_messages and rejected_answers; read them after the next live use.
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 88691c658ad429fa86ce16f68537c574716dafae
 
 ### T-1620 · Version 1.0.6 for this round
 - status: done
@@ -32815,6 +32877,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Cargo.lock: only the version line of the package zephium-desktop, nothing else updated.
 - accept: The installer is called Zephium Custom_1.0.6_x64-setup.exe.
 - verify: cargo metadata --locked --no-deps --format-version 1
+- verified: 2027-01-02
 - commit: f6a410571
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
