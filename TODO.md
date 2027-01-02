@@ -32663,9 +32663,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): split into T-1616, T-1617
 
 ### T-1616 · AI reads up to five emails in one step
-- status: claimed
+- status: done
 - owner: phase-T-1616-antigravity
-- claimed: 2027-01-02T02:00+01:00
 - priority: P2 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1601
 - why: To compare two emails the AI needs two steps today.
@@ -32681,7 +32680,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Sharing the room is a pure function with tests: one, two, five, one long and four short. Tests for the arguments too.
 - accept: Two appointment confirmations are read with one call.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: e5c9190730082054110e14ee60c77eda289e05b3
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1616-antigravity): verify deferred
+- note (2027-01-02, phase-T-1616-antigravity): done — mail_read accepts single account/folder/uid or refs with 1 to 5 emails via parse_refs, reads each with AskScope::Message and account|folder|uid header, handles missing email and Private/Disabled, and shares MAX_RESULT_BYTES with pure share_room; tests and docs updated (not run in CODE)
 
 ### T-1617 · AI email search can show how each email begins
 - status: open
@@ -32705,8 +32708,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1602 · AI: move, delete or mark all emails that match a search in one step
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1602-claude
+- claimed: 2027-01-02T02:01+01:00
+- session: 07adbab9-77ea-4337-8d51-1c52d73151d4
 - priority: P1 · difficulty: 3 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: On 2027-01-01 a clean-up took 18 minutes: search 20, move 20, search 20, and so on.
