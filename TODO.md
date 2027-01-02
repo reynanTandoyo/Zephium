@@ -31888,8 +31888,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1577-antigravity): done — Set 40px height on .mini-toolbar[data-frame=controls] matching MINI_TOOLBAR_HEIGHT and added component test
 
 ### T-1578 · Small pop-up window: add a maximize button (Windows)
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1578-antigravity
+- claimed: 2027-01-02T01:02+01:00
 - priority: P2 · difficulty: 3 · type: feature · area: mini
 - milestone: T-1585
 - why: reynan, 2027-01-01: the small window needs minimize, maximize and X like every other window.
