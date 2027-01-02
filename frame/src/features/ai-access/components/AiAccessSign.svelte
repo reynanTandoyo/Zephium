@@ -81,12 +81,6 @@
     height: 0;
   }
 
-  .ai-sign-slot[data-compact] .ai-sign {
-    inset-inline: 0;
-    margin-inline: auto;
-    width: max-content;
-  }
-
   .ai-sign {
     position: absolute;
     inset-block-end: -4px;
@@ -118,5 +112,11 @@
   .ai-sign[data-failed] {
     border-color: var(--color-danger);
     color: var(--color-danger);
+  }
+
+  .ai-sign-slot[data-compact] .ai-sign {
+    inset-inline: 0;
+    margin-inline: auto;
+    width: max-content;
   }
 </style>

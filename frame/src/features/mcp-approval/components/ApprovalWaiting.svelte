@@ -51,12 +51,6 @@
     height: 0;
   }
 
-  .approval-waiting-slot[data-compact] .approval-waiting {
-    inset-inline: 0;
-    margin-inline: auto;
-    width: max-content;
-  }
-
   .approval-waiting {
     position: absolute;
     inset-block-end: 22px;
@@ -79,5 +73,11 @@
   .approval-waiting:focus-visible {
     outline: 1.5px solid var(--color-text);
     outline-offset: 1px;
+  }
+
+  .approval-waiting-slot[data-compact] .approval-waiting {
+    inset-inline: 0;
+    margin-inline: auto;
+    width: max-content;
   }
 </style>

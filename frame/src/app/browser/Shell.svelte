@@ -910,7 +910,9 @@
                 {m.essential_move_failed()}
               </p>{/if}
           {/snippet}
-        </Dock>{/if}{/snippet}{#snippet sign(compact)}{#if approvals.current && !approvalNoticeShown}{@const waiting =
+        </Dock>{/if}{/snippet}{#snippet sign(
+      compact,
+    )}{#if approvals.current && !approvalNoticeShown}{@const waiting =
           approvals.current}{#await loadApprovalWaiting() then { default: ApprovalWaiting }}<ApprovalWaiting
             approval={waiting}
             count={approvals.waiting}

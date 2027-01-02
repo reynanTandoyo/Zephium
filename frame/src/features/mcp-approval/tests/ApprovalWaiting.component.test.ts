@@ -42,9 +42,9 @@ test("compact centres the sign in the narrow sidebar; default stays at the right
     const parent = screen.container.getBoundingClientRect();
     const box = button.getBoundingClientRect();
     expect(button.parentElement!.getBoundingClientRect().height).toBe(0);
-    expect(Math.abs(box.left + box.width / 2 - (parent.left + parent.width / 2))).toBeLessThanOrEqual(
-      0.5,
-    );
+    expect(
+      Math.abs(box.left + box.width / 2 - (parent.left + parent.width / 2)),
+    ).toBeLessThanOrEqual(0.5);
     screen.unmount();
   }
 

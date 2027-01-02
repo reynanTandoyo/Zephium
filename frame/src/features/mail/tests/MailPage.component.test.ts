@@ -585,7 +585,7 @@ test("reports the open email ids on open, switch, close and unmount, and ignores
     .mockResolvedValueOnce(ok(body(second, { text: "Body two" })))
     .mockResolvedValueOnce(ok(body(first, { text: "Body one again" })));
   native.openSet.mockRejectedValueOnce(new Error("refused")).mockResolvedValue(ok(null));
-  const view = render(MailPage);
+  const view = await render(MailPage);
   await expect.element(page.getByText("First email")).toBeVisible();
   expect(native.openSet).not.toHaveBeenCalled();
 
