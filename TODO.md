@@ -32625,10 +32625,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1599-antigravity): done — Shared parse_refs and refs_schema in mail_read.rs accept uids and legacy uid entries (mixed too), deduplicate in order, and count emails against limits; used by mail_conversation, mail_org, mail_later, mail_more; schemas show only uids; tests and docs updated (not run in CODE)
 
 ### T-1600 · AI email tools: no more listing accounts and folders first
-- status: claimed
+- status: done
 - owner: phase-T-1600-claude
-- claimed: 2027-01-02T01:53+01:00
-- session: 04a2574d-3f14-442d-b9a1-c6b2026baeae
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: 40 of 85 jobs began with the steps accounts and folders, 5 to 6 seconds before anything happened.
@@ -32646,7 +32644,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: each way to name, several that fit, nothing that fits, a folder that is really called trash.
 - accept: 'Move the newest mail from X to Trash' works without accounts and folders being listed first; the card names account and folder in full.
 - verify: cargo test -p zephium-desktop --lib --locked mail_
+- commit: 575c58aebf787d5701771b59d11fd42f6f04a550
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1600-claude): verify deferred
+- note (2027-01-02, phase-T-1600-claude): done — Mail tools in mail_read, mail_org and the MCP mail file take an account by id, address or shown name and a folder by path, role word or unique name; several fits are refused naming both; cards show the real account and folder; mail_accounts lists folders; prompt and docs updated; tests added, not compiled or run in CODE. Draft, attachment, later, folder and rule tools still take ids and paths.
 
 ### T-1601 · AI reads up to five emails in one step, and a search can show how each begins
 - status: open
