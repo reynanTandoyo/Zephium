@@ -727,6 +727,33 @@ fn the_open_email_declares_no_arguments() {
 }
 
 #[test]
+fn mail_search_admits_empty_and_account_alone_and_allows_up_to_100() {
+    let search = mail_read::tool_specs()
+        .into_iter()
+        .find(|spec| spec.def.name == "mail_search")
+        .expect("mail_search is declared");
+    assert_eq!(
+        search.def.schema["properties"]["limit"]["maximum"],
+        json!(100)
+    );
+    assert!(required_keys(&search).is_empty());
+    let adapter = adapters()
+        .into_iter()
+        .find(|adapter| {
+            adapter
+                .specs
+                .iter()
+                .any(|spec| spec.def.name == "mail_search")
+        })
+        .expect("the mail adapter offers it");
+    assert!(adapter.admits("mail_search", &json!({})));
+    assert!(adapter.admits("mail_search", &json!({"account": "m1"})));
+    assert!(adapter.admits("mail_search", &json!({"limit": 500})));
+    assert!(!adapter.admits("mail_search", &json!({"limit": 0})));
+    assert!(!adapter.admits("mail_search", &json!({"unknown": 1})));
+}
+
+#[test]
 fn a_mail_rule_can_be_added_and_changed_through_its_group() {
     let calls = [
         (

@@ -4326,7 +4326,7 @@ pub(crate) mod ask_tools {
     /// Most folders one `ask_folders` call returns.
     const MAX_ASK_FOLDERS: usize = 200;
     /// Most headers one `ask_recent` call returns.
-    const MAX_ASK_RECENT: usize = 50;
+    const MAX_ASK_RECENT: usize = 101;
 
     /// One folder as an outside app sees it: its path, what it is for, its
     /// message total and its unread count. No name or delimiter.
@@ -4480,7 +4480,7 @@ pub(crate) mod ask_tools {
     }
 
     /// The account, folder and page size of `ask_recent`, checked before the
-    /// cache is read. The size is clamped to 1..=50.
+    /// cache is read. The size is clamped to 1..=101.
     fn recent_args(account: &str, folder: &str, limit: usize) -> Result<u32, MailError> {
         if !mail::id_ok(account) {
             return Err(MailError::InvalidInput);
@@ -5464,8 +5464,9 @@ pub(crate) mod ask_tools {
             assert_eq!(recent_args("m01", "INBOX", 1), Ok(1));
             assert_eq!(recent_args("m01", "INBOX", 25), Ok(25));
             assert_eq!(recent_args("m01", "INBOX", 50), Ok(50));
-            assert_eq!(recent_args("m01", "INBOX", 500), Ok(50));
-            assert_eq!(recent_args("m01", "INBOX", usize::MAX), Ok(50));
+            assert_eq!(recent_args("m01", "INBOX", 101), Ok(101));
+            assert_eq!(recent_args("m01", "INBOX", 500), Ok(101));
+            assert_eq!(recent_args("m01", "INBOX", usize::MAX), Ok(101));
             for (account, folder) in [
                 ("bad id", "INBOX"),
                 ("", "INBOX"),

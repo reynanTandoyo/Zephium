@@ -1,6 +1,6 @@
 //! Mail search and read for Ask Zephium (T-562): `mail_search` (headers only,
-//! at most 20 rows; by words from the local cache, or with no words the newest
-//! mail of a folder or of the Inbox, T-1323), `mail_read` (one message as
+//! at most 100 rows; by words from the local cache, or with no words the newest
+//! mail of a folder or of the Inbox, T-1323, T-1613), `mail_read` (one message as
 //! bounded text, built in Rust by the same function the Ask AI from Mail path
 //! uses) and `mail_conversation` (T-1363: the first of up to 50 refs of one
 //! conversation in full, the others as header lines) and `mail_open_now`
@@ -41,7 +41,7 @@ const SUBJECT_CHARS: usize = 100;
 const FROM_CHARS: usize = 100;
 /// Most headers one `ask_recent` call gives (`MAX_ASK_RECENT` in desktop/src/mail.rs).
 /// `ask_search` has no such limit of its own.
-const SOURCE_MAX_RECENT: usize = 50;
+const SOURCE_MAX_RECENT: usize = 101;
 const MORE_LINE: &str = "(there are more; ask for the next ones)";
 const MAY_BE_MORE_LINE: &str = "(there may be more)";
 
@@ -159,7 +159,9 @@ fn parse_search(args: &Value) -> Result<SearchArgs, ToolRefusal> {
         args,
         &["query", "account", "folder", "unread_only", "limit"],
     ) {
-        return Err(ToolRefusal::Invalid);
+        return Err(ToolRefusal::Argument(
+            "query, account, folder, unread_only, limit",
+        ));
     }
     let unread_only = match args.get("unread_only") {
         None | Some(Value::Null) => false,
@@ -168,22 +170,19 @@ fn parse_search(args: &Value) -> Result<SearchArgs, ToolRefusal> {
     };
     let limit = match args.get("limit") {
         None | Some(Value::Null) => 10,
-        Some(_) => uint_arg(args, "limit", 1, 20).ok_or(ToolRefusal::Argument("limit"))?,
+        Some(_) => uint_arg(args, "limit", 1, u64::MAX)
+            .ok_or(ToolRefusal::Argument("limit"))?
+            .min(100),
     };
     let query =
         opt_str_arg(args, "query", MAX_QUERY).map_err(|_| ToolRefusal::Argument("query"))?;
-    let search = SearchArgs {
+    Ok(SearchArgs {
         query,
         account: id_arg(args, "account", MAX_ACCOUNT)?,
         folder: id_arg(args, "folder", MAX_FOLDER)?,
         unread_only,
         limit: usize::try_from(limit).map_err(|_| ToolRefusal::Argument("limit"))?,
-    };
-    // Words, a folder or unread mail only: at least one of them is needed.
-    if search.query.is_none() && search.folder.is_none() && !search.unread_only {
-        return Err(ToolRefusal::Argument("query"));
-    }
-    Ok(search)
+    })
 }
 
 fn parse_read(args: &Value) -> Result<MailRefV1, ToolRefusal> {
@@ -396,13 +395,13 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             SEARCH,
-            "Search the person's mail stored on this computer. Give query for words, or folder or unread_only true to list the newest mail with no words; at least one is needed. Headers only, one per line as: account|folder|uid | from | subject | date | unread or read. Use those three ids with mail_read. For the email the person is looking at, use open first. If nothing is found, use mail_look search_server.",
+            "Search the person's mail stored on this computer, or leave query out to list the newest mail in a folder or the Inbox. query understands from:, to:, subject:, body:, has:attachment, before: and after:, as in from:anna after:2026-12-01. Headers only, one per line as: account|folder|uid | from | subject | date | unread or read. Use those three ids with mail_read. For the email the person is looking at, use open first. If nothing is found, use mail_look search_server.",
             json!({
                 "query": {"type": "string", "maxLength": MAX_QUERY},
                 "account": {"type": "string", "maxLength": MAX_ACCOUNT},
                 "folder": {"type": "string", "maxLength": MAX_FOLDER},
                 "unread_only": {"type": "boolean"},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 20}
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100}
             }),
             &[],
             Source::Mail,
@@ -725,12 +724,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!((args.unread_only, args.limit), (true, 20));
+        assert_eq!(parse_search(&json!({"query": "x", "limit": 21})).unwrap().limit, 21);
+        assert_eq!(parse_search(&json!({"query": "x", "limit": 100})).unwrap().limit, 100);
+        assert_eq!(parse_search(&json!({"query": "x", "limit": 500})).unwrap().limit, 100);
         for (bad, name) in [
-            (json!({}), "query"),
             (json!({"query": ""}), "query"),
             (json!({"query": "q".repeat(201)}), "query"),
             (json!({"query": "x", "limit": 0}), "limit"),
-            (json!({"query": "x", "limit": 21}), "limit"),
             (json!({"query": "x", "unread_only": "yes"}), "unread_only"),
             (json!({"query": "x", "account": "a".repeat(65)}), "account"),
             (json!({"query": "x", "folder": "f".repeat(257)}), "folder"),
@@ -744,7 +744,9 @@ mod tests {
         }
         assert_eq!(
             parse_search(&json!({"query": "x", "bcc": "a@b.c"})),
-            Err(ToolRefusal::Invalid)
+            Err(ToolRefusal::Argument(
+                "query, account, folder, unread_only, limit"
+            ))
         );
     }
 
@@ -812,7 +814,7 @@ mod tests {
         let three = many_rows(3);
         assert!(search_text(&three, 3, 3, false).ends_with("\n(there may be more)"));
         assert_eq!(rows_asked(20), 21);
-        assert_eq!(rows_asked(50), SOURCE_MAX_RECENT);
+        assert_eq!(rows_asked(100), SOURCE_MAX_RECENT);
     }
 
     #[test]
@@ -890,7 +892,7 @@ mod tests {
     }
 
     #[test]
-    fn search_needs_words_a_folder_or_unread_only() {
+    fn search_allows_account_alone_or_nothing_for_inbox() {
         let words = parse_search(&json!({"query": "invoice"})).unwrap();
         assert_eq!(words.query.as_deref(), Some("invoice"));
         assert!(words.folder.is_none() && !words.unread_only);
@@ -911,24 +913,54 @@ mod tests {
             (None, None, true)
         );
 
-        // No words, no folder, and unread_only false or absent: nothing to search.
-        for nothing in [
-            json!({}),
-            json!({"unread_only": false}),
-            json!({"query": null}),
-            json!({"account": "m1"}),
-            json!({"limit": 5}),
-        ] {
-            assert_eq!(
-                parse_search(&nothing),
-                Err(ToolRefusal::Argument("query")),
-                "{nothing}"
-            );
-        }
+        let account_only = parse_search(&json!({"account": "m1"})).unwrap();
+        assert_eq!(
+            account_only,
+            SearchArgs {
+                query: None,
+                account: Some("m1".into()),
+                folder: None,
+                unread_only: false,
+                limit: 10,
+            }
+        );
+
+        let nothing = parse_search(&json!({})).unwrap();
+        assert_eq!(
+            nothing,
+            SearchArgs {
+                query: None,
+                account: None,
+                folder: None,
+                unread_only: false,
+                limit: 10,
+            }
+        );
+
         // An empty query is a bad argument, even when a folder is given.
         assert_eq!(
             parse_search(&json!({"query": "", "folder": "INBOX"})),
             Err(ToolRefusal::Argument("query"))
+        );
+    }
+
+    #[test]
+    fn the_search_schema_allows_up_to_100_and_names_search_operators() {
+        let search = tool_specs()
+            .into_iter()
+            .find(|tool| tool.def.name == SEARCH)
+            .expect("mail_search is declared");
+        assert_eq!(search.def.schema["properties"]["limit"]["minimum"], json!(1));
+        assert_eq!(
+            search.def.schema["properties"]["limit"]["maximum"],
+            json!(100)
+        );
+        assert!(
+            search.def.description.contains(
+                "query understands from:, to:, subject:, body:, has:attachment, before: and after:, as in from:anna after:2026-12-01."
+            ),
+            "{}",
+            search.def.description
         );
     }
 

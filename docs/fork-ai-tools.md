@@ -19,7 +19,9 @@ so each tool can be added alone. If the two differ, the coverage list wins.
 ## Groups
 
 `mail_find` also has the action `open`: the email open in Mail, with no arguments
-(T-1611, `mail_open_now`).
+(T-1611, `mail_open_now`). `mail_find` `search` (`mail_search`, T-1613) takes up to
+100 emails (default 10, higher limits count as 100), lists the Inbox with an account
+alone or no arguments, and names its allowed arguments on an unknown key.
 
 | Group | Area | Offered | Kind |
 | --- | --- | --- | --- |
