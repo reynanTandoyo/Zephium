@@ -564,7 +564,5 @@ test("a broken calendar file keeps its text", async () => {
   setup();
   native.parse.mockResolvedValue(failed("parse"));
   render(InvitationList, { sources: [source()] });
-  await expect
-    .element(page.getByText("This calendar invitation could not be read."))
-    .toBeVisible();
+  await expect.element(page.getByText("This calendar invitation could not be read.")).toBeVisible();
 });
