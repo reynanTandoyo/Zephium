@@ -32600,9 +32600,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1615-claude): done — mail_search_server groups rows under account|folder within 15 KiB less TAIL_ROOM, pages 100, and the next offset counts the emails written; unknown arguments are refused with the allowed names; description names the row form and search words; header_row removed; 5 tests added or changed (not run in CODE)
 
 ### T-1599 · AI email tools: name many emails in short form
-- status: claimed
+- status: done
 - owner: phase-T-1599-antigravity
-- claimed: 2027-01-02T01:48+01:00
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: The AI has to write account, folder and number for every single email: on average 1,500 tokens and 9 seconds for one call that moves emails to Trash.
@@ -32617,7 +32616,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: both forms, mixed, doubles, empty list, 500 and 501 emails, wrong numbers.
 - accept: Moving 20 emails of one folder needs one entry with 20 numbers; every old call still works.
 - verify: cargo test -p zephium-desktop --lib --locked mail_
+- commit: b1c499f14b13635ae945ec158a37883c997e0b4f
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1599-antigravity): verify deferred
+- note (2027-01-02, phase-T-1599-antigravity): done — Shared parse_refs and refs_schema in mail_read.rs accept uids and legacy uid entries (mixed too), deduplicate in order, and count emails against limits; used by mail_conversation, mail_org, mail_later, mail_more; schemas show only uids; tests and docs updated (not run in CODE)
 
 ### T-1600 · AI email tools: no more listing accounts and folders first
 - status: open
