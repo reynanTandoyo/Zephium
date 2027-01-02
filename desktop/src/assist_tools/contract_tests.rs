@@ -736,6 +736,15 @@ fn mail_search_admits_empty_and_account_alone_and_allows_up_to_100() {
         search.def.schema["properties"]["limit"]["maximum"],
         json!(100)
     );
+    assert!(
+        search.def.description.contains("account|folder")
+            && search
+                .def
+                .description
+                .contains("mail_read needs account, folder and uid"),
+        "{}",
+        search.def.description
+    );
     assert!(required_keys(&search).is_empty());
     let adapter = adapters()
         .into_iter()

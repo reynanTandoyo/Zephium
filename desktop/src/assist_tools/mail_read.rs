@@ -22,7 +22,7 @@ use zephium_work_composition::page_assist::app_tools::{
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 
-use super::common::{join_bounded_within, one_line, spec};
+use super::common::{one_line, spec};
 use crate::mail::ask_tools::{ask_accounts, ask_folders, ask_recent};
 use crate::mail::{AskHeader, MailErrorV1};
 
@@ -42,6 +42,9 @@ const FROM_CHARS: usize = 100;
 /// Most headers one `ask_recent` call gives (`MAX_ASK_RECENT` in desktop/src/mail.rs).
 /// `ask_search` has no such limit of its own.
 const SOURCE_MAX_RECENT: usize = 101;
+/// Byte bound for a search list, closing lines included: outside apps get at
+/// most 16 KiB, so 15 KiB leaves room for the closing line to reach them.
+const LIST_BOUND: usize = 15 * 1024;
 const MORE_LINE: &str = "(there are more; ask for the next ones)";
 const MAY_BE_MORE_LINE: &str = "(there may be more)";
 
@@ -254,6 +257,57 @@ fn date_text(seconds: Option<i64>) -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
+/// `<uid> | <from> | <subject> | <date> | <unread or read>` on one line,
+/// under a `account|folder` heading.
+fn email_row(header: &AskHeader) -> String {
+    format!(
+        "{} | {} | {} | {} | {}",
+        header.uid,
+        one_line(&header.from, FROM_CHARS),
+        one_line(&header.subject, SUBJECT_CHARS),
+        date_text(header.date),
+        if header.unread { "unread" } else { "read" },
+    )
+}
+
+/// `<account>|<folder>` whenever it differs from the row before, and below it
+/// one line per email: `<uid> | <from> | <subject> | <date> | <unread or read>`.
+/// Keeps the order of `headers`, stops before `bound` bytes and returns the
+/// text together with how many emails were written.
+pub(super) fn grouped_rows(headers: &[AskHeader], bound: usize) -> (String, usize) {
+    let mut out = String::new();
+    let mut written = 0;
+    let mut current: Option<(&str, &str)> = None;
+    for header in headers {
+        let row = email_row(header);
+        let group = (header.account.as_str(), header.folder.as_str());
+        let sep = usize::from(!out.is_empty());
+        if current == Some(group) {
+            if out.len() + sep + row.len() > bound {
+                break;
+            }
+            if sep == 1 {
+                out.push('\n');
+            }
+            out.push_str(&row);
+        } else {
+            let heading = format!("{}|{}", header.account, header.folder);
+            if out.len() + sep + heading.len() + 1 + row.len() > bound {
+                break;
+            }
+            if sep == 1 {
+                out.push('\n');
+            }
+            out.push_str(&heading);
+            out.push('\n');
+            out.push_str(&row);
+            current = Some(group);
+        }
+        written += 1;
+    }
+    (out, written)
+}
+
 /// `<account>|<folder>|<uid> | <from> | <subject> | <date> | <unread or read>`
 /// on one line. The ids are exactly what `mail_read` takes; sender and subject
 /// are mail text, so they are put on one line and cut.
@@ -300,16 +354,25 @@ fn ending(rows: usize, limit: usize, asked: usize) -> Option<Ending> {
 }
 
 /// The newest `limit` rows within `bound` bytes, and the line that ends them when
-/// rows follow. The room for that line is kept back before the rows are joined.
+/// rows follow or do not all fit. The room for that line is kept back before the
+/// rows are joined.
 fn list_text_within(headers: &[AskHeader], limit: usize, asked: usize, bound: usize) -> String {
-    let closing = ending(headers.len(), limit, asked).map(|ending| match ending {
+    let shown = &headers[..headers.len().min(limit)];
+    let mut closing = ending(headers.len(), limit, asked).map(|ending| match ending {
         Ending::More => MORE_LINE,
         Ending::MayBeMore => MAY_BE_MORE_LINE,
     });
-    let room = bound - closing.map_or(0, |line| line.len() + 1);
-    let lines: Vec<String> = headers.iter().take(limit).map(header_row).collect();
-    let rows = join_bounded_within(&lines, room);
+    let room = bound.saturating_sub(closing.map_or(0, |line| line.len() + 1));
+    let (mut rows, written) = grouped_rows(shown, room);
+    if written < shown.len() {
+        closing = Some(MORE_LINE);
+        let more_room = bound.saturating_sub(MORE_LINE.len() + 1);
+        if more_room < room {
+            (rows, _) = grouped_rows(shown, more_room);
+        }
+    }
     match closing {
+        Some(line) if rows.is_empty() => line.to_owned(),
         Some(line) => format!("{rows}\n{line}"),
         None => rows,
     }
@@ -318,12 +381,12 @@ fn list_text_within(headers: &[AskHeader], limit: usize, asked: usize, bound: us
 /// The rows, or "No mail matched.". A line says when rows follow the ones shown,
 /// and when the server was not read one more line says so, last. The room for
 /// each line is kept back before the rows are joined, so the whole stays within
-/// the result bound.
+/// `LIST_BOUND`.
 fn search_text(headers: &[AskHeader], limit: usize, asked: usize, from_cache: bool) -> String {
     let room = if from_cache {
-        MAX_RESULT_BYTES - (STALE_LINE.len() + 1)
+        LIST_BOUND - (STALE_LINE.len() + 1)
     } else {
-        MAX_RESULT_BYTES
+        LIST_BOUND
     };
     let text = if headers.is_empty() {
         "No mail matched.".to_owned()
@@ -395,7 +458,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     vec![
         spec(
             SEARCH,
-            "Search the person's mail stored on this computer, or leave query out to list the newest mail in a folder or the Inbox. query understands from:, to:, subject:, body:, has:attachment, before: and after:, as in from:anna after:2026-12-01. Headers only, one per line as: account|folder|uid | from | subject | date | unread or read. Use those three ids with mail_read. For the email the person is looking at, use open first. If nothing is found, use mail_look search_server.",
+            "Search saved mail, or omit query for newest mail in a folder or Inbox. query understands from:, to:, subject:, body:, has:attachment, before: and after:, as in from:anna after:2026-12-01. Rows are grouped under account|folder as: uid | from | subject | date | unread or read; mail_read needs account, folder and uid. For the open email, use open first. Else use mail_look search_server.",
             json!({
                 "query": {"type": "string", "maxLength": MAX_QUERY},
                 "account": {"type": "string", "maxLength": MAX_ACCOUNT},
@@ -769,9 +832,9 @@ mod tests {
     #[test]
     fn the_result_never_holds_more_than_the_limit_or_the_bound() {
         let headers: Vec<AskHeader> = (0..50).map(|_| header("s", "a@b.c")).collect();
-        // Three rows and the closing line.
-        assert_eq!(search_text(&headers, 3, 4, false).lines().count(), 4);
-        assert!(search_text(&headers, 50, 51, false).len() <= MAX_RESULT_BYTES);
+        // One account|folder heading, three rows and the closing line.
+        assert_eq!(search_text(&headers, 3, 4, false).lines().count(), 5);
+        assert!(search_text(&headers, 50, 51, false).len() <= LIST_BOUND);
         assert_eq!(search_text(&[], 5, 6, false), "No mail matched.");
     }
 
@@ -787,7 +850,7 @@ mod tests {
         let two = many_rows(2);
         assert_eq!(
             search_text(&two, 5, 6, false),
-            format!("{}\n{}", header_row(&two[0]), header_row(&two[1]))
+            format!("m1|INBOX\n{}\n{}", email_row(&two[0]), email_row(&two[1]))
         );
     }
 
@@ -795,17 +858,20 @@ mod tests {
     fn a_search_of_exactly_the_limit_has_no_closing_line() {
         let three = many_rows(3);
         let text = search_text(&three, 3, 4, false);
-        assert_eq!(text.lines().count(), 3);
+        assert_eq!(text.lines().count(), 4);
         assert!(!text.contains("(there"), "{text}");
     }
 
     #[test]
     fn one_row_more_than_the_limit_shows_the_limit_and_says_there_are_more() {
         let four = many_rows(4);
-        let shown: Vec<String> = four[..3].iter().map(header_row).collect();
+        let shown: Vec<String> = four[..3].iter().map(email_row).collect();
         assert_eq!(
             search_text(&four, 3, 4, false),
-            format!("{}\n{}\n{}\n{MORE_LINE}", shown[0], shown[1], shown[2])
+            format!(
+                "m1|INBOX\n{}\n{}\n{}\n{MORE_LINE}",
+                shown[0], shown[1], shown[2]
+            )
         );
     }
 
@@ -817,20 +883,98 @@ mod tests {
         assert_eq!(rows_asked(100), SOURCE_MAX_RECENT);
     }
 
+    fn in_folder(account: &str, folder: &str, uid: u32) -> AskHeader {
+        AskHeader {
+            account: account.to_owned(),
+            folder: folder.to_owned(),
+            ..dated(account, uid, Some(1_700_000_000))
+        }
+    }
+
+    #[test]
+    fn grouped_rows_writes_account_and_folder_once_above_their_emails() {
+        // One folder
+        let one = [in_folder("m1", "INBOX", 10), in_folder("m1", "INBOX", 9)];
+        let (text, written) = grouped_rows(&one, LIST_BOUND);
+        assert_eq!(written, 2);
+        assert_eq!(
+            text,
+            format!("m1|INBOX\n{}\n{}", email_row(&one[0]), email_row(&one[1]))
+        );
+
+        // Two folders
+        let two_folders = [
+            in_folder("m1", "INBOX", 10),
+            in_folder("m1", "INBOX", 9),
+            in_folder("m1", "Sent", 8),
+        ];
+        let (text, written) = grouped_rows(&two_folders, LIST_BOUND);
+        assert_eq!(written, 3);
+        assert_eq!(
+            text,
+            format!(
+                "m1|INBOX\n{}\n{}\nm1|Sent\n{}",
+                email_row(&two_folders[0]),
+                email_row(&two_folders[1]),
+                email_row(&two_folders[2]),
+            )
+        );
+
+        // Two accounts
+        let two_accounts = [in_folder("m1", "INBOX", 10), in_folder("m2", "INBOX", 7)];
+        let (text, written) = grouped_rows(&two_accounts, LIST_BOUND);
+        assert_eq!(written, 2);
+        assert_eq!(
+            text,
+            format!(
+                "m1|INBOX\n{}\nm2|INBOX\n{}",
+                email_row(&two_accounts[0]),
+                email_row(&two_accounts[1]),
+            )
+        );
+
+        // Folders in turn: order stays, heading repeats when it changes back
+        let interleaved = [
+            in_folder("m1", "INBOX", 10),
+            in_folder("m1", "Sent", 9),
+            in_folder("m1", "INBOX", 8),
+        ];
+        let (text, written) = grouped_rows(&interleaved, LIST_BOUND);
+        assert_eq!(written, 3);
+        assert_eq!(
+            text,
+            format!(
+                "m1|INBOX\n{}\nm1|Sent\n{}\nm1|INBOX\n{}",
+                email_row(&interleaved[0]),
+                email_row(&interleaved[1]),
+                email_row(&interleaved[2]),
+            )
+        );
+    }
+
     #[test]
     fn the_closing_line_stays_within_the_bound_when_rows_are_cut() {
-        // A 480-byte folder makes each row about 530 bytes, so 50 rows cannot
-        // all fit in the result bound.
-        let wide: Vec<AskHeader> = (0..51_u32)
+        // 100 long rows (~235 bytes each, ~23.5 KiB total) exceed LIST_BOUND
+        // even when no extra row came beyond the limit.
+        let long: Vec<AskHeader> = (1..=100_u32)
             .map(|n| AskHeader {
-                folder: "f".repeat(480),
-                ..dated("m1", 100 - n, Some(1_700_000_000))
+                from: "f".repeat(100),
+                subject: "s".repeat(100),
+                ..dated("m1", 200 - n, Some(1_700_000_000))
             })
             .collect();
-        let text = search_text(&wide, 50, 51, false);
-        assert!(text.len() <= MAX_RESULT_BYTES);
-        assert!(text.contains(" more not shown)"), "{text}");
-        assert!(text.ends_with(MORE_LINE), "{text}");
+        let text = search_text(&long, 100, 101, false);
+        assert!(text.len() <= LIST_BOUND);
+        assert!(text.starts_with("m1|INBOX\n"), "{text}");
+        assert!(text.ends_with(&format!("\n{MORE_LINE}")), "{text}");
+
+        // With from_cache, the stale line comes last and stays within LIST_BOUND.
+        let stale = search_text(&long, 100, 101, true);
+        assert!(stale.len() <= LIST_BOUND);
+        assert!(
+            stale.ends_with(&format!("\n{MORE_LINE}\n{STALE_LINE}")),
+            "{stale}"
+        );
     }
 
     fn dated(account: &str, uid: u32, date: Option<i64>) -> AskHeader {
@@ -864,11 +1008,11 @@ mod tests {
     #[test]
     fn a_list_read_from_the_cache_says_so_on_its_last_line() {
         let headers = [dated("m1", 3, Some(1_700_000_000))];
-        let row = header_row(&headers[0]);
-        assert_eq!(search_text(&headers, 5, 6, false), row);
+        let expected = format!("m1|INBOX\n{}", email_row(&headers[0]));
+        assert_eq!(search_text(&headers, 5, 6, false), expected);
         assert_eq!(
             search_text(&headers, 5, 6, true),
-            format!("{row}\n{STALE_LINE}")
+            format!("{expected}\n{STALE_LINE}")
         );
         assert_eq!(
             search_text(&[], 5, 6, true),
@@ -883,7 +1027,7 @@ mod tests {
             })
             .collect();
         let text = search_text(&many, 20, 21, true);
-        assert!(text.len() <= MAX_RESULT_BYTES);
+        assert!(text.len() <= LIST_BOUND);
         assert!(text.ends_with(STALE_LINE));
         assert!(
             text.ends_with(&format!("\n{MORE_LINE}\n{STALE_LINE}")),
