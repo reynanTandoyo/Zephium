@@ -32927,6 +32927,65 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - verify: cargo test -p zephium-cli-models --locked
 - note (2027-01-02, reynan-claude): added
 
+### T-1624 · Small window: X, Back, Reload, Keep on top and Open in Zephium do nothing
+- status: open
+- owner: —
+- priority: P0 · difficulty: 1 · type: bug · area: shell
+- why: Live check of the 1.0.6 build: every one of these actions came back refused, so the small window cannot be closed; release 1.0.6 waits for this.
+- summary: The buttons of the small window are visible again, but the app refuses what they ask for.
+- files: crates/zephium-app/src/actor/mod.rs, crates/zephium-app/src/actor/tests.rs
+- problem: desktop/src/mini.rs sends Command::Mini through dispatch_operation, but tracked_operation_command in the actor does not list it, so it is refused before the shell sees it. Minimize and maximize go another way and work. Upstream has the same gap.
+- fix: Add Command::Mini to the list and a test that every command the small window sends is tracked.
+- steps:
+  1. Add Command::Mini { .. } to tracked_operation_command.
+  2. Add a test beside the others in actor/tests.rs with every MiniAction the toolbar sends.
+- accept: In the installed app X closes the small window and Open in Zephium moves the page into a tab without loading it again.
+- verify: cargo test -p zephium-app --locked actor::tests
+- note (2027-01-02, reynan-claude): added
+
+### T-1625 · January live checklist: corrections from its first run
+- status: open
+- owner: —
+- priority: P1 · difficulty: 2 · type: chore · area: testing
+- why: Its first run failed five checks, four of them only because of the script.
+- summary: The live check script of this round works as written and cleans up after itself.
+- files: scripts/fork/live/checklists/january.mjs
+- steps:
+  1. Print clicks end only after the print window is closed.
+  2. Use a visible calendar when there is no local one; wait for the new tab's address.
+  3. Unfold the account and its labels in Mail and fold them back.
+  4. Close tabs until they are gone; close the test server's connections; no small window port means none is open.
+  5. Add the three-day event made by the AI.
+- accept: All checks pass in one run.
+- verify: node --check scripts/fork/live/checklists/january.mjs
+- note (2027-01-02, reynan-claude): added
+
+### T-1626 · AI reads the open email although the question is about other emails
+- status: open
+- owner: —
+- priority: P3 · difficulty: 1 · type: feature · area: ai-apps
+- why: Live check: two of three jobs (find an email, move 60 emails) began with mail_open_now, one step too many of about 1.3 seconds.
+- summary: With an email open, the AI first reads it even when it is not needed.
+- files: crates/zephium-work-composition/src/page_assist/agent.rs
+- steps:
+  1. Word the hint line so that the open email is read only when the person means it.
+  2. Measure the same three jobs again.
+- accept: Finding or moving other emails starts without mail_open_now.
+- verify: cargo test -p zephium-work-composition --locked page_assist
+- note (2027-01-02, reynan-claude): added
+
+### T-1627 · An open Extensions tab was gone after a restart
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: shell
+- why: Live check: the sidebar showed an Extensions tab before a restart and not after it; it is not in the closed tabs either.
+- summary: A tab with the Extensions page may get lost when Zephium restarts.
+- steps:
+  1. Open the Extensions page in a tab, close Zephium and start it again: is the tab still there?
+  2. Find out why it is not kept, or note that it is meant to be so.
+- accept: The tab is there after a restart, or the reason is written down.
+- note (2027-01-02, reynan-claude): added
+
 ## Done
 
 ### T-0006 · Remove macOS-specific code (Windows-only fork)
