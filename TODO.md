@@ -32524,8 +32524,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): split into T-1613, T-1614, T-1615
 
 ### T-1613 · AI email search: fewer refusals and up to 100 emails
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1613-antigravity
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1598
 - why: 14 of 91 searches were refused because of an argument and had to be asked again.
@@ -32542,7 +32542,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: limit 0, 20, 21, 100, 500; account alone; nothing; an unknown argument; the schema.
 - accept: None of these calls is refused any more unless it is really wrong.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 171e1e2b779a72e8f01067b73a2e8ed3fb049fce
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1613-antigravity): verify deferred
+- note (2027-01-02, phase-T-1613-antigravity): done — mail_search: limit up to 100 (clamped), MAX_ASK_RECENT/SOURCE_MAX_RECENT 101, account-only and empty calls list Inbox, unknown keys name allowed args, description lists search operators; tests and docs updated
 
 ### T-1614 · AI email search: account and folder once above their emails
 - status: open
