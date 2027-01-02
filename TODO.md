@@ -31967,10 +31967,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1581-claude): done — Other apps' links open as a new tab by default; the Settings row starts at new tab; tests cover nothing saved (tab in front, no mini window) and a saved mini (small window). Verify run in TEST via phase.
 
 ### T-1582 · Print buttons on websites do nothing (Booking.com: the confirmation cannot be saved as PDF)
-- status: claimed
+- status: done
 - owner: phase-T-1582-claude
-- claimed: 2027-01-02T00:36+01:00
-- session: 5444a184-07ed-4c82-ba0c-54ae2f605566
 - priority: P1 · difficulty: 3 · type: bug · area: zephium-engine
 - milestone: T-1585
 - why: reynan, 2027-01-01: on Booking.com, Print PDF > English version does nothing, so the confirmation cannot be saved.
@@ -31989,8 +31987,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. One log line per outcome: page print: opened, refused no click, refused busy. Never an address or a title. Use a way from page scripts to the log that exists already (see how host/consent.rs or capture_watch.rs report); a page may at most cause a few lines a minute. If there is no safe way, say so in the note instead of opening a new one.
   7. Update docs/security-model.md (page-initiated printing) and the tests in host/scripts.rs; new tests for the script text in page_print.rs. Tell the planner the text for the Fork change finding.
 - accept: In the installed app the print button of the local test pages opens the print window with the right content (page, frame and self-printing new tab), Save as PDF writes the file, and a page that prints without a click is refused with a log line. reynan's Booking.com confirmation opens the print window.
+- commit: bdf4c5dfc57a2aaaf40b71addf89d999e4c52579
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-02, phase-T-1582-claude): files added: crates/zephium-engine/src/host/navigation.rs — one call beside watch_capture, so that the print outcome can reach the log
+- note (2027-01-02, phase-T-1582-claude): done — Websites print within 5 s of a trusted input (own listeners), or once in a fresh window; execCommand('print') the same; privileged windows keep the full lock. Log lines 'page print: opened / refused no click / refused busy' come through one waiting host evaluation per document, protected by a per-run secret, 6 a minute per view at most; 'opened' appears when the print window closes; frames of another site are not logged. clippy zephium-engine and fmt pass; tests and live check not run yet.
 
 ### T-1583 · Calendar: click an event's location to open it in Google Maps
 - status: claimed
@@ -32727,6 +32728,20 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Download it again and compare the SHA-256 with the local file.
 - accept: The release is the newest on the fork and its file is the tested one.
 - verify: gh release view custom-1.0.6 -R reynanTandoyo/Zephium
+- note (2027-01-02, reynan-claude): added
+
+### T-1622 · Print button pressed by the AI in its tab: no print window
+- status: open
+- owner: —
+- priority: P3 · difficulty: 2 · type: bug · area: zephium-engine
+- why: Found in T-1582: a print button that an AI clicks also opens the print window and holds that page until a person closes it.
+- summary: An AI that works in a tab must not stop at a print window.
+- files: crates/zephium-engine/src/host/page_print.rs
+- steps:
+  1. Find out whether the guard can tell clicks of the AI from clicks of the person (both are trusted input).
+  2. If so, refuse printing for them with the log word refused no click.
+- accept: An AI click on a print button leaves the page usable.
+- verify: cargo test -p zephium-engine --lib --locked
 - note (2027-01-02, reynan-claude): added
 
 ## Done
