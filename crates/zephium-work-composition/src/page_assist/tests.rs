@@ -5520,7 +5520,11 @@ async fn open_mail_hint_is_added_only_when_open_and_without_mail_attachment() {
         !closed_text.contains(HINT),
         "unexpected open-mail hint when no email is open: {closed_text}"
     );
-    let closed_system = closed.requests()[0].system.clone();
+    let closed_system: Vec<String> = closed.requests()[0]
+        .system
+        .iter()
+        .map(|block| block.text.clone())
+        .collect();
 
     let open = harness(vec![say("Okay.")]);
     open.mail.open.store(true, Ordering::SeqCst);
@@ -5537,9 +5541,13 @@ async fn open_mail_hint_is_added_only_when_open_and_without_mail_attachment() {
         open_text.find(HINT) < open_text.find("Put this in my calendar"),
         "open-mail hint must appear before the question: {open_text}"
     );
+    let open_system: Vec<String> = open.requests()[0]
+        .system
+        .iter()
+        .map(|block| block.text.clone())
+        .collect();
     assert_eq!(
-        open.requests()[0].system,
-        closed_system,
+        open_system, closed_system,
         "system text must stay the same with or without an open email"
     );
 
