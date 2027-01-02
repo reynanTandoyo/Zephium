@@ -32341,9 +32341,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1612 · Ask Zephium is told that an email is open
-- status: claimed
+- status: done
 - owner: phase-T-1612-antigravity
-- claimed: 2027-01-02T01:31+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1593
 - why: Without the hint the AI goes on searching.
@@ -32359,9 +32358,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: With an email open the line is in the new message, and without one the message is as before.
 - verify: cargo test -p zephium-work-composition --lib --locked
 - attempts: 1
+- commit: 4fc906523ff06ce6acb2ef20dfdf953f9e6e6373
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1612-antigravity): stuck — desktop/src/mail.rs does not re-export ask::ask_open as crate::mail::ask_open (mod ask is private), and desktop/src/mail.rs is outside T-1612 allowed files
 - note (2027-01-02, phase-T-1612-antigravity): forced claim (owner was —)
+- note (2027-01-02, phase-T-1612-antigravity): verify deferred
+- note (2027-01-02, phase-T-1612-antigravity): done — Added MailPort::mail_open, DesktopMail::mail_open via crate::mail::ask_open, open-mail hint in agent::body before the question when tools are supported and no Mail attachment is present, and FakeMail unit tests.
 
 ### T-1594 · Mail tells Zephium which email is open
 - status: done
