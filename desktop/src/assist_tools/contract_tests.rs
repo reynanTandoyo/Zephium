@@ -750,9 +750,10 @@ fn mail_search_admits_empty_and_account_alone_and_allows_up_to_100() {
                 .def
                 .description
                 .contains("mail_read needs account, folder and uid")
-            && search.def.description.contains(
-                "preview true adds the beginning of each email when it is known"
-            ),
+            && search
+                .def
+                .description
+                .contains("preview true adds the beginning of each email when it is known"),
         "{}",
         search.def.description
     );

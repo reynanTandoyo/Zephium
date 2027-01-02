@@ -279,7 +279,14 @@ fn id_arg(args: &Value, key: &'static str, max: usize) -> Result<Option<String>,
 fn parse_search(args: &Value) -> Result<SearchArgs, ToolRefusal> {
     if !only_keys(
         args,
-        &["query", "account", "folder", "unread_only", "preview", "limit"],
+        &[
+            "query",
+            "account",
+            "folder",
+            "unread_only",
+            "preview",
+            "limit",
+        ],
     ) {
         return Err(ToolRefusal::Argument(
             "query, account, folder, unread_only, preview, limit",
@@ -324,9 +331,8 @@ fn parse_read(args: &Value) -> Result<ReadArgs, ToolRefusal> {
         return Err(ToolRefusal::Invalid);
     }
     let has_refs = args.get("refs").is_some();
-    let has_single = args.get("account").is_some()
-        || args.get("folder").is_some()
-        || args.get("uid").is_some();
+    let has_single =
+        args.get("account").is_some() || args.get("folder").is_some() || args.get("uid").is_some();
     if has_refs && has_single {
         return Err(ToolRefusal::Argument("refs"));
     }
@@ -859,16 +865,13 @@ impl AppTools for MailReadTools {
                     ReadArgs::Many(refs) => {
                         let resolved = mail_refs(refs).await?;
                         let first = resolved.first();
-                        let same_account = first.is_some_and(|first| {
-                            resolved.iter().all(|r| r.account == first.account)
-                        });
-                        let same_folder = same_account
-                            && first.is_some_and(|first| {
-                                resolved.iter().all(|r| r.folder == first.folder)
-                            });
+                        let shared = first
+                            .filter(|first| resolved.iter().all(|r| r.account == first.account));
+                        let folder = shared
+                            .filter(|first| resolved.iter().all(|r| r.folder == first.folder));
                         (
-                            same_account.then(|| first.unwrap().account.clone()),
-                            same_folder.then(|| first.unwrap().folder.clone()),
+                            shared.map(|first| first.account.clone()),
+                            folder.map(|first| first.folder.clone()),
                         )
                     }
                 },
@@ -1136,13 +1139,20 @@ mod tests {
             &json!({"query": "x", "account": "m1", "folder": "INBOX", "unread_only": true, "preview": true, "limit": 20}),
         )
         .unwrap();
-        assert_eq!((args.unread_only, args.preview, args.limit), (true, true, 20));
-        assert!(!parse_search(&json!({"query": "x", "preview": false}))
-            .unwrap()
-            .preview);
-        assert!(!parse_search(&json!({"query": "x", "preview": null}))
-            .unwrap()
-            .preview);
+        assert_eq!(
+            (args.unread_only, args.preview, args.limit),
+            (true, true, 20)
+        );
+        assert!(
+            !parse_search(&json!({"query": "x", "preview": false}))
+                .unwrap()
+                .preview
+        );
+        assert!(
+            !parse_search(&json!({"query": "x", "preview": null}))
+                .unwrap()
+                .preview
+        );
         assert_eq!(
             parse_search(&json!({"query": "x", "limit": 21}))
                 .unwrap()
@@ -1555,10 +1565,8 @@ mod tests {
                 ..dated("m1", 200 - n, Some(1_700_000_000))
             })
             .collect();
-        let inbox: HashMap<u32, String> = headers
-            .iter()
-            .map(|h| (h.uid, "p".repeat(200)))
-            .collect();
+        let inbox: HashMap<u32, String> =
+            headers.iter().map(|h| (h.uid, "p".repeat(200))).collect();
         let mut snippets = SnippetMap::new();
         snippets.insert(("m1".to_owned(), "INBOX".to_owned()), inbox);
 
@@ -1906,14 +1914,11 @@ mod tests {
 
     #[test]
     fn mail_read_accepts_single_or_up_to_five_refs_and_refuses_both_none_or_six() {
-        let single =
-            parse_read(&json!({"account": "m1", "folder": "INBOX", "uid": 7})).unwrap();
+        let single = parse_read(&json!({"account": "m1", "folder": "INBOX", "uid": 7})).unwrap();
         assert!(matches!(single, ReadArgs::Single(r) if r.uid == 7));
 
-        let one = parse_read(
-            &json!({"refs": [{"account": "m1", "folder": "INBOX", "uids": [1]}]}),
-        )
-        .unwrap();
+        let one = parse_read(&json!({"refs": [{"account": "m1", "folder": "INBOX", "uids": [1]}]}))
+            .unwrap();
         assert!(matches!(one, ReadArgs::Many(refs) if refs.len() == 1));
 
         let five = parse_read(
@@ -1922,12 +1927,10 @@ mod tests {
         .unwrap();
         assert!(matches!(five, ReadArgs::Many(refs) if refs.len() == 5));
 
-        let old_form = parse_read(
-            &json!({"refs": [
-                {"account": "m1", "folder": "INBOX", "uid": 1},
-                {"account": "m2", "folder": "Sent", "uid": 2},
-            ]}),
-        )
+        let old_form = parse_read(&json!({"refs": [
+            {"account": "m1", "folder": "INBOX", "uid": 1},
+            {"account": "m2", "folder": "Sent", "uid": 2},
+        ]}))
         .unwrap();
         assert!(matches!(old_form, ReadArgs::Many(refs) if refs.len() == 2));
 
@@ -1939,7 +1942,11 @@ mod tests {
             json!({"account": "m1", "folder": "INBOX", "uid": 1, "refs": [{"account": "m1", "folder": "INBOX", "uids": [2]}]}),
             json!({"account": "m1", "refs": [{"account": "m1", "folder": "INBOX", "uids": [2]}]}),
         ] {
-            assert_eq!(parse_read(&bad), Err(ToolRefusal::Argument("refs")), "{bad}");
+            assert_eq!(
+                parse_read(&bad),
+                Err(ToolRefusal::Argument("refs")),
+                "{bad}"
+            );
         }
         assert_eq!(
             parse_read(&json!({"account": "m1", "folder": "INBOX", "uid": 1, "bcc": true})),
@@ -1968,8 +1975,12 @@ mod tests {
         assert!(out.len() <= 400);
         let parts: Vec<&str> = out.split("\n\n").collect();
         assert_eq!(parts.len(), 2);
-        assert!(parts[0].starts_with("m1|INBOX|1\n") && parts[0].ends_with(&format!("\n{CUT_NOTE}")));
-        assert!(parts[1].starts_with("m1|INBOX|2\n") && parts[1].ends_with(&format!("\n{CUT_NOTE}")));
+        assert!(
+            parts[0].starts_with("m1|INBOX|1\n") && parts[0].ends_with(&format!("\n{CUT_NOTE}"))
+        );
+        assert!(
+            parts[1].starts_with("m1|INBOX|2\n") && parts[1].ends_with(&format!("\n{CUT_NOTE}"))
+        );
 
         // Five long emails: all five appear, each cut to its share.
         let five_long: Vec<String> = (1..=5)
@@ -2010,7 +2021,11 @@ mod tests {
         assert!(out.len() <= 1_000);
         let parts: Vec<&str> = out.split("\n\n").collect();
         assert_eq!(parts.len(), 5);
-        assert!(parts[0].len() > 800, "long email should get leftover room: {}", parts[0].len());
+        assert!(
+            parts[0].len() > 800,
+            "long email should get leftover room: {}",
+            parts[0].len()
+        );
         assert!(parts[0].ends_with(&format!("\n{CUT_NOTE}")));
         for i in 1..5 {
             assert_eq!(parts[i], very_long[i]);

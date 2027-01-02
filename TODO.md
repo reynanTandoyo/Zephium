@@ -32687,8 +32687,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1616-antigravity): done — mail_read accepts single account/folder/uid or refs with 1 to 5 emails via parse_refs, reads each with AskScope::Message and account|folder|uid header, handles missing email and Private/Disabled, and shares MAX_RESULT_BYTES with pure share_room; tests and docs updated (not run in CODE)
 
 ### T-1617 · AI email search can show how each email begins
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-1617-antigravity
 - priority: P2 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1601
 - why: With the beginning the AI finds the right email without opening several.
@@ -32705,7 +32705,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   6. Tests: with and without known beginnings, long text, line breaks in the text, the bound, preview false.
 - accept: A search with preview true shows the beginnings Zephium already knows, and nothing is loaded for it.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: ee5386f5f2ee8f40da55ce6c10f71a9d2a91b87c
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1617-antigravity): verify deferred
+- note (2027-01-02, phase-T-1617-antigravity): done — Added mail::ask_snippets from engine.known_snippets with private/disabled gate, mail_search preview boolean option adding indented 150-char one_line snippets within LIST_BOUND, updated description, tests, and docs (tests deferred in CODE)
 
 ### T-1602 · AI: move, delete or mark all emails that match a search in one step
 - status: claimed
@@ -32718,7 +32722,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: 'Delete everything from this sender' is one step with one question.
 - final: Changes many emails at once: list, question, limits and undo must be thought through together
 - depends: T-1598, T-1599, T-1600
-- files: desktop/src/assist_tools/mail_org.rs,desktop/src/mcp_server/handler.rs,docs/fork-ask-zephium.md
+- files: desktop/src/assist_tools/mail_org.rs, desktop/src/mcp_server/handler.rs, docs/fork-ask-zephium.md, desktop/src/mail.rs, crates/zephium-work-composition/src/page_assist/permission.rs, crates/zephium-work-composition/src/page_assist/app_run.rs, docs/fork-ai-tools.md
 - read: crates/zephium-work-composition/src/page_assist/app_run.rs, crates/zephium-work-composition/src/page_assist/permission.rs, desktop/src/mcp_server/undo.rs
 - steps:
   1. mark_read, flag, move, archive, trash, junk in mail_org.rs take match instead of refs: query, account, folder, unread_only, the same words as the search. Deleting for good and everything that sends never take match.
@@ -32731,6 +32735,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: 200 test emails of one sender go to Trash with one step and one question, and Undo brings all 200 back.
 - verify: cargo test -p zephium-desktop --lib --locked mail_org
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1602-claude): files added: desktop/src/mail.rs, crates/zephium-work-composition/src/page_assist/permission.rs, crates/zephium-work-composition/src/page_assist/app_run.rs, docs/fork-ai-tools.md — mail.rs: paged lookup for match, and the AI search reads from:, before: and so on; permission.rs and app_run.rs: a match always asks
 
 ### T-1603 · Measure: why so little of each AI step is reused
 - status: done

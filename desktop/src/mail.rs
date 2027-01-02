@@ -9564,18 +9564,24 @@ mod open_tests {
             ask::snippets_if_admitted(false, true, "m01", "INBOX", read),
             known
         );
-        assert!(ask::snippets_if_admitted(true, true, "m01", "INBOX", |_, _| {
-            panic!("must not read while private")
-        })
-        .is_empty());
-        assert!(ask::snippets_if_admitted(false, false, "m01", "INBOX", |_, _| {
-            panic!("must not read while mail is off")
-        })
-        .is_empty());
-        assert!(ask::snippets_if_admitted(true, false, "m01", "INBOX", |_, _| {
-            panic!("must not read while private and mail is off")
-        })
-        .is_empty());
+        assert!(
+            ask::snippets_if_admitted(true, true, "m01", "INBOX", |_, _| {
+                panic!("must not read while private")
+            })
+            .is_empty()
+        );
+        assert!(
+            ask::snippets_if_admitted(false, false, "m01", "INBOX", |_, _| {
+                panic!("must not read while mail is off")
+            })
+            .is_empty()
+        );
+        assert!(
+            ask::snippets_if_admitted(true, false, "m01", "INBOX", |_, _| {
+                panic!("must not read while private and mail is off")
+            })
+            .is_empty()
+        );
     }
 
     #[test]
