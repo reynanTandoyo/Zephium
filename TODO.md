@@ -32574,8 +32574,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1614-antigravity): done — mail_search groups rows under account|folder within 15 KiB, emits MORE_LINE when cut, updates description and tests
 
 ### T-1615 · AI search on the mail server: the same rows and the same kind answers
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1615-claude
+- claimed: 2027-01-02T01:43+01:00
+- session: 09f85ec6-0f4b-414a-a582-21a79f85b45f
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1598
 - why: Both searches should look and behave the same.
