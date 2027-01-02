@@ -31891,9 +31891,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1577-antigravity): done — Set 40px height on .mini-toolbar[data-frame=controls] matching MINI_TOOLBAR_HEIGHT and added component test
 
 ### T-1578 · Small pop-up window: add a maximize button (Windows)
-- status: claimed
+- status: done
 - owner: phase-T-1578-antigravity
-- claimed: 2027-01-02T01:02+01:00
 - priority: P2 · difficulty: 3 · type: feature · area: mini
 - milestone: T-1585
 - why: reynan, 2027-01-01: the small window needs minimize, maximize and X like every other window.
@@ -31910,10 +31909,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Names in all languages: reuse existing messages where they exist.
   6. Tests: the button sends the intent, macOS shows none, the remembered size stays the normal one.
 - accept: In the installed app the small window maximizes and restores by button and by double click on the bar, the icon follows, and the next small window opens at the normal size.
+- commit: 4ba6819c32ce942a80ba2f679974de2d3efdf182
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): Depends on T-1581 (same test file shell/tests/mini.rs) and T-1586 (same bindings.ts). The texts window_maximize and window_restore exist already.
 - note (2027-01-02, phase-T-1578-antigravity): files added: crates/zephium-app/src/api.rs, crates/zephium-app/src/shell/mod.rs — Command::MiniResized passes maximized to shell/mini.rs
 - note (2027-01-02, phase-T-1578-antigravity): files added: frame/src/shared/ipc/bindings.ts — new Maximize intent
+- note (2027-01-02, phase-T-1578-antigravity): done — Added Windows maximize/restore to mini windows: maximizable on Windows, MiniIntent::Maximize, square DWM corners and full page region below the 40px bar while maximized, remembered normal size preserved across maximize and minimize, Maximize/Restore button between minimize and close reusing window_maximize/window_restore with live state via zephium:mini-maximized and bar double-click handling, bindings.ts regenerated with export_typescript_bindings, Rust and component tests added. Static checks passed (rustfmt, cargo clippy --all-targets --locked -- -D warnings, prettier, stylelint, eslint); tests run in TEST.
 
 ### T-1579 · AI tools cannot create a multi-day all-day event: calendar create takes one date only (desktop/src/assist_tools/calendar_write.rs, When::AllDay)
 - status: done
@@ -32623,8 +32625,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1599-antigravity): done — Shared parse_refs and refs_schema in mail_read.rs accept uids and legacy uid entries (mixed too), deduplicate in order, and count emails against limits; used by mail_conversation, mail_org, mail_later, mail_more; schemas show only uids; tests and docs updated (not run in CODE)
 
 ### T-1600 · AI email tools: no more listing accounts and folders first
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1600-claude
+- claimed: 2027-01-02T01:53+01:00
+- session: 04a2574d-3f14-442d-b9a1-c6b2026baeae
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: 40 of 85 jobs began with the steps accounts and folders, 5 to 6 seconds before anything happened.
