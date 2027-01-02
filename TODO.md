@@ -32505,14 +32505,17 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1596-claude): done — A plain appointment file (PUBLISH or no METHOD) shows title, time and place, or the number of events, with one Add to calendar button (calendar_invitation_import); no answer buttons, no mail; parse failures are logged as closed words; mail_invitation gives events and in_calendar. Static checks passed; tests run in TEST.
 
 ### T-1597 · AI email tools: fewer steps, less waiting
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: ai-apps
 - milestone: T-1585
 - goal: Common email jobs take a few steps: the open email is read at once, a search finds what is meant the first time, and many emails are moved or deleted in one go.
 - why: reynan, 2027-01-02: improve and optimize the email AI tools in general.
 - summary: Measured in the log of 26 December to 2 January: the tools answer in well under a second, but every step of the AI takes about 3 seconds, and a job takes 4 to 5 steps, in the worst case 18 minutes.
+- commit: 614812d61
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): done — all parts landed
 
 ### T-1598 · AI email search: understands more, refuses less, shows up to 100 emails
 - status: done
@@ -32715,10 +32718,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1617-antigravity): done — Added mail::ask_snippets from engine.known_snippets with private/disabled gate, mail_search preview boolean option adding indented 150-char one_line snippets within LIST_BOUND, updated description, tests, and docs (tests deferred in CODE)
 
 ### T-1602 · AI: move, delete or mark all emails that match a search in one step
-- status: claimed
+- status: done
 - owner: phase-T-1602-claude
-- claimed: 2027-01-02T02:01+01:00
-- session: 07adbab9-77ea-4337-8d51-1c52d73151d4
 - priority: P1 · difficulty: 3 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: On 2027-01-01 a clean-up took 18 minutes: search 20, move 20, search 20, and so on.
@@ -32737,8 +32738,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   7. The description says: for many emails use match, not a list.
 - accept: 200 test emails of one sender go to Trash with one step and one question, and Undo brings all 200 back.
 - verify: cargo test -p zephium-desktop --lib --locked mail_org
+- commit: 614812d61380cb06db14e82d147885bfe4704d82
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1602-claude): files added: desktop/src/mail.rs, crates/zephium-work-composition/src/page_assist/permission.rs, crates/zephium-work-composition/src/page_assist/app_run.rs, docs/fork-ai-tools.md — mail.rs: paged lookup for match, and the AI search reads from:, before: and so on; permission.rs and app_run.rs: a match always asks
+- note (2027-01-02, phase-T-1602-claude): verify deferred
+- note (2027-01-02, phase-T-1602-claude): done — match for mark_read, flag, move, archive, trash and junk: up to 500 saved emails, list fixed between card and run, always asks in every mode and for outside apps, undo as for refs. Also fixed: the AI's saved search ignored from:, subject:, before: and the like, now the same parser as the Mail window. fmt and clippy clean for both crates; tests added, not run in CODE. Watch in TEST: the tool token budgets in contract_tests (mail_sort grew by the match schema).
 
 ### T-1603 · Measure: why so little of each AI step is reused
 - status: done
