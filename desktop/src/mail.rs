@@ -3947,7 +3947,7 @@ pub(crate) async fn mail_open_set(
 }
 
 #[cfg(feature = "work-product")]
-pub(crate) use ask::ask_text;
+pub(crate) use ask::{ask_open, ask_text};
 #[cfg(all(test, feature = "work-product"))]
 pub(crate) use ask::ask_text_with;
 
