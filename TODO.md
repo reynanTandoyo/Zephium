@@ -32341,8 +32341,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1612 · Ask Zephium is told that an email is open
-- status: blocked
-- owner: —
+- status: claimed
+- owner: phase-T-1612-antigravity
+- claimed: 2027-01-02T01:31+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1593
 - why: Without the hint the AI goes on searching.
@@ -32360,6 +32361,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - attempts: 1
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1612-antigravity): stuck — desktop/src/mail.rs does not re-export ask::ask_open as crate::mail::ask_open (mod ask is private), and desktop/src/mail.rs is outside T-1612 allowed files
+- note (2027-01-02, phase-T-1612-antigravity): forced claim (owner was —)
 
 ### T-1594 · Mail tells Zephium which email is open
 - status: done
