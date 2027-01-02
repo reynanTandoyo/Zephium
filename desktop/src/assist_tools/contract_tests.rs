@@ -732,16 +732,24 @@ fn mail_search_admits_empty_and_account_alone_and_allows_up_to_100() {
         .into_iter()
         .find(|spec| spec.def.name == "mail_search")
         .expect("mail_search is declared");
+    assert_eq!(search.source, Source::Mail);
     assert_eq!(
         search.def.schema["properties"]["limit"]["maximum"],
         json!(100)
+    );
+    assert_eq!(
+        search.def.schema["properties"]["preview"]["type"],
+        json!("boolean")
     );
     assert!(
         search.def.description.contains("account|folder")
             && search
                 .def
                 .description
-                .contains("mail_read needs account, folder and uid"),
+                .contains("mail_read needs account, folder and uid")
+            && search.def.description.contains(
+                "preview true adds the beginning of each email when it is known"
+            ),
         "{}",
         search.def.description
     );
@@ -757,6 +765,9 @@ fn mail_search_admits_empty_and_account_alone_and_allows_up_to_100() {
         .expect("the mail adapter offers it");
     assert!(adapter.admits("mail_search", &json!({})));
     assert!(adapter.admits("mail_search", &json!({"account": "m1"})));
+    assert!(adapter.admits("mail_search", &json!({"preview": true})));
+    assert!(adapter.admits("mail_search", &json!({"preview": false})));
+    assert!(!adapter.admits("mail_search", &json!({"preview": "yes"})));
     assert!(adapter.admits("mail_search", &json!({"limit": 500})));
     assert!(!adapter.admits("mail_search", &json!({"limit": 0})));
     assert!(!adapter.admits("mail_search", &json!({"unknown": 1})));

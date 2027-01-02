@@ -19,10 +19,12 @@ so each tool can be added alone. If the two differ, the coverage list wins.
 ## Groups
 
 `mail_find` also has the action `open`: the email open in Mail, with no arguments
-(T-1611, `mail_open_now`). `mail_find` `search` (`mail_search`, T-1613, T-1614) takes
-up to 100 emails (default 10, higher limits count as 100), lists the Inbox with an
+(T-1611, `mail_open_now`). `mail_find` `search` (`mail_search`, T-1613, T-1614, T-1617)
+takes up to 100 emails (default 10, higher limits count as 100), lists the Inbox with an
 account alone or no arguments, groups rows under `account|folder` within 15 KiB
-(closing lines included), and names its allowed arguments on an unknown key.
+(closing lines included), optionally adds each email's known beginning on a second
+indented line of up to 150 characters (`preview: true`, from memory only), and names its
+allowed arguments on an unknown key.
 `mail_look` `search_server` (`mail_search_server`, T-1615) gives the same rows, up to 100
 a call, and its closing line gives the offset of the next call, counted from the emails
 really written. It refuses a search with no words, date or flag, because it would read

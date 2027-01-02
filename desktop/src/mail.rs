@@ -3949,7 +3949,7 @@ pub(crate) async fn mail_open_set(
 #[cfg(all(test, feature = "work-product"))]
 pub(crate) use ask::ask_text_with;
 #[cfg(feature = "work-product")]
-pub(crate) use ask::{ask_open, ask_text};
+pub(crate) use ask::{ask_open, ask_snippets, ask_text};
 
 /// Mail read for the Ask panel (T-501, `docs/fork-mail-ai.md`). Only the
 /// page-assist service, built with Work, asks for it.
@@ -4018,6 +4018,34 @@ mod ask {
     ) -> Option<OpenRef> {
         admission(private, enabled).ok()?;
         slot.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Remembered email beginnings for a folder, by UID (T-1617): empty while a
+    /// private window is in front or Mail is off. Never asks the server and
+    /// writes nothing to disk.
+    pub(crate) fn ask_snippets(account: &str, folder: &str) -> HashMap<u32, String> {
+        snippets_if_admitted(
+            crate::private_window::private_in_front(),
+            enabled(),
+            account,
+            folder,
+            |account, folder| runtime().engine.known_snippets(account, folder),
+        )
+    }
+
+    /// [`ask_snippets`] over a stated private/enabled state and snippet source,
+    /// so the refusals are tested without a window, the setting or a runtime.
+    pub(super) fn snippets_if_admitted(
+        private: bool,
+        enabled: bool,
+        account: &str,
+        folder: &str,
+        read: impl FnOnce(&str, &str) -> HashMap<u32, String>,
+    ) -> HashMap<u32, String> {
+        if admission(private, enabled).is_err() {
+            return HashMap::new();
+        }
+        read(account, folder)
     }
 
     pub(super) fn ask_refs_ok(
@@ -9521,6 +9549,33 @@ mod open_tests {
         // Nothing sets the real slot in tests, so whatever the window and the
         // setting say, the AI gets no email.
         assert_eq!(ask::ask_open(), None);
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn ask_snippets_is_empty_when_private_or_mail_is_off() {
+        let mut known = HashMap::new();
+        known.insert(7, "First line of the message".to_owned());
+        let read = |account: &str, folder: &str| {
+            assert_eq!((account, folder), ("m01", "INBOX"));
+            known.clone()
+        };
+        assert_eq!(
+            ask::snippets_if_admitted(false, true, "m01", "INBOX", read),
+            known
+        );
+        assert!(ask::snippets_if_admitted(true, true, "m01", "INBOX", |_, _| {
+            panic!("must not read while private")
+        })
+        .is_empty());
+        assert!(ask::snippets_if_admitted(false, false, "m01", "INBOX", |_, _| {
+            panic!("must not read while mail is off")
+        })
+        .is_empty());
+        assert!(ask::snippets_if_admitted(true, false, "m01", "INBOX", |_, _| {
+            panic!("must not read while private and mail is off")
+        })
+        .is_empty());
     }
 
     #[test]
