@@ -90,8 +90,14 @@ pub struct CalendarInvitationV1 {
     /// Opaque handle for the other `calendar_invitation_*` commands; set by
     /// the desktop.
     pub id: String,
-    /// `request`, `cancel`, `reply` or `counter`.
+    /// `request`, `cancel`, `reply`, `counter` or `publish` (a plain
+    /// appointment file, which can only be imported).
     pub method: ItipMethod,
+    /// Fork (T-1596): events in the message; more than one only for
+    /// `publish`, where the other fields describe the first.
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(optional))]
+    pub events: Option<u32>,
     /// Event UID.
     pub uid: String,
     /// SEQUENCE.
@@ -264,6 +270,7 @@ impl CalendarService {
         CalendarInvitationV1 {
             id: String::new(),
             method: invitation.method,
+            events: Some(u32::try_from(invitation.events).unwrap_or(u32::MAX)),
             uid: invitation.uid.clone(),
             sequence: invitation.sequence,
             recurrence_id: invitation.recurrence_id.as_ref().map(format_time),

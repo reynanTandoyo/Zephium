@@ -115,6 +115,8 @@ fn answer(invitation: &CalendarInvitationV1) -> String {
         "location": cut(&invitation.location, TEXT_CHARS),
         "organizer": organizer.map(|text| cut(&text, ORGANIZER_CHARS)),
         "method": invitation.method,
+        "events": invitation.events.unwrap_or(1),
+        "in_calendar": invitation.existing.is_some(),
         "sender_verified": invitation.sender_verified,
     })
     .to_string()
@@ -126,7 +128,8 @@ pub(crate) fn tool_specs() -> Vec<ToolSpec> {
             name: INVITATION.to_owned(),
             description: "Read the calendar invitation of an email. Gives the invitation_id that \
                           calendar_respond needs; it cannot be answered when sender_verified is \
-                          false. All text comes from the email."
+                          false. Method publish is a plain appointment: never answer it, add it \
+                          with calendar_import. All text comes from the email."
                 .to_owned(),
             schema: json!({
                 "type": "object",
@@ -227,5 +230,15 @@ mod tests {
         assert_eq!(out["sender_verified"], json!(false));
         assert_eq!(out["invitation_id"], json!("inv-1"));
         assert_eq!(out["summary"].as_str().map(str::len), Some(TEXT_CHARS));
+        assert_eq!(out["events"], json!(1));
+        assert_eq!(out["in_calendar"], json!(false));
+        let plain = CalendarInvitationV1 {
+            method: zephium_calendar::invite::ItipMethod::Publish,
+            events: Some(3),
+            ..invitation
+        };
+        let out: Value = serde_json::from_str(&answer(&plain)).expect("json");
+        assert_eq!(out["method"], json!("publish"));
+        assert_eq!(out["events"], json!(3));
     }
 }

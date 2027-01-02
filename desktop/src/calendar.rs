@@ -1084,6 +1084,25 @@ fn known_invitation(id: &str) -> Result<(Invitation, Vec<String>), CalendarError
     }
 }
 
+/// The text of the plain appointment file behind `id` (T-1596). Its sender is
+/// not checked: the import drops organizer and guests and runs only when the
+/// person asks. An invitation is refused, so this never goes around
+/// [`known_invitation`].
+fn known_appointment(id: &str) -> Result<Arc<str>, CalendarError> {
+    let table = invitations()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let item = table
+        .iter()
+        .find(|item| item.id == id)
+        .ok_or(CalendarError::NotFound)?;
+    if item.invitation.method == invite::ItipMethod::Publish {
+        Ok(item.invitation.source.clone())
+    } else {
+        Err(CalendarError::Forbidden)
+    }
+}
+
 /// Looks up a parsed invitation for Ask Zephium tools (sender already verified).
 pub(crate) fn ask_known_invitation(id: &str) -> Result<(Invitation, Vec<String>), CalendarError> {
     known_invitation(id)
@@ -1118,11 +1137,15 @@ pub(crate) async fn calendar_invitation_parse(
     use base64::Engine;
     let service = invitation_service(&app, &caller, "calendar_invitation_parse")?;
     if bytes_b64.len() > INVITATION_B64_MAX {
+        log_unread_invitation("too_large");
         return Err(CalendarError::TooLarge);
     }
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(bytes_b64.trim())
-        .map_err(|_| CalendarError::InvalidInput)?;
+        .map_err(|_| {
+            log_unread_invitation("bad_base64");
+            CalendarError::InvalidInput
+        })?;
     parse_invitation(
         &service,
         &bytes,
@@ -1131,6 +1154,13 @@ pub(crate) async fn calendar_invitation_parse(
         message.as_ref(),
     )
     .await
+}
+
+/// Why an invitation could not be read, as a closed word (T-1596).
+fn log_unread_invitation(reason: &'static str) {
+    write_diagnostic(format_args!(
+        "calendar: command=invitation_parse ok=false reason={reason}"
+    ));
 }
 
 /// What `calendar_invitation_parse` does after its gate, for the command and
@@ -1143,13 +1173,16 @@ pub(crate) async fn parse_invitation(
     from_addresses: &[String],
     message: Option<&crate::mail::dkim::CalendarInvitationMessageV1>,
 ) -> Result<CalendarInvitationV1, CalendarError> {
-    let invitation = invite::parse(bytes)?;
+    let invitation = invite::parse(bytes).inspect_err(|error| {
+        log_unread_invitation(invite::failure_word(bytes, *error));
+    })?;
     let own: Vec<String> = own_addresses
         .into_iter()
         .take(invite::MAX_OWN_ADDRESSES)
         .collect();
     let mut sender_verified = invitation.sender_matches(from_addresses);
-    if let (false, Some(message)) = (sender_verified, message) {
+    let plain = invitation.method == invite::ItipMethod::Publish;
+    if let (false, false, Some(message)) = (plain, sender_verified, message) {
         sender_verified = crate::mail::dkim::google_vouches(&invitation, &own, message).await;
     }
     let mut described = service.describe_invitation(&invitation, &own);
@@ -1240,6 +1273,30 @@ pub(crate) async fn calendar_invitation_apply_reply(
         changed(&app);
     }
     Ok(action)
+}
+
+/// Fork (T-1596): adds the events of a plain appointment file, read before by
+/// `calendar_invitation_parse`, to `calendar` with the `.ics` import. Nobody
+/// is invited or answered. An invitation is `forbidden`.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn calendar_invitation_import(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    invitation_id: String,
+    calendar: String,
+) -> Result<zephium_calendar::api::CalendarImportV1, CalendarError> {
+    let service = invitation_service(&app, &caller, "calendar_invitation_import")?;
+    let text = known_appointment(&invitation_id)?;
+    let outcome = files::import_text(&app, &service, &calendar, &text).await;
+    write_diagnostic(format_args!(
+        "calendar: command=invitation_import {}",
+        match &outcome {
+            Ok(done) => format!("ok=true added={} skipped={}", done.added, done.skipped),
+            Err(error) => format!("ok=false error={error:?}"),
+        }
+    ));
+    outcome
 }
 
 /// Takes the pending open request from a clicked reminder toast, if one is
@@ -1537,6 +1594,25 @@ mod invitation_tests {
         assert!(verified);
         let id = remember_invitation(genuine, Vec::new(), verified);
         assert!(known_invitation(&id).is_ok());
+    }
+
+    #[test]
+    fn only_a_plain_appointment_can_be_imported_and_it_cannot_be_answered() {
+        let text = "BEGIN:VCALENDAR\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\nUID:plain\r\n\
+                    DTSTART:20260121T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let plain = invite::parse(text.as_bytes()).expect("parses");
+        let id = remember_invitation(plain, Vec::new(), false);
+        assert_eq!(known_appointment(&id).as_deref(), Ok(text));
+        assert_eq!(known_invitation(&id).err(), Some(CalendarError::Forbidden));
+        let request = remember_invitation(sample("request"), Vec::new(), true);
+        assert_eq!(
+            known_appointment(&request).err(),
+            Some(CalendarError::Forbidden)
+        );
+        assert_eq!(
+            known_appointment("inv-unknown").err(),
+            Some(CalendarError::NotFound)
+        );
     }
 
     const _: () =

@@ -8,6 +8,7 @@ const host = vi.hoisted(() => ({
   respond: vi.fn(),
   applyCancel: vi.fn(),
   applyReply: vi.fn(),
+  importPlain: vi.fn(),
   send: vi.fn(),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
@@ -19,6 +20,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarInvitationRespond: host.respond,
     calendarInvitationApplyCancel: host.applyCancel,
     calendarInvitationApplyReply: host.applyReply,
+    calendarInvitationImport: host.importPlain,
     mailSend: host.send,
   });
 });
@@ -386,4 +388,58 @@ test("when every part fails one unreadable card is shown", async () => {
   expect(set.visible).toHaveLength(1);
   expect(set.visible[0]!.state).toBe("failed");
   set.dispose();
+});
+
+const plain = (over = {}) =>
+  invitation({
+    method: "publish",
+    events: 1,
+    organizer: null,
+    attendees: [],
+    own_address: null,
+    can_respond: false,
+    ...over,
+  });
+
+test("a plain appointment is added once to the chosen calendar and sends nothing", async () => {
+  calendars();
+  host.importPlain.mockReturnValueOnce(err("network"));
+  host.importPlain.mockReturnValueOnce(ok({ added: 1, skipped: 0 }));
+  const card = await loaded(plain());
+  expect(card.check).toBeNull();
+  expect(card.mayRespond).toBe(false);
+  expect(card.mayApply).toBe(false);
+  expect(await card.respond("accept")).toBe(false);
+  expect(host.importPlain).not.toHaveBeenCalled();
+  expect(await card.addToCalendar()).toBe(false);
+  expect(card.calendarFailure).toBe("network");
+  expect(await card.addToCalendar()).toBe(true);
+  expect(host.importPlain).toHaveBeenLastCalledWith("inv-1", "cal-1");
+  expect(card.imported).toEqual({ added: 1, skipped: 0 });
+  expect(await card.addToCalendar()).toBe(false);
+  expect(host.importPlain).toHaveBeenCalledTimes(2);
+  expect(host.respond).not.toHaveBeenCalled();
+  expect(host.send).not.toHaveBeenCalled();
+  card.dispose();
+});
+
+test("one stored appointment is not offered again, a file with several is", async () => {
+  calendars();
+  const existing = {
+    calendar_id: "cal-1",
+    read_only: false,
+    status: "confirmed",
+    partstat: null,
+    freshness: "same" as const,
+    same_organizer: false,
+  };
+  const one = await loaded(plain({ existing }));
+  expect(one.mayImport).toBe(false);
+  expect(await one.addToCalendar()).toBe(false);
+  const several = await loaded(plain({ existing, events: 3 }));
+  expect(several.mayImport).toBe(true);
+  const request = await loaded();
+  expect(request.mayImport).toBe(false);
+  expect(await request.addToCalendar()).toBe(false);
+  expect(host.importPlain).not.toHaveBeenCalled();
 });

@@ -39,6 +39,9 @@ pub enum ItipMethod {
     Reply,
     /// An attendee proposes another time. Read, never applied.
     Counter,
+    /// Fork (T-1596): a plain appointment file (`PUBLISH` or no METHOD).
+    /// Nobody is asked for an answer; it can only be imported.
+    Publish,
 }
 
 impl ItipMethod {
@@ -49,6 +52,7 @@ impl ItipMethod {
             Self::Cancel => "cancel",
             Self::Reply => "reply",
             Self::Counter => "counter",
+            Self::Publish => "publish",
         }
     }
 }
@@ -85,6 +89,9 @@ pub struct Invitation {
     pub has_start: bool,
     /// Attendees of the main component.
     pub attendees: Vec<Attendee>,
+    /// Events in the message: 1 for an iTIP object, and for a plain
+    /// appointment file as many as an import of it reads.
+    pub events: usize,
     /// The message text, so an accepted invitation is stored with every line
     /// the organizer sent, not only the modelled ones.
     pub source: std::sync::Arc<str>,
@@ -115,7 +122,8 @@ pub(crate) fn cap_text(text: &mut String, limit: usize) {
 }
 
 /// Reads an iTIP message. Refuses input over [`MAX_INVITATION_BYTES`], a
-/// missing or unsupported METHOD, and a REQUEST without DTSTART.
+/// unsupported METHOD, and a REQUEST without DTSTART. `PUBLISH` or no METHOD
+/// is a plain appointment file (T-1596).
 pub fn parse(bytes: &[u8]) -> Result<Invitation> {
     if bytes.len() > MAX_INVITATION_BYTES {
         return Err(CalendarError::TooLarge);
@@ -128,6 +136,7 @@ pub fn parse(bytes: &[u8]) -> Result<Invitation> {
         Some("CANCEL") => ItipMethod::Cancel,
         Some("REPLY") => ItipMethod::Reply,
         Some("COUNTER") => ItipMethod::Counter,
+        Some("PUBLISH") | None => return plain_appointment(&text),
         _ => return Err(CalendarError::Unsupported),
     };
     let uid = components
@@ -171,8 +180,50 @@ pub fn parse(bytes: &[u8]) -> Result<Invitation> {
         has_start: main.has_start,
         event,
         attendees,
+        events: 1,
         source: std::sync::Arc::from(&*text),
     })
+}
+
+/// A file without an invitation: its first event and the number of events,
+/// read as the import reads them. It has no attendees to answer for.
+fn plain_appointment(text: &str) -> Result<Invitation> {
+    let events = ical::parse_calendar(text)?;
+    let count = events.len();
+    let event = events.into_iter().next().ok_or(CalendarError::Parse)?;
+    Ok(Invitation {
+        method: ItipMethod::Publish,
+        uid: event.uid.clone(),
+        sequence: event.sequence,
+        dtstamp: None,
+        recurrence_id: event.recurrence_id.clone(),
+        has_start: true,
+        event,
+        attendees: Vec::new(),
+        events: count,
+        source: std::sync::Arc::from(text),
+    })
+}
+
+/// Why [`parse`] refused `bytes` with `error`, as one closed word for the
+/// diagnostic log (T-1596). Never any text of the file.
+pub fn failure_word(bytes: &[u8], error: CalendarError) -> &'static str {
+    match error {
+        CalendarError::TooLarge => return "too_large",
+        CalendarError::Limit => return "too_many_events",
+        CalendarError::Unsupported => return "unknown_method",
+        _ => {}
+    }
+    let text = String::from_utf8_lossy(bytes).to_ascii_uppercase();
+    if !text.contains("BEGIN:VCALENDAR") {
+        "not_a_calendar"
+    } else if !text.contains("BEGIN:VEVENT") {
+        "no_event"
+    } else if !text.contains("END:VCALENDAR") {
+        "cut_off"
+    } else {
+        "unreadable_event"
+    }
 }
 
 impl Invitation {
@@ -213,6 +264,8 @@ impl Invitation {
                         .iter()
                         .all(|item| all_are(&normalize_address(&item.person.email)))
             }
+            // Speaks for nobody, so no sender can vouch for it.
+            ItipMethod::Publish => false,
         }
     }
 

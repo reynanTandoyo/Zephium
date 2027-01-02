@@ -1,6 +1,7 @@
 import * as m from "$shared/i18n/messages";
 import { commands } from "$shared/ipc/bindings";
 import type {
+  CalendarImportV1,
   CalendarInvitationActionV1,
   CalendarInvitationV1,
   CalendarItipReplyV1,
@@ -87,6 +88,8 @@ export class MailInvitation {
   send = $state<Send>("idle");
   sendFailure = $state<MailFailure | null>(null);
   applied = $state<CalendarInvitationActionV1 | null>(null);
+  /** What adding a plain appointment file did (T-1596). */
+  imported = $state.raw<CalendarImportV1 | null>(null);
   calendarFailure = $state<CalendarFailure | null>(null);
   private reply: { draft: MailDraftV1; response: Response; to: string } | null = null;
   private lifetime = new AbortController();
@@ -104,13 +107,26 @@ export class MailInvitation {
    * From addresses given to `calendarInvitationParse` and refuses the other
    * calls when it fails. A Google group calendar invitation that Google
    * signed (T-749) comes back `sender_verified` although its From is not the
-   * organizer. Null until the invitation is read.
+   * organizer. Null until the invitation is read, and for a plain appointment,
+   * which speaks for nobody.
    */
   get check(): SenderCheck | null {
-    if (!this.invitation) return null;
+    if (!this.invitation || this.plain) return null;
     return this.invitation.sender_verified
       ? { ok: true }
       : checkSender(this.invitation, this.source.from);
+  }
+  /** A plain appointment file (T-1596): it can be added, never answered. */
+  get plain() {
+    return this.invitation?.method === "publish";
+  }
+  /** How many events the file holds. */
+  get events() {
+    return this.invitation?.events ?? 1;
+  }
+  /** One event that is already stored has nothing left to add. */
+  get mayImport() {
+    return this.plain && this.imported === null && (this.events > 1 || !this.invitation?.existing);
   }
   get mayRespond() {
     return (
@@ -285,6 +301,28 @@ export class MailInvitation {
       return false;
     }
     this.applied = outcome.value;
+    return true;
+  }
+
+  /** Adds a plain appointment file to the chosen calendar. Sends nothing. */
+  async addToCalendar(): Promise<boolean> {
+    const invitation = this.invitation;
+    if (!invitation || this.busy || !this.mayImport || !this.canStore) return false;
+    this.busy = true;
+    this.calendarFailure = null;
+    const generation = this.generation;
+    const outcome = await callCalendar(
+      () => commands.calendarInvitationImport(invitation.id, this.chosen),
+      SLOW_TIMEOUT,
+      this.lifetime.signal,
+    );
+    if (generation !== this.generation || outcome.ok === "aborted") return false;
+    this.busy = false;
+    if (!outcome.ok) {
+      this.calendarFailure = outcome.error;
+      return false;
+    }
+    this.imported = outcome.value;
     return true;
   }
 

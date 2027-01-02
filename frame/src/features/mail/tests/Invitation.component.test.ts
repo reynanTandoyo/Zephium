@@ -13,6 +13,7 @@ const native = vi.hoisted(() => ({
   calendars: vi.fn(),
   respond: vi.fn(),
   applyCancel: vi.fn(),
+  importPlain: vi.fn(),
   send: vi.fn(),
   mailAccounts: vi.fn(),
   mailFolders: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     calendarCalendars: native.calendars,
     calendarInvitationRespond: native.respond,
     calendarInvitationApplyCancel: native.applyCancel,
+    calendarInvitationImport: native.importPlain,
     mailSend: native.send,
     mailAccounts: native.mailAccounts,
     mailFolders: native.mailFolders,
@@ -496,4 +498,73 @@ test("an alias is passed as an own address", async () => {
     ["me@example.com", "team@example.com"],
     ["boss@example.com"],
   );
+});
+
+const plain = (over: Partial<CalendarInvitationV1> = {}) =>
+  invitation({
+    method: "publish",
+    events: 1,
+    organizer: null,
+    attendees: [],
+    own_address: null,
+    can_respond: false,
+    ...over,
+  });
+
+test("a plain appointment shows title, time and place with one button that adds it", async () => {
+  setup(plain());
+  native.importPlain.mockResolvedValue(ok({ added: 1, skipped: 0 }));
+  render(InvitationList, { sources: [source("noreply@example.net")] });
+  await expect.element(page.getByRole("heading", { name: "Quarterly planning" })).toBeVisible();
+  await expect.element(page.getByText("Appointment", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Room 4")).toBeVisible();
+  await expect.element(page.getByText(/2026/u)).toBeVisible();
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Accept" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Decline" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Add to calendar" }).click();
+  await expect.element(page.getByText("Added to your calendar")).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Add to calendar" }))
+    .not.toBeInTheDocument();
+  expect(native.importPlain).toHaveBeenCalledExactlyOnceWith("inv-1", "cal-1");
+  expect(native.send).not.toHaveBeenCalled();
+});
+
+test("a file with several appointments says how many", async () => {
+  setup(plain({ events: 3 }));
+  native.importPlain.mockResolvedValue(ok({ added: 2, skipped: 1 }));
+  render(InvitationList, { sources: [source()] });
+  await expect.element(page.getByRole("heading", { name: "3 appointments" })).toBeVisible();
+  await page.getByRole("button", { name: "Add to calendar" }).click();
+  await expect.element(page.getByText("Imported: 2 · Skipped: 1")).toBeVisible();
+});
+
+test("an appointment already in the calendar says so and has no button", async () => {
+  setup(
+    plain({
+      existing: {
+        calendar_id: "cal-1",
+        read_only: false,
+        status: "confirmed",
+        partstat: null,
+        freshness: "same",
+        same_organizer: false,
+      },
+    }),
+  );
+  render(InvitationList, { sources: [source()] });
+  await expect.element(page.getByText(/Already in your calendar/u)).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Add to calendar" }))
+    .not.toBeInTheDocument();
+});
+
+test("a broken calendar file keeps its text", async () => {
+  setup();
+  native.parse.mockResolvedValue(failed("parse"));
+  render(InvitationList, { sources: [source()] });
+  await expect
+    .element(page.getByText("This calendar invitation could not be read."))
+    .toBeVisible();
 });

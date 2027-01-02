@@ -129,14 +129,9 @@ fn counter_is_read_but_never_answered_or_applied() {
 }
 
 #[test]
-fn unsupported_or_missing_method_and_garbage_are_refused() {
+fn an_unknown_method_and_garbage_are_refused() {
     assert_eq!(
-        parse(google("PUBLISH").as_bytes()).err(),
-        Some(CalendarError::Unsupported)
-    );
-    let no_method = google("REQUEST").replace("METHOD:REQUEST\r\n", "");
-    assert_eq!(
-        parse(no_method.as_bytes()).err(),
+        parse(google("REFRESH").as_bytes()).err(),
         Some(CalendarError::Unsupported)
     );
     assert_eq!(parse(b"hello").err(), Some(CalendarError::Parse));
@@ -149,6 +144,89 @@ fn unsupported_or_missing_method_and_garbage_are_refused() {
     // A REQUEST needs a start.
     let no_start = google("REQUEST").replace("DTSTART:20260121T090000Z\r\n", "");
     assert_eq!(parse(no_start.as_bytes()).err(), Some(CalendarError::Parse));
+}
+
+/// A plain appointment file as booking sites send it.
+fn appointment(method: &str, uids: &[&str]) -> String {
+    let events: String = uids
+        .iter()
+        .map(|uid| {
+            format!(
+                "BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART:20260121T090000Z\r\n\
+DTEND:20260121T093000Z\r\nSUMMARY:Visit {uid}\r\nLOCATION:Main Street 1\r\nEND:VEVENT\r\n"
+            )
+        })
+        .collect();
+    format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{method}{events}END:VCALENDAR\r\n")
+}
+
+#[test]
+fn a_file_with_publish_or_no_method_is_a_plain_appointment_nobody_answers() {
+    for method in ["METHOD:PUBLISH\r\n", ""] {
+        let inv = parsed(&appointment(method, &["a@site"]));
+        assert_eq!(inv.method, ItipMethod::Publish);
+        assert_eq!((inv.events, inv.uid.as_str()), (1, "a@site"));
+        assert_eq!(inv.event.summary, "Visit a@site");
+        assert_eq!(inv.event.location, "Main Street 1");
+    }
+    // Even with an organizer and the user as a guest it cannot be answered.
+    let inv = parsed(&google("PUBLISH"));
+    assert!(inv.attendees.is_empty());
+    assert!(!inv.sender_matches(&["dana@gmail.example".to_owned()]));
+    let now = utc("2026-01-10T08:00:00Z");
+    assert!(build_reply(&inv, &own(), Response::Accept, now).is_err());
+    assert!(event_to_store(&inv, None, &own(), Response::Accept).is_err());
+}
+
+#[test]
+fn several_plain_appointments_are_counted_and_a_changed_date_is_not_one_more() {
+    let inv = parsed(&appointment("", &["a@site", "b@site", "c@site"]));
+    assert_eq!((inv.events, inv.uid.as_str()), (3, "a@site"));
+    let series = THUNDERBIRD_SERIES.replace("METHOD:REQUEST", "METHOD:PUBLISH");
+    assert_eq!(parsed(&series).events, 1);
+    assert_eq!(parsed(THUNDERBIRD_SERIES).events, 1);
+}
+
+#[test]
+fn a_broken_file_is_refused_with_a_closed_word() {
+    let whole = appointment("", &["a@site"]);
+    let cut = &whole[..whole.find("END:VEVENT").expect("end")];
+    let no_start = whole.replace("DTSTART:20260121T090000Z\r\n", "");
+    for (text, word) in [
+        ("hello", "not_a_calendar"),
+        (appointment("", &[]).as_str(), "no_event"),
+        (cut, "cut_off"),
+        (no_start.as_str(), "unreadable_event"),
+        (google("REFRESH").as_str(), "unknown_method"),
+    ] {
+        let error = parse(text.as_bytes()).expect_err(word);
+        assert_eq!(invite::failure_word(text.as_bytes(), error), word);
+    }
+}
+
+#[tokio::test]
+async fn a_plain_appointment_already_in_the_calendar_is_recognised() {
+    let h = signed_in().await;
+    h.service.sync_all().await;
+    let work = h.service.calendars()[0].id.clone();
+    h.fake.route(
+        Method::Put,
+        "*",
+        "",
+        response(201, &[("etag", "\"p1\"")], ""),
+    );
+    let inv = parsed(&appointment("METHOD:PUBLISH\r\n", &["a@site"]));
+    let described = h.service.describe_invitation(&inv, &own());
+    assert_eq!(described.events, Some(1));
+    assert!(described.existing.is_none() && !described.can_respond);
+    let done = h
+        .service
+        .import_events(&work, &inv.source)
+        .await
+        .expect("import");
+    assert_eq!((done.added, done.skipped), (1, 0));
+    let existing = h.service.describe_invitation(&inv, &own()).existing;
+    assert_eq!(existing.map(|item| item.calendar_id), Some(work));
 }
 
 #[test]

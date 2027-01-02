@@ -3,7 +3,8 @@
   who, and what your calendar already knows about it. The parent list loads and
   disposes the card; nothing is answered, stored or sent until a button here is
   pressed. A request whose sender is not its organizer (or a reply whose sender
-  is not the attendee) is shown with a warning and never applied.
+  is not the attendee) is shown with a warning and never applied. A plain
+  appointment file (T-1596) has one button that adds it to a calendar.
 -->
 <script lang="ts">
   import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
@@ -31,6 +32,8 @@
         return m.mail_invitation_kind_reply();
       case "counter":
         return m.mail_invitation_kind_counter();
+      case "publish":
+        return m.mail_appointment_label();
       default:
         return invitation?.existing?.freshness === "newer"
           ? m.mail_invitation_kind_update()
@@ -39,11 +42,22 @@
   });
 
   const when = $derived(invitation ? timeText(invitation) : "");
+  const several = $derived(card.plain && card.events > 1);
+  const label = $derived(card.plain ? m.mail_appointment_label() : m.mail_invitation_label());
+
+  const importedText = $derived.by(() => {
+    const done = card.imported;
+    if (!done) return "";
+    if (several) return m.calendar_imported({ added: done.added, skipped: done.skipped });
+    return done.added > 0 ? m.mail_appointment_added() : m.mail_invitation_applied_none();
+  });
 
   const existing = $derived.by(() => {
     const stored = invitation?.existing;
-    if (!stored) return null;
+    // For several appointments the stored copy is only about the first.
+    if (!stored || several || card.imported) return null;
     if (stored.status === "cancelled") return m.mail_invitation_existing_cancelled();
+    if (card.plain) return m.mail_invitation_existing();
     if (stored.freshness === "newer") return m.mail_invitation_existing_newer();
     if (stored.freshness === "older") return m.mail_invitation_existing_older();
     return m.mail_invitation_existing();
@@ -118,7 +132,7 @@
   const finished = $derived(card.send === "sent");
 </script>
 
-<section class="card" aria-label={m.mail_invitation_label()}>
+<section class="card" aria-label={label}>
   {#if card.state === "loading"}
     <p class="muted" role="status">{m.mail_loading()}</p>
   {:else if card.state === "failed" || !invitation}
@@ -128,24 +142,30 @@
       <Icon icon={Calendar03Icon} size={18} />
       <span class="kind">{kind}</span>
     </header>
-    <h3>{invitation.summary || m.mail_no_subject()}</h3>
+    <h3>
+      {several
+        ? m.mail_appointment_count({ count: card.events })
+        : invitation.summary || m.mail_no_subject()}
+    </h3>
 
     {#if warning}<p class="warn" role="alert">{warning}</p>{/if}
 
-    <dl>
-      {#if when}
-        <dt>{m.mail_invitation_when()}</dt>
-        <dd>{when}</dd>
-      {/if}
-      {#if invitation.location}
-        <dt>{m.mail_invitation_where()}</dt>
-        <dd>{invitation.location}</dd>
-      {/if}
-      {#if invitation.organizer}
-        <dt>{m.mail_invitation_organizer()}</dt>
-        <dd>{invitation.organizer.name || invitation.organizer.email}</dd>
-      {/if}
-    </dl>
+    {#if !several}
+      <dl>
+        {#if when}
+          <dt>{m.mail_invitation_when()}</dt>
+          <dd>{when}</dd>
+        {/if}
+        {#if invitation.location}
+          <dt>{m.mail_invitation_where()}</dt>
+          <dd>{invitation.location}</dd>
+        {/if}
+        {#if invitation.organizer}
+          <dt>{m.mail_invitation_organizer()}</dt>
+          <dd>{invitation.organizer.name || invitation.organizer.email}</dd>
+        {/if}
+      </dl>
+    {/if}
 
     {#if invitation.attendees.length}
       <details class="people">
@@ -196,6 +216,28 @@
       </div>
     {/if}
 
+    {#if card.mayImport}
+      {#if calendarOptions.length}
+        <Select
+          label={m.mail_invitation_calendar()}
+          options={calendarOptions}
+          value={card.chosen}
+          onchange={(id) => card.choose(id)}
+          disabled={card.busy}
+        />
+      {:else}
+        <p class="muted">{m.mail_invitation_no_calendar()}</p>
+      {/if}
+      <div class="bar">
+        <Button
+          variant="primary"
+          pending={card.busy}
+          disabled={!card.canStore}
+          onclick={() => void card.addToCalendar()}>{m.mail_appointment_add()}</Button
+        >
+      </div>
+    {/if}
+
     {#if card.mayApply && card.applied === null}
       <div class="bar">
         <Button variant="primary" pending={card.busy} onclick={() => void card.apply()}>
@@ -227,6 +269,7 @@
           {calendarFailureText(card.calendarFailure)}
         </p>
       {/if}
+      {#if card.imported}<p role="status">{importedText}</p>{/if}
       {#if card.applied !== null}<p role="status">{appliedText}</p>{/if}
     </div>
   {/if}
