@@ -1335,6 +1335,7 @@ fn tracked_operation_command(command: &Command) -> bool {
             | Command::MediaPlayer { .. }
             | Command::OpenUrl { .. }
             | Command::OpenMeetingUrl(_)
+            | Command::Mini { .. }
             | Command::SetAppSetting { .. }
             | Command::Focus(_)
             | Command::DeleteProfile(_)

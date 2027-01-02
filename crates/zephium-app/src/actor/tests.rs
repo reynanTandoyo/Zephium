@@ -313,6 +313,28 @@ fn divider_release_is_a_tracked_operation() {
     }));
 }
 
+/// Fork (T-1624): an untracked command is refused before the shell sees it,
+/// which left the small window without a working X.
+#[test]
+fn every_small_window_action_is_a_tracked_operation() {
+    use crate::MiniAction;
+    for action in [
+        MiniAction::Back,
+        MiniAction::Forward,
+        MiniAction::Reload,
+        MiniAction::OpenInMain,
+        MiniAction::OpenInSpace(zephium_core::ids::SpaceId::from(7)),
+        MiniAction::Close,
+        MiniAction::KeepOnTop(None),
+        MiniAction::Unbuilt,
+    ] {
+        assert!(
+            tracked_operation_command(&Command::Mini { window: 2, action }),
+            "{action:?}"
+        );
+    }
+}
+
 #[test]
 fn extension_action_is_a_tracked_operation() {
     assert!(tracked_operation_command(&Command::InvokeExtensionAction {

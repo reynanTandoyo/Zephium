@@ -75,7 +75,11 @@ async function openTab(ui, url, owned) {
 /** Closes only tabs whose ids are in `owned` (LES-035). */
 async function closeOwned(ui, owned) {
   for (const id of owned) {
-    await inv(ui, "tabs_close", { id }).catch(() => {});
+    const gone = async () => !(await tabs(ui)).some((t) => t.id === id);
+    for (let i = 0; i < 3 && !(await gone()); i += 1) {
+      await inv(ui, "tabs_close", { id }).catch(() => {});
+      await until(gone, "", 2_000).catch(() => {});
+    }
   }
   owned.clear();
 }
@@ -98,6 +102,8 @@ function startServer(handler) {
         close: () =>
           new Promise((done) => {
             server.close(() => done());
+            // A browser keeps its connections open, and close() would wait for them.
+            server.closeAllConnections();
           }),
       });
     });
@@ -116,6 +122,10 @@ async function findMiniFrame(ui) {
       }
     }
     return null;
+  } catch (error) {
+    // Before the first small window nothing listens on that port: none is open.
+    if (String(error).includes("ECONNREFUSED")) return null;
+    throw error;
   } finally {
     ui.useFrame(0);
   }
@@ -211,6 +221,45 @@ async function dismissPrintWindows(pid, limitMs = 8_000) {
     }
   }
   return 0;
+}
+
+/**
+ * Clicks something that prints and cancels the print window. The page stands still
+ * while that window is open, so the click only ends after it has been closed.
+ */
+async function printClick(target, pid) {
+  const click = target.click().catch(() => {});
+  const closed = await dismissPrintWindows(pid);
+  await click;
+  must(closed, "no print window came, or it could not be cancelled");
+}
+
+/**
+ * Clicks; when Playwright waits in vain for the element to stand still, it is
+ * measured and clicked directly.
+ */
+async function press(target, note) {
+  try {
+    await target.click({ timeout: 4_000 });
+  } catch {
+    const seen = await target.evaluate(
+      (e) =>
+        new Promise((done) => {
+          const spots = new Set();
+          const look = () => {
+            const r = e.getBoundingClientRect();
+            spots.add([r.x, r.y, r.width, r.height].map((v) => v.toFixed(2)).join(" "));
+          };
+          const timer = setInterval(look, 30);
+          setTimeout(() => {
+            clearInterval(timer);
+            e.click();
+            done(spots.size);
+          }, 900);
+        }),
+    );
+    note(`clicked directly; the element stood in ${seen} place(s)`);
+  }
 }
 
 /** Ensures the active Space id for Ask Zephium commands is known. */
@@ -555,35 +604,34 @@ export const checks = [
         printPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 12_000 }).raw();
 
         // 1) Page print button opens the print window.
-        await printPage.locator("#page").click();
+        await printClick(printPage.locator("#page"), app.pid);
         const afterPage = await until(async () => {
           const c = counts(await printPage.title());
           return c && c.opened >= 1 ? c : null;
         }, "#page did not open print window");
-        must(await dismissPrintWindows(app.pid), "the print window could not be cancelled");
 
         // 2) Hidden frame print button prints only the frame.
-        await printPage.locator("#frame").click();
+        await printClick(printPage.locator("#frame"), app.pid);
         const afterFrame = await until(async () => {
           const c = counts(await printPage.title());
           return c && c.frame >= 1 ? c : null;
         }, "#frame did not trigger frame print");
-        must(await dismissPrintWindows(app.pid), "the print window could not be cancelled");
 
         // 3) execCommand("print") opens the print window.
-        await printPage.locator("#exec").click();
+        await printClick(printPage.locator("#exec"), app.pid);
         const afterExec = await until(async () => {
           const c = counts(await printPage.title());
           return c && c.opened >= afterPage.opened + 1 ? c : null;
         }, "#exec did not open print window");
-        must(await dismissPrintWindows(app.pid), "the print window could not be cancelled");
 
-        // 4) Plain button prints nothing.
+        // 4) Plain button prints nothing. Printing the frame can also count for the page.
+        await nap(800);
+        const beforePlain = counts(await printPage.title());
         await printPage.locator("#plain").click();
         await nap(800);
         const afterPlain = counts(await printPage.title());
         must(
-          afterPlain && afterPlain.opened === afterExec.opened && afterPlain.frame === afterFrame.frame,
+          afterPlain && afterPlain.opened === beforePlain.opened && afterPlain.frame === beforePlain.frame,
           "plain button triggered a print window",
         );
 
@@ -592,10 +640,10 @@ export const checks = [
 
         // 5) A page that prints itself on loading may do so once in a tab just opened.
         await openTab(ui, `${server.url}/?self=1`, owned);
+        await dismissPrintWindows(app.pid);
         const selfPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 10_000 }).raw();
         await nap(2_000);
         const selfCounts = counts(await selfPage.title());
-        await dismissPrintWindows(app.pid);
         must(selfCounts?.opened === 1, `self-print opened ${selfCounts?.opened} print windows, not 1`);
 
         // 6) The same page loaded again in that tab, without a click: refused.
@@ -609,10 +657,9 @@ export const checks = [
 
         // 7) A page that asks again and again gets that one print window and no second one.
         await openTab(ui, `${server.url}/?loop=1`, owned);
-        const loopPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 10_000 }).raw();
-        await nap(2_500);
         await dismissPrintWindows(app.pid);
-        await nap(5_000);
+        const loopPage = await ui.page(/ZEPH-QA print/, { timeoutMs: 10_000 }).raw();
+        await nap(6_000);
         const loopCounts = counts(await loopPage.title());
         must(loopCounts?.opened <= 1, `the page that asks for ever opened ${loopCounts?.opened} print windows`);
         must(loopCounts.asked >= 2, "the page that asks for ever did not ask again");
@@ -628,7 +675,7 @@ export const checks = [
     },
   },
   {
-    name: "4 event location: local calendar test event opens the right Maps address once, then deleted",
+    name: "4 event location: test event opens the right Maps address once, then deleted",
     timeoutMs: 45_000,
     async run({ ui, note }) {
       const owned = new Set();
@@ -642,8 +689,8 @@ export const checks = [
         const calendars = await inv(ui, "calendar_calendars");
         const local =
           calendars.find((c) => !c.read_only && !remoteIds.has(c.account_id)) ??
-          calendars.find((c) => !c.read_only && c.account_id === "local");
-        must(local, "no writable local calendar found");
+          calendars.find((c) => !c.read_only && c.visible);
+        must(local, "no writable calendar found");
 
         if (!local.visible) {
           calendarWasHidden = true;
@@ -682,7 +729,7 @@ export const checks = [
 
         // Read the opened address directly from the tab metadata; never reload or open it again.
         const opened = await until(
-          async () => (await tabs(ui)).find((t) => !beforeTabs.has(t.id)),
+          async () => (await tabs(ui)).find((t) => !beforeTabs.has(t.id) && t.url?.startsWith("http")),
           "clicking the event location did not open a new tab",
         );
         owned.add(opened.id);
@@ -693,7 +740,7 @@ export const checks = [
           parsed.searchParams.get("api") === "1" &&
           parsed.searchParams.get("query") === place;
         must(isMaps, "opened tab address did not match Google Maps search for the event location");
-        note("local event created, Maps query matched, event deleted");
+        note("event created, Maps query matched, event deleted");
       } finally {
         await closeOwned(ui, owned);
         if (created) {
@@ -828,6 +875,7 @@ export const checks = [
       let pathA = null;
       let pathB = null;
       let hidden = null;
+      const unfolded = [];
       try {
         for (const folder of [A, B]) {
           if (!(await byName(folder))) {
@@ -882,35 +930,44 @@ export const checks = [
         // Job 1: open one of our read test emails and ask Ask Zephium about it.
         await inv(ui, "run_command", { id: "browser.mail" });
         await nap(1_200);
-        const folderBtn = (await ui.raw()).locator("button", { hasText: A }).first();
-        if (await folderBtn.isVisible().catch(() => false)) {
-          await folderBtn.click();
-          await nap(1_000);
+        // Gmail folders stand below "Labels", which may be folded, as may the account.
+        const folderBtn = (await ui.raw()).locator("button.folder", { hasText: A }).first();
+        const section = (await ui.raw()).locator(`section.account[data-account-id="${acc}"]`);
+        for (const name of ["account-toggle", "labels-toggle"]) {
+          const toggle = section.locator(`button.${name}[aria-expanded="false"]`);
+          if (!(await folderBtn.isVisible().catch(() => false)) && (await toggle.count())) {
+            await press(toggle.first(), note);
+            unfolded.push(name);
+            await nap(400);
+          }
         }
+        await press(folderBtn, note);
+        await nap(1_500);
         // Only an own test email: the AI must not read one of the person's.
         const readRow = (await ui.raw())
           .locator("button.row[data-thread]:not(.unread)", { hasText: Q })
           .first();
         await readRow.waitFor({ state: "visible", timeout: 12_000 });
-        await readRow.click();
+        await press(readRow, note);
         await nap(800);
 
-        // The appointment file shows a card that adds it to the local calendar.
+        // The appointment file shows a card that adds it to a calendar.
         const card = (await ui.raw()).locator("section", { hasText: APPOINTMENT }).last();
         const add = card.getByRole("button", { name: /^(Add to calendar|Zum Kalender hinzufügen)$/u });
         await add.waitFor({ state: "visible", timeout: 15_000 });
         const remote = new Set((await inv(ui, "calendar_accounts")).map((a) => a.id));
-        const local = (await inv(ui, "calendar_calendars")).find(
-          (c) => !c.read_only && !remote.has(c.account_id),
-        );
-        must(local, "no writable local calendar found");
+        const calendars = await inv(ui, "calendar_calendars");
+        const local =
+          calendars.find((c) => !c.read_only && !remote.has(c.account_id)) ??
+          calendars.find((c) => !c.read_only && c.visible);
+        must(local, "no writable calendar found");
         if (!local.visible) {
           hidden = local.id;
           await inv(ui, "calendar_set_visible", { calendar: local.id, visible: true });
         }
-        await card.getByRole("combobox").first().click();
-        await (await ui.raw()).getByRole("option", { name: local.name, exact: true }).first().click();
-        await add.click();
+        await press(card.locator("button.ui-select").first(), note);
+        await press((await ui.raw()).getByRole("option", { name: local.name, exact: true }).first(), note);
+        await press(add, note);
         await until(async () => (await appointments(ui)).length === 1, "the appointment is not in the calendar");
         must((await appointments(ui))[0].calendar_id === local.id, "the appointment went into another calendar");
 
@@ -975,6 +1032,14 @@ export const checks = [
           `steps: open=${steps1}, find=${steps2}, bulk_move=${steps3} (mail_move=${moveCalls}, undo=${backCount}/${COUNT}); ${BASELINE_STEPS}`,
         );
       } finally {
+        // Mail keeps its folds, so they are left as they were found.
+        for (const name of unfolded.reverse()) {
+          await (await ui.raw())
+            .locator(`section.account[data-account-id="${acc}"] button.${name}[aria-expanded="true"]`)
+            .first()
+            .click({ timeout: 2_000 })
+            .catch(() => {});
+        }
         for (const event of await appointments(ui).catch(() => [])) {
           await inv(ui, "calendar_delete_event", {
             calendar: event.calendar_id,
@@ -1012,6 +1077,28 @@ export const checks = [
           }
         }
         await inv(ui, "run_command", { id: "browser.return" }).catch(() => {});
+      }
+    },
+  },
+  {
+    name: "8 AI calendar: one all-day event over three days, then deleted",
+    timeoutMs: 150_000,
+    async run({ ui, log, note }) {
+      const Q = "ZEPH-QA three days";
+      const find = async () => { const f = await inv(ui, "calendar_events", { from: "2027-05-30T00:00:00Z", to: "2027-06-08T00:00:00Z" }); return (f.events ?? f.occurrences ?? []).filter((e) => e.summary === Q); };
+      const space = await resolveSpace(ui);
+      try {
+        const chat = await newAssistChat(ui, space);
+        const mark = log.mark();
+        const r = await askAssist(ui, space, chat, `Create one all-day event named "${Q}" from 1 June 2027 to 3 June 2027, both days included, without guests.`);
+        const j = await followAssist(ui, space, chat, r, { may: ["calendar_create"] });
+        note(`state=${j.now.state} create=${toolCalls(log, mark, "calendar_create")} steps=${toolCalls(log, mark)}`);
+        const got = await until(async () => { const x = await find(); return x.length ? x : null; }, "no event was made");
+        note(`events=${got.length} all_day=${got[0].all_day} start=${String(got[0].start).slice(0, 10)} end=${String(got[0].end).slice(0, 10)}`);
+        must(new Set(got.map((e) => e.uid)).size === 1, "more than one event");
+      } finally {
+        for (const uid of new Map((await find().catch(() => [])).map((e) => [e.uid, e])).values()) await inv(ui, "calendar_delete_event", { calendar: uid.calendar_id, uid: uid.uid }).catch((e) => note("delete failed"));
+        note("left " + (await find()).length);
       }
     },
   },

@@ -32928,8 +32928,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1624 · Small window: X, Back, Reload, Keep on top and Open in Zephium do nothing
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2027-01-02T04:04+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P0 · difficulty: 1 · type: bug · area: shell
 - why: Live check of the 1.0.6 build: every one of these actions came back refused, so the small window cannot be closed; release 1.0.6 waits for this.
 - summary: The buttons of the small window are visible again, but the app refuses what they ask for.
@@ -32944,8 +32946,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1625 · January live checklist: corrections from its first run
-- status: open
-- owner: —
+- status: claimed
+- owner: reynan-claude
+- claimed: 2027-01-02T04:04+01:00
+- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: chore · area: testing
 - why: Its first run failed five checks, four of them only because of the script.
 - summary: The live check script of this round works as written and cleans up after itself.
