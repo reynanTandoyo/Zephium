@@ -22,8 +22,8 @@ use serde_json::{json, Value};
 use zephium_ipc::page_assist::MailRefV1;
 use zephium_work_composition::page_assist::app_groups::Row;
 use zephium_work_composition::page_assist::app_tools::{
-    only_keys, opt_str_arg, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal, ToolRequest,
-    ToolSpec,
+    only_keys, opt_str_arg, str_arg, AppTools, Risk, Source, ToolOutput, ToolPreview, ToolRefusal,
+    ToolRequest, ToolSpec,
 };
 use zephium_work_composition::page_assist::port::BoxFuture;
 use zephium_work_composition::page_assist::undo::{
@@ -67,8 +67,10 @@ const MAX_QUERY: usize = 200;
 const MAX_SENDERS: usize = 10;
 const EITHER: &str = "Give either refs or match, not both.";
 const TOO_WIDE: &str = "This match names no emails: give a query, a folder or unread_only true. An account alone is not enough.";
-const NO_MATCH: &str = "No saved email that still needs this change matches, so nothing was changed.";
-const LIST_LOST: &str = "The list of matching emails is no longer there, so nothing was changed. Call again.";
+const NO_MATCH: &str =
+    "No saved email that still needs this change matches, so nothing was changed.";
+const LIST_LOST: &str =
+    "The list of matching emails is no longer there, so nothing was changed. Call again.";
 /// Most folder paths a "no such folder" answer lists.
 const MAX_LISTED: usize = 60;
 /// The start of the answer when a move names no folder of an account.
@@ -1803,7 +1805,10 @@ mod tests {
         emails.extend((1..=12).map(|uid| matched(uid, &format!("S{uid}"), "INBOX")));
         let found = chosen(emails, false);
         let senders = &found.rows[0].1;
-        assert!(senders.starts_with("Anna <a@b.de> (2); S12 (1)"), "{senders}");
+        assert!(
+            senders.starts_with("Anna <a@b.de> (2); S12 (1)"),
+            "{senders}"
+        );
         assert!(senders.ends_with("; and 3 more senders"), "{senders}");
         assert_eq!(senders.split("; ").count(), 11);
         assert_eq!(
@@ -1832,19 +1837,19 @@ mod tests {
     #[test]
     fn an_email_that_has_gone_is_left_out_and_a_new_one_is_not_added() {
         let part = chosen(matches(3), false).refs;
-        let uids: Vec<u32> = present(part, &[(3, true, false), (1, false, false), (9, false, false)])
-            .iter()
-            .map(|reference| reference.uid)
-            .collect();
+        let uids: Vec<u32> = present(
+            part,
+            &[(3, true, false), (1, false, false), (9, false, false)],
+        )
+        .iter()
+        .map(|reference| reference.uid)
+        .collect();
         assert_eq!(uids, [3, 1]);
     }
 
     #[test]
     fn a_match_leaves_out_what_is_already_as_asked() {
-        let folders = [
-            ("Bin".to_owned(), Some("trash")),
-            ("Work".to_owned(), None),
-        ];
+        let folders = [("Bin".to_owned(), Some("trash")), ("Work".to_owned(), None)];
         let (inbox, binned) = (matched(1, "S", "INBOX"), matched(2, "S", "Bin"));
         let place = place_of(&AskOrg::Trash, &folders);
         assert_eq!(place.as_deref(), Some("Bin"));

@@ -14,6 +14,9 @@
 //! | 5 | `Destructive`                                             | always ask                                          |
 //! | 6 | `Outward`                                                 | ask, except `mail_send` with the send setting on for the sending account, `always_allow`, an untainted chat and within the amount limit |
 //!
+//! A mail change that names its emails by a search (`match`) asks where rule 4
+//! would run it ([`decide_call`], T-1602).
+//!
 //! A chat is tainted once any tool returned Mail text in it; `always_allow`
 //! then behaves as `always_ask` for changes and outward actions. A field that
 //! cannot be read is given its strict value by the caller, so nothing here
@@ -131,6 +134,25 @@ pub fn decide(i: &Inputs) -> Verdict {
                 Verdict::Ask(Ask::Action)
             }
         }
+    }
+}
+
+/// Whether a mail call names its emails by a search instead of a list. Which
+/// emails those are is only known from the card.
+pub fn names_a_search(args: &serde_json::Value) -> bool {
+    args.get("match").is_some_and(|by| !by.is_null())
+}
+
+/// [`decide`] for a call with these arguments: a mail change that names a
+/// search always asks.
+pub fn decide_call(i: &Inputs, args: &serde_json::Value) -> Verdict {
+    match decide(i) {
+        Verdict::Run
+            if i.source == Source::Mail && i.risk == Risk::Change && names_a_search(args) =>
+        {
+            Verdict::Ask(Ask::Action)
+        }
+        verdict => verdict,
     }
 }
 
@@ -389,6 +411,27 @@ mod tests {
             }
         }
         assert_eq!(cases, 2 * 2 * 5 * 2 * 2 * 2 * 2 * 2 * 2);
+    }
+
+    #[test]
+    fn a_mail_change_by_search_asks_in_every_mode() {
+        let by_search = serde_json::json!({"match": {"query": "from:shop"}});
+        let by_list = serde_json::json!({"refs": [], "match": null});
+        for mode in MODES {
+            let i = inputs(mode, Source::Mail, Risk::Change);
+            assert_eq!(
+                decide_call(&i, &by_search),
+                Verdict::Ask(Ask::Action),
+                "{mode:?}"
+            );
+            assert_eq!(decide_call(&i, &by_list), decide(&i), "{mode:?}");
+            let mut unnoticed = i;
+            unnoticed.mail_notice_accepted = false;
+            assert_eq!(
+                decide_call(&unnoticed, &by_search),
+                Verdict::Ask(Ask::MailNotice)
+            );
+        }
     }
 
     #[test]

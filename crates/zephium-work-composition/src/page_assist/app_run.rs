@@ -464,13 +464,14 @@ pub(super) async fn run(
     let auto_send_email = account
         .as_deref()
         .is_some_and(|account| reply.service.may_auto_send(account));
-    let mut verdict = permission::decide(&permission::Inputs {
+    let inputs = permission::Inputs {
         over_limit,
         auto_send_email,
         ..reply
             .service
             .permission_inputs(&reply.conversation, spec.source, spec.risk, is_mail_send)
-    });
+    };
+    let mut verdict = permission::decide_call(&inputs, &request.args);
     if is_mail_send && verdict == Verdict::Run && !reply.service.reserve_auto_send(Instant::now()) {
         verdict = Verdict::Ask(Ask::Action);
     }

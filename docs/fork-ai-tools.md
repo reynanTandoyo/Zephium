@@ -116,6 +116,8 @@ No request opens one mail (a mail notification only shows the inboxes), so the A
   sending from a mail account the person switched on (T-1294).
 - More than 50 things in one call, or more than 200 in one hour by one chat or one outside
   app, asks once and names the total.
+- A mail change that names its emails by `match` instead of `refs` always asks, for outside
+  apps too (T-1602; `permission::decide_call` and `checked` in `mcp_server/handler.rs`).
 - In a chat of Ask Zephium that has read mail, every change asks. Outside AI apps with
   "Read and change" may sort mail without asking (DEC-112); for them the amount limit and
   undo are the guard.

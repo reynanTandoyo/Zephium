@@ -4318,13 +4318,11 @@ pub(crate) mod ask_tools {
             } else {
                 limit
             };
-            let (query, account, folder) = (
-                query.to_owned(),
-                account.map(str::to_owned),
-                folder.map(str::to_owned),
-            );
+            // With its operators (`from:`, `before:` and so on), as in Mail.
+            let filter = search_filter(query)?;
+            let (account, folder) = (account.map(str::to_owned), folder.map(str::to_owned));
             let hits = db(move |cache| {
-                cache.search_cached(account.as_deref(), folder.as_deref(), &query, scan)
+                cache.search_cached_filtered(account.as_deref(), folder.as_deref(), &filter, scan)
             })
             .await?;
             Ok::<_, MailError>(
@@ -4349,6 +4347,222 @@ pub(crate) mod ask_tools {
         .await;
         log("ask_search", outcome.is_ok());
         outcome.map_err(Into::into)
+    }
+
+    /// Most saved rows one [`ask_match`] reads.
+    const MAX_MATCH_SCAN: usize = 5_000;
+    /// Rows of one read of the cache, which gives no more at once.
+    const MATCH_PAGE: usize = 200;
+
+    /// One email a `match` found (T-1602).
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    pub(crate) struct AskMatched {
+        pub(crate) header: AskHeader,
+        pub(crate) flagged: bool,
+    }
+
+    /// Reads page after page, newest first, until one is not full. `fetch` gets
+    /// the exclusive upper bound of the page, `next` the bound of the page after
+    /// this row. A row read twice is kept once. True when more rows may follow.
+    fn all_pages<C: Copy + PartialEq>(
+        mut fetch: impl FnMut(Option<C>) -> CacheResult<Vec<(String, MailMessageRecord)>>,
+        next: impl Fn(Option<C>, &MailMessageRecord) -> Option<C>,
+    ) -> CacheResult<(Vec<(String, MailMessageRecord)>, bool)> {
+        let mut seen = std::collections::HashSet::new();
+        let mut rows = Vec::new();
+        let mut bound = None;
+        for _ in 0..MAX_MATCH_SCAN / MATCH_PAGE {
+            let page = fetch(bound)?;
+            let full = page.len() >= MATCH_PAGE;
+            let after = page.last().and_then(|(_, row)| next(bound, row));
+            rows.extend(
+                page.into_iter()
+                    .filter(|(folder, row)| seen.insert((folder.clone(), row.uid))),
+            );
+            if !full {
+                return Ok((rows, false));
+            }
+            if after.is_none() || after == bound {
+                break;
+            }
+            bound = after;
+        }
+        Ok((rows, true))
+    }
+
+    /// The bound after a search page that ends with `row`. Emails of the same
+    /// second may follow, so that second is read again, once.
+    fn next_date(bound: Option<i64>, row: &MailMessageRecord) -> Option<i64> {
+        let date = row.date?;
+        let again = date.saturating_add(1);
+        Some(if bound.is_some_and(|bound| bound <= again) {
+            date
+        } else {
+            again
+        })
+    }
+
+    /// Every saved email of `account` that matches, for a change of many emails
+    /// at once (T-1602): by words as [`ask_search`] finds them, or all of
+    /// `folder` after its newest page was read from the server. True when the
+    /// search stopped at its bound, so there may be more.
+    pub(crate) async fn ask_match(
+        query: Option<&str>,
+        account: &str,
+        folder: Option<&str>,
+        unread_only: bool,
+    ) -> Result<(Vec<AskMatched>, bool), MailErrorV1> {
+        if let (None, Some(path)) = (query, folder) {
+            // A server that does not answer leaves the saved mail.
+            ask_recent(account, path, None, MAX_ASK_RECENT, false).await?;
+        }
+        let _permit = permit()?;
+        let outcome = async {
+            if !mail::id_ok(account) {
+                return Err(MailError::InvalidInput);
+            }
+            if let Some(path) = folder {
+                folder_path_input(path)?;
+            }
+            let filter = query.map(search_filter).transpose()?;
+            let (id, path) = (account.to_owned(), folder.map(str::to_owned));
+            let (rows, more) = match (filter, path) {
+                (Some(filter), path) => {
+                    db(move |cache| {
+                        all_pages(
+                            |bound| {
+                                let mut filter = filter.clone();
+                                filter.before = bound.or(filter.before);
+                                let hits = cache.search_cached_filtered(
+                                    Some(&id),
+                                    path.as_deref(),
+                                    &filter,
+                                    MATCH_PAGE,
+                                )?;
+                                Ok(hits
+                                    .into_iter()
+                                    .map(|hit| (hit.folder, hit.message))
+                                    .collect())
+                            },
+                            next_date,
+                        )
+                    })
+                    .await?
+                }
+                (None, Some(path)) => {
+                    db(move |cache| {
+                        all_pages(
+                            |bound| {
+                                let rows =
+                                    cache.cached_headers(&id, &path, bound, MATCH_PAGE as u32)?;
+                                Ok(rows.into_iter().map(|row| (path.clone(), row)).collect())
+                            },
+                            |_, row| Some(row.uid),
+                        )
+                    })
+                    .await?
+                }
+                (None, None) => return Err(MailError::InvalidInput),
+            };
+            let found: Vec<AskMatched> = rows
+                .into_iter()
+                .filter(|(_, row)| !unread_only || row.flags & FLAG_SEEN == 0)
+                .map(|(folder, row)| {
+                    let header = header_from_record(&row);
+                    AskMatched {
+                        header: AskHeader {
+                            account: account.to_owned(),
+                            folder,
+                            uid: row.uid,
+                            from: ask::ask_header(&header).from,
+                            subject: header.subject,
+                            date: header.date,
+                            unread: row.flags & FLAG_SEEN == 0,
+                        },
+                        flagged: row.flags & FLAG_FLAGGED != 0,
+                    }
+                })
+                .collect();
+            Ok::<_, MailError>((found, more))
+        }
+        .await;
+        match &outcome {
+            // The number only.
+            Ok((found, _)) => write_diagnostic(format_args!(
+                "mail: command=ask_match ok=true emails={}",
+                found.len()
+            )),
+            Err(_) => log("ask_match", false),
+        }
+        outcome.map_err(Into::into)
+    }
+
+    #[cfg(test)]
+    mod match_tests {
+        use super::*;
+
+        fn row(uid: u32, date: i64) -> (String, MailMessageRecord) {
+            let record = MailMessageRecord {
+                uid,
+                message_id: None,
+                subject: String::new(),
+                from_json: "[]".to_owned(),
+                to_json: "[]".to_owned(),
+                cc_json: "[]".to_owned(),
+                date: Some(date),
+                flags: 0,
+                size: 0,
+                has_attachments: false,
+                snippet: String::new(),
+                in_reply_to: None,
+                references_json: "[]".to_owned(),
+            };
+            ("INBOX".to_owned(), record)
+        }
+
+        /// A cache of `rows`, newest first, that gives one page below a date.
+        fn read(rows: &[(String, MailMessageRecord)]) -> (usize, bool) {
+            let (found, more) = all_pages(
+                |bound: Option<i64>| {
+                    Ok(rows
+                        .iter()
+                        .filter(|(_, row)| bound.is_none_or(|bound| row.date < Some(bound)))
+                        .take(MATCH_PAGE)
+                        .cloned()
+                        .collect())
+                },
+                next_date,
+            )
+            .unwrap();
+            (found.len(), more)
+        }
+
+        #[test]
+        fn a_match_reads_past_one_page_and_keeps_each_email_once() {
+            // Three emails share each second, so pages end inside a second.
+            let rows: Vec<_> = (0..730u32)
+                .map(|n| row(1_000 - n, 9_000 - i64::from(n / 3)))
+                .collect();
+            assert_eq!(read(&rows), (730, false));
+            assert_eq!(read(&rows[..200]), (200, false));
+            assert_eq!(read(&[]), (0, false));
+        }
+
+        #[test]
+        fn a_match_stops_at_its_bound_and_says_so() {
+            let rows: Vec<_> = (0..6_000u32)
+                .map(|n| row(10_000 - n, 90_000 - i64::from(n)))
+                .collect();
+            let (count, more) = read(&rows);
+            assert!(more && count <= MAX_MATCH_SCAN && count > 4_900, "{count}");
+        }
+
+        #[test]
+        fn the_words_of_a_search_keep_their_meaning() {
+            let filter = search_filter("from:shop before:2026-12-01").unwrap();
+            assert_eq!(filter.from, ["shop"]);
+            assert!(filter.text.is_empty() && filter.before.is_some());
+        }
     }
 
     /// Most folders one `ask_folders` call returns.
