@@ -31855,15 +31855,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1575-antigravity): done — Preloaded loadNewTabSearch and CustomBackground.svelte in beforeAll so NewTabMaterial.component.test.ts no longer hits cold Vite chunk compilation during its 1s expect.poll checks; static checks passed, runtime tests deferred to TEST phase.
 
 ### T-1576 · Google sign-in with the calendar box unticked counts as success: calendar reads and writes fail with 403 (FND-393)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone
 - milestone: T-1585
 - goal: A Google sign-in without every needed permission is noticed at once and explained, and an account that lacks it asks for a new sign-in.
 - why: Filed by another session on 2027-01-01, checked against code and log the same day.
 - summary: Google sign-in counted as successful without calendar permission.
+- commit: 36668a5c3
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): 2027-01-01: a second Sign in again (22:16) fixed it: Google calendars synced at once and three event writes succeeded. The first one the same day (21:32) left the token without calendar write access.
+- note (2027-01-02, reynan-claude): done — all parts landed
 
 ### T-1577 · Small pop-up window: its buttons (close, minimize, back, Open in Zephium) are hidden behind the page on Windows
 - status: done
@@ -31912,15 +31915,18 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1578-antigravity): files added: crates/zephium-app/src/api.rs, crates/zephium-app/src/shell/mod.rs — Command::MiniResized passes maximized to shell/mini.rs
 
 ### T-1579 · AI tools cannot create a multi-day all-day event: calendar create takes one date only (desktop/src/assist_tools/calendar_write.rs, When::AllDay)
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone
 - milestone: T-1585
 - goal: AI apps can create and change all-day events over several days.
 - why: Asked by reynan in another session on 2027-01-01, checked against the code the same day.
 - summary: The AI can only write all-day events of one day.
+- commit: 54f632b8a
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): Asked by reynan 2026-01-01 session (date now 2027-01-01), to fix next. Wanted: calendar_change create and update accept an all-day event over several days (for example date plus a last day), like the Holiday day blocks. Today: When::AllDay(Date) holds one date and create_draft sets end = date+1 (desktop/src/assist_tools/calendar_write.rs, parse_create and create_draft). Check calendar_invite create too. Case: a trip of three days as one all-day block.
+- note (2027-01-02, reynan-claude): done — both parts landed: create and change over several days
 
 ### T-1580 · Narrow sidebar: the connected-apps sign (plug and number) stands off centre
 - status: done
@@ -32050,8 +32056,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): added
 
 ### T-1586 · Google sign-in: notice when a permission was not given
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: oauth
 - milestone: T-1576
 - goal: A Google answer without the calendar scope ends the sign-in with missing_permission and leaves the stored sign-in as it was; with all scopes nothing changes.
@@ -32059,8 +32065,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Zephium reads which permissions Google really gave and refuses the sign-in when one is missing.
 - problem: parse_response in crates/zephium-oauth/src/token.rs does not read the field scope of Google's answer, and sign_in in flow.rs copies the requested purposes into the Grant. The log of 2027-01-01 shows sign_in_again ok at 21:32, 403 insufficientPermissions six times, and success after the next sign-in at 22:16. That the calendar box was left unticked is likely, not seen.
 - accept: A Google answer without the calendar scope ends the sign-in with missing_permission and leaves the stored sign-in as it was; with all scopes nothing changes.
+- commit: 36668a5c3
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-02, reynan-claude): split into T-1604, T-1605, T-1606
+- note (2027-01-02, reynan-claude): done — all parts landed
 
 ### T-1604 · Google sign-in: read which permissions the answer names
 - status: done
@@ -32106,10 +32115,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1605-claude): done — Added OAuthError and OAuthErrorV1 MissingPermission (missing_permission, text permission missing); mail maps it to AuthFailed and calendar to Unauthorized, beside Denied; bindings.ts regenerated with export_typescript_bindings; cargo fmt check clean; one assert line in each mapping test (calendar test module added since provider/mod.rs had none).
 
 ### T-1606 · Google sign-in: refuse it when a requested permission was not given
-- status: claimed
+- status: done
 - owner: phase-T-1606-claude
-- claimed: 2027-01-02T00:58+01:00
-- session: 5f6428cf-9796-4035-8336-afef097f2a26
 - priority: P1 · difficulty: 1 · type: bug · area: oauth
 - milestone: T-1586
 - why: On 2027-01-01 a sign-in counted as successful, but every calendar write then failed with 403.
@@ -32123,7 +32130,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests with the fake server already in flow.rs: both given, calendar missing, mail missing, no scope field, other order, unknown extra scopes, Microsoft with fewer scopes is accepted.
 - accept: A Google answer without the calendar scope ends the sign-in with MissingPermission and no Grant; with all scopes nothing changes.
 - verify: cargo test -p zephium-oauth --lib --locked
+- commit: 36668a5c3e92b55a2d9853fb86c959bf8e4ba3d8
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1606-claude): verify deferred
+- note (2027-01-02, phase-T-1606-claude): done — Google sign-in refuses an answer that lacks a requested mail or calendar scope (OAuthError::MissingPermission); Microsoft and answers without a scope field are accepted as before; unit tests in provider.rs and fake-server tests in flow.rs added; tests not run in CODE, run in TEST by phase
 
 ### T-1587 · Say plainly that Google's permission box was not ticked
 - status: done
