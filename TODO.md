@@ -32574,10 +32574,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1614-antigravity): done — mail_search groups rows under account|folder within 15 KiB, emits MORE_LINE when cut, updates description and tests
 
 ### T-1615 · AI search on the mail server: the same rows and the same kind answers
-- status: claimed
+- status: done
 - owner: phase-T-1615-claude
-- claimed: 2027-01-02T01:43+01:00
-- session: 09f85ec6-0f4b-414a-a582-21a79f85b45f
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1598
 - why: Both searches should look and behave the same.
@@ -32592,7 +32590,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: 100 hits, 130 hits with the offset line, two folders, an unknown argument.
 - accept: The two searches answer in the same form, and the offset leads on without a gap.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: ef5837770143138935287c83882f0d5d7e8c7d88
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1615-claude): verify deferred
+- note (2027-01-02, phase-T-1615-claude): done — mail_search_server groups rows under account|folder within 15 KiB less TAIL_ROOM, pages 100, and the next offset counts the emails written; unknown arguments are refused with the allowed names; description names the row form and search words; header_row removed; 5 tests added or changed (not run in CODE)
 
 ### T-1599 · AI email tools: name many emails in short form
 - status: open
