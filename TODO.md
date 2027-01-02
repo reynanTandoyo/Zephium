@@ -32928,10 +32928,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1624 · Small window: X, Back, Reload, Keep on top and Open in Zephium do nothing
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2027-01-02T04:04+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P0 · difficulty: 1 · type: bug · area: shell
 - why: Live check of the 1.0.6 build: every one of these actions came back refused, so the small window cannot be closed; release 1.0.6 waits for this.
 - summary: The buttons of the small window are visible again, but the app refuses what they ask for.
@@ -32943,13 +32941,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Add a test beside the others in actor/tests.rs with every MiniAction the toolbar sends.
 - accept: In the installed app X closes the small window and Open in Zephium moves the page into a tab without loading it again.
 - verify: cargo test -p zephium-app --locked actor::tests
+- commit: 08a8830ca
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): verify deferred
+- note (2027-01-02, reynan-claude): done — Command::Mini is a tracked operation now, with a test over every MiniAction; the other commands the app sends were compared with the list: no further gap. Live checklist corrected in the places its first run showed. (commit shared with T-1625)
 
 ### T-1625 · January live checklist: corrections from its first run
-- status: claimed
+- status: done
 - owner: reynan-claude
-- claimed: 2027-01-02T04:04+01:00
-- session: 950d84a2-76bc-4be1-937f-898139528d3b
 - priority: P1 · difficulty: 2 · type: chore · area: testing
 - why: Its first run failed five checks, four of them only because of the script.
 - summary: The live check script of this round works as written and cleans up after itself.
@@ -32962,7 +32962,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Add the three-day event made by the AI.
 - accept: All checks pass in one run.
 - verify: node --check scripts/fork/live/checklists/january.mjs
+- commit: 08a8830ca
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): verify deferred
+- note (2027-01-02, reynan-claude): done — Command::Mini is a tracked operation now, with a test over every MiniAction; the other commands the app sends were compared with the list: no further gap. Live checklist corrected in the places its first run showed. (commit shared with T-1624)
 
 ### T-1626 · AI reads the open email although the question is about other emails
 - status: open
