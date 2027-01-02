@@ -32361,8 +32361,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1594 · Mail tells Zephium which email is open
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1594-antigravity
+- claimed: 2027-01-02T01:27+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: mail
 - milestone: T-1597
 - why: The look-up of T-1593 needs to know it.
@@ -32380,8 +32381,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1595 · Mail reloads the same list and previews every two seconds after many emails were moved or deleted
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: mail
 - milestone: T-1585
 - goal: After moving 300 emails out of a folder its list is read once and the log stays quiet.
@@ -32389,8 +32390,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: An endless loop in the mail list costs traffic and computing time.
 - problem: row_memory.rs keeps at most 300 rows per folder and drops the lowest UIDs first (pop_first). Emails that left the folder are never taken out of the memory. After many emails were moved or deleted, their higher UIDs fill it, and the rows of the page just read are dropped at once. The next read takes them for new, loads the previews again, spawn_previews (desktop/src/mail.rs) sends NewMail because some have text, the list is read again, and so on. Log: new=45 known=5 and previews asked=45 text=43 every 2 seconds. Found in log and code; the state of the memory itself was not seen.
 - accept: After moving 300 emails out of a folder its list is read once and the log stays quiet.
+- commit: e3d8832eb
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, reynan-claude): split into T-1607, T-1608, T-1609
+- note (2027-01-02, reynan-claude): done — row memory, list read and the safety net landed
 
 ### T-1607 · Mail row memory: keep the rows just read, and forget emails that left the folder
 - status: done
@@ -32413,9 +32417,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1607-claude): done — row memory keeps this call's rows under the bound and forget_gone drops emails that left the folder; fmt checked with rustfmt --check, tests not run in CODE
 
 ### T-1608 · Mail list read: take emails that are gone out of the row memory
-- status: claimed
+- status: done
 - owner: phase-T-1608-antigravity
-- claimed: 2027-01-02T01:17+01:00
 - priority: P1 · difficulty: 1 · type: bug · area: mail
 - milestone: T-1595
 - why: This is the cause of the loop: 88 MB and 2,200 reads of one folder in under three hours.
@@ -32430,7 +32433,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Second test: a new email and a changed flag still show after that.
 - accept: After many emails left a folder its list is complete after one more read and asks for no preview again.
 - verify: cargo test -p zephium-mail --test engine_flows --locked
+- commit: e3d8832ebe27ae283ceecb98564c173e9577e37a
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1608-antigravity): verify deferred
+- note (2027-01-02, phase-T-1608-antigravity): done — list_page calls forget_gone before store under the same row_memory lock and tests cover removed rows, new emails, and flag changes; land check passed, tests deferred to TEST
 
 ### T-1609 · Mail previews: the same emails asked again send no second event
 - status: done
