@@ -31900,7 +31900,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Between minimize and X comes a maximize button that turns into restore while the window is maximized.
 - final: Native window, shell, generated bindings and interface belong together
 - depends: T-1577,T-1581,T-1605
-- files: desktop/src/mini.rs, crates/zephium-app/src/shell/mini.rs, crates/zephium-app/src/shell/tests/mini.rs, frame/src/features/mini/components/MiniToolbar.svelte, frame/src/app/mini/MiniApp.svelte, frame/src/features/mini/tests/MiniToolbar.component.test.ts, crates/zephium-app/src/api.rs, crates/zephium-app/src/shell/mod.rs
+- files: desktop/src/mini.rs, crates/zephium-app/src/shell/mini.rs, crates/zephium-app/src/shell/tests/mini.rs, frame/src/features/mini/components/MiniToolbar.svelte, frame/src/app/mini/MiniApp.svelte, frame/src/features/mini/tests/MiniToolbar.component.test.ts, crates/zephium-app/src/api.rs, crates/zephium-app/src/shell/mod.rs, frame/src/shared/ipc/bindings.ts
 - problem: The small window is built with maximizable(false) and its toolbar has only minimize and close, so maximize is missing by design.
 - steps:
   1. desktop/src/mini.rs: on Windows build the window maximizable; add a Maximize intent beside Minimize in MiniIntent that maximizes or restores the calling window; regenerate the IPC bindings, never by hand.
@@ -31913,6 +31913,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): Depends on T-1581 (same test file shell/tests/mini.rs) and T-1586 (same bindings.ts). The texts window_maximize and window_restore exist already.
 - note (2027-01-02, phase-T-1578-antigravity): files added: crates/zephium-app/src/api.rs, crates/zephium-app/src/shell/mod.rs — Command::MiniResized passes maximized to shell/mini.rs
+- note (2027-01-02, phase-T-1578-antigravity): files added: frame/src/shared/ipc/bindings.ts — new Maximize intent
 
 ### T-1579 · AI tools cannot create a multi-day all-day event: calendar create takes one date only (desktop/src/assist_tools/calendar_write.rs, When::AllDay)
 - status: done
@@ -32551,9 +32552,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1613-antigravity): done — mail_search: limit up to 100 (clamped), MAX_ASK_RECENT/SOURCE_MAX_RECENT 101, account-only and empty calls list Inbox, unknown keys name allowed args, description lists search operators; tests and docs updated
 
 ### T-1614 · AI email search: account and folder once above their emails
-- status: claimed
+- status: done
 - owner: phase-T-1614-antigravity
-- claimed: 2027-01-02T01:39+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1598
 - why: Every row repeats account and folder, which costs room and time.
@@ -32567,7 +32567,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: one folder, two folders, two accounts, folders in turn, 100 long rows stay within the bound and end with the closing line, the stale line comes last.
 - accept: 100 emails of one folder come in one answer with account and folder named once.
 - verify: cargo test -p zephium-desktop --lib --locked
+- commit: 15896a5fcbf8dc2fe389b9e8da3d47316149c656
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1614-antigravity): verify deferred
+- note (2027-01-02, phase-T-1614-antigravity): done — mail_search groups rows under account|folder within 15 KiB, emits MORE_LINE when cut, updates description and tests
 
 ### T-1615 · AI search on the mail server: the same rows and the same kind answers
 - status: open
