@@ -917,6 +917,9 @@ mod product {
                     .map_err(mail_refusal)
             })
         }
+        fn mail_open(&self) -> bool {
+            crate::mail::ask_open().is_some()
+        }
     }
 
     /// Mail never leaves while a private window is in front.

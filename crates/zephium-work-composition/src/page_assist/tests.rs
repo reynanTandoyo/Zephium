@@ -628,12 +628,14 @@ impl ChatMeta for Meta {
 struct FakeMail {
     result: Mutex<Result<String, MailRefusal>>,
     calls: std::sync::atomic::AtomicUsize,
+    open: std::sync::atomic::AtomicBool,
 }
 impl Default for FakeMail {
     fn default() -> Self {
         Self {
             result: Mutex::new(Ok("Subject: Invoice\n\nPlease pay by Friday.".into())),
             calls: std::sync::atomic::AtomicUsize::new(0),
+            open: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -646,6 +648,9 @@ impl MailPort for FakeMail {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let result = self.result.lock().unwrap().clone();
         Box::pin(async move { result })
+    }
+    fn mail_open(&self) -> bool {
+        self.open.load(Ordering::SeqCst)
     }
 }
 
@@ -5499,4 +5504,56 @@ async fn a_change_of_no_items_never_asks_for_the_amount() {
     ask_in(&h, SPACE, TAB, "Change nothing").await.unwrap();
     h.settle().await;
     assert_eq!(tools.runs().len(), 6);
+}
+
+#[tokio::test]
+async fn open_mail_hint_is_added_only_when_open_and_without_mail_attachment() {
+    const HINT: &str = "An email is open in Mail; read it with mail_find, action open.";
+
+    let closed = harness(vec![say("Okay.")]);
+    ask_in(&closed, SPACE, TAB, "Put this in my calendar")
+        .await
+        .unwrap();
+    closed.settle().await;
+    let closed_text = closed.request_text(0);
+    assert!(
+        !closed_text.contains(HINT),
+        "unexpected open-mail hint when no email is open: {closed_text}"
+    );
+    let closed_system = closed.requests()[0].system.clone();
+
+    let open = harness(vec![say("Okay.")]);
+    open.mail.open.store(true, Ordering::SeqCst);
+    ask_in(&open, SPACE, TAB, "Put this in my calendar")
+        .await
+        .unwrap();
+    open.settle().await;
+    let open_text = open.request_text(0);
+    assert!(
+        open_text.contains(HINT),
+        "missing open-mail hint when an email is open: {open_text}"
+    );
+    assert!(
+        open_text.find(HINT) < open_text.find("Put this in my calendar"),
+        "open-mail hint must appear before the question: {open_text}"
+    );
+    assert_eq!(
+        open.requests()[0].system,
+        closed_system,
+        "system text must stay the same with or without an open email"
+    );
+
+    let attached = harness(vec![say("Okay.")]);
+    attached.mail.open.store(true, Ordering::SeqCst);
+    attached.service.accept_mail_notice("open_ai");
+    attached
+        .ask_mail(MailScopeV1::Message, vec![mail_ref(1)])
+        .await
+        .unwrap();
+    attached.settle().await;
+    let attached_text = attached.request_text(0);
+    assert!(
+        !attached_text.contains(HINT),
+        "unexpected open-mail hint when a Mail attachment is already present: {attached_text}"
+    );
 }

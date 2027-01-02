@@ -935,6 +935,17 @@ async fn body(reply: &Reply) -> End {
     {
         parts.insert(0, earlier);
     }
+    let has_mail_attachment = reply
+        .attachments
+        .iter()
+        .any(|attachment| matches!(attachment, Admitted::Mail { .. }));
+    if model.entry.supports.tools && !has_mail_attachment && ports.mail.mail_open() {
+        let before_question = parts.len().saturating_sub(1);
+        parts.insert(
+            before_question,
+            "An email is open in Mail; read it with mail_find, action open.".to_owned(),
+        );
+    }
     let mut messages = reply.history();
     messages.push(WorkModelMessage::User(
         parts.into_iter().map(WorkModelPart::Text).collect(),

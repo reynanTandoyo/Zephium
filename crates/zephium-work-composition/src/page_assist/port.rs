@@ -513,6 +513,10 @@ pub trait MailPort: Send + Sync {
         scope: MailScopeV1,
         refs: &'a [MailRefV1],
     ) -> BoxFuture<'a, Result<String, MailRefusal>>;
+    /// Whether an email is currently open in Mail.
+    fn mail_open(&self) -> bool {
+        false
+    }
 }
 
 /// The port while Mail is not connected: every read is refused as disabled.
