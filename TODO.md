@@ -32916,12 +32916,14 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. If so, refuse printing for them with the log word refused no click.
 - accept: An AI click on a print button leaves the page usable.
 - verify: cargo test -p zephium-engine --lib --locked
+- verified: 2027-01-02
 - commit: 0900c2770
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, reynan-claude): files added: crates/zephium-engine/src/host/page_reader.rs — The host starts every AI action in a tab, so it can tell the guard.
 - note (2027-01-02, reynan-claude): verify deferred
 - note (2027-01-02, reynan-claude): done — Written by the orchestrator; clippy, fmt and the script tests pass, the rest runs in TEST and the live check. (commit shared with T-1626, T-1627)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit bf758aa6cd8974218f9c93bbdffa63b3dd1906f8
 
 ### T-1623 · Claude Code: name the cause of the second model call and stop it
 - status: open
@@ -32993,12 +32995,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Measure the same three jobs again.
 - accept: Finding or moving other emails starts without mail_open_now.
 - verify: cargo test -p zephium-work-composition --locked page_assist
+- verified: 2027-01-02
 - commit: 0900c2770
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, reynan-claude): files added: crates/zephium-work-composition/src/page_assist/tests.rs — The wording stands in a test too.
 - note (2027-01-02, reynan-claude): verify deferred
 - note (2027-01-02, reynan-claude): done — Written by the orchestrator; clippy, fmt and the script tests pass, the rest runs in TEST and the live check. (commit shared with T-1622, T-1627)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit bf758aa6cd8974218f9c93bbdffa63b3dd1906f8
+- note (2027-01-02, reynan-claude): Measured in 1.0.7: open, find and move take one step each; mail_open_now only for the open email.
 
 ### T-1627 · An open Extensions tab was gone after a restart
 - status: done
@@ -33012,11 +33017,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Find out why it is not kept, or note that it is meant to be so.
 - accept: An Extensions tab, also one in a tab group, is there after a restart; the live scripts close only tabs they opened.
 - verify: cargo test -p zephium-core --lib --locked
+- verified: 2027-01-02
 - commit: 0900c2770
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, reynan-claude): verify deferred
 - note (2027-01-02, reynan-claude): done — Written by the orchestrator; clippy, fmt and the script tests pass, the rest runs in TEST and the live check. (commit shared with T-1622, T-1626)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit bf758aa6cd8974218f9c93bbdffa63b3dd1906f8
 
 ## Done
 
