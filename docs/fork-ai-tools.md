@@ -27,10 +27,13 @@ account alone or no arguments, groups rows under `account|folder` within 15 KiB
 a call, and its closing line gives the offset of the next call, counted from the emails
 really written. It refuses a search with no words, date or flag, because it would read
 the whole folder from the server.
-Every mail tool that takes `refs` (`mail_conversation`, `mail_sort`, `mail_delete` and
-`mail_snooze`, T-1599) declares `{account, folder, uids: [...]}` so many emails of one
-folder are named in one entry; the older `{account, folder, uid}` form and mixed lists
-stay accepted for outside apps, duplicates are removed, and the limits count emails.
+Every mail tool that takes `refs` (`mail_read`, `mail_conversation`, `mail_sort`,
+`mail_delete` and `mail_snooze`, T-1599, T-1616) declares `{account, folder, uids: [...]}`
+so many emails of one folder are named in one entry; the older `{account, folder, uid}`
+form and mixed lists stay accepted for outside apps, duplicates are removed, and the
+limits count emails. `mail_read` (T-1616) takes either a single `account`, `folder` and
+`uid` as before, or `refs` with one to five emails, sharing `MAX_RESULT_BYTES` so what
+short emails leave over goes to the long ones.
 
 | Group | Area | Offered | Kind |
 | --- | --- | --- | --- |

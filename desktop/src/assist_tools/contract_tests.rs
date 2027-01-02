@@ -774,7 +774,7 @@ fn mail_refs_schemas_declare_only_the_short_uids_form_while_both_work() {
     .flatten()
     .filter(|spec| spec.def.schema["properties"].get("refs").is_some())
     .collect();
-    assert_eq!(refs_tools.len(), 13);
+    assert_eq!(refs_tools.len(), 14);
     for spec in &refs_tools {
         let name = spec.def.name.as_str();
         let items = &spec.def.schema["properties"]["refs"]["items"];
@@ -794,6 +794,8 @@ fn mail_refs_schemas_declare_only_the_short_uids_form_while_both_work() {
     }
     let short = json!({"refs": [{"account": "m1", "folder": "INBOX", "uids": [1, 2]}]});
     let old = json!({"refs": [{"account": "m1", "folder": "INBOX", "uid": 1}]});
+    assert!(mail_read::check(false, true, "mail_read", &short).is_ok());
+    assert!(mail_read::check(false, true, "mail_read", &old).is_ok());
     assert!(mail_read::check(false, true, "mail_conversation", &short).is_ok());
     assert!(mail_read::check(false, true, "mail_conversation", &old).is_ok());
     assert!(mail_org::check(false, true, "mail_trash", &short).is_ok());
