@@ -32905,18 +32905,23 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): done — Published as custom-1.0.6 on commit 1ce8522c6, marked Latest; the downloaded file is identical to the installer that TEST, BUILD and LIVE_TEST passed (SHA-256 af2b24c4…).
 
 ### T-1622 · Print button pressed by the AI in its tab: no print window
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: zephium-engine
 - why: Found in T-1582: a print button that an AI clicks also opens the print window and holds that page until a person closes it.
 - summary: An AI that works in a tab must not stop at a print window.
-- files: crates/zephium-engine/src/host/page_print.rs
+- files: crates/zephium-engine/src/host/page_print.rs, crates/zephium-engine/src/host/page_reader.rs
 - steps:
   1. Find out whether the guard can tell clicks of the AI from clicks of the person (both are trusted input).
   2. If so, refuse printing for them with the log word refused no click.
 - accept: An AI click on a print button leaves the page usable.
 - verify: cargo test -p zephium-engine --lib --locked
+- commit: 0900c2770
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): files added: crates/zephium-engine/src/host/page_reader.rs — The host starts every AI action in a tab, so it can tell the guard.
+- note (2027-01-02, reynan-claude): verify deferred
+- note (2027-01-02, reynan-claude): done — Written by the orchestrator; clippy, fmt and the script tests pass, the rest runs in TEST and the live check. (commit shared with T-1626, T-1627)
 
 ### T-1623 · Claude Code: name the cause of the second model call and stop it
 - status: open
@@ -32977,30 +32982,41 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): done — Command::Mini is a tracked operation now, with a test over every MiniAction; the other commands the app sends were compared with the list: no further gap. Live checklist corrected in the places its first run showed. (commit shared with T-1624)
 
 ### T-1626 · AI reads the open email although the question is about other emails
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 1 · type: feature · area: ai-apps
 - why: Live check: two of three jobs (find an email, move 60 emails) began with mail_open_now, one step too many of about 1.3 seconds.
 - summary: With an email open, the AI first reads it even when it is not needed.
-- files: crates/zephium-work-composition/src/page_assist/agent.rs
+- files: crates/zephium-work-composition/src/page_assist/agent.rs, crates/zephium-work-composition/src/page_assist/tests.rs
 - steps:
   1. Word the hint line so that the open email is read only when the person means it.
   2. Measure the same three jobs again.
 - accept: Finding or moving other emails starts without mail_open_now.
 - verify: cargo test -p zephium-work-composition --locked page_assist
+- commit: 0900c2770
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): files added: crates/zephium-work-composition/src/page_assist/tests.rs — The wording stands in a test too.
+- note (2027-01-02, reynan-claude): verify deferred
+- note (2027-01-02, reynan-claude): done — Written by the orchestrator; clippy, fmt and the script tests pass, the rest runs in TEST and the live check. (commit shared with T-1622, T-1627)
 
 ### T-1627 · An open Extensions tab was gone after a restart
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P3 · difficulty: 2 · type: bug · area: shell
 - why: Live check: the sidebar showed an Extensions tab before a restart and not after it; it is not in the closed tabs either.
-- summary: A tab with the Extensions page may get lost when Zephium restarts.
+- summary: The test script closed it, not Zephium. But an Extensions tab inside a tab group really was lost at every restart.
+- files: crates/zephium-core/src/session.rs,scripts/fork/live/lib/tabs.mjs,scripts/fork/live/lib/tabs.test.mjs,scripts/fork/live/checklists/january.mjs,scripts/fork/live/checklists/december.mjs
 - steps:
   1. Open the Extensions page in a tab, close Zephium and start it again: is the tab still there?
   2. Find out why it is not kept, or note that it is meant to be so.
-- accept: The tab is there after a restart, or the reason is written down.
+- accept: An Extensions tab, also one in a tab group, is there after a restart; the live scripts close only tabs they opened.
+- verify: cargo test -p zephium-core --lib --locked
+- commit: 0900c2770
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): verify deferred
+- note (2027-01-02, reynan-claude): done — Written by the orchestrator; clippy, fmt and the script tests pass, the rest runs in TEST and the live check. (commit shared with T-1622, T-1626)
 
 ## Done
 

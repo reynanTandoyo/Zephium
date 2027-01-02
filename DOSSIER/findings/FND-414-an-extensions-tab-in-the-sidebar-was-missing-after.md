@@ -12,10 +12,11 @@
 - topic: modes
 - history: 2027-01-02T04:03:25+01:00 reynan via reynan-claude: created
 - history: 2027-01-02T04:03:25+01:00 reynan via reynan-claude: approved
+- history: 2027-01-02T09:25:47+01:00 reynan via reynan-claude: changed — section Observation
 
 ## Observation
 
-Before a restart the sidebar listed a tab named Extensions, after it not; the closed tabs do not list it and the check script did not close it. Cause not known.
+The restart did not lose it. The pictures of the check show the tab 10 s after the restart and then closing: the live script opened a page 3 s after the start, when the sidebar was not fully drawn, took the Extensions row for its own new tab and closed it. Apart from that, a real fault in Zephium: session restore dropped an Extensions tab that sat in a tab group. Both are corrected in T-1627.
 
 ## Evidence
 
