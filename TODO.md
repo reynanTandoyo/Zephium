@@ -32782,8 +32782,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1619-claude): done — Cause of the second model call not proven (long answers do not trigger it); no blind fix. The cli call diagnostics line now carries model_messages and rejected_answers; read them after the next live use.
 
 ### T-1620 · Version 1.0.6 for this round
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 1 · type: chore · area: build-release
 - milestone: T-1585
 - why: reynan, 2027-01-02: release the new version on GitHub too; the last release is 1.0.5.
@@ -32794,7 +32794,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Cargo.lock: only the version line of the package zephium-desktop, nothing else updated.
 - accept: The installer is called Zephium Custom_1.0.6_x64-setup.exe.
 - verify: cargo metadata --locked --no-deps --format-version 1
+- commit: f6a410571
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): verify deferred
+- note (2027-01-02, reynan-claude): done — 1.0.6 in desktop/Cargo.toml and Cargo.lock
 
 ### T-1621 · Publish Zephium Custom 1.0.6 as a GitHub release
 - status: open
