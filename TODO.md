@@ -32651,16 +32651,19 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1600-claude): done — Mail tools in mail_read, mail_org and the MCP mail file take an account by id, address or shown name and a folder by path, role word or unique name; several fits are refused naming both; cards show the real account and folder; mail_accounts lists folders; prompt and docs updated; tests added, not compiled or run in CODE. Draft, attachment, later, folder and rule tools still take ids and paths.
 
 ### T-1601 · AI reads up to five emails in one step, and a search can show how each begins
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P2 · type: milestone · area: ai-apps
 - milestone: T-1597
 - goal: Two appointment confirmations are read with one call.
 - why: To find the right email the AI reads the hits one after the other.
 - summary: Fewer steps to find the right email.
 - accept: Two appointment confirmations are read with one call.
+- commit: 1d724422f
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, reynan-claude): split into T-1616, T-1617
+- note (2027-01-02, reynan-claude): done — five emails and preview landed
 
 ### T-1616 · AI reads up to five emails in one step
 - status: done
