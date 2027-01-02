@@ -32060,13 +32060,15 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1584-antigravity): done — Added 7 new i18n keys to all 13 message catalogs
 
 ### T-1585 · Milestone: faster AI email tools, small window, outside links, website printing, Google calendar sign-in and the clickable event location
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: modes
 - goal: Everything reynan reported on 1 and 2 January 2027 works in the installed app: the small window has its buttons, links from other apps open as tabs, websites can print, a Google sign-in without calendar permission is noticed, the AI can write events over several days, an event's location opens in Google Maps, Mail no longer reloads in a loop, an email with an appointment offers to add it, and the AI does common email jobs in a few steps, beginning with the open email.
 - why: reynan, 2027-01-01: plan all open items as one single milestone, do not start yet.
 - summary: All open requests and faults of 1 January 2027 in one round.
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, reynan-claude): done — All parts are done and checked in the installed 1.0.6; only the Google sign-in with a missing permission and the Booking.com page itself need a try by reynan.
 
 ### T-1586 · Google sign-in: notice when a permission was not given
 - status: done
@@ -32885,8 +32887,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): done — 1.0.6 in desktop/Cargo.toml and Cargo.lock
 
 ### T-1621 · Publish Zephium Custom 1.0.6 as a GitHub release
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · difficulty: 1 · type: chore · area: build-release
 - why: reynan, 2027-01-02: release the new version in GitHub too.
 - summary: The tested installer of the round T-1585 is offered for download on the fork.
@@ -32897,7 +32899,10 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Download it again and compare the SHA-256 with the local file.
 - accept: The release is the newest on the fork and its file is the tested one.
 - verify: gh release view custom-1.0.6 -R reynanTandoyo/Zephium
+- verified: 2027-01-02
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, reynan-claude): done — Published as custom-1.0.6 on commit 1ce8522c6, marked Latest; the downloaded file is identical to the installer that TEST, BUILD and LIVE_TEST passed (SHA-256 af2b24c4…).
 
 ### T-1622 · Print button pressed by the AI in its tab: no print window
 - status: open
