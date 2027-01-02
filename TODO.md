@@ -32474,10 +32474,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1609-claude): done — Repeat check in spawn_previews: the same sorted UIDs of one folder within 60 s of a fill that found text send no NewMail event, and log one line 'previews repeated asked=N'. Pure helpers previews_repeat and remember_fill (map bounded to 32 folders); unit tests added. cargo fmt --check and workspace clippy -D warnings pass on Windows; the cargo tests run in TEST.
 
 ### T-1596 · An email with a plain appointment file says the invitation could not be read
-- status: claimed
+- status: done
 - owner: phase-T-1596-claude
-- claimed: 2027-01-02T00:57+01:00
-- session: 3c79e4c6-4adf-4745-92dd-a79e062db600
 - priority: P2 · difficulty: 3 · type: bug · area: mail
 - milestone: T-1585
 - why: Seen in reynan's picture of 2027-01-02: the confirmation of an appointment shows 'This calendar invitation could not be read'.
@@ -32495,9 +32493,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Tests: PUBLISH, no METHOD, several events, broken file, event already in the calendar.
 - accept: An email with an appointment file shows the appointment and adds it with one click.
 - verify: cargo test -p zephium-calendar --locked invite
+- commit: 52085e7a8b9c7f95098650a3d21e58c15e54e598
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, phase-T-1596-claude): files added: crates/zephium-calendar/src/tests/invite.rs — existing test asserts the old refusal; crate tests for plain appointments
 - note (2027-01-02, phase-T-1596-claude): files added: frame/src/shared/ipc/bindings.ts, desktop/src/lib.rs, desktop/src/ai_coverage_commands.txt — command calendar_invitation_import
+- note (2027-01-02, phase-T-1596-claude): verify deferred
+- note (2027-01-02, phase-T-1596-claude): done — A plain appointment file (PUBLISH or no METHOD) shows title, time and place, or the number of events, with one Add to calendar button (calendar_invitation_import); no answer buttons, no mail; parse failures are logged as closed words; mail_invitation gives events and in_calendar. Static checks passed; tests run in TEST.
 
 ### T-1597 · AI email tools: fewer steps, less waiting
 - status: open
@@ -32549,8 +32551,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1613-antigravity): done — mail_search: limit up to 100 (clamped), MAX_ASK_RECENT/SOURCE_MAX_RECENT 101, account-only and empty calls list Inbox, unknown keys name allowed args, description lists search operators; tests and docs updated
 
 ### T-1614 · AI email search: account and folder once above their emails
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1614-antigravity
+- claimed: 2027-01-02T01:39+01:00
 - priority: P1 · difficulty: 1 · type: feature · area: ai-apps
 - milestone: T-1598
 - why: Every row repeats account and folder, which costs room and time.
