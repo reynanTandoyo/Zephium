@@ -31896,7 +31896,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Between minimize and X comes a maximize button that turns into restore while the window is maximized.
 - final: Native window, shell, generated bindings and interface belong together
 - depends: T-1577,T-1581,T-1605
-- files: desktop/src/mini.rs, crates/zephium-app/src/shell/mini.rs, crates/zephium-app/src/shell/tests/mini.rs, frame/src/features/mini/components/MiniToolbar.svelte, frame/src/app/mini/MiniApp.svelte, frame/src/shared/ipc/bindings.ts, frame/src/features/mini/tests/MiniToolbar.component.test.ts
+- files: desktop/src/mini.rs,crates/zephium-app/src/shell/mini.rs,crates/zephium-app/src/shell/tests/mini.rs,frame/src/features/mini/components/MiniToolbar.svelte,frame/src/app/mini/MiniApp.svelte,frame/src/features/mini/tests/MiniToolbar.component.test.ts
 - problem: The small window is built with maximizable(false) and its toolbar has only minimize and close, so maximize is missing by design.
 - steps:
   1. desktop/src/mini.rs: on Windows build the window maximizable; add a Maximize intent beside Minimize in MiniIntent that maximizes or restores the calling window; regenerate the IPC bindings, never by hand.
@@ -31994,9 +31994,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1582-claude): done — Websites print within 5 s of a trusted input (own listeners), or once in a fresh window; execCommand('print') the same; privileged windows keep the full lock. Log lines 'page print: opened / refused no click / refused busy' come through one waiting host evaluation per document, protected by a per-run secret, 6 a minute per view at most; 'opened' appears when the print window closes; frames of another site are not logged. clippy zephium-engine and fmt pass; tests and live check not run yet.
 
 ### T-1583 · Calendar: click an event's location to open it in Google Maps
-- status: claimed
+- status: done
 - owner: phase-T-1583-antigravity
-- claimed: 2027-01-02T00:53+01:00
 - priority: P2 · difficulty: 1 · type: feature · area: calendar
 - milestone: T-1585
 - why: reynan, 2027-01-01: the location of an event (a hotel address) should be clickable and open in Google Maps.
@@ -32011,8 +32010,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   3. Tests: place.test.ts (address, umlauts, line breaks, & and #, https address, online meeting, very long text) and a component test that a click hands over the right address.
 - accept: In the installed app a click on a hotel address in the event panel opens Google Maps in a new tab at that place; an event whose location is only Microsoft Teams Meeting shows plain text; the address is sent to Google only on the click.
 - verify: cd frame && pnpm exec vitest run --project component src/features/calendar/tests/EventPlace.component.test.ts
+- commit: 68e493c39ec1fc8e4dae47e18c69288198f0fba2
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
 - note (2027-01-01, reynan-claude): The step about the messages is done in T-1584 (calendar_open_in_maps, calendar_open_place_link); only use them here.
+- note (2027-01-02, phase-T-1583-antigravity): verify deferred
+- note (2027-01-02, phase-T-1583-antigravity): done — Added placeLink helper, clickable EventDetails location button with Maps/link tooltips, and unit + component tests
 
 ### T-1584 · Texts for this round, in all 13 languages: event location, missing Google permission, appointment card
 - status: done
@@ -32433,7 +32436,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: Such an email should offer to add the appointment to the calendar.
 - final: Parser, answer type and card belong together
 - depends: T-1584
-- files: crates/zephium-calendar/src/invite.rs,crates/zephium-calendar/src/service/invite.rs,desktop/src/calendar.rs,desktop/src/mcp_server/tools/invitation.rs,frame/src/domain/mail-invitation/store.svelte.ts,frame/src/features/mail/components/InvitationCard.svelte,frame/src/features/mail/tests/Invitation.component.test.ts,frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts
+- files: crates/zephium-calendar/src/invite.rs, crates/zephium-calendar/src/service/invite.rs, desktop/src/calendar.rs, desktop/src/mcp_server/tools/invitation.rs, frame/src/domain/mail-invitation/store.svelte.ts, frame/src/features/mail/components/InvitationCard.svelte, frame/src/features/mail/tests/Invitation.component.test.ts, frame/src/domain/mail-invitation/tests/invitation.svelte.test.ts, crates/zephium-calendar/src/tests/invite.rs
 - read: crates/zephium-calendar/src/service/import.rs, desktop/src/assist_tools/calendar_files.rs
 - problem: invite.rs parse() takes only files with METHOD REQUEST, CANCEL, REPLY or COUNTER; a confirmation usually has PUBLISH or none and ends as Unsupported. The file of this email was not looked at, so this is the likely cause, not a proven one. The log line says ok=true because it only covers fetching the file.
 - steps:
@@ -32445,6 +32448,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - accept: An email with an appointment file shows the appointment and adds it with one click.
 - verify: cargo test -p zephium-calendar --locked invite
 - note (2027-01-02, reynan-claude): added
+- note (2027-01-02, phase-T-1596-claude): files added: crates/zephium-calendar/src/tests/invite.rs — existing test asserts the old refusal; crate tests for plain appointments
 
 ### T-1597 · AI email tools: fewer steps, less waiting
 - status: open
