@@ -703,6 +703,29 @@ fn no_grouped_tool_has_an_argument_named_action() {
     }
 }
 
+/// The open email (T-1611) takes no arguments: its schema declares no property,
+/// and the mail adapter admits the empty call only.
+#[test]
+fn the_open_email_declares_no_arguments() {
+    let open = mail_read::tool_specs()
+        .into_iter()
+        .find(|spec| spec.def.name == "mail_open_now")
+        .expect("mail_open_now is declared");
+    assert_eq!(open.def.schema["properties"], json!({}));
+    assert!(required_keys(&open).is_empty());
+    let adapter = adapters()
+        .into_iter()
+        .find(|adapter| {
+            adapter
+                .specs
+                .iter()
+                .any(|spec| spec.def.name == "mail_open_now")
+        })
+        .expect("the mail adapter offers it");
+    assert!(adapter.admits("mail_open_now", &json!({})));
+    assert!(!adapter.admits("mail_open_now", &json!({"uid": 1})));
+}
+
 #[test]
 fn a_mail_rule_can_be_added_and_changed_through_its_group() {
     let calls = [

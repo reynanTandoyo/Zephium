@@ -18,6 +18,9 @@ so each tool can be added alone. If the two differ, the coverage list wins.
 
 ## Groups
 
+`mail_find` also has the action `open`: the email open in Mail, with no arguments
+(T-1611, `mail_open_now`).
+
 | Group | Area | Offered | Kind |
 | --- | --- | --- | --- |
 | `mail_find` | mail | always | look |

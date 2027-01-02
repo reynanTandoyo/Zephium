@@ -58,6 +58,13 @@ pub(super) const CATALOG: &[Entry] = &[
         area: Area::Mail,
         risk: Risk::ReadPrivate,
     },
+    // The email open in Mail, with no arguments (T-1611).
+    Entry {
+        name: "mail_open_now",
+        inner: "mail_open_now",
+        area: Area::Mail,
+        risk: Risk::ReadPrivate,
+    },
     Entry {
         name: "calendar_list",
         inner: "calendar_list",
@@ -410,6 +417,7 @@ mod tests {
         "list_all_tabs",
         "mail_search",
         "mail_read",
+        "mail_open_now",
         "calendar_list",
         "calendar_free_slots",
         "history_search",
@@ -605,6 +613,16 @@ mod tests {
         }
         let mut seen = HashSet::new();
         assert!(entries().iter().all(|entry| seen.insert(entry.name)));
+    }
+
+    #[test]
+    fn the_open_email_needs_the_mail_right_like_mail_read() {
+        // Same area and class as `mail_read`, so the same right and the same
+        // private-window and Mail-switch refusals apply (`policy::visible`).
+        let open = entry("mail_open_now").expect("row");
+        let read = entry("mail_read").expect("row");
+        assert_eq!((open.area, open.risk), (read.area, read.risk));
+        assert_eq!((open.area, open.risk), (Area::Mail, Risk::ReadPrivate));
     }
 
     #[test]
@@ -837,6 +855,7 @@ mod tests {
                 "tabs_list",
                 "mail_search",
                 "mail_read",
+                "mail_open_now",
                 "calendar_list",
                 "calendar_free_slots",
                 "history_search",

@@ -143,6 +143,7 @@ two-step dialog.
 | `pdf_list_open`, `pdf_read`                                              | PDF       | read_private | Text at most 24 KiB per call; read-only in v1                    |
 | `mail_search`                                                            | Mail      | read_private | Headers only, at most 20 rows                                    |
 | `mail_read`                                                              | Mail      | read_private | One message, text at most 24 KiB                                 |
+| `mail_open_now`                                                          | Mail      | read_private | The email open in Mail, no arguments; text at most 24 KiB        |
 | `mail_mark_read`, `mail_flag`, `mail_move`, `mail_archive`, `mail_trash` | Mail      | change       | Trash only, never permanent delete                               |
 | `mail_compose`                                                           | Mail      | change       | Opens an unsent compose window                                   |
 | `mail_send`                                                              | Mail      | outward      | No Bcc, no attachments, at most 20 recipients (D8)               |

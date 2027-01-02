@@ -62,7 +62,7 @@ const ROWS: &[Row] = &[
         part: "Mail",
         action: "Read a mail or a whole conversation",
         sorted: Sorted::Needed,
-        by: By::Tool(&["mail_read", "mail_conversation"]),
+        by: By::Tool(&["mail_read", "mail_conversation", "mail_open_now"]),
     },
     Row {
         part: "Mail",
