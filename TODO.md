@@ -32126,9 +32126,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1587 · Say plainly that Google's permission box was not ticked
-- status: claimed
+- status: done
 - owner: phase-T-1587-antigravity
-- claimed: 2027-01-02T00:58+01:00
 - priority: P1 · difficulty: 1 · type: bug · area: accounts
 - milestone: T-1576
 - why: The person must know what to do: sign in again and tick all boxes.
@@ -32141,7 +32140,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. text.test.ts: the new case, and every other error keeps its text.
 - accept: missing_permission shows the new text when an account is added and when it signs in again; every other error keeps its text.
 - verify: cd frame && pnpm exec vitest run src/features/accounts/tests/text.test.ts
+- commit: e31885fd852b35109cc8e9378ec477f8f89d3900
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, phase-T-1587-antigravity): verify deferred
+- note (2027-01-02, phase-T-1587-antigravity): done — Mapped missing_permission to oauth_error_missing_permission in oauthReasonText and added unit test coverage in text.test.ts
 
 ### T-1588 · A stored Google sign-in without calendar permission asks for a new sign-in
 - status: done
@@ -32391,8 +32394,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1607-claude): done — row memory keeps this call's rows under the bound and forget_gone drops emails that left the folder; fmt checked with rustfmt --check, tests not run in CODE
 
 ### T-1608 · Mail list read: take emails that are gone out of the row memory
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1608-antigravity
+- claimed: 2027-01-02T01:17+01:00
 - priority: P1 · difficulty: 1 · type: bug · area: mail
 - milestone: T-1595
 - why: This is the cause of the loop: 88 MB and 2,200 reads of one folder in under three hours.
