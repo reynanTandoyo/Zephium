@@ -1458,12 +1458,12 @@ async fn fill_known_rows(rig: &Rig, a: &Account, limit: u32) -> u32 {
     }
     let mut cursor = first.page.next_before;
     while let Some(before) = cursor {
-        let (page, _) = rig
+        let (read, _) = rig
             .engine
             .list_page(a, "INBOX", Some(before), limit)
             .await
             .unwrap();
-        cursor = page.next_before;
+        cursor = read.page.next_before;
     }
     validity
 }
