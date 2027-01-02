@@ -883,7 +883,7 @@ mod tests {
 
     #[test]
     fn a_folder_change_reads_the_saved_list_again_before_it_answers() {
-        // A move finds its folder in the saved list (`mail_org::resolve_folder`),
+        // A move finds its folder in the saved list (`common::mail_folder`),
         // so a create, a rename or a delete refreshes that list before its answer.
         let source = include_str!("../mail_ask_folders.rs");
         for function in [
