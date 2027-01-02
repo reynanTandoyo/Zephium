@@ -221,6 +221,9 @@ mod tests {
 
     #[test]
     fn a_missing_permission_is_unauthorized() {
-        assert_eq!(map_oauth(OAuthError::MissingPermission), CalendarError::Unauthorized);
+        assert_eq!(
+            map_oauth(OAuthError::MissingPermission),
+            CalendarError::Unauthorized
+        );
     }
 }

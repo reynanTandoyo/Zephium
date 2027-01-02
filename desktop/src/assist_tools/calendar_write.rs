@@ -545,8 +545,7 @@ fn series_draft(
     };
     if let Some(rule) = &master.rrule {
         draft.rrule = Some(
-            shifted_rule(rule, master.start.local.date(), start_day)
-                .ok_or(ToolRefusal::Invalid)?,
+            shifted_rule(rule, master.start.local.date(), start_day).ok_or(ToolRefusal::Invalid)?,
         );
     }
     Ok(draft)
@@ -638,8 +637,7 @@ pub(super) fn parse_changes(args: &Value) -> Result<UpdateArgs, ToolRefusal> {
     let end = bound("end")?;
     if matches!(
         (start, end),
-        (Some(Bound::Day(_)), Some(Bound::Timed(_)))
-            | (Some(Bound::Timed(_)), Some(Bound::Day(_)))
+        (Some(Bound::Day(_)), Some(Bound::Timed(_))) | (Some(Bound::Timed(_)), Some(Bound::Day(_)))
     ) {
         return Err(ToolRefusal::Invalid);
     }

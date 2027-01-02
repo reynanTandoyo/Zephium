@@ -220,7 +220,10 @@ mod tests {
             MailError::AuthFailed
         );
         assert_eq!(MailError::from(OAuthError::Offline), MailError::Offline);
-        assert_eq!(MailError::from(OAuthError::MissingPermission), MailError::AuthFailed);
+        assert_eq!(
+            MailError::from(OAuthError::MissingPermission),
+            MailError::AuthFailed
+        );
         assert_eq!(
             MailError::from(OAuthError::Credentials),
             MailError::Credentials

@@ -3946,10 +3946,10 @@ pub(crate) async fn mail_open_set(
     outcome
 }
 
-#[cfg(feature = "work-product")]
-pub(crate) use ask::{ask_open, ask_text};
 #[cfg(all(test, feature = "work-product"))]
 pub(crate) use ask::ask_text_with;
+#[cfg(feature = "work-product")]
+pub(crate) use ask::{ask_open, ask_text};
 
 /// Mail read for the Ask panel (T-501, `docs/fork-mail-ai.md`). Only the
 /// page-assist service, built with Work, asks for it.

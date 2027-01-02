@@ -457,12 +457,16 @@ pub(crate) mod tests {
     fn claude_puts_tools_in_system_and_reuses_it_across_turns() {
         let first = request(&["search", "open"], WorkModelToolChoice::Auto);
         let mut second = first.clone();
-        second.messages.push(WorkModelMessage::Assistant(vec![
-            WorkModelPart::Text("Checking.".into()),
-        ]));
-        second.messages.push(WorkModelMessage::User(vec![
-            WorkModelPart::Text("Follow-up.".into()),
-        ]));
+        second
+            .messages
+            .push(WorkModelMessage::Assistant(vec![WorkModelPart::Text(
+                "Checking.".into(),
+            )]));
+        second
+            .messages
+            .push(WorkModelMessage::User(vec![WorkModelPart::Text(
+                "Follow-up.".into(),
+            )]));
 
         let sys_first = claude_system(&first).unwrap();
         let sys_second = claude_system(&second).unwrap();
