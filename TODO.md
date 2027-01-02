@@ -32513,8 +32513,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, reynan-claude): added
 
 ### T-1598 · AI email search: understands more, refuses less, shows up to 100 emails
-- status: open
-- owner: —
+- status: done
+- owner: reynan-claude
 - priority: P1 · type: milestone · area: ai-apps
 - milestone: T-1597
 - goal: 100 emails of one folder come in one answer, and none of the refused calls from the log is refused any more unless it is really wrong.
@@ -32522,9 +32522,12 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - summary: One search is enough in most cases.
 - problem: parse_search refuses a limit over 20 and an account without words; the description does not name the search words from:, to:, subject:, body:, has:attachment, before:, after:, which search_query.rs already understands. Every row repeats account and folder.
 - accept: 100 emails of one folder come in one answer, and none of the refused calls from the log is refused any more unless it is really wrong.
+- commit: 1dc72f1b6
+- by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, reynan-claude): Outside apps get at most 16 KiB for one answer (crates/zephium-mcp/src/lib.rs), Ask Zephium 24 KiB: a long list must end with its closing line in both.
 - note (2027-01-02, reynan-claude): split into T-1613, T-1614, T-1615
+- note (2027-01-02, reynan-claude): done — three parts landed
 
 ### T-1613 · AI email search: fewer refusals and up to 100 emails
 - status: done
@@ -32597,8 +32600,9 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1615-claude): done — mail_search_server groups rows under account|folder within 15 KiB less TAIL_ROOM, pages 100, and the next offset counts the emails written; unknown arguments are refused with the allowed names; description names the row form and search words; header_row removed; 5 tests added or changed (not run in CODE)
 
 ### T-1599 · AI email tools: name many emails in short form
-- status: open
-- owner: —
+- status: claimed
+- owner: phase-T-1599-antigravity
+- claimed: 2027-01-02T01:48+01:00
 - priority: P1 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1597
 - why: The AI has to write account, folder and number for every single email: on average 1,500 tokens and 9 seconds for one call that moves emails to Trash.
