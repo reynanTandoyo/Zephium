@@ -32193,9 +32193,8 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
 - note (2027-01-02, phase-T-1589-claude): done — Calendar create takes start and end as days for an all-day event, end day included, up to 60 days; date stays for one day; reversed, mixed or too long is refused; card shows the days; tool descriptions updated; tests added in calendar_write.rs and calendar_guests.rs (not run in CODE; verify runs in TEST)
 
 ### T-1590 · AI calendar: move or lengthen an all-day event
-- status: claimed
+- status: done
 - owner: phase-T-1590-antigravity
-- claimed: 2027-01-02T00:54+01:00
 - priority: P2 · difficulty: 2 · type: feature · area: ai-apps
 - milestone: T-1579
 - why: Today an all-day event cannot be moved by the AI at all; it has to be deleted and made again.
@@ -32211,7 +32210,11 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   4. Tests: move, lengthen, shorten, one date, whole series, refused mixtures; an update of the title alone keeps the days (existing test).
 - accept: An AI app lengthens an all-day event by one day, and Undo brings the old days back.
 - verify: cargo test -p zephium-desktop --lib --locked calendar_
+- commit: 783f1c07b17e55e8213aaa3da901737141c8e1ac
+- by: Reynan Henry Tandoyo
 - note (2027-01-01, reynan-claude): added
+- note (2027-01-02, phase-T-1590-antigravity): verify deferred
+- note (2027-01-02, phase-T-1590-antigravity): done — Calendar update and change_meeting take plain YYYY-MM-DD start and end days for all-day events (end day included, up to 60 days; start only keeps length, end only keeps first day), support one date and whole-series moves in series_draft, refuse day/time mixtures, update both tool descriptions, and add unit tests in calendar_write.rs and calendar_guests.rs
 
 ### T-1591 · Probe: how websites print, and which way works in WebView2
 - status: done
