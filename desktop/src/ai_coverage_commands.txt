@@ -146,6 +146,7 @@ mail_message | Mail: Read a mail or a whole conversation
 mail_messages | Mail: Search and filter mail
 mail_move | Mail: Move to folder
 mail_notify_new | Mail: Check for new mail
+mail_open_set | Mail: Read a mail or a whole conversation
 mail_parse_mailto | Mail: Write a draft
 mail_pop_out | Mail: Print, open in new window
 mail_remove_account | Mail: Add or remove an account

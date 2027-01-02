@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio::sync::{Notify, Semaphore};
+use zephium_ipc::page_assist::{mail_refs_ok, MailRefV1, MailScopeV1};
 use zephium_mail::auth::{AuthKind, Credential};
 use zephium_mail::autoconfig::{self, Autoconfig, AutoconfigSource, ConfigFetcher};
 use zephium_mail::cache_seal::{self, CacheKey, KeyVault, OsKeyVault};
@@ -2621,6 +2622,10 @@ async fn reconcile_watchers(app: &tauri::AppHandle, runtime: &std::sync::Arc<Run
         .map(|watchers| watchers.keys().cloned().collect())
         .unwrap_or_default();
     let on = enabled() && !shutdown_started(app);
+    // Mail off or shutdown forgets the email that was open in it (T-1610).
+    if !on {
+        clear_open(&OPEN_MAIL);
+    }
     let accounts: Vec<String> = if on {
         match db(|cache| cache.accounts()).await {
             Ok(records) => records.into_iter().map(|record| record.id).collect(),
@@ -3259,6 +3264,8 @@ pub(crate) async fn mail_remove_account(caller: WebviewWindow, account: String) 
         {
             stop.notify_one();
         }
+        // The email open in the removed account is forgotten too (T-1610).
+        forget_open_in(&OPEN_MAIL, &account);
         if let Ok(mut failed) = runtime.sign_in_failed.lock() {
             if failed.remove(&account) {
                 save_sign_in_failed(&failed);
@@ -3879,6 +3886,66 @@ async fn read_body(account: &Account, folder: &str, uid: u32) -> Result<MessageB
     Ok(body)
 }
 
+/// The email the person has open in Mail (T-1610): its account, folder and uid
+/// only, in memory. Nothing else of it is kept, and nothing is written to disk.
+type OpenRef = (String, String, u32);
+
+static OPEN_MAIL: Mutex<Option<OpenRef>> = Mutex::new(None);
+
+fn clear_open(slot: &Mutex<Option<OpenRef>>) {
+    *slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// Names the open email, or clears it with `None`. A reference that fails
+/// `mail_refs_ok`, has an account id that is not valid or has uid 0 is refused,
+/// and the one kept before stays.
+fn set_open(
+    slot: &Mutex<Option<OpenRef>>,
+    reference: Option<&MailRefV1>,
+) -> Result<(), MailErrorV1> {
+    let Some(reference) = reference else {
+        clear_open(slot);
+        return Ok(());
+    };
+    let valid = mail_refs_ok(MailScopeV1::Message, std::slice::from_ref(reference))
+        && mail::id_ok(&reference.account)
+        && reference.uid != 0;
+    if !valid {
+        return Err(MailErrorV1::InvalidInput);
+    }
+    let open = (
+        reference.account.clone(),
+        reference.folder.clone(),
+        reference.uid,
+    );
+    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(open);
+    Ok(())
+}
+
+/// Forgets the open email when it is in `account`, which was removed.
+fn forget_open_in(slot: &Mutex<Option<OpenRef>>, account: &str) {
+    let mut open = slot.lock().unwrap_or_else(|e| e.into_inner());
+    if open.as_ref().is_some_and(|(id, _, _)| id == account) {
+        *open = None;
+    }
+}
+
+/// Sets, replaces or clears (`None`) the email open in Mail (T-1610). It passes
+/// the same gate as every Mail command: the caller, a private window, Mail on
+/// and a free permit. It only names the email; the AI reads it later through
+/// `ask_open`.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn mail_open_set(
+    caller: WebviewWindow,
+    reference: Option<MailRefV1>,
+) -> Reply<()> {
+    let _permit = gate(&caller, "mail_open_set")?;
+    let outcome = set_open(&OPEN_MAIL, reference.as_ref());
+    log("mail_open_set", outcome.is_ok());
+    outcome
+}
+
 #[cfg(feature = "work-product")]
 pub(crate) use ask::ask_text;
 #[cfg(all(test, feature = "work-product"))]
@@ -3930,6 +3997,30 @@ mod ask {
             .map(|messages| zephium_mail::ask_text::build(scope, &messages));
         log("ask_text", outcome.is_ok());
         outcome.map_err(Into::into)
+    }
+
+    /// The email open in Mail for the AI (T-1610): None while a private window is
+    /// in front or Mail is off. Test-only until T-1611 reads it in the AI look-up
+    /// (without a caller, clippy -D warnings would flag it as dead code).
+    #[cfg(test)]
+    pub(crate) fn ask_open() -> Option<OpenRef> {
+        open_if_admitted(
+            &OPEN_MAIL,
+            crate::private_window::private_in_front(),
+            enabled(),
+        )
+    }
+
+    /// [`ask_open`] over a given slot and a stated private/enabled state, so the
+    /// refusals are tested without a window or the setting.
+    #[cfg(test)]
+    pub(super) fn open_if_admitted(
+        slot: &Mutex<Option<OpenRef>>,
+        private: bool,
+        enabled: bool,
+    ) -> Option<OpenRef> {
+        admission(private, enabled).ok()?;
+        slot.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub(super) fn ask_refs_ok(
@@ -4051,7 +4142,6 @@ pub(crate) use ask_tools::{
 #[cfg(feature = "work-product")]
 pub(crate) mod ask_tools {
     use super::*;
-    use zephium_ipc::page_assist::{mail_refs_ok, MailRefV1, MailScopeV1};
     use zephium_mail::compose_reply;
 
     /// Most cached rows one search reads before the unread filter.
@@ -9296,5 +9386,112 @@ Bcc: x"
         let map: HashMap<String, MailSignatureFormatV1> =
             serde_json::from_str(r#"{"acc-1":"markdown"}"#).unwrap();
         assert_eq!(map["acc-1"], MailSignatureFormatV1::Markdown);
+    }
+}
+
+#[cfg(test)]
+mod open_tests {
+    use super::*;
+    use zephium_ipc::page_assist::PAGE_ASSIST_MAX_MAIL_ID_BYTES;
+
+    fn reference(account: &str, folder: &str, uid: u32) -> MailRefV1 {
+        MailRefV1 {
+            account: account.to_owned(),
+            folder: folder.to_owned(),
+            uid,
+        }
+    }
+
+    fn open(account: &str, folder: &str, uid: u32) -> Option<OpenRef> {
+        Some((account.to_owned(), folder.to_owned(), uid))
+    }
+
+    fn kept(slot: &Mutex<Option<OpenRef>>) -> Option<OpenRef> {
+        slot.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    #[test]
+    fn the_open_email_is_set_replaced_and_cleared() {
+        let slot = Mutex::new(None);
+        set_open(&slot, Some(&reference("m01", "INBOX", 7))).unwrap();
+        assert_eq!(kept(&slot), open("m01", "INBOX", 7));
+        set_open(&slot, Some(&reference("m01", "Work/Clients", 9))).unwrap();
+        assert_eq!(kept(&slot), open("m01", "Work/Clients", 9));
+        set_open(&slot, None).unwrap();
+        assert_eq!(kept(&slot), None);
+    }
+
+    #[test]
+    fn a_bad_reference_is_refused_and_the_one_kept_stays() {
+        let slot = Mutex::new(None);
+        set_open(&slot, Some(&reference("m01", "INBOX", 7))).unwrap();
+        let long_folder = "f".repeat(PAGE_ASSIST_MAX_MAIL_ID_BYTES + 1);
+        let refused = [
+            reference("", "INBOX", 7),
+            reference("m 01/../x", "INBOX", 7),
+            reference(&"a".repeat(41), "INBOX", 7),
+            reference("m01", "", 7),
+            reference("m01", "IN\nBOX", 7),
+            reference("m01", &long_folder, 7),
+            reference("m01", "INBOX", 0),
+        ];
+        for bad in &refused {
+            assert_eq!(
+                set_open(&slot, Some(bad)),
+                Err(MailErrorV1::InvalidInput),
+                "{bad:?}"
+            );
+        }
+        assert_eq!(kept(&slot), open("m01", "INBOX", 7));
+    }
+
+    #[test]
+    fn removing_the_account_forgets_only_its_open_email() {
+        let slot = Mutex::new(None);
+        set_open(&slot, Some(&reference("m01", "INBOX", 7))).unwrap();
+        forget_open_in(&slot, "m02");
+        assert_eq!(kept(&slot), open("m01", "INBOX", 7));
+        forget_open_in(&slot, "m01");
+        assert_eq!(kept(&slot), None);
+    }
+
+    #[test]
+    fn mail_switched_off_clears_the_open_email() {
+        let slot = Mutex::new(None);
+        set_open(&slot, Some(&reference("m01", "INBOX", 7))).unwrap();
+        clear_open(&slot);
+        assert_eq!(kept(&slot), None);
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn the_ai_sees_the_open_email_only_when_mail_is_on_and_no_private_window() {
+        let slot = Mutex::new(None);
+        set_open(&slot, Some(&reference("m01", "INBOX", 7))).unwrap();
+        assert_eq!(
+            ask::open_if_admitted(&slot, false, true),
+            open("m01", "INBOX", 7)
+        );
+        assert_eq!(ask::open_if_admitted(&slot, true, true), None);
+        assert_eq!(ask::open_if_admitted(&slot, false, false), None);
+        assert_eq!(ask::open_if_admitted(&slot, true, false), None);
+        // A refusal keeps the reference: the window or the setting may come back.
+        assert_eq!(kept(&slot), open("m01", "INBOX", 7));
+    }
+
+    #[cfg(feature = "work-product")]
+    #[test]
+    fn the_ai_reads_nothing_when_no_email_is_set() {
+        // Nothing sets the real slot in tests, so whatever the window and the
+        // setting say, the AI gets no email.
+        assert_eq!(ask::ask_open(), None);
+    }
+
+    #[test]
+    fn the_log_line_names_the_command_and_outcome_only() {
+        assert_eq!(
+            diagnostic_line("mail_open_set", true, 0),
+            "mail: command=mail_open_set ok=true ms=0"
+        );
     }
 }

@@ -299,6 +299,17 @@ export const commands = {
 	/**  A page of headers, newest first. Falls back to the cache while offline. */
 	mailMessages: (account: string, folder: string, page: MailPageRequestV1) => typedError<MailPageV1, MailErrorV1>(__TAURI_INVOKE("mail_messages", { account, folder, page })),
 	/**
+	 *  Sets, replaces or clears (`None`) the email open in Mail (T-1610). It passes
+	 *  the same gate as every Mail command: the caller, a private window, Mail on
+	 *  and a free permit. It only names the email; the AI reads it later through
+	 *  `ask_open`.
+	 */
+	mailOpenSet: (reference: {
+	account: string,
+	folder: string,
+	uid: number,
+} | null) => typedError<null, MailErrorV1>(__TAURI_INVOKE("mail_open_set", { reference })),
+	/**
 	 *  A page of cached headers for one folder, newest first. Never touches IMAP;
 	 *  returns an empty page with `from_cache: true` when nothing is cached yet.
 	 */
