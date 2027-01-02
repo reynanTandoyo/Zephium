@@ -32941,11 +32941,13 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   2. Add a test beside the others in actor/tests.rs with every MiniAction the toolbar sends.
 - accept: In the installed app X closes the small window and Open in Zephium moves the page into a tab without loading it again.
 - verify: cargo test -p zephium-app --locked actor::tests
+- verified: 2027-01-02
 - commit: 08a8830ca
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
 - note (2027-01-02, reynan-claude): verify deferred
 - note (2027-01-02, reynan-claude): done — Command::Mini is a tracked operation now, with a test over every MiniAction; the other commands the app sends were compared with the list: no further gap. Live checklist corrected in the places its first run showed. (commit shared with T-1625)
+- note (2027-01-02, phase): verified — marked without running: covered by test_cmd `node scripts/fork/phase-test.mjs`, which passed on commit 1ce8522c60027a7ab28c7a3924207b80a851b813
 
 ### T-1625 · January live checklist: corrections from its first run
 - status: done
@@ -32962,6 +32964,7 @@ file, checks it and keeps snapshots. Run `todo help` for the commands.
   5. Add the three-day event made by the AI.
 - accept: All checks pass in one run.
 - verify: node --check scripts/fork/live/checklists/january.mjs
+- verified: 2027-01-02
 - commit: 08a8830ca
 - by: Reynan Henry Tandoyo
 - note (2027-01-02, reynan-claude): added
