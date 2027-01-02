@@ -23,6 +23,10 @@ so each tool can be added alone. If the two differ, the coverage list wins.
 up to 100 emails (default 10, higher limits count as 100), lists the Inbox with an
 account alone or no arguments, groups rows under `account|folder` within 15 KiB
 (closing lines included), and names its allowed arguments on an unknown key.
+`mail_look` `search_server` (`mail_search_server`, T-1615) gives the same rows, up to 100
+a call, and its closing line gives the offset of the next call, counted from the emails
+really written. It refuses a search with no words, date or flag, because it would read
+the whole folder from the server.
 
 | Group | Area | Offered | Kind |
 | --- | --- | --- | --- |

@@ -28,7 +28,7 @@ use zephium_work_composition::page_assist::port::BoxFuture;
 use zephium_work_composition::page_assist::undo::{add_mail_change, MailChange, MovedMail};
 
 use super::common::{one_line, spec};
-use super::mail_read::{header_row, id_text_ok, mail_gate, parse_ref, refusal_of};
+use super::mail_read::{grouped_rows, id_text_ok, mail_gate, parse_ref, refusal_of, LIST_BOUND};
 use crate::mail::ask_saved::{
     ask_account_ids, ask_check_new, ask_saved_search_add, ask_saved_search_count,
     ask_saved_search_remove, ask_saved_searches, NewMailCheck,
@@ -52,8 +52,24 @@ const MAX_ACCOUNT: usize = 64;
 const MAX_QUERY: usize = 200;
 const MAX_FROM: usize = 64;
 const MAX_OFFSET: u64 = 100_000;
-/// Most headers of one call.
-const PAGE: usize = 50;
+/// The keys `mail_search_server` takes, and the same names for the refusal of
+/// an unknown key, as `mail_search` names its own.
+const SEARCH_KEYS: &[&str] = &[
+    "account",
+    "folder",
+    "query",
+    "from",
+    "since",
+    "before",
+    "has_attachment",
+    "flagged",
+    "unread_only",
+    "offset",
+];
+const SEARCH_KEYS_TEXT: &str =
+    "account, folder, query, from, since, before, has_attachment, flagged, unread_only, offset";
+/// Most emails one call lists, before the byte bound.
+const PAGE: usize = 100;
 /// Bytes kept back for the lines after the rows.
 const TAIL_ROOM: usize = 400;
 /// The answer for an account that cannot do it.
@@ -199,22 +215,8 @@ fn day_text(key: &str, day: Day) -> String {
 /// Gates first, then the arguments, as `check` does for `mail_unlabel`.
 fn check_search(private: bool, enabled: bool, args: &Value) -> Result<SearchPlan, ToolRefusal> {
     mail_gate(private, enabled)?;
-    if !only_keys(
-        args,
-        &[
-            "account",
-            "folder",
-            "query",
-            "from",
-            "since",
-            "before",
-            "has_attachment",
-            "flagged",
-            "unread_only",
-            "offset",
-        ],
-    ) {
-        return Err(ToolRefusal::Invalid);
+    if !only_keys(args, SEARCH_KEYS) {
+        return Err(ToolRefusal::Argument(SEARCH_KEYS_TEXT));
     }
     let account = str_arg(args, "account", MAX_ACCOUNT)
         .filter(|account| id_text_ok(account, MAX_ACCOUNT))
@@ -274,21 +276,13 @@ fn live_check_search(args: &Value) -> Result<SearchPlan, ToolRefusal> {
     )
 }
 
-/// At most 50 rows from `offset`, then the lines that say what was left out.
+/// At most `PAGE` emails from `offset`, in the rows `mail_search` gives, kept
+/// within the list bound less `TAIL_ROOM`; then the lines that say what was left
+/// out. The next offset counts the emails really written, so none is skipped.
 fn found_text(found: &ServerFound, offset: usize) -> String {
-    let mut rows = String::new();
-    let mut shown = 0;
-    for header in found.headers.iter().skip(offset).take(PAGE) {
-        let row = header_row(header);
-        if rows.len() + row.len() + TAIL_ROOM > MAX_RESULT_BYTES {
-            break;
-        }
-        if !rows.is_empty() {
-            rows.push('\n');
-        }
-        rows.push_str(&row);
-        shown += 1;
-    }
+    let start = offset.min(found.headers.len());
+    let end = (start + PAGE).min(found.headers.len());
+    let (rows, shown) = grouped_rows(&found.headers[start..end], LIST_BOUND - TAIL_ROOM);
     let mut lines = vec![if shown > 0 {
         rows
     } else if found.timed_out && found.headers.is_empty() {
@@ -719,7 +713,7 @@ pub(super) fn tool_specs() -> Vec<ToolSpec> {
     let flag = json!({"type": "boolean"});
     let search = spec(
         SEARCH_SERVER,
-        "Search on the mail server, old mail too. Give at least one of query, from, since, before (YYYY-MM-DD), has_attachment, flagged, unread_only.",
+        "Search on the mail server, old mail too. Give at least one of query, from, since, before (YYYY-MM-DD), has_attachment, flagged, unread_only. query takes from:, to:, subject:, body:, has:attachment, before: and after:. Rows are grouped under account|folder as: uid | from | subject | date | unread or read; mail_read needs account, folder and uid. Up to 100; the last line gives the next offset.",
         json!({
             "account": {"type": "string", "maxLength": MAX_ACCOUNT},
             "folder": {"type": "string", "maxLength": MAX_FOLDER},
@@ -992,7 +986,7 @@ mod tests {
             ),
             (
                 json!({"account": "m1", "query": "a", "limit": 5}),
-                ToolRefusal::Invalid,
+                ToolRefusal::Argument(SEARCH_KEYS_TEXT),
             ),
         ] {
             assert_eq!(search(args.clone()), Err(refusal), "{args}");
@@ -1007,27 +1001,116 @@ mod tests {
         );
     }
 
+    fn hit(account: &str, folder: &str, uid: u32) -> crate::mail::AskHeader {
+        crate::mail::AskHeader {
+            account: account.to_owned(),
+            folder: folder.to_owned(),
+            uid,
+            from: "Ann".to_owned(),
+            subject: "Invoice".to_owned(),
+            date: None,
+            unread: false,
+        }
+    }
+
+    /// `count` hits of one folder, uids 1 upwards.
+    fn hits(count: u32) -> ServerFound {
+        ServerFound {
+            headers: (1..=count).map(|uid| hit("m1", "INBOX", uid)).collect(),
+            ..ServerFound::default()
+        }
+    }
+
     #[test]
-    fn a_long_result_is_paged_and_says_how_many_are_left() {
-        let found = ServerFound {
-            headers: (1..=60)
+    fn a_hundred_hits_come_in_one_answer_with_the_folder_named_once() {
+        let text = found_text(&hits(100), 0);
+        assert_eq!(text.lines().count(), 101, "{text}");
+        assert_eq!(text.matches("m1|INBOX").count(), 1, "{text}");
+        assert!(!text.contains("more;"), "{text}");
+        assert_eq!(found_text(&ServerFound::default(), 0), "No mail matched.");
+    }
+
+    #[test]
+    fn a_hundred_and_thirty_hits_say_the_offset_of_the_next_page() {
+        let found = hits(130);
+        let first = found_text(&found, 0);
+        // Heading, 100 rows and the line with the offset.
+        assert_eq!(first.lines().count(), 102, "{first}");
+        assert!(first.ends_with("30 more; ask with offset 100."), "{first}");
+        let second = found_text(&found, 100);
+        assert_eq!(second.lines().count(), 31, "{second}");
+        assert!(second.starts_with("m1|INBOX\n101 | "), "{second}");
+        assert!(!second.contains("more;"), "{second}");
+    }
+
+    #[test]
+    fn rows_cut_by_the_bound_give_the_offset_of_the_rows_really_written() {
+        // About 227 bytes a row, so the bound cuts the page well before 100.
+        let long = ServerFound {
+            headers: (1..=100)
                 .map(|uid| crate::mail::AskHeader {
-                    account: "m1".to_owned(),
-                    folder: "INBOX".to_owned(),
-                    uid,
-                    from: "Ann".to_owned(),
-                    subject: "Invoice".to_owned(),
-                    date: None,
-                    unread: false,
+                    from: "f".repeat(100),
+                    subject: "s".repeat(100),
+                    ..hit("m1", "INBOX", uid)
                 })
                 .collect(),
             ..ServerFound::default()
         };
-        let first = found_text(&found, 0);
-        assert_eq!(first.lines().count(), 51);
-        assert!(first.ends_with("10 more; ask with offset 50."));
-        assert_eq!(found_text(&found, 50).lines().count(), 10);
-        assert_eq!(found_text(&ServerFound::default(), 0), "No mail matched.");
+        let first = found_text(&long, 0);
+        let shown = first.lines().filter(|line| line.contains(" | ")).count();
+        assert!(shown > 0 && shown < 100, "{first}");
+        let last = first.lines().last().unwrap();
+        assert_eq!(
+            last,
+            format!("{} more; ask with offset {shown}.", 100 - shown)
+        );
+        // The next call starts with the first email that was not shown.
+        let next = found_text(&long, shown);
+        assert!(
+            next.lines()
+                .nth(1)
+                .is_some_and(|row| row.starts_with(&format!("{} | ", shown + 1))),
+            "{next}"
+        );
+    }
+
+    #[test]
+    fn two_folders_name_each_folder_once_above_its_emails() {
+        let found = ServerFound {
+            headers: vec![
+                hit("m1", "INBOX", 3),
+                hit("m1", "INBOX", 2),
+                hit("m1", "Sent", 1),
+            ],
+            ..ServerFound::default()
+        };
+        let text = found_text(&found, 0);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 5, "{text}");
+        assert_eq!(lines[0], "m1|INBOX");
+        assert!(lines[1].starts_with("3 | "), "{text}");
+        assert!(lines[2].starts_with("2 | "), "{text}");
+        assert_eq!(lines[3], "m1|Sent");
+        assert!(lines[4].starts_with("1 | "), "{text}");
+    }
+
+    #[test]
+    fn an_unknown_argument_names_the_allowed_ones_as_mail_search_does() {
+        assert_eq!(
+            SEARCH_KEYS_TEXT,
+            SEARCH_KEYS.join(", "),
+            "the names and the keys must agree"
+        );
+        for args in [
+            json!({"account": "m1", "query": "a", "colour": "red"}),
+            json!({"account": "m1", "query": "a", "limit": 5}),
+        ] {
+            assert_eq!(
+                search(args.clone()),
+                Err(ToolRefusal::Argument(SEARCH_KEYS_TEXT)),
+                "{args}"
+            );
+        }
     }
 
     fn saved(tool: &str, args: Value) -> Result<SavedPlan, ToolRefusal> {
