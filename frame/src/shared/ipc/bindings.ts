@@ -3915,7 +3915,9 @@ export type MiniIntent = "back" | "forward" | "reload" | "open_in_main" | "close
 /**  Keeps the window above other windows, or stops. */
 "keep_on_top" |
 /**  Windows only: the toolbar carries the window's own controls. */
-"minimize";
+"minimize" |
+/**  Windows only: maximizes or restores the window. */
+"maximize";
 
 export type MiniSpaceView = {
 	id: string,
